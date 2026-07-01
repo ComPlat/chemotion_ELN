@@ -13,8 +13,9 @@ import { VesselDetailsStore } from 'src/stores/mobx/VesselDetailsStore';
 import { SequenceBasedMacromoleculeSamplesStore } from 'src/stores/mobx/SequenceBasedMacromoleculeSamplesStore';
 import { CollectionsStore } from 'src/stores/mobx/CollectionsStore';
 import { NotificationsStore } from 'src/stores/mobx/NotificationsStore';
+import UserStore from 'src/stores/mobx/UserStore';
 
-export const RootStore = types
+const RootStore = types
   .model({
     measurementsStore: types.optional(MeasurementsStore, { measurements: {}, sampleHeaders: {} }),
     sampleTasksStore: types.optional(SampleTasksStore, {}),
@@ -29,7 +30,26 @@ export const RootStore = types
     sequenceBasedMacromoleculeSamplesStore: types.optional(SequenceBasedMacromoleculeSamplesStore, {}),
     collectionsStore: types.optional(CollectionsStore, {}),
     notificationsStore: types.optional(NotificationsStore, {}),
+    userStore: types.optional(UserStore, {})
   })
+  .actions((self) => ({
+    reset: () => {
+      self.userStore.logout();
+      self.measurementsStore = MeasurementsStore.create({ measurements: {}, sampleHeaders: {} });
+      self.sampleTasksStore = SampleTasksStore.create({});
+      self.cellLineDetailsStore = CellLineDetailsStore.create({});
+      self.vesselDetailsStore = VesselDetailsStore.create({});
+      self.searchStore = SearchStore.create({});
+      self.devicesStore = DevicesStore.create({});
+      self.deviceMetadataStore = DeviceMetadataStore.create({});
+      self.attachmentNotificationStore = AttachmentNotificationStore.create({});
+      self.calendarStore = CalendarStore.create({});
+      self.deviceDescriptionsStore = DeviceDescriptionsStore.create({});
+      self.sequenceBasedMacromoleculeSamplesStore = SequenceBasedMacromoleculeSamplesStore.create({});
+      self.collectionsStore = CollectionsStore.create({});
+      self.userStore = UserStore.create({});
+    }
+  }))
   .views((self) => ({
     get measurements() { return self.measurementsStore; },
     get sampleTasks() { return self.sampleTasksStore; },
@@ -44,6 +64,7 @@ export const RootStore = types
     get sequenceBasedMacromoleculeSamples() { return self.sequenceBasedMacromoleculeSamplesStore; },
     get collections() { return self.collectionsStore; },
     get notifications() { return self.notificationsStore; },
+    get user() { return self.userStore; },
   }));
 export const rootStore = RootStore.create({});
 export const StoreContext = React.createContext(rootStore);
