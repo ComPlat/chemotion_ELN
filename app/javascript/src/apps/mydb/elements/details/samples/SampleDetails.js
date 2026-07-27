@@ -79,7 +79,7 @@ let _pendingChemicalCreate = null;
 
 const decoupleCheck = (sample, notifications) => {
   if (!sample.decoupled && sample.molecule && sample.molecule.id === '_none_'
-    && sample.hasMoleculeStructure()) {
+    && sample.hasMoleculeStructure() && !sample.isHierarchicalMaterial()) {
     notifications.add({
       title: 'Error on Sample creation', message: 'The molecule structure is required!', level: 'error', position: 'tc'
     });
