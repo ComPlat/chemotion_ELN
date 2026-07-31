@@ -1,6 +1,7 @@
-import { flow, types } from 'mobx-state-tree';
+import { flow, getRoot, types } from 'mobx-state-tree';
 import { values } from 'mobx';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
+import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import GenericDSsFetcher from 'src/fetchers/GenericDSsFetcher';
 import GenericSgsFetcher from 'src/fetchers/GenericSgsFetcher';
 import UserLabelsFetcher from 'src/fetchers/UserLabelsFetcher';
@@ -35,7 +36,7 @@ const User = types.model(
     account_active: types.optional(types.boolean, false),
     matrix: types.optional(types.integer, 0),
     counters: types.map(types.union(types.integer, types.string)),
-    generic_admin: types.map(types.boolean),
+    generic_admin: types.frozen({ elements: false, segments: false, datasets: false }),
     otp_required_for_login: types.optional(types.boolean, false),
     profile: types.frozen({}) // hack to create a structure for something without authoritative data structure
   }
@@ -243,6 +244,7 @@ const UserStore = types.model(
     authToken: types.maybeNull(types.string, localStorage.getItem('chemotion-auth-token')),
     role: types.optional(types.string, localStorage.getItem('chemotion-role') || 'Guest'),
     currentUser: types.maybeNull(User),
+    currentRoute: types.optional(types.string, localStorage.getItem('chemotion-app-route') || '/home'),
     profile: types.optional(types.frozen({}), {}), // must be serialized later, currently the full datastructure is unknown to me
     currentTab: types.optional(types.integer, 0),
     currentType: types.optional(types.string, ''),
@@ -251,8 +253,10 @@ const UserStore = types.model(
     chmos: types.array(ChmoOrHeader),
     labels: types.array(Label),
     genericEls: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me
+    genericElKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me
     segmentKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me,
     dsKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me,
+    dsAdminKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me,
     unitsSystem: types.optional(UnitSystem, { fields: [] }),
     matriceConfigs: types.array(MatrixConfiguration),
     omniauthProviders: types.map(OmniauthProvider),
@@ -303,9 +307,20 @@ const UserStore = types.model(
     const result = yield UserLabelsFetcher.listUserLabels(true);
     self.labels = result.labels.map((label) => Label.create(label));
   }),
-  fetchGenericEls: flow(function* fetchCurrentUser() {
+  fetchGenericEls: flow(function* fetchGenericEls() {
     const result = yield UsersFetcher.fetchElementKlasses();
     self.genericEls = result.klass;
+  }),
+  fetchGenericElKlasses: flow(function* fetchGenericElKlasses() {
+    const result = yield GenericElsFetcher.fetchElementKlasses();
+    if (result?.error) {
+      getRoot(self).notificationsStore.add({
+        title: 'Error Loading Data',
+        message: `Failed to load initial data. Please refresh the page. ${result?.error}`,
+        level: 'error'
+      });
+    }
+    self.genericElKlasses = result.klass;
   }),
   fetchSegmentKlasses: flow(function * fetchSegmentKlasses() {
     const result = yield GenericSgsFetcher.listSegmentKlass();
@@ -314,6 +329,17 @@ const UserStore = types.model(
   fetchDatasetKlasses: flow(function* fetchDatasetKlasses() {
     const result = yield GenericDSsFetcher.fetchKlass();
     self.dsKlasses = result.klass;
+  }),
+  fetchAdminDatasetKlasses: flow(function* fetchDatasetKlasses() {
+    const result = yield GenericDSsFetcher.listDatasetKlass();
+    if (result?.error) {
+      getRoot(self).notificationsStore.add({
+        title: 'Error Loading Data',
+        message: `Failed to load initial data. Please refresh the page. ${result?.error}`,
+        level: 'error'
+      });
+    }
+    self.dsAdminKlasses = result.klass;
   }),
   fetchUnitsSystem: flow(function* fetchUnitsSystem() {
     const result = yield ApiClient.getJson(
@@ -347,6 +373,14 @@ const UserStore = types.model(
       localStorage.removeItem('chemotion-role');
     }
   },
+  setCurrentRoute: (route) => {
+    self.currentRoute = route;
+    if (route) {
+      localStorage.setItem('chemotion-app-route', route);
+    } else {
+      localStorage.removeItem('chemotion-app-route');
+    }
+  },
   logout: () => {
     self.setAuthToken(null);
     self.setRole('Guest');
@@ -367,7 +401,15 @@ const UserStore = types.model(
   },
   updateUserProfileValues(params = {}) {
     self.updateUserProfile(params);
-  }
+  },
+  genericElementKlassesArray(adminType) {
+    if (adminType === 'segmentAdmin') {
+       return self.genericElKlasses.slice().sort((a, b) => a.place - b.place);
+    } else if (adminType === 'datasetAdmin') {
+      return self.genericElKlasses.slice().sort((a, b) => a.label > b.label);
+    }
+    return self.genericElKlasses.filter((k) => k.is_generic);
+  },
 }));
 
 export default UserStore;
