@@ -1,9 +1,8 @@
 import React, { useContext, useEffect } from 'react';
-import Aviator from 'aviator';
 import { observer } from 'mobx-react';
 
 import { StoreContext } from 'src/stores/mobx/RootStore';
-import appRoutes from 'src/apps/mydb/routes';
+import { aviatorNavigation, aviatorNavigationToApp } from 'src/utilities/routesUtils';
 
 import ElementDragLayer from 'src/components/ElementDragLayer';
 import Sidebar from 'src/apps/mydb/mainNavigation/sidebar/Sidebar';
@@ -46,10 +45,22 @@ const saveKetcherOptionsToLocalStorage = () => {
     });
 };
 
-const loadAllCollection = () => {
-  CollectionsFetcher.fetchByCollectionId('all')
+const loadElement = (paths) => {
+  if (!paths[4]) { return; }
+
+  aviatorNavigation(paths[4], paths[5], true, true, {});
+};
+
+const loadCollection = (currentRoute) => {
+  const currentPaths = currentRoute.split('/');
+  const collectionId = currentPaths.includes('all') ? 'all' : currentPaths[3];
+
+  CollectionsFetcher.fetchByCollectionId(collectionId)
     .then((collection) => {
       UIActions.selectCollection(collection);
+
+      if (!location.pathname.includes('collection')) { aviatorNavigationToApp(currentRoute); }
+      loadElement(currentPaths);
     });
 };
 
@@ -60,7 +71,7 @@ const App = () => {
     plugins.input.add('@doi/api', {
       parseType: {
         dataType: 'String',
-        predicate: /\b(https?:\/\/(?:dx\.)?doi\.org\/(10[.][0-9]{4,}(?:[.][0-9]+)*\/(?:(?!["&\'])\S)+))\b/i,
+        predicate: /\b(https?:\/\/(?:dx\.)?doi\.org\/(10[.][0-9]{4,}(?:[.][0-9]+)*\/(?:(?!["&'])\S)+))\b/i,
         extends: '@else/url'
       }
     });
@@ -68,7 +79,7 @@ const App = () => {
     plugins.input.add('@doi/id', {
       parseType: {
         dataType: 'String',
-        predicate: /\b(10[.][0-9]{4,}(?:[.][0-9]+)*\/(?:(?!["&\'])\S)+)\b/
+        predicate: /\b(10[.][0-9]{4,}(?:[.][0-9]+)*\/(?:(?!["&'])\S)+)\b/
       }
     });
   };
@@ -90,7 +101,7 @@ const App = () => {
     UIActions.initialize.defer();
     patchExternalLibraries();
 
-    loadAllCollection();
+    loadCollection(userStore.currentRoute);
 
     // TODO: clarify origin of handleStorageChange
     // window.addEventListener('storage', this.handleStorageChange);
@@ -98,9 +109,6 @@ const App = () => {
     // user templates
     removeLocalStorageEventListener();
     addLocalStorageListener();
-
-    // TODO: check why this does not appear to work
-    appRoutes().then(() => { Aviator.dispatch(); });
 
     // return a cleanup function that will be executed when the component is removed from DOM
     // see https://react.dev/reference/react/useEffect#useeffect
