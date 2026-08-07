@@ -48,11 +48,4 @@ const LoginOptions = () => {
   );
 };
 
-const ObservedLoginOptions = observer(LoginOptions);
-
-document.addEventListener('DOMContentLoaded', () => {
-  const domElement = document.getElementById('LoginOptions');
-  if (domElement) { ReactDOM.render(<ObservedLoginOptions />, domElement); }
-});
-
-export default ObservedLoginOptions;
+export default observer(LoginOptions);

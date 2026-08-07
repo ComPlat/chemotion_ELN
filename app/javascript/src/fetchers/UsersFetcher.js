@@ -1,6 +1,5 @@
 /* eslint-disable arrow-parens */
 import ApiClient from 'src/api_clients/ChemotionApiClient';
-import DocumentHelper from 'src/utilities/DocumentHelper';
 
 class ResponseError extends Error {
   constructor(response) {
@@ -35,6 +34,10 @@ export default class UsersFetcher {
 
   static fetchOmniauthProviders() {
     return ApiClient.getJson('/api/v1/public/omniauth_providers');
+  }
+
+  static fetchDeviseMappings() {
+    return ApiClient.getJson('/api/v1/public/devise_mappings');
   }
 
   static fetchUsersByName(name, type = 'Person') {
@@ -143,16 +146,12 @@ export default class UsersFetcher {
     return ApiClient.putJson('/api/v1/users/two_factor');
   }
 
+  // The CSRF token is sent by ChemotionApiClient as X-CSRF-Token header.
   static logoutUser() {
-    return ApiClient.deleteRequest('/users/sign_out', {
-      data: { authenticity_token: DocumentHelper.getMetaContent('csrf-token') },
-      headers: {},
-      handleResponseSuccess: (response) => response
-    });
+    return ApiClient.deleteRequest('/users/sign_out', { headers: {} });
   }
 
   static submitAsForm(url, method, body) {
-    body.append('authenticity_token', DocumentHelper.getMetaContent('csrf-token'));
     const options = {
       body,
       headers: {},

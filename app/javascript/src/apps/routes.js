@@ -10,6 +10,48 @@ const routes = {
     '/': 'Home',
   },
 
+  '/about': {
+    target: {
+      About() { routesUtils.syncCurrentRoute('/about'); }
+    },
+    '/': 'About',
+  },
+
+  '/sign_in': {
+    target: {
+      SignIn() { routesUtils.syncCurrentRoute('/sign_in'); }
+    },
+    '/': 'SignIn',
+  },
+
+  '/sign_up': {
+    target: {
+      SignUp() { routesUtils.syncCurrentRoute('/sign_up'); }
+    },
+    '/': 'SignUp',
+  },
+
+  '/password': {
+    target: {
+      Password() { routesUtils.syncCurrentRoute('/password'); }
+    },
+    '/': 'Password',
+  },
+
+  '/edit_password': {
+    target: {
+      EditPassword() { routesUtils.syncCurrentRoute('/edit_password'); }
+    },
+    '/': 'EditPassword',
+  },
+
+  '/new_confirmation': {
+    target: {
+      Confirmation() { routesUtils.syncCurrentRoute('/new_confirmation'); }
+    },
+    '/': 'Confirmation',
+  },
+
   '/admin': {
     target: {
       index() { routesUtils.syncCurrentRoute('/admin'); }
@@ -22,6 +64,13 @@ const routes = {
       CnC() { routesUtils.syncCurrentRoute('/command_n_control'); }
     },
     '/': 'CnC',
+  },
+
+  '/editor': {
+    target: {
+      Editor() { routesUtils.syncCurrentRoute('/editor'); }
+    },
+    '/': 'Editor'
   },
 
   '/generic_elements_admin': {
@@ -150,24 +199,6 @@ const routes = {
         showOrNew: routesUtils.sequenceBasedMacromoleculeSampleShowOrNew
       },
       '/:sequenceBasedMacromoleculeSampleID': 'showOrNew'
-    },
-
-    '/devicesAnalysis': {
-      target: {
-        create: routesUtils.devicesAnalysisCreate,
-        show: routesUtils.devicesAnalysisShow
-      },
-      '/new/:deviceId/:analysisType': 'create',
-      '/:analysisId': 'show',
-    },
-
-    '/device': {
-      target: {
-        show: routesUtils.deviceShow,
-        showDeviceManagement: routesUtils.deviceShowDeviceManagement,
-      },
-      '/management': 'showDeviceManagement',
-      '/:deviceId': 'show',
     },
 
     '/research_plan': {
