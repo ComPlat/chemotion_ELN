@@ -4,17 +4,22 @@ Rails.application.routes.draw do
   post '/graphql', to: 'graphql#execute' unless Rails.env.production?
   post '/csp-violation-report', to: 'csp_reports#create'
 
+  get 'users/sign_in' => redirect('sign_in')
+  get 'users/sign_up' => redirect('sign_up')
+  get 'users/password' => redirect('password')
+  get 'users/password/edit' => redirect(path: 'edit_password')
+
   if ENV['DEVISE_DISABLED_SIGN_UP'].presence == 'true'
-    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions' }, skip: [:registrations]
+    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', confirmations: 'users/confirmations', passwords: 'users/passwords' }, skip: [:registrations]
     as :user do
       get 'sign_in' => 'devise/sessions#new'
       get 'users/sign_up' => 'devise/sessions#new', as: 'new_user_registration'
       get 'users/edit' => 'devise/registrations#edit', as: 'edit_user_registration'
-      get 'users/confirmation/new' => 'devise/sessions#new', as: 'new_confirmation'
+      get 'users/confirmation/new' => 'devise/sessions#new', as: 'new_devise_confirmation'
       put 'users' => 'devise/registrations#update', :as => 'user_registration'
     end
   else
-    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions' }
+    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', confirmations: 'users/confirmations', passwords: 'users/passwords' }
   end
 
   authenticated :user, ->(u) { u.type == 'Admin' } do
@@ -36,6 +41,7 @@ Rails.application.routes.draw do
   end
 
   authenticate :user do
+    get 'sfn_cb', to: 'pages#sfn_cb'
     get 'command_n_control', to: 'pages#home'
     get 'mydb/*any', to: 'pages#home'
     get 'mydb', to: 'pages#home'
@@ -52,7 +58,7 @@ Rails.application.routes.draw do
     post 'two_factor_auth/verify'
   end
 
-  get 'editor',      to: 'pages#editor'
+  get 'editor', to: 'pages#home'
 
   # route for the radar oauth callback
   namespace :oauth do
@@ -64,8 +70,14 @@ Rails.application.routes.draw do
   end
 
   get 'home', to: 'pages#home'
-  get 'about', to: 'pages#about'
+  get 'about', to: 'pages#home'
   get 'command_n_control', to: 'pages#home'
+
+  get 'sign_in', to: 'pages#home'
+  get 'sign_up', to: 'pages#home'
+  get 'password', to: 'pages#home'
+  get 'edit_password', to: 'pages#home'
+  get 'new_confirmation', to: 'pages#home'
 
   get 'admin', to: 'pages#home'
 
@@ -74,8 +86,6 @@ Rails.application.routes.draw do
   mount GrapeSwaggerRails::Engine => '/swagger'
 
   root to: redirect('home')
-
-  get 'test', to: 'pages#test'
 end
 
 # rubocop: enable Metrics/BlockLength, Layout/LineLength, Style/FrozenStringLiteralComment

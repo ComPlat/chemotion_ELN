@@ -11,11 +11,21 @@ import { StoreContext } from 'src/stores/mobx/RootStore';
 
 const Navigation = () => {
   const { userStore } = useContext(StoreContext);
-  const { currentUser } = userStore;
+  const { currentUser, currentRoute, role } = userStore;
+  const devicePaths = [
+    '/sign_in',
+    '/sign_up',
+    '/password',
+    '/new_confirmation',
+  ];
+
+  const linkToChemotion = currentUser && role === 'Person'
+    ? '/mydb/collection/all'
+    : (role === 'Admin' ? '/admin' : '/home');
 
   return (
     <div className="surface-lighten4 d-flex align-items-center justify-content-between px-4 py-3">
-      <Button variant="plain" onClick={() => aviatorNavigationToApp('/mydb/collection/all')}>
+      <Button variant="plain" onClick={() => aviatorNavigationToApp(linkToChemotion)}>
         <ChemotionLogo />
       </Button>
 
@@ -23,7 +33,7 @@ const Navigation = () => {
         <SupportMenuButton linkToEln variant="link" />
         {currentUser
           ? (<UserAuth userMenuDropdownToggleVariant="link" />)
-          : (<NavNewSession />)}
+          : (!devicePaths.includes(currentRoute) ? <NavNewSession /> : '')}
       </div>
     </div>
   );

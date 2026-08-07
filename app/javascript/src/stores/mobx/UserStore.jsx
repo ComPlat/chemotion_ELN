@@ -8,6 +8,20 @@ import UserLabelsFetcher from 'src/fetchers/UserLabelsFetcher';
 import ApiClient from 'src/api_clients/ChemotionApiClient';
 import MatrixCheck from 'src/components/common/MatrixCheck';
 
+const defaultDeviseMappings = {
+  database_authenticatable: false,
+  rememberable: false,
+  omniauthable: false,
+  recoverable: false,
+  registerable: false,
+  validatable: false,
+  confirmable: false,
+  lockable: false,
+  trackable: false,
+  two_factor_authenticatable: false,
+  unlock_strategy_enabled: false,
+};
+
 // adapted from Entities::UserEntity
 const User = types.model(
   'User',
@@ -38,6 +52,8 @@ const User = types.model(
     counters: types.map(types.union(types.integer, types.string)),
     generic_admin: types.frozen({ elements: false, segments: false, datasets: false }),
     otp_required_for_login: types.optional(types.boolean, false),
+    providers: types.frozen({}),
+    tokens: types.optional(types.array(types.frozen({})), []),
     profile: types.frozen({}) // hack to create a structure for something without authoritative data structure
   }
 );
@@ -223,13 +239,6 @@ const MatrixConfiguration = types.model(
   }
 );
 
-const OmniauthProvider = types.model(
-  'OmniauthProvider',
-  {
-    icon: types.string,
-    label: types.string
-  }
-);
 const ExtraRule = types.model(
   'ExtraRule',
   {
@@ -242,9 +251,9 @@ const UserStore = types.model(
   'UserStore',
   {
     authToken: types.maybeNull(types.string, localStorage.getItem('chemotion-auth-token')),
-    role: types.optional(types.string, localStorage.getItem('chemotion-role') || 'Guest'),
+    role: types.optional(types.string, () => localStorage.getItem('chemotion-role') || 'Guest'),
     currentUser: types.maybeNull(User),
-    currentRoute: types.optional(types.string, localStorage.getItem('chemotion-app-route') || '/home'),
+    currentRoute: types.optional(types.string, location.pathname || '/home'),
     profile: types.optional(types.frozen({}), {}), // must be serialized later, currently the full datastructure is unknown to me
     currentTab: types.optional(types.integer, 0),
     currentType: types.optional(types.string, ''),
@@ -259,22 +268,47 @@ const UserStore = types.model(
     dsAdminKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me,
     unitsSystem: types.optional(UnitSystem, { fields: [] }),
     matriceConfigs: types.array(MatrixConfiguration),
-    omniauthProviders: types.map(OmniauthProvider),
+    omniauthProviders: types.frozen({}),
     extraRules: types.optional(ExtraRule, {}),
     bao: types.array(BaoOrHeader),
+    loginStatus: types.optional(types.string, ''),
+    deviseMappings: types.frozen(defaultDeviseMappings),
+    deviseErrorMessages: types.optional(types.string, ''),
+    // false until syncSession has asked the server who is logged in
+    sessionChecked: types.optional(types.boolean, false),
   }
 ).actions((self) => ({
+  // The role in localStorage is only written by the JSON sign in/up forms. A login
+  // that ends in a browser redirect (OmniAuth, an existing session or remember-me
+  // cookie) never writes it, and an expired session leaves a stale one behind.
+  // So on page load the server decides which role the frontend renders.
+  syncSession: flow(function* syncSession() {
+    const result = yield UsersFetcher.fetchCurrentUser();
+    if (result?.user) {
+      self.currentUser = User.create(result.user);
+      self.setRole(result.user.type);
+    } else if (result) {
+      // The server answered, but without a user: no valid session or token.
+      self.logout();
+    }
+    // No result at all means a network error; keep the stored role then.
+    self.sessionChecked = true;
+  }),
   fetchCurrentUser: flow(function* fetchCurrentUser() {
     const result = yield UsersFetcher.fetchCurrentUser();
-    self.currentUser = User.create(result.user);
+    if (!result.error) {
+      self.currentUser = User.create(result.user);
+    }
   }),
   fetchProfile: flow(function* fetchProfile() {
     const result = yield UsersFetcher.fetchProfile();
-    self.profile = result;
-    if (self.currentType === '') {
-      const { layout } = self.profile.data;
-      const typeFromProfile = Object.keys(layout).filter((e) => layout[e] === self.currentTab + 1)[0];
-      self.currentType = typeFromProfile;
+    if (!result.error) {
+      self.profile = result;
+      if (self.currentType === '') {
+        const { layout } = self.profile.data;
+        const typeFromProfile = Object.keys(layout).filter((e) => layout[e] === self.currentTab + 1)[0];
+        self.currentType = typeFromProfile;
+      }
     }
   }),
   updateUserProfile: flow(function* updateUserProfile(params = {}) {
@@ -287,29 +321,41 @@ const UserStore = types.model(
   },
   fetchNoVNCDevices: flow(function* fetchNoVNCDevices() {
     const result = yield UsersFetcher.fetchNoVNCDevices();
-    self.devices = result.map((device) => Device.create(device));
-    return self.devices;
+    if (!result.error) {
+      self.devices = result.map((device) => Device.create(device));
+      return self.devices;
+    }
   }),
 
   fetchOlsRxno: flow(function* fetchOlsRxno() {
     const result = yield UsersFetcher.fetchOls('rxno');
-    self.rxnos = result.ols_terms.map((item) => RxnoOrHeader.create(item));
+    if (!result.error) {
+      self.rxnos = result.ols_terms.map((item) => RxnoOrHeader.create(item));
+    }
   }),
   fetchOlsChmo: flow(function* fetchOlsChmo() {
     const result = yield UsersFetcher.fetchOls('chmo');
-    self.chmos = result.ols_terms.map((item) => ChmoOrHeader.create(item));
+    if (!result.error) {
+      self.chmos = result.ols_terms.map((item) => ChmoOrHeader.create(item));
+    }
   }),
   fetchOlsBao: flow(function* fetchOlsBao() {
     const result = yield UsersFetcher.fetchOls('bao');
-    self.bao = result.ols_terms.map((item) => BaoOrHeader.create(item));
+    if (!result.error) {
+      self.bao = result.ols_terms.map((item) => BaoOrHeader.create(item));
+    }
   }),
   fetchUserLabels: flow(function* fetchUserLabels() {
     const result = yield UserLabelsFetcher.listUserLabels(true);
-    self.labels = result.labels.map((label) => Label.create(label));
+    if (!result.error) {
+      self.labels = result.labels.map((label) => Label.create(label));
+    }
   }),
   fetchGenericEls: flow(function* fetchGenericEls() {
     const result = yield UsersFetcher.fetchElementKlasses();
-    self.genericEls = result.klass;
+    if (!result.error) {
+      self.genericEls = result.klass;
+    }
   }),
   fetchGenericElKlasses: flow(function* fetchGenericElKlasses() {
     const result = yield GenericElsFetcher.fetchElementKlasses();
@@ -324,11 +370,15 @@ const UserStore = types.model(
   }),
   fetchSegmentKlasses: flow(function * fetchSegmentKlasses() {
     const result = yield GenericSgsFetcher.listSegmentKlass();
-    self.segmentKlasses = result.klass;
+    if (!result.error) {
+      self.segmentKlasses = result.klass;
+    }
   }),
   fetchDatasetKlasses: flow(function* fetchDatasetKlasses() {
     const result = yield GenericDSsFetcher.fetchKlass();
-    self.dsKlasses = result.klass;
+    if (!result.error) {
+      self.dsKlasses = result.klass;
+    }
   }),
   fetchAdminDatasetKlasses: flow(function* fetchDatasetKlasses() {
     const result = yield GenericDSsFetcher.listDatasetKlass();
@@ -346,16 +396,28 @@ const UserStore = types.model(
       '/units_system/units_system.json',
       { cache: 'no-store', headers: { 'cache-control': 'no-cache' } }
     );
-    self.unitsSystem = UnitSystem.create(result);
+    if (!result.error) {
+      self.unitsSystem = UnitSystem.create(result);
+    }
   }),
   fetchEditors: flow(function* fetchEditors() {
     const result = yield UsersFetcher.listEditors();
-    self.matriceConfigs = result.matrices.map((entry) => MatrixConfiguration.create(entry));
+    if (!result.error) {
+      self.matriceConfigs = result.matrices.map((entry) => MatrixConfiguration.create(entry));
+    }
   }),
   fetchOmniauthProviders: flow(function* fetchOmniauthProviders() {
     const result = yield UsersFetcher.fetchOmniauthProviders();
-    self.omniauthProviders = result.omniauth_providers.map((provider) => OmniauthProvider.create(provider));
-    self.extraRules = ExtraRule.create(result.extraRules);
+    if (result && Object.keys(result?.omniauth_providers).length >= 1) {
+      self.omniauthProviders = result.omniauth_providers;
+    }
+    self.extraRules = ExtraRule.create(result?.extraRules);
+  }),
+  fetchDeviseMappings: flow(function* fetchDeviseMappings() {
+    const result = yield UsersFetcher.fetchDeviseMappings();
+    if (!result.error) {
+      self.deviseMappings = result.devise_mappings;
+    }
   }),
   setAuthToken: (authToken) => {
     self.authToken = authToken;
@@ -375,15 +437,17 @@ const UserStore = types.model(
   },
   setCurrentRoute: (route) => {
     self.currentRoute = route;
-    if (route) {
-      localStorage.setItem('chemotion-app-route', route);
-    } else {
-      localStorage.removeItem('chemotion-app-route');
-    }
+  },
+  setLoginStatus: (state) => {
+    self.loginStatus = state;
+  },
+  setDeviseErrorMessages: (message) => {
+    self.deviseErrorMessages = message;
   },
   logout: () => {
     self.setAuthToken(null);
     self.setRole('Guest');
+    self.currentUser = null;
   }
 })).views((self) => ({
   isUserQuotaExceeded(filteredAttachments) {

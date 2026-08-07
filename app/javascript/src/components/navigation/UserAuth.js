@@ -17,6 +17,7 @@ import { aviatorNavigationToApp } from 'src/utilities/routesUtils';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import { StoreContext } from 'src/stores/mobx/RootStore';
+import alt from 'src/stores/alt/alt';
 import { UserLabelModal } from 'src/components/UserLabels';
 import GroupElement from 'src/components/navigation/GroupElement';
 import { formatDate } from 'src/utilities/timezoneHelper';
@@ -49,6 +50,7 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
       window.removeEventListener('chemotion:open-settings', showSettingsFunction);
     };
     return onUnmount;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const refetchCurrentGroups = () => UsersFetcher.fetchCurrentGroups().then((currentGroupsResult) => {
@@ -143,6 +145,15 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
     const groupsWithoutDeletionTarget = currentGroups.filter((cg) => cg.id !== currentGroupId);
     UsersFetcher.destroyGroup(currentGroupId);
     setCurrentGroups(groupsWithoutDeletionTarget);
+  };
+
+  const logoutUser = () => {
+    UsersFetcher.logoutUser()
+      .then(() => {
+        reset();
+        alt.recycle('ElementStore');
+        aviatorNavigationToApp('/home');
+      });
   };
 
   const handleDeleteUser = (group, user) => {
@@ -438,8 +449,8 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
               </Form.Group>
 
               {deviceMetadata.dates
-                && deviceMetadata.dates.map((dateItem, index) => (
-                  <div key={index}>
+                && deviceMetadata.dates.map((dateItem) => (
+                  <div key={dateItem.date}>
                     <Col smOffset={0} sm={6}>
                       <Form.Group>
                         <Form.Label>Date</Form.Label>
@@ -519,7 +530,7 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
             Generic Designer
           </Dropdown.Item>
 
-          <Dropdown.Item onClick={() => { reset(); aviatorNavigationToApp('/home'); }}>
+          <Dropdown.Item onClick={() => { logoutUser(); }}>
             <i className="fa fa-sign-out me-1" />
             Log out
           </Dropdown.Item>
