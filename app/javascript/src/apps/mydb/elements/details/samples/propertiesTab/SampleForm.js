@@ -24,9 +24,10 @@ import SampleDetailsComponents from 'src/apps/mydb/elements/details/samples/prop
 import MofGenerator from 'src/components/mof/MofGenerator';
 import MofDetails from 'src/components/mof/MofDetails';
 import {
-  attachMofCif, detachMofCif, mofResultFromAnalysis, resolveFragments
+  attachMofCif, detachMofCif, mofResultFromAnalysis, resolveFragments, savedMofCif
 } from 'src/components/mof/mofUtils';
 import Sample from 'src/models/Sample';
+import Utils from 'src/utilities/Functions';
 import { isValidMoleculeName } from 'src/utilities/MoleculeNameValidation';
 
 export default class SampleForm extends React.Component {
@@ -221,8 +222,8 @@ export default class SampleForm extends React.Component {
    * (SUR)MOF configuration (Format ID / Format Key / Topology / Catenation and
    * fragments are retrieved from the CIF output) and persists it onto
    * sample_details.mof, preserving any user-entered configuration flags.
-   * The CIF itself is kept as an attachment of the MOF analysis. A null result
-   * (Clear) removes the mof block and an unsaved CIF.
+   * The CIF itself is kept for reference in the sample's MOF CIF container. A
+   * null result (Clear) removes the mof block and an unsaved CIF.
    * @param {{ result: Object|null, file: File|null }} payload
    */
   handleMofResult({ result, file }) {
@@ -1502,6 +1503,27 @@ export default class SampleForm extends React.Component {
     );
   }
 
+  // Download link for the saved CIF the current MOF result was generated from.
+  mofCifDownload(sample) {
+    const cif = savedMofCif(sample, sample.sample_details?.mof?.filename);
+    if (!cif) return null;
+
+    return (
+      <div className="small mb-3">
+        <span className="text-muted me-1">Stored CIF:</span>
+        <Button
+          variant="link"
+          size="sm"
+          className="p-0 align-baseline"
+          onClick={() => Utils.downloadFile({ contents: `/api/v1/attachments/${cif.id}`, name: cif.filename })}
+        >
+          <i className="fa fa-download me-1" aria-hidden="true" />
+          {cif.filename}
+        </Button>
+      </div>
+    );
+  }
+
   render() {
     const { sample = {}, customizableField, handleSampleChanged } = this.props;
     const isPolymer = (sample.molfile || '').indexOf(' R# ') !== -1;
@@ -1666,6 +1688,7 @@ export default class SampleForm extends React.Component {
                 initialResult={sample.sample_details?.mof}
                 disabled={!sample.can_update}
               />
+              {this.mofCifDownload(sample)}
               <MofDetails
                 mof={sample.sample_details?.mof}
                 onChange={this.handleMofDetailsChanged}

@@ -2,10 +2,9 @@ import expect from 'expect';
 import sinon from 'sinon';
 import Sample from 'src/models/Sample';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
-import Attachment from 'src/models/Attachment';
 import {
-  MOF_CIF_ANALYSIS_NAME, MOF_CIF_MARKER, attachMofCif, buildMofid, detachMofCif, mofResultFromAnalysis, patchMofDetails,
-  resolveFragmentIdentifiers,
+  MOF_CIF_CONTAINER_NAME, MOF_CIF_CONTAINER_TYPE, attachMofCif, buildMofid, detachMofCif, mofResultFromAnalysis,
+  patchMofDetails, resolveFragmentIdentifiers, savedMofCif,
 } from 'src/components/mof/mofUtils';
 
 const response = {
@@ -81,29 +80,27 @@ describe('MOF fragment identifiers', () => {
 
 describe('MOF CIF attachment', () => {
   const cif = (name) => ({ name, size: 10 });
-  const analyses = (sample) => sample.analysesContainers()[0].children;
-  const mofAnalyses = (sample) => analyses(sample).filter((child) => child.extended_metadata[MOF_CIF_MARKER] === 'true');
-  const files = (sample) => mofAnalyses(sample)[0].children[0].attachments;
+  const cifContainers = (sample) => sample.container.children
+    .filter((child) => child.container_type === MOF_CIF_CONTAINER_TYPE);
+  const files = (sample) => cifContainers(sample)[0].attachments;
   const save = (attachment) => { attachment.is_new = false; };
 
-  it('creates one marked XRD analysis with a dataset holding the uploaded CIF', () => {
+  it('keeps the uploaded CIF in one container beside the analyses, not in them', () => {
     const sample = Sample.buildEmpty(1);
     attachMofCif(sample, cif('first.cif'));
 
-    expect(mofAnalyses(sample).length).toEqual(1);
-    expect(mofAnalyses(sample)[0].name).toEqual(MOF_CIF_ANALYSIS_NAME);
-    expect(mofAnalyses(sample)[0].extended_metadata.kind).toContain('X-ray diffraction');
-    expect(mofAnalyses(sample)[0].children[0].container_type).toEqual('dataset');
+    expect(cifContainers(sample).length).toEqual(1);
+    expect(cifContainers(sample)[0].name).toEqual(MOF_CIF_CONTAINER_NAME);
     expect(files(sample).map((att) => att.filename)).toEqual(['first.cif']);
+    expect(sample.analysesContainers()[0].children.length).toEqual(0);
   });
 
-  it('finds the analysis by its marker after the user renames it', () => {
+  it('replaces an unsaved CIF when a new one is uploaded', () => {
     const sample = Sample.buildEmpty(1);
     attachMofCif(sample, cif('first.cif'));
-    mofAnalyses(sample)[0].name = 'Renamed by user';
     attachMofCif(sample, cif('second.cif'), 'first.cif');
 
-    expect(mofAnalyses(sample).length).toEqual(1);
+    expect(cifContainers(sample).length).toEqual(1);
     expect(files(sample).map((att) => att.filename)).toEqual(['second.cif']);
   });
 
@@ -118,30 +115,39 @@ describe('MOF CIF attachment', () => {
     ]);
   });
 
-  it('leaves files the user added to the analysis alone', () => {
-    const sample = Sample.buildEmpty(1);
-    attachMofCif(sample, cif('first.cif'));
-    files(sample).push(Attachment.fromFile({ name: 'notes.txt', size: 1 }));
-    attachMofCif(sample, cif('second.cif'), 'first.cif');
-
-    expect(files(sample).map((att) => att.filename)).toEqual(['notes.txt', 'second.cif']);
-  });
-
-  it('drops an unsaved CIF and its new, empty analysis on Clear', () => {
+  it('drops an unsaved CIF and its new, empty container on Clear', () => {
     const sample = Sample.buildEmpty(1);
     attachMofCif(sample, cif('first.cif'));
     detachMofCif(sample, 'first.cif');
 
-    expect(mofAnalyses(sample).length).toEqual(0);
+    expect(cifContainers(sample).length).toEqual(0);
   });
 
   it('keeps a saved CIF on Clear', () => {
     const sample = Sample.buildEmpty(1);
     attachMofCif(sample, cif('first.cif'));
-    mofAnalyses(sample)[0].is_new = false;
+    cifContainers(sample)[0].is_new = false;
     save(files(sample)[0]);
     detachMofCif(sample, 'first.cif');
 
     expect(files(sample).map((att) => [att.filename, att.is_deleted])).toEqual([['first.cif', false]]);
+  });
+
+  it('finds the newest saved CIF matching the current MOF result', () => {
+    const sample = Sample.buildEmpty(1);
+    attachMofCif(sample, cif('a.cif'));
+    attachMofCif(sample, cif('b.cif'));
+    attachMofCif(sample, cif('a.cif'));
+    files(sample).forEach(save);
+
+    expect(savedMofCif(sample, 'a.cif')).toBe(files(sample)[2]);
+    expect(savedMofCif(sample, 'c.cif')).toEqual(undefined);
+  });
+
+  it('does not offer an unsaved CIF for download', () => {
+    const sample = Sample.buildEmpty(1);
+    attachMofCif(sample, cif('a.cif'));
+
+    expect(savedMofCif(sample, 'a.cif')).toEqual(undefined);
   });
 });

@@ -6,7 +6,7 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import SampleForm from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleForm';
 import SampleFactory from 'factories/SampleFactory';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
-import { MOF_CIF_MARKER } from 'src/components/mof/mofUtils';
+import { MOF_CIF_CONTAINER_TYPE } from 'src/components/mof/mofUtils';
 
 configure({ adapter: new Adapter() });
 
@@ -234,19 +234,20 @@ describe('SampleForm MOF analysis', () => {
     sinon.assert.notCalled(fetchMolecule);
   });
 
-  it('keeps the uploaded CIF in the MOF analysis and removes the unsaved CIF on Clear', () => {
+  it('keeps the uploaded CIF outside the analyses and removes the unsaved CIF on Clear', () => {
     sinon.stub(instance, 'resolveMofFragments');
     sinon.stub(instance, 'attachMofMolecule');
-    const mofAnalysis = () => sample.analysesContainers()[0].children
-      .find((child) => child.extended_metadata[MOF_CIF_MARKER] === 'true');
+    const cifContainer = () => sample.container.children
+      .find((child) => child.container_type === MOF_CIF_CONTAINER_TYPE);
 
     instance.handleMofResult({
       result: { mofid: 'C MOFid-v1.pcu.cat0', smiles_nodes: 'C', filename: 'a.cif' }, file: { name: 'a.cif' },
     });
-    expect(mofAnalysis().children[0].attachments[0].filename).toEqual('a.cif');
+    expect(cifContainer().attachments[0].filename).toEqual('a.cif');
+    expect(sample.analysesContainers()[0].children.length).toEqual(0);
 
     instance.handleMofResult({ result: null });
-    expect(mofAnalysis()).toEqual(undefined);
+    expect(cifContainer()).toEqual(undefined);
     expect(sample.sample_details.mof).toEqual(undefined);
   });
 

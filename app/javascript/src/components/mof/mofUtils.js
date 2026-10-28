@@ -5,14 +5,12 @@
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 import Container from 'src/models/Container';
 import Attachment from 'src/models/Attachment';
-import { chmoConversions } from 'src/components/OlsComponent';
 
-// The uploaded CIF is kept as an attachment of an X-ray diffraction analysis on
-// the sample, so it is saved, downloaded and exported like any analysis file.
-// The analysis is found by this extended_metadata marker (stored as a string in
-// hstore), not by its name, which users may edit.
-export const MOF_CIF_ANALYSIS_NAME = 'MOF structure (CIF)';
-export const MOF_CIF_MARKER = 'mof_cif';
+// The uploaded CIF is kept for reference in its own container under the
+// sample's root, next to (not inside) the analyses, so it does not appear in the
+// Analyses tab but is saved and exported with the sample's containers.
+export const MOF_CIF_CONTAINER_TYPE = 'mof_cif';
+export const MOF_CIF_CONTAINER_NAME = 'MOF structure (CIF)';
 
 /**
  * Resolve a fragment's building-block SMILES into display identifiers using the
@@ -178,71 +176,65 @@ export const mofResultFromAnalysis = (result = {}) => {
   return details;
 };
 
-const isMofCifAnalysis = (container) => container.container_type === 'analysis'
-  && !container.is_deleted
-  && `${container.extended_metadata?.[MOF_CIF_MARKER] ?? ''}` === 'true';
+const findMofCifContainer = (sample) => (sample.container?.children || [])
+  .find((child) => child.container_type === MOF_CIF_CONTAINER_TYPE && !child.is_deleted);
 
-const findMofCifAnalysis = (sample) => sample.analysesContainers()
-  .flatMap((analyses) => analyses.children)
-  .find(isMofCifAnalysis);
-
-const datasetsOf = (analysis) => analysis.children
-  .filter((child) => child.container_type === 'dataset' && !child.is_deleted);
-
-// Drop the managed CIF only while it is unsaved. Saved CIFs are never deleted
-// here (the save path destroys deleted attachments), so earlier uploads stay in
-// the analysis as history, and files the user added there are left alone.
-const dropUnsavedCif = (analysis, filename) => {
+// Drop the CIF only while it is unsaved. Saved CIFs are never deleted here (the
+// save path destroys deleted attachments), so earlier uploads stay as history.
+const dropUnsavedCif = (container, filename) => {
   if (!filename) return;
-  datasetsOf(analysis).forEach((dataset) => {
-    dataset.attachments = dataset.attachments
-      .filter((attachment) => !(attachment.is_new && attachment.filename === filename));
-  });
+  container.attachments = container.attachments
+    .filter((attachment) => !(attachment.is_new && attachment.filename === filename));
 };
 
-const removeAnalysisIfEmpty = (sample, analysis) => {
-  const empty = analysis.is_new && datasetsOf(analysis).every((dataset) => dataset.attachments.length === 0);
-  if (!empty) return;
-  sample.analysesContainers().forEach((analyses) => {
-    analyses.children = analyses.children.filter((child) => child !== analysis);
-  });
+const removeContainerIfEmpty = (sample, container) => {
+  if (!container.is_new || container.attachments.length > 0) return;
+  sample.container.children = sample.container.children.filter((child) => child !== container);
 };
 
 /**
- * Keep the uploaded CIF on the sample, in the marked MOF analysis (created with
- * a dataset on first use). An unsaved previous CIF is replaced; a saved one stays.
+ * Keep the uploaded CIF on the sample, in the MOF CIF container (created on
+ * first use). An unsaved previous CIF is replaced; a saved one stays.
  * @param {Sample} sample
  * @param {File} file
  * @param {string|null} previousFilename - filename of the CIF analyzed before
  */
 export const attachMofCif = (sample, file, previousFilename = null) => {
-  let analysis = findMofCifAnalysis(sample);
-  if (!analysis) {
-    analysis = Container.buildAnalysis(chmoConversions.crystal_structure.value, MOF_CIF_ANALYSIS_NAME);
-    analysis.extended_metadata[MOF_CIF_MARKER] = 'true';
-    sample.addAnalysis(analysis);
+  if (!sample.container) return;
+  let container = findMofCifContainer(sample);
+  if (!container) {
+    container = Container.buildEmpty();
+    container.container_type = MOF_CIF_CONTAINER_TYPE;
+    container.name = MOF_CIF_CONTAINER_NAME;
+    sample.container.children.push(container);
   }
-  dropUnsavedCif(analysis, previousFilename);
-
-  let [dataset] = datasetsOf(analysis);
-  if (!dataset) {
-    dataset = Container.buildEmpty();
-    dataset.container_type = 'dataset';
-    dataset.name = MOF_CIF_ANALYSIS_NAME;
-    analysis.children.push(dataset);
-  }
-  dataset.attachments.push(Attachment.fromFile(file));
+  dropUnsavedCif(container, previousFilename);
+  container.attachments.push(Attachment.fromFile(file));
 };
 
 /**
- * Undo an unsaved CIF upload (Clear). A saved CIF stays in the analysis; the
- * user can delete it in the Analyses tab.
+ * Undo an unsaved CIF upload (Clear). A saved CIF stays for reference.
  * @param {Sample} sample
  * @param {string|null} filename - filename of the analyzed CIF
  */
 export const detachMofCif = (sample, filename) => {
-  const analysis = findMofCifAnalysis(sample);
-  if (!analysis) return;
-  dropUnsavedCif(analysis, filename);
-  removeAnalysisIfEmpty(sample, analysis);
+  const container = findMofCifContainer(sample);
+  if (!container) return;
+  dropUnsavedCif(container, filename);
+  removeContainerIfEmpty(sample, container);
+};
+
+/**
+ * The saved CIF the current MOF result was generated from: the newest saved
+ * attachment with that filename.
+ * @param {Sample} sample
+ * @param {string|null} filename
+ * @returns {Attachment|undefined}
+ */
+export const savedMofCif = (sample, filename) => {
+  const container = findMofCifContainer(sample);
+  if (!container || !filename) return undefined;
+  return container.attachments
+    .filter((attachment) => !attachment.is_new && !attachment.is_deleted && attachment.filename === filename)
+    .pop();
 };
