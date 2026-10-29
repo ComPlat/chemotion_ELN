@@ -6,6 +6,7 @@ import {
 import Dropzone from 'src/components/common/Dropzone';
 import MofFetcher from 'src/fetchers/MofFetcher';
 import UIStore from 'src/stores/alt/stores/UIStore';
+import Utils from 'src/utilities/Functions';
 
 const CIF_ACCEPT = { 'chemical/x-cif': ['.cif'], 'text/plain': ['.cif'] };
 
@@ -17,43 +18,66 @@ const readFileText = (file) => new Promise((resolve, reject) => {
 });
 
 /**
- * MOF CIF panel: drop analyzes immediately → Clear → results table.
+ * MOF CIF panel: analyze on drop, with immediate download and removal controls.
  */
-const MofGenerator = ({ onResult, initialResult, disabled }) => {
+const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCif }) => {
   const { hasMof } = UIStore.getState();
-  const [filename, setFilename] = useState(initialResult?.filename || null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(initialResult);
+  const [selectedFile, setSelectedFile] = useState(initialFile);
   const activeRequest = useRef(null);
+  const downloadUrl = useRef(null);
 
   useLayoutEffect(() => () => { activeRequest.current = null; }, []);
 
-  useEffect(() => {
+  // Follow a new result from the sample (e.g. after Save) without an effect.
+  const [shownInitialResult, setShownInitialResult] = useState(initialResult);
+  if (initialResult !== shownInitialResult) {
+    setShownInitialResult(initialResult);
     setResult(initialResult || null);
-    setFilename(initialResult?.filename || null);
-  }, [initialResult]);
+  }
+
+  useEffect(() => () => {
+    if (downloadUrl.current) {
+      URL.revokeObjectURL(downloadUrl.current);
+      downloadUrl.current = null;
+    }
+  }, [selectedFile]);
 
   const persist = useCallback((payload, file = null) => {
     setResult(payload);
-    if (payload?.filename) setFilename(payload.filename);
     if (onResult) onResult({ result: payload, file });
   }, [onResult]);
 
-  const handleClear = useCallback(() => {
+  const handleRemove = useCallback(() => {
     activeRequest.current = null;
     setSubmitting(false);
-    setFilename(null);
+    setSelectedFile(null);
     setError(null);
-    persist(null);
-  }, [persist]);
+    setResult(null);
+    if (onResult) onResult({ result: null, file: null, removeCif: true });
+  }, [onResult]);
+
+  const downloadSelectedFile = useCallback(() => {
+    if (!selectedFile) return;
+    if (!downloadUrl.current) downloadUrl.current = URL.createObjectURL(selectedFile);
+    Utils.downloadFile({ contents: downloadUrl.current, name: selectedFile.name });
+  }, [selectedFile]);
+
+  // A failed analysis leaves the sample unchanged, so show its current CIF and
+  // result again; otherwise Remove next to the failed file would clear them.
+  const restoreCurrent = useCallback(() => {
+    setSelectedFile(initialFile || null);
+    setResult(initialResult || null);
+  }, [initialFile, initialResult]);
 
   const analyzeFile = useCallback(async (file) => {
     if (!file || activeRequest.current || disabled || !hasMof) return;
     const request = {};
     activeRequest.current = request;
 
-    setFilename(file.name);
+    setSelectedFile(file);
     setError(null);
     setResult(null);
     setSubmitting(true);
@@ -64,19 +88,23 @@ const MofGenerator = ({ onResult, initialResult, disabled }) => {
       const response = await MofFetcher.analyze(cif, file.name);
       if (activeRequest.current !== request) return;
       if (!response?.mofid) {
+        restoreCurrent();
         setError(response?.error || 'The MOF service could not analyze this CIF file.');
         return;
       }
       persist({ ...response, filename: file.name }, file);
     } catch (e) {
-      if (activeRequest.current === request) setError(e?.message || 'MOFid conversion failed');
+      if (activeRequest.current === request) {
+        restoreCurrent();
+        setError(e?.message || 'MOFid conversion failed');
+      }
     } finally {
       if (activeRequest.current === request) {
         activeRequest.current = null;
         setSubmitting(false);
       }
     }
-  }, [disabled, hasMof, persist]);
+  }, [disabled, hasMof, persist, restoreCurrent]);
 
   const onDropAccepted = useCallback((acceptedFiles) => {
     const file = acceptedFiles?.[0];
@@ -93,22 +121,11 @@ const MofGenerator = ({ onResult, initialResult, disabled }) => {
   }, []);
 
   const dropDisabled = disabled || !hasMof;
+  const filename = selectedFile?.name || result?.filename;
+  const savedDownload = !submitting && result && storedCif;
 
   return (
     <div className="mof-generator position-relative">
-      {result && !disabled && (
-        <Button
-          variant="danger"
-          size="sm"
-          className="position-absolute top-0 end-0"
-          disabled={submitting}
-          onClick={handleClear}
-          aria-label="Clear MOF result"
-          title="Clear MOF result"
-        >
-          <i className="fa fa-trash-o" />
-        </Button>
-      )}
       <div className="text-muted small mb-3 pe-5 d-flex align-items-center gap-1">
         <span>Upload a CIF to generate a MOFid and MOFkey.</span>
         <OverlayTrigger
@@ -141,17 +158,39 @@ const MofGenerator = ({ onResult, initialResult, disabled }) => {
           {submitting ? (
             <span>
               <Spinner animation="border" size="sm" className="me-2" />
-              Processing
-              {filename ? ` ${filename}` : ''}
-              …
+              Processing…
             </span>
           ) : (
             <span>
-              {filename ? `${filename} - ` : ''}
               Drop a .cif file here, or click to upload
             </span>
           )}
         </Dropzone>
+      )}
+
+      {(selectedFile || result) && (
+        <div className="d-flex align-items-center justify-content-between gap-2 p-2 mb-3">
+          <div className="text-break">
+            {savedDownload || (selectedFile && (
+              <Button variant="link" className="p-0 text-start text-break" onClick={downloadSelectedFile}>
+                <i className="fa fa-download me-1" aria-hidden="true" />
+                {filename}
+              </Button>
+            ))}
+          </div>
+          {!disabled && (
+            <Button
+              variant="danger"
+              size="sm"
+              className="flex-shrink-0"
+              onClick={handleRemove}
+              aria-label="Remove CIF"
+              title="Remove CIF"
+            >
+              <i className="fa fa-trash-o" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       )}
 
       {error && (
@@ -173,12 +212,16 @@ MofGenerator.propTypes = {
     filename: PropTypes.string,
   }),
   disabled: PropTypes.bool,
+  initialFile: PropTypes.instanceOf(File),
+  storedCif: PropTypes.node,
 };
 
 MofGenerator.defaultProps = {
   onResult: null,
   initialResult: null,
   disabled: false,
+  initialFile: null,
+  storedCif: null,
 };
 
 export default MofGenerator;

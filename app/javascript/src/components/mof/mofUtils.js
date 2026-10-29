@@ -179,12 +179,14 @@ export const mofResultFromAnalysis = (result = {}) => {
 const findMofCifContainer = (sample) => (sample.container?.children || [])
   .find((child) => child.container_type === MOF_CIF_CONTAINER_TYPE && !child.is_deleted);
 
-// Drop the CIF only while it is unsaved. Saved CIFs are never deleted here (the
-// save path destroys deleted attachments), so earlier uploads stay as history.
-const dropUnsavedCif = (container, filename) => {
-  if (!filename) return;
-  container.attachments = container.attachments
-    .filter((attachment) => !(attachment.is_new && attachment.filename === filename));
+// The container holds only the CIF behind the current MOF result. An unsaved
+// CIF is dropped; a saved one is flagged so the save path destroys it.
+const dropUnsavedCifs = (container) => {
+  container.attachments = (container.attachments || []).filter((attachment) => !attachment.is_new);
+};
+
+const flagSavedCifs = (container, isDeleted) => {
+  container.attachments.forEach((attachment) => { attachment.is_deleted = isDeleted; });
 };
 
 const removeContainerIfEmpty = (sample, container) => {
@@ -194,12 +196,11 @@ const removeContainerIfEmpty = (sample, container) => {
 
 /**
  * Keep the uploaded CIF on the sample, in the MOF CIF container (created on
- * first use). An unsaved previous CIF is replaced; a saved one stays.
+ * first use). It replaces the previous CIF, saved or not, once the sample is saved.
  * @param {Sample} sample
  * @param {File} file
- * @param {string|null} previousFilename - filename of the CIF analyzed before
  */
-export const attachMofCif = (sample, file, previousFilename = null) => {
+export const attachMofCif = (sample, file) => {
   if (!sample.container) return;
   let container = findMofCifContainer(sample);
   if (!container) {
@@ -208,25 +209,32 @@ export const attachMofCif = (sample, file, previousFilename = null) => {
     container.name = MOF_CIF_CONTAINER_NAME;
     sample.container.children.push(container);
   }
-  dropUnsavedCif(container, previousFilename);
+  dropUnsavedCifs(container);
+  flagSavedCifs(container, true);
   container.attachments.push(Attachment.fromFile(file));
 };
 
 /**
- * Undo an unsaved CIF upload (Clear). A saved CIF stays for reference.
+ * Undo an unsaved CIF upload (Clear), or mark the saved CIF for removal on Save.
  * @param {Sample} sample
- * @param {string|null} filename - filename of the analyzed CIF
+ * @param {boolean} removeSaved - remove the saved CIF as well
  */
-export const detachMofCif = (sample, filename) => {
+export const detachMofCif = (sample, removeSaved = false) => {
   const container = findMofCifContainer(sample);
   if (!container) return;
-  dropUnsavedCif(container, filename);
+  dropUnsavedCifs(container);
+  flagSavedCifs(container, removeSaved);
   removeContainerIfEmpty(sample, container);
 };
 
+// Retain access to the selected file when an unsaved sample's panel is reopened.
+export const pendingMofCif = (sample, filename) => (findMofCifContainer(sample)?.attachments || [])
+  .find((attachment) => attachment.is_new && !attachment.is_deleted && attachment.filename === filename);
+
 /**
  * The saved CIF the current MOF result was generated from: the newest saved
- * attachment with that filename.
+ * attachment with that filename. None while a new CIF is waiting to be saved,
+ * since the current result then belongs to that upload.
  * @param {Sample} sample
  * @param {string|null} filename
  * @returns {Attachment|undefined}
@@ -234,7 +242,11 @@ export const detachMofCif = (sample, filename) => {
 export const savedMofCif = (sample, filename) => {
   const container = findMofCifContainer(sample);
   if (!container || !filename) return undefined;
-  return container.attachments
-    .filter((attachment) => !attachment.is_new && !attachment.is_deleted && attachment.filename === filename)
-    .pop();
+  const attachments = container.attachments || [];
+  if (attachments.some((attachment) => attachment.is_new && !attachment.is_deleted)) return undefined;
+  return attachments
+    .filter((attachment) => !attachment.is_deleted && attachment.filename === filename)
+    .reduce((newest, attachment) => (
+      !newest || Number(attachment.id) > Number(newest.id) ? attachment : newest
+    ), undefined);
 };

@@ -38,6 +38,22 @@ describe Entities::ContainerEntity do
       end
     end
 
+    context 'with a MOF CIF container entry' do
+      let(:container) do
+        create(:container, container_type: 'mof_cif').tap do |cif_container|
+          create(:attachment, attachable: cif_container, filename: 'cu-btc.cif')
+        end.reload
+      end
+
+      it 'returns its attachments and children' do
+        expect(grape_entity_as_hash).to include(
+          container_type: 'mof_cif',
+          attachments: [include(filename: 'cu-btc.cif')],
+          children: [],
+        )
+      end
+    end
+
     context 'when extended metadata attributes are input' do
       it 'returns the extended_metadata related attributes' do
         expect(grape_entity_as_hash[:extended_metadata]).to include(

@@ -11,8 +11,9 @@ module Entities
       :extended_metadata,
     )
 
+    # mof_cif holds a MOF sample's reference CIF directly, without a dataset.
     expose :attachments, using: 'Entities::AttachmentEntity', if: lambda { |object, _options|
-                                                                    object.container_type == 'dataset'
+                                                                    %w[dataset mof_cif].include?(object.container_type)
                                                                   }
     expose :code_log, using: 'Entities::CodeLogEntity', if: ->(object, _options) { object.container_type == 'analysis' }
     expose :children, using: 'Entities::ContainerEntity', unless: lambda { |object, _options|

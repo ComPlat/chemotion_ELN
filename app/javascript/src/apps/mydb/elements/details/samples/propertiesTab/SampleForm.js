@@ -24,7 +24,7 @@ import SampleDetailsComponents from 'src/apps/mydb/elements/details/samples/prop
 import MofGenerator from 'src/components/mof/MofGenerator';
 import MofDetails from 'src/components/mof/MofDetails';
 import {
-  attachMofCif, detachMofCif, mofResultFromAnalysis, resolveFragments, savedMofCif
+  attachMofCif, detachMofCif, mofResultFromAnalysis, pendingMofCif, resolveFragments, savedMofCif
 } from 'src/components/mof/mofUtils';
 import Sample from 'src/models/Sample';
 import Utils from 'src/utilities/Functions';
@@ -222,11 +222,12 @@ export default class SampleForm extends React.Component {
    * (SUR)MOF configuration (Format ID / Format Key / Topology / Catenation and
    * fragments are retrieved from the CIF output) and persists it onto
    * sample_details.mof, preserving any user-entered configuration flags.
-   * The CIF itself is kept for reference in the sample's MOF CIF container. A
-   * null result (Clear) removes the mof block and an unsaved CIF.
-   * @param {{ result: Object|null, file: File|null }} payload
+   * The CIF itself is kept for reference in the sample's MOF CIF container,
+   * replacing the previous one. A null result removes the mof block and an
+   * unsaved CIF; removeCif also marks the saved CIF for deletion on Save.
+   * @param {{ result: Object|null, file: File|null, removeCif?: boolean }} payload
    */
-  handleMofResult({ result, file }) {
+  handleMofResult({ result, file, removeCif = false }) {
     const { sample, handleSampleChanged } = this.props;
     this.mofAnalysisRequest = {};
     const nextDetails = { ...(sample.sample_details || {}) };
@@ -234,9 +235,9 @@ export default class SampleForm extends React.Component {
     const prev = sample.sample_details?.mof || {};
     if (!result) {
       delete nextDetails.mof;
-      detachMofCif(sample, prev.filename);
+      detachMofCif(sample, removeCif);
     } else {
-      if (file) attachMofCif(sample, file, prev.filename);
+      if (file) attachMofCif(sample, file);
       nextDetails.mof = {
         ...mofResultFromAnalysis(result),
         // keep configuration the user set that the CIF cannot provide
@@ -1509,18 +1510,14 @@ export default class SampleForm extends React.Component {
     if (!cif) return null;
 
     return (
-      <div className="small mb-3">
-        <span className="text-muted me-1">Stored CIF:</span>
-        <Button
-          variant="link"
-          size="sm"
-          className="p-0 align-baseline"
-          onClick={() => Utils.downloadFile({ contents: `/api/v1/attachments/${cif.id}`, name: cif.filename })}
-        >
-          <i className="fa fa-download me-1" aria-hidden="true" />
-          {cif.filename}
-        </Button>
-      </div>
+      <Button
+        variant="link"
+        className="p-0 text-start text-break"
+        onClick={() => Utils.downloadFile({ contents: `/api/v1/attachments/${cif.id}`, name: cif.filename })}
+      >
+        <i className="fa fa-download me-1" aria-hidden="true" />
+        {cif.filename}
+      </Button>
     );
   }
 
@@ -1686,9 +1683,10 @@ export default class SampleForm extends React.Component {
                 key={sample.id}
                 onResult={this.handleMofResult}
                 initialResult={sample.sample_details?.mof}
+                initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
                 disabled={!sample.can_update}
+                storedCif={this.mofCifDownload(sample)}
               />
-              {this.mofCifDownload(sample)}
               <MofDetails
                 mof={sample.sample_details?.mof}
                 onChange={this.handleMofDetailsChanged}
