@@ -9,7 +9,8 @@
 # {Usecases::Reactions::UpdateMaterials} reconciles the keys whenever it has (re)linked the materials:
 # keys are translated through its exact key map (a copy is sent keyed by the materials' preliminary ids),
 # keys of the source reaction (+origin+) are mapped by group position for copies, and what neither
-# resolves is dropped. {Usecases::Reactions::RepairVariationMaterialKeys} does the same for stored data.
+# resolves is dropped. {Usecases::Reactions::RepairVariationMaterialKeys} does the same for stored data,
+# following +origin+ back to the ancestor whose own materials the keys are.
 module ReactionVariationMaterialKeys
   extend ActiveSupport::Concern
 
@@ -49,46 +50,65 @@ module ReactionVariationMaterialKeys
     end
   end
 
+  # Material keys of the variations that are not among the reaction's own materials.
+  #
+  # @param own_keys [Hash{String => Array<String>}] the reaction's {#variation_material_keys}, when known
+  # @return [Array<String>] the stale keys, without duplicates
+  def stale_variation_material_keys(own_keys = variation_material_keys)
+    Array(variations).grep(Hash).flat_map do |variation|
+      MATERIAL_GROUPS.keys.flat_map do |group|
+        variation[group].is_a?(Hash) ? variation[group].keys.map(&:to_s) - own_keys[group] : []
+      end
+    end.uniq
+  end
+
   # Returns the variations with every material key pointing at one of the reaction's own materials.
   #
   # Per group, the reaction's own keys are kept first. Every other key is then (1) translated through
-  # +key_map+, or (2) when +origin_reaction+ is given, mapped to the reaction's material at the position
-  # the key's material holds in that reaction, provided both are the same molecule (or the same
-  # macromolecule for SBMM samples). A key that resolves to no free own key is dropped.
+  # +key_map+, or (2) when origin reactions are given, mapped to the reaction's material at the position
+  # the key's material holds in an origin reaction, provided both are the same molecule (or the same
+  # macromolecule for SBMM samples). Origin reactions are tried in the given order. A key that resolves
+  # to no free own key is dropped.
   #
   # @param key_map [Hash{String => Hash{String => String}}] group => client key => persisted key
-  # @param origin_reaction [Reaction, nil] the reaction this one was copied from, already access-checked
-  # @param on_drop [#call, nil] called with (group, key, entry) for each dropped key; logs a warning by default
+  # @param origin_reactions [Array<Reaction, nil>] the reactions this one was copied from, already
+  #   access-checked: the source of a copy, or the ancestors along +origin+, nearest first
+  # @param on_drop [#call] called with (group, key, entry) for each dropped key; logs a warning by default
   # @return [Array<Hash>] the reconciled variations (the receiver is not modified)
-  def reconcile_variation_material_keys(key_map: {}, origin_reaction: nil, on_drop: nil)
+  def reconcile_variation_material_keys(key_map: {}, origin_reactions: [], on_drop: method(:log_dropped_variation_key))
     current = variations
     return current if current.blank?
 
     own_keys = variation_material_keys
-    on_drop ||= ->(group, key, entry) { log_dropped_variation_key(group, key, entry) }
-    fallback = lazy_origin_material_key_map(origin_reaction, own_keys)
+    origins = origin_reactions.compact.reject { |origin| origin.id == id }
+    origin_maps = nil # computed once, when a key first needs it
+    candidates = lambda do |group, key|
+      origin_maps ||= origin_material_key_maps(origins, own_keys)
+      [key_map.dig(group, key), *origin_maps.map { |map| map.dig(group, key) }]
+    end
 
     current.map do |variation|
-      next variation unless variation.is_a?(Hash)
-
-      MATERIAL_GROUPS.keys.reduce(variation.dup) do |updated, group|
-        next updated unless updated[group].is_a?(Hash)
-
-        candidates = ->(key) { [key_map.dig(group, key), fallback.call(group)[key]] }
-        updated.merge(group => reconcile_variation_group(updated[group], group, own_keys[group], candidates, on_drop))
-      end
+      variation.is_a?(Hash) ? reconcile_variation(variation, own_keys, candidates, on_drop) : variation
     end
   end
 
   private
 
-  # @param candidates [#call] key => own keys it may map to, in order of preference
+  def reconcile_variation(variation, own_keys, candidates, on_drop)
+    MATERIAL_GROUPS.keys.reduce(variation.dup) do |updated, group|
+      next updated unless updated[group].is_a?(Hash)
+
+      updated.merge(group => reconcile_variation_group(updated[group], group, own_keys[group], candidates, on_drop))
+    end
+  end
+
+  # @param candidates [#call] (group, key) => own keys the key may map to, in order of preference
   def reconcile_variation_group(entries, group, own_keys, candidates, on_drop)
     entries = entries.transform_keys(&:to_s)
     # Own keys first, so a mapped stale key can never push out the reaction's current entry.
     reconciled = entries.slice(*own_keys)
     entries.except(*own_keys).each do |key, entry|
-      mapped = candidates.call(key).compact.find do |candidate|
+      mapped = candidates.call(group, key).compact.find do |candidate|
         own_keys.include?(candidate) && !reconciled.key?(candidate)
       end
       next reconciled[mapped] = entry if mapped
@@ -102,26 +122,21 @@ module ReactionVariationMaterialKeys
     Rails.logger.warn("Reaction #{id}: dropped variations #{group} key #{key} (#{entry.to_json.truncate(200)})")
   end
 
-  # Returns a lambda group => (source key => own key), computing the map only once, when first needed.
-  def lazy_origin_material_key_map(origin_reaction, own_keys)
-    return ->(_group) { {} } if origin_reaction.nil? || origin_reaction.id == id
-
-    map = nil
-    lambda do |group|
-      map ||= origin_material_key_map(origin_reaction, own_keys)
-      map.fetch(group, {})
-    end
-  end
-
-  # Maps the source reaction's material keys to the reaction's own, group by group, by position.
+  # Maps each origin reaction's material keys to the reaction's own, group by group, by position.
   # A pair is only kept when both are the same molecule (samples) or the same macromolecule (SBMM
   # samples); materials without either are never paired, so values can't reach an unrelated material.
   #
-  # @return [Hash{String => Hash{String => String}}] group => source key => own key
-  def origin_material_key_map(origin_reaction, own_keys)
-    source_keys = origin_reaction.variation_material_keys
-    identities = variation_key_identities(source_keys.values.flatten + own_keys.values.flatten)
-    MATERIAL_GROUPS.keys.index_with { |group| same_identity_pairs(source_keys[group], own_keys[group], identities) }
+  # @return [Array<Hash{String => Hash{String => String}}>] per origin: group => source key => own key
+  def origin_material_key_maps(origins, own_keys)
+    return [] if origins.empty?
+
+    source_keys = origins.map(&:variation_material_keys)
+    identities = variation_key_identities(
+      (source_keys.flat_map { |keys| keys.values.flatten } + own_keys.values.flatten).uniq,
+    )
+    source_keys.map do |keys|
+      MATERIAL_GROUPS.keys.index_with { |group| same_identity_pairs(keys[group], own_keys[group], identities) }
+    end
   end
 
   def same_identity_pairs(source_keys, own_keys, identities)

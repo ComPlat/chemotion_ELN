@@ -180,7 +180,7 @@ module Usecases
       # and drops keys of materials the reaction no longer has. See {ReactionVariationMaterialKeys}.
       def reconcile_variation_material_keys
         reconciled = @reaction.reconcile_variation_material_keys(
-          key_map: variation_key_map, origin_reaction: @origin_reaction,
+          key_map: variation_key_map, origin_reactions: [@origin_reaction],
         )
         @reaction.variations = reconciled unless reconciled == @reaction.variations
       end
