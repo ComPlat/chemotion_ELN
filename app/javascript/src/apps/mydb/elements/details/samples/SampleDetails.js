@@ -611,7 +611,6 @@ export default class SampleDetails extends React.Component {
     } else if (sample.isNew) {
       ElementActions.createSample(sample, closeView);
     } else {
-      // TODO: upate sample params
       sample.cleanBoilingMelting();
       ElementActions.updateSample(sample, closeView);
     }
