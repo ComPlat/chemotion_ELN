@@ -5,7 +5,8 @@
 # - copies still keyed by the source reaction's samples are remapped by group position (via +origin+).
 #   Copies of copies made before the copy re-keyed variations hold the keys of an earlier ancestor, so
 #   +origin+ is followed until the ancestors reached own every stale key (at most {MAX_ORIGIN_DEPTH}
-#   hops, stopping at a cycle or a missing reaction); keys are mapped from the nearest ancestor owning them;
+#   hops, stopping at a cycle or a missing reaction); keys are mapped from the nearest ancestor owning them,
+#   by position, else onto the one free own material of the same molecule;
 # - keys of materials removed while the Variations tab was not mounted are dropped.
 #
 # Run through +rake reactions:repair_variation_keys+ (dry run by default). Every remapped reaction and
@@ -58,7 +59,7 @@ module Usecases
         origins = origin_chain(reaction, stale_keys)
         reconciled = reaction.reconcile_variation_material_keys(
           origin_reactions: origins,
-          on_drop: ->(group, key, entry) { log_drop(reaction, group, key, entry) },
+          on_drop: ->(group, key, entry, reason) { log_drop(reaction, group, key, entry, reason) },
         )
         return if reconciled == reaction.variations
 
@@ -101,11 +102,12 @@ module Usecases
         Integer(origin['id'], exception: false) if origin.is_a?(Hash) && origin['id']
       end
 
-      def log_drop(reaction, group, key, entry)
-        @logger.info(
-          "Reaction #{reaction.id}: #{@apply ? 'drops' : 'would drop'} #{group} key #{key} " \
-          "(#{entry.to_json.truncate(200)})",
-        )
+      # A key without a free own material of its molecule was removed (+info+). An ambiguous key had
+      # several candidates, so it is logged as a +warn+ to review.
+      def log_drop(reaction, group, key, entry, reason)
+        message = "Reaction #{reaction.id}: #{@apply ? 'drops' : 'would drop'} #{group} key #{key} " \
+                  "[#{reason}] (#{entry.to_json.truncate(200)})"
+        reason == :ambiguous ? @logger.warn(message) : @logger.info(message)
       end
     end
   end

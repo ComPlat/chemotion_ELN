@@ -144,6 +144,21 @@ describe Usecases::Reactions::RepairVariationMaterialKeys do
       expect(logger).to have_received(:info).with(/Reaction #{reactions.last.id}: drops startingMaterials key/).twice
     end
 
+    it 'places a key whose position shifted on the same molecule, and warns about an ambiguous one' do
+      removed = [create(:molecule), create(:molecule)]
+      root, root_samples = origin_chain(1, molecules: removed + [molecule, other_molecule])
+      root_samples = root_samples.first
+      copy_of_copy, copy_samples = origin_chain(1, molecules: [molecule, other_molecule, other_molecule])
+      copy_of_copy.first.update_column(:origin, { 'id' => root.first.id }) # rubocop:disable Rails/SkipsModelValidations
+      store(copy_of_copy.first, keyed(root_samples[2..3]))
+
+      described_class.new(apply: true, logger: logger).execute!
+
+      expect(copy_of_copy.first.reload[:variations]).to eq(stored_variations(keyed([copy_samples.first.first])))
+      expect(logger).to have_received(:warn)
+        .with(/Reaction #{copy_of_copy.first.id}: drops startingMaterials key #{root_samples[3].id} \[ambiguous\]/)
+    end
+
     it 'skips reactions without stale keys' do
       reactions, samples = origin_chain(2)
       store(reactions.last, keyed(samples.last))
