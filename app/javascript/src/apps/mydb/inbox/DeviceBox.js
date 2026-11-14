@@ -185,7 +185,7 @@ export default class DeviceBox extends React.Component {
 
     checkedIds.forEach((checkedId) => {
       device_box.children.forEach((dataset) => {
-        // Deleting a dataset already deletes its attachments on the server.
+        // The container DELETE removes all its files; a separate request could delete files after a failed DELETE.
         if (checkedDeviceIds.includes(dataset.id)) return;
         const attachmentToDelete = dataset.attachments.find((attachment) => attachment.id === checkedId);
         if (attachmentToDelete) {
