@@ -77,16 +77,26 @@ export default class Sample extends Element {
     super(argsNew);
     if (args?._mixtureReactionContext) this.mixtureReactionContext = args._mixtureReactionContext;
     this.initializeMixtureAmountInputs();
-    if (this.isMixture() && this.sample_details?.reference_component_changed) {
-      // Old mol-stored mixtures used this snapshot to preserve their physical mass.
+  }
+
+  /** Settle legacy reference changes once the owning reaction's equivalent lock is known. */
+  normalizeLegacyMixtureAmount(reaction = this.belongTo || this._mixtureReactionContext) {
+    if (!this.isMixture() || !this.sample_details?.reference_component_changed) return false;
+
+    if (this.amount_unit === 'mol') {
+      // Linked samples opened from a list must wait for the reaction context lookup.
+      if (!reaction && this.isReactionLinked()) return false;
+
       const previousMass = this.sample_details.previous_amount_g;
-      if (this.amount_unit === 'mol' && Number.isFinite(previousMass) && previousMass >= 0) {
+      if (this.amount_value !== 0 && Number.isFinite(previousMass) && previousMass > 0
+        && !this.getLockReactionEquivColumn(reaction?.id)) {
         this.amount_value = previousMass;
         this.amount_unit = 'g';
       }
-      this.sample_details = { ...this.sample_details, reference_component_changed: false };
-      this.updateChecksum();
     }
+
+    this.sample_details = { ...this.sample_details, reference_component_changed: false };
+    return true;
   }
 
   /** Captures stored mixture input units and volumes before quantities normalize to grams. */
@@ -2387,8 +2397,10 @@ export default class Sample extends Element {
 
   serializeMaterial() {
     const params = this.serialize();
-    if (this.isMixture() && params.sample_details) {
+    if (this.isMixture() && params.sample_details
+      && (this.amount_unit !== 'mol' || !params.sample_details.reference_component_changed)) {
       // Reaction saves persist the settled basis, without changing the live editor state.
+      // Unresolved legacy mol values retain the flag until their reaction context is known.
       params.sample_details = { ...params.sample_details, reference_component_changed: false };
     }
     const extra_params = {
@@ -2590,6 +2602,7 @@ export default class Sample extends Element {
     this.components = components.sort((a, b) => a.position - b.position);
 
     if (this.isMixture() && this.hasComponents()) {
+      this.normalizeLegacyMixtureAmount();
       // Preserve loaded relative MWs: reaction children retain the stock's total mixture mass,
       // while their component amounts reflect the portion used. Recalculate only when the
       // editor derives total mass from those same component amounts in calculateTotalMixtureMass.
@@ -3386,6 +3399,8 @@ export default class Sample extends Element {
     }
 
     this.initializeSampleDetails();
+    this.normalizeLegacyMixtureAmount();
+    if (this.sample_details.reference_component_changed) return;
 
     const referenceComponent = this.reference_component;
 

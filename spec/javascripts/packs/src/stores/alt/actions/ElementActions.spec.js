@@ -5,6 +5,7 @@ import ElementActionDispatcher, { ElementActions } from 'src/stores/alt/actions/
 import SampleDetails from 'src/apps/mydb/elements/details/samples/SampleDetails';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
+import ComponentStore from 'src/stores/alt/stores/ComponentStore';
 import ReactionDetailsScheme from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionDetailsScheme';
 import { SampleComponent } from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleComponent';
 import SampleDetailsComponents from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleDetailsComponents';
@@ -84,6 +85,63 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
   });
 
   afterEach(() => { sandbox.restore(); });
+
+  [false, true].forEach((locked) => {
+    it(`normalizes a list-opened legacy mixture after resolving its actual reaction, lock=${locked}`, async () => {
+      sandbox.stub(ComponentStore, 'getState').returns({
+        lockReactionEquivColumnByReaction: { 101: locked, 999: !locked },
+      });
+      sandbox.stub(ElementStore, 'getState').returns({ selecteds: [] });
+      const data = {
+        id: 42, sample_type: 'Mixture', amountType: 'target', target_amount_value: 0.02, target_amount_unit: 'mol',
+        sample_details: { reference_component_changed: true, previous_amount_g: 10 },
+        tag: { taggable_data: {
+          reaction_id: 999,
+          resources: [{ resource_context_type: 'Reaction', resource_context_id: 101 }],
+        } },
+      };
+      const fetched = new Sample(data);
+      SamplesFetcher.fetchById.resolves(fetched);
+      const reaction = new Reaction({ id: 101, products: [data] });
+      const fetchReaction = sandbox.stub(ReactionsFetcher, 'fetchById').resolves(reaction);
+      const dispatch = sinon.spy();
+
+      await new ElementActions().fetchSampleById(42)(dispatch);
+
+      fetched.initialComponents([new Component({
+        id: 1, reference: true, equivalent: 1, relative_molecular_weight: 250,
+        amount_mol: locked ? 0.02 : 0.04,
+      })]);
+      sinon.assert.calledOnceWithExactly(fetchReaction, 101, { updateStores: false });
+      sinon.assert.calledOnceWithExactly(dispatch, fetched);
+      expect(fetched._mixtureReactionContext).toBe(reaction);
+      expect(fetched.amount_g).toBe(locked ? 5 : 10);
+      expect(fetched.sample_details.reference_component_changed).toBe(false);
+      expect(fetched.isPendingToSave).toBe(false);
+    });
+  });
+
+  it('keeps the legacy quantity unresolved when its linked reaction cannot be loaded', async () => {
+    sandbox.stub(ElementStore, 'getState').returns({ selecteds: [] });
+    const fetched = new Sample({
+      id: 42, sample_type: 'Mixture', amountType: 'target', target_amount_value: 0.02, target_amount_unit: 'mol',
+      sample_details: { reference_component_changed: true, previous_amount_g: 10 },
+      tag: { taggable_data: {
+        resources: [{ resource_context_type: 'Reaction', resource_context_id: 101 }],
+      } },
+    });
+    SamplesFetcher.fetchById.resolves(fetched);
+    sandbox.stub(ReactionsFetcher, 'fetchById').rejects(new Error('Reaction unavailable'));
+    const dispatch = sinon.spy();
+
+    await new ElementActions().fetchSampleById(42)(dispatch);
+
+    sinon.assert.calledOnceWithExactly(dispatch, fetched);
+    expect(fetched.amount_value).toBe(0.02);
+    expect(fetched.amount_unit).toBe('mol');
+    expect(fetched.sample_details.reference_component_changed).toBe(true);
+    expect(fetched.isPendingToSave).toBe(false);
+  });
 
   it('saves new mixture components before inserting the sample into an unsaved reaction', async () => {
     const { reaction, mixture } = build();

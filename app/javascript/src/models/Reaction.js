@@ -123,6 +123,21 @@ const highestUnitFromDuration = (d, threshold = 1.0) => {
 };
 
 export default class Reaction extends Element {
+  constructor(args) {
+    super(args);
+    let normalized = false;
+    this.samples.forEach((sample) => {
+      // Material setters run before the owning reaction (including its ID) is fully initialized.
+      if (sample.normalizeLegacyMixtureAmount(this)) {
+        sample.updateChecksum();
+        normalized = true;
+      }
+    });
+    if (normalized) {
+      this.updateChecksum();
+    }
+  }
+
   // reaction material types
   static STARTING_MATERIALS = 'starting_materials';
 

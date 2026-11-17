@@ -113,26 +113,103 @@ describe('Sample', async () => {
   });
 
   describe('legacy mixture reference state', () => {
-    ['g', 'mol', 'l'].forEach((unit) => {
-      [false, true].forEach((lock) => {
-        it(`clears the inherited flag without losing physical mass, unit=${unit}, lock=${lock}`, () => {
-          const details = { reference_component_changed: true, previous_amount_mol: 99, previous_amount_g: 10 };
-          const sample = new Sample({
-            sample_type: 'Mixture', amountType: 'target', density: 1, molarity_value: 0,
-            target_amount_unit: unit, target_amount_value: { g: 10, mol: 0.02, l: 0.01 }[unit],
-            sample_details: details,
+    const legacyData = (amountType, unit = 'mol', previousMass = 10, amount = { g: 10, mol: 0.02, l: 0.01 }[unit]) => ({
+      id: 42, sample_type: 'Mixture', amountType, density: 1, molarity_value: 0,
+      [`${amountType}_amount_unit`]: unit, [`${amountType}_amount_value`]: amount,
+      sample_details: { reference_component_changed: true, previous_amount_mol: 0.04, previous_amount_g: previousMass },
+    });
+    const referenceComponents = (amountMol = 0.04) => [new Component({
+      id: 1, position: 0, reference: true, equivalent: 1, relative_molecular_weight: 250, amount_mol: amountMol,
+    })];
+
+    [0, 10].forEach((previousMass) => {
+      it(`does not replace a stored molar quantity during construction, snapshot=${previousMass}`, () => {
+        const sample = new Sample(legacyData('target', 'mol', previousMass));
+        expect(sample.amount_unit).toBe('mol');
+        expect(sample.amount_value).toBe(0.02);
+        expect(sample.sample_details.reference_component_changed).toBe(true);
+        expect(sample.isPendingToSave).toBe(false);
+      });
+    });
+
+    ['target', 'real'].forEach((amountType) => {
+      ['g', 'mol', 'l'].forEach((unit) => {
+        [false, true].forEach((lock) => {
+          it(`normalizes ${amountType} with its actual reaction lock, unit=${unit}, lock=${lock}`, () => {
+            const state = ComponentStore.getState();
+            const stub = sinon.stub(ComponentStore, 'getState').returns({
+              ...state, lockReactionEquivColumnByReaction: { 101: lock, 999: !lock },
+            });
+            try {
+              const data = legacyData(amountType, unit);
+              data.tag = { taggable_data: { reaction_id: 999 } };
+              // Put id last to verify child initialization does not depend on payload key order.
+              const reaction = new Reaction({ products: [data], id: 101 });
+              const sample = reaction.products[0];
+              const expectedMass = unit === 'mol' && lock ? 5 : 10;
+              expect(reaction.isPendingToSave).toBe(false);
+              sample.initialComponents(referenceComponents(expectedMass / 250));
+
+              expect(sample.sample_details.reference_component_changed).toBe(false);
+              if (unit !== 'g') expect(sample.sample_details.reaction_amount_input_units[amountType]).toBe(unit);
+              expect(data.sample_details.reference_component_changed).toBe(true);
+              expect(sample.amount_g).toBeCloseTo(expectedMass, 12);
+              expect(sample.amount_mol).toBeCloseTo(expectedMass / 250, 12);
+              expect(sample.isPendingToSave).toBe(false);
+
+              const payload = sample.serializeMaterial();
+              // A settled quantity must survive reopening even if the UI lock changes.
+              stub.returns({ ...state, lockReactionEquivColumnByReaction: { 101: !lock } });
+              const reloadedReaction = new Reaction({ id: 101, products: [payload] });
+              const reloaded = reloadedReaction.products[0];
+              reloaded.initialComponents(payload.components.map(Component.deserializeData));
+              expect(reloaded.amount_g).toBeCloseTo(expectedMass, 12);
+              expect(reloaded.amount_mol).toBeCloseTo(expectedMass / 250, 12);
+              expect(reloaded.sample_details.reference_component_changed).toBe(false);
+              expect(reloaded.isPendingToSave).toBe(false);
+            } finally {
+              stub.restore();
+            }
           });
-          sample.getLockReactionEquivColumn = () => lock;
-          sample.initialComponents([new Component({
-            id: 1, position: 0, reference: true, relative_molecular_weight: 250, amount_mol: 0.04,
-          })]);
-          expect(sample.sample_details.reference_component_changed).toBe(false);
-          if (unit !== 'g') expect(sample.sample_details.reaction_amount_input_units.target).toBe(unit);
-          expect(details.reference_component_changed).toBe(true);
-          expect(sample.amount_g).toBeCloseTo(10, 12);
-          expect(sample.amount_mol).toBeCloseTo(0.04, 12);
-          expect(sample.isEdited).toBe(false);
         });
+      });
+
+      it(`keeps the current ${amountType} molar quantity when the previous mass is zero`, () => {
+        const sample = new Sample(legacyData(amountType, 'mol', 0));
+        sample.initialComponents(referenceComponents(0.02));
+
+        expect(sample.amount_value).toBe(0.02);
+        expect(sample.amount_unit).toBe('mol');
+        expect(sample.amount_g).toBe(5);
+        expect(sample.sample_details.reference_component_changed).toBe(false);
+        const payload = sample.serializeMaterial();
+        expect(payload[`${amountType}_amount_value`]).toBe(0.02);
+        expect(payload[`${amountType}_amount_unit`]).toBe('mol');
+        expect(sample.isPendingToSave).toBe(false);
+      });
+
+      it(`keeps an explicit zero ${amountType} quantity despite a positive previous mass`, () => {
+        const sample = new Sample(legacyData(amountType, 'mol', 10, 0));
+        sample.initialComponents(referenceComponents(0));
+
+        expect(sample.amount_value).toBe(0);
+        expect(sample.amount_g).toBe(0);
+        expect(sample.isPendingToSave).toBe(false);
+      });
+
+      it(`preserves unresolved ${amountType} data until the linked reaction is known`, () => {
+        const data = legacyData(amountType);
+        data.tag = { taggable_data: { resources: [{ resource_context_type: 'Reaction', resource_context_id: 101 }] } };
+        const sample = new Sample(data);
+        sample.initialComponents(referenceComponents());
+        sample.prepareMixtureForSave();
+
+        const payload = sample.serializeMaterial();
+        expect(payload[`${amountType}_amount_value`]).toBe(0.02);
+        expect(payload[`${amountType}_amount_unit`]).toBe('mol');
+        expect(payload.sample_details.reference_component_changed).toBe(true);
+        expect(sample.sample_details.reference_component_changed).toBe(true);
+        expect(sample.isPendingToSave).toBe(false);
       });
     });
 

@@ -69,6 +69,9 @@ const loadMixtureReactionContext = async (sample) => {
     reaction = linked.find((element) => element.products?.some((entry) => entry.id === sample.id)) || linked[0];
   }
   if (reaction) sample.mixtureReactionContext = reaction;
+  if (sample.normalizeLegacyMixtureAmount(reaction)) {
+    sample.updateChecksum();
+  }
 };
 
 const getPreservedMixtureSampleIds = (reaction) => {
