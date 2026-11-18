@@ -459,8 +459,8 @@ class ElementStore {
   handleFetchSampleById(result) {
     if (!this.state.currentElement || this.state.currentElement._checksum != result._checksum) {
       if (result.isMixture()) {
-        // Normalize embedded API components before rendering can change their shape and checksum.
-        if (result.hasComponents()) {
+        // An explicit array is already loaded, including []; only omitted components need fetching.
+        if (Array.isArray(result.components)) {
           const pendingToSave = result.isPendingToSave;
           result.initialComponents(result.components.map((component) => (
             component instanceof Component ? component : Component.deserializeData(component)
@@ -469,36 +469,37 @@ class ElementStore {
           if (result.hasFixedProductMass()) result.syncMixtureComponentAmounts();
           if (pendingToSave) result.changed = true;
           else result.updateChecksum();
-        }
-        ComponentsFetcher.fetchComponentsBySampleId(result.id)
-          .then(async (components) => {
-            const sampleComponents = components.map((component) => {
-              const { component_properties, ...rest } = component;
-              const sampleData = {
-                ...rest,
-                ...component_properties
-              };
-              return new Component(sampleData);
+        } else {
+          ComponentsFetcher.fetchComponentsBySampleId(result.id)
+            .then(async (components) => {
+              const sampleComponents = components.map((component) => {
+                const { component_properties, ...rest } = component;
+                const sampleData = {
+                  ...rest,
+                  ...component_properties
+                };
+                return new Component(sampleData);
+              });
+              // Reaction quantities or local edits may change while this fetch is in flight.
+              const pendingToSave = result.isPendingToSave;
+              await result.initialComponents(sampleComponents);
+              if (pendingToSave || result.hasFixedProductMass()) {
+                result.syncMixtureComponentAmounts();
+              }
+              if (pendingToSave) {
+                result.changed = true;
+              }
+              else {
+                result.updateChecksum();
+              }
+              if (this.state.currentElement === result) {
+                this.setState({ currentElement: result });
+              }
+            })
+            .catch((errorMessage) => {
+              console.log(errorMessage);
             });
-            // Reaction quantities or local edits may change while this fetch is in flight.
-            const pendingToSave = result.isPendingToSave;
-            await result.initialComponents(sampleComponents);
-            if (pendingToSave || result.hasFixedProductMass()) {
-              result.syncMixtureComponentAmounts();
-            }
-            if (pendingToSave) {
-              result.changed = true;
-            }
-            else {
-              result.updateChecksum();
-            }
-            if (this.state.currentElement === result) {
-              this.setState({ currentElement: result });
-            }
-          })
-          .catch((errorMessage) => {
-            console.log(errorMessage);
-          });
+        }
       }
       this.changeCurrentElement(result);
     }

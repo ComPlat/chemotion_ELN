@@ -978,9 +978,106 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
     });
   });
 
+  describe('sample-list component loading (S45)', () => {
+    [false, true].forEach((hydrated) => {
+      ['purity', 'remove'].forEach((edit) => {
+        it(`preserves component edits without a second load, hydrated=${hydrated}, edit=${edit}`, async () => {
+          const { mixture } = build();
+          const data = JSON.parse(JSON.stringify(mixture.serializeMaterial()));
+          const componentResponse = JSON.parse(JSON.stringify(data.components));
+          if (hydrated) data.components = data.components.map(Component.deserializeData);
+          const tab = new Sample(data);
+          const initialize = sandbox.spy(tab, 'initialComponents');
+          let resolveComponents;
+          const response = new Promise((resolve) => { resolveComponents = resolve; });
+          const fetchComponents = sandbox.stub(ComponentsFetcher, 'fetchComponentsBySampleId').returns(response);
+          sandbox.stub(UIStore, 'getState').returns({ currentCollection: {} });
+          const store = Object.create(ElementStore.StoreModel.prototype);
+          store.state = { selecteds: [], currentElement: null, refreshCoefficient: [] };
+          store.setState = (update) => { Object.assign(store.state, update); };
+
+          store.handleFetchSampleById(tab);
+
+          expect(tab.isPendingToSave).toBe(false);
+          expect(tab.components.every((component) => component instanceof Component)).toBe(true);
+          if (hydrated) expect(tab.components[0]).toBe(data.components[0]);
+          const openedComponents = tab.components;
+          const editedComponent = tab.components[1];
+          if (edit === 'purity') editedComponent.purity = 0.5;
+          else tab.components.splice(1, 1);
+          tab.changed = true;
+
+          // Before S45, this unnecessary response replaced the components and lost the edit.
+          resolveComponents(componentResponse);
+          await response;
+          await Promise.resolve();
+
+          const payload = tab.serializeMaterial();
+          if (edit === 'purity') {
+            expect(tab.components[1].purity).toBe(0.5);
+            expect(tab.components[1]).toBe(editedComponent);
+            expect(payload.components[1].component_properties.purity).toBe(0.5);
+          } else {
+            expect(tab.components.length).toBe(1);
+            expect(payload.components.map((component) => component.id)).toEqual([1]);
+          }
+          expect(tab.components).toBe(openedComponents);
+          expect(tab.isPendingToSave).toBe(true);
+          sinon.assert.calledOnce(initialize);
+          sinon.assert.notCalled(fetchComponents);
+        });
+      });
+    });
+
+    it('treats an explicit empty component array as loaded', () => {
+      const tab = new Sample({ id: 77, sample_type: 'Mixture', components: [] });
+      const initialize = sandbox.spy(tab, 'initialComponents');
+      const fetchComponents = sandbox.stub(ComponentsFetcher, 'fetchComponentsBySampleId').resolves([]);
+      sandbox.stub(UIStore, 'getState').returns({ currentCollection: {} });
+      const store = Object.create(ElementStore.StoreModel.prototype);
+      store.state = { selecteds: [], currentElement: null, refreshCoefficient: [] };
+      store.setState = (update) => { Object.assign(store.state, update); };
+
+      store.handleFetchSampleById(tab);
+
+      expect(tab.components).toEqual([]);
+      expect(tab.isPendingToSave).toBe(false);
+      expect(store.state.currentElement).toBe(tab);
+      sinon.assert.calledOnce(initialize);
+      sinon.assert.notCalled(fetchComponents);
+    });
+
+    [null, undefined].forEach((components) => {
+      it(`fetches components once when the embedded collection is ${components}`, async () => {
+        const { mixture } = build();
+        const data = JSON.parse(JSON.stringify(mixture.serializeMaterial()));
+        const componentResponse = data.components;
+        data.components = components;
+        const tab = new Sample(data);
+        const initialize = sandbox.spy(tab, 'initialComponents');
+        const response = Promise.resolve(componentResponse);
+        const fetchComponents = sandbox.stub(ComponentsFetcher, 'fetchComponentsBySampleId').returns(response);
+        sandbox.stub(UIStore, 'getState').returns({ currentCollection: {} });
+        const store = Object.create(ElementStore.StoreModel.prototype);
+        store.state = { selecteds: [], currentElement: null, refreshCoefficient: [] };
+        store.setState = (update) => { Object.assign(store.state, update); };
+
+        store.handleFetchSampleById(tab);
+        await response;
+        await Promise.resolve();
+
+        sinon.assert.calledOnceWithExactly(fetchComponents, tab.id);
+        sinon.assert.calledOnce(initialize);
+        expect(tab.components.map((component) => component.id)).toEqual([1, 2]);
+        expect(tab.components.every((component) => component instanceof Component)).toBe(true);
+        expect(tab.isPendingToSave).toBe(false);
+      });
+    });
+  });
+
   [false, true].forEach((embeddedComponents) => {
     [null, 'name', 'purity'].forEach((edit) => {
-      it(`keeps an untouched sample clean through its first render and component fetch, embedded=${embeddedComponents}, edit=${edit}`, async () => {
+      it(`preserves sample edits after opening, embedded=${embeddedComponents}, edit=${edit}`, async () => {
         const { mixture } = build();
         const data = JSON.parse(JSON.stringify(mixture.serializeMaterial()));
         if (!embeddedComponents) delete data.components;
@@ -994,7 +1091,7 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
         }));
         let resolveComponents;
         const response = new Promise((resolve) => { resolveComponents = resolve; });
-        sandbox.stub(ComponentsFetcher, 'fetchComponentsBySampleId').returns(response);
+        const fetchComponents = sandbox.stub(ComponentsFetcher, 'fetchComponentsBySampleId').returns(response);
         sandbox.stub(UIStore, 'getState').returns({ currentCollection: {} });
         const store = Object.create(ElementStore.StoreModel.prototype);
         store.state = { selecteds: [], currentElement: null, refreshCoefficient: [] };
@@ -1004,6 +1101,8 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
         store.handleFetchSampleById(tab);
         editor.render();
 
+        if (embeddedComponents) sinon.assert.notCalled(fetchComponents);
+        else sinon.assert.calledOnceWithExactly(fetchComponents, tab.id);
         expect(tab.isPendingToSave).toBe(false);
         expect(store.isDeletable(tab)).toBe(true);
         if (edit === 'name') tab.name = 'Name typed while loading';
@@ -1015,7 +1114,8 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
 
         expect(tab.isPendingToSave).toBe(edit !== null);
         expect(store.isDeletable(tab)).toBe(edit === null);
-        expect(tab.changed).toBe(edit !== null);
+        // Name edits are tracked by the checksum; an explicit dirty flag must also survive.
+        if (edit === 'purity') expect(tab.changed).toBe(true);
         expect(tab.amount_g).toBeCloseTo(massG, 12);
         expect(tab.components[0].amount_mol).toBeCloseTo(0.006, 12);
         expect(tab.components[1].amount_mol).toBeCloseTo(0.012, 12);
