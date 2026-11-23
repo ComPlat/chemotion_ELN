@@ -580,6 +580,46 @@ describe('Sample', async () => {
       sample.molecule = null;
       expect(sample.svgPath).toBe('');
     });
+
+    // The molecule svg can show another drawing: samples with the same molecule share it.
+    it('does not show the molecule svg for a drawing with shapes', () => {
+      const sample = new Sample();
+      sample.molfile = 'M  END\n> <PolymersList>\n0/95/1.00-1.00\n$$$$\n';
+      sample.molecule = { molecule_svg_file: 'molecule.svg' };
+      expect(sample.svgPath).toBe('/images/wild_card/no_image_180.svg');
+    });
+
+    it('shows the molecule svg when the list of shapes is empty', () => {
+      const svgPaths = ['\n$$$$\n', '> <TextNode>\n> </TextNode>\n$$$$\n', '', 'M  END\n'].map((rest) => {
+        const sample = new Sample();
+        sample.molfile = `M  END\n> <PolymersList>\n${rest}`;
+        sample.molecule = { molecule_svg_file: 'molecule.svg' };
+        return sample.svgPath;
+      });
+      expect(svgPaths).toEqual(Array(4).fill('/images/molecules/molecule.svg'));
+    });
+  });
+
+  describe('Sample.molecule', () => {
+    const withSvg = (molecule) => {
+      const sample = new Sample();
+      sample.sample_svg_file = 'old.svg';
+      sample.molecule = molecule;
+      return sample.sample_svg_file;
+    };
+
+    it('takes over a new picture', () => {
+      expect(withSvg({ id: 1, temp_svg: 'TMPFILE1.svg' })).toBe('TMPFILE1.svg');
+    });
+
+    it('removes the old picture when the server has none for the new drawing', () => {
+      expect(withSvg({ id: 1, temp_svg: '' })).toBe(null);
+    });
+
+    it('keeps the picture when the molecule says nothing about it', () => {
+      expect([withSvg({ id: 1 }), withSvg({ id: 1, temp_svg: null }), withSvg(null)])
+        .toEqual(['old.svg', 'old.svg', 'old.svg']);
+    });
   });
 
   describe('Sample.deleteMixtureComponent()', () => {

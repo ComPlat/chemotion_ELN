@@ -103,6 +103,18 @@ describe Chemotion::UserAPI do
     it 'never lists ketcherEditor' do
       expect(parsed_json_response['matrices'].pluck('name')).not_to include('ketcherEditor')
     end
+
+    context 'with the surface chemistry editor' do
+      before do
+        create(:matrice, name: 'surfaceChemistryEditor', enabled: true, configs: { editor: 'surfaceChemistry' })
+        user.reload
+        get '/api/v1/users/list_editors'
+      end
+
+      it 'lists it next to ketcher when enabled' do
+        expect(parsed_json_response['matrices'].pluck('name')).to eq(%w[ketcherEditor surfaceChemistryEditor])
+      end
+    end
   end
 
   describe 'GET /api/v1/users/omniauth_providers' do

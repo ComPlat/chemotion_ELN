@@ -477,7 +477,8 @@ class Reaction < ApplicationRecord
   def scheme_material_svg_paths(resource, prop)
     public_send(resource).includes(sample: :molecule).map do |reactions_sample|
       sample = reactions_sample.sample
-      params = [sample.get_svg_path]
+      # A sample without a picture is shown by its name.
+      params = [sample.get_svg_path || sample.svg_text_path]
       params[0] = sample.svg_text_path if reactions_sample.show_label
       params.append(yield_amount(sample.id)) if prop == :products
       params

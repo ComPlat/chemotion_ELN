@@ -343,5 +343,27 @@ describe 'Polymer Surface Chemistry' do
         expect(File.read(svg_path)).to include('<svg')
       end
     end
+
+    # A molecule does not keep the PolymersList, so the sample needs the molfile itself.
+    context 'when the sample has shapes' do
+      let(:shape_sample) { create(:sample, creator: user, molecule: polymer_molecule, molfile: POLYMER_SINGLE_MOLFILE) }
+      let(:composed_svg) { '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><image/></svg>' }
+
+      after do
+        name = shape_sample.sample_svg_file
+        FileUtils.rm_f(Rails.public_path.join('images', 'samples', name)) if name
+      end
+
+      it 'stores the picture from the composer' do
+        allow(Chemotion::SurfaceSvgComposer).to receive(:render).and_return(composed_svg)
+        svg_path = Rails.public_path.join('images', 'samples', shape_sample.sample_svg_file.to_s)
+        expect(File.read(svg_path)).to include('<image')
+      end
+
+      it 'stores no picture when the composer cannot draw one' do
+        allow(Chemotion::SurfaceSvgComposer).to receive(:render).and_return(nil)
+        expect(shape_sample.sample_svg_file).to be_nil
+      end
+    end
   end
 end

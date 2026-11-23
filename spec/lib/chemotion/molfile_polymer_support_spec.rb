@@ -151,6 +151,12 @@ RSpec.describe Chemotion::MolfilePolymerSupport do
       expect(described_class.polymers_list_payload(molfile)).to eq('0')
     end
 
+    it 'stops at the property lines that follow the list' do
+      molfile = "#{legacy_ctab_head}> <PolymersList>\n0\nM  CHG  1   2   1\nM  END\n\n$$$$\n"
+
+      expect(described_class.polymers_list_payload(molfile)).to eq('0')
+    end
+
     it 'keeps every index of a multi-index legacy block (sample 13210 shape)' do
       molfile = "#{legacy_ctab_head}> <PolymersList>\n0 10 12\nM  END\n\n$$$$\n"
 
