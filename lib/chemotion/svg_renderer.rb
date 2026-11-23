@@ -38,7 +38,7 @@ module Chemotion
       # Use cleaned_struct only for rendering (Indigo/Ketcher/OpenBabel may not handle > <PolymersList>). The full struct is passed to finalize_svg for injection.
       render_struct = polymer_data[:cleaned_struct]
       is_v3000 = molfile_v3000?(struct)
-      chain = service_chain(service, has_polymer, is_v3000: is_v3000)
+      chain = service_chain(service)
       indigo_options = has_polymer ? { scale_factor: 90, label_font_size: 5 } : {}
 
       chain.each do |name|
@@ -55,7 +55,8 @@ module Chemotion
                        end
         if rendered_svg.present?
           # Pass full struct (with PolymersList) to finalize_svg so inject_polymer_shapes can run; polymer_data was parsed from this full struct.
-          return finalize_svg(rendered_svg, struct, polymer_data)
+          finalized = finalize_svg(rendered_svg, struct, polymer_data)
+          return inject_service_title(finalized, name)
         end
       end
 
@@ -65,12 +66,9 @@ module Chemotion
     end
 
     # Returns the ordered list of service names to try (e.g. %i[indigo ketcher open_babel]).
-    # When service is nil: if the molfile has an actual PolymersList payload use Indigo first,
-    # else Ketcher first; then fallback to OpenBabel.
-    #
-    # @param has_polymer [Boolean] from {.render_svg_from_molfile}'s has_polymer_list? check --
-    #   NOT raw tag presence, which Ketcher also emits (empty) for ordinary structures.
-    def self.service_chain(service, has_polymer, is_v3000: false)
+    # Indigo is always tried first; Ketcher and OpenBabel are fallbacks.
+    # Explicit :ketcher or :open_babel service overrides bypass Indigo.
+    def self.service_chain(service)
       case service.to_s.presence&.downcase
       when 'indigo'
         %i[indigo ketcher open_babel]
@@ -79,10 +77,9 @@ module Chemotion
       when 'open_babel'
         %i[open_babel]
       else
-        # V3000 → Indigo first (Ketcher internally converts V3000→V2000, losing stereogroups)
-        # Real PolymersList payload → Indigo first
-        # Default → Ketcher first
-        (is_v3000 || has_polymer) ? %i[indigo ketcher open_babel] : %i[ketcher open_babel]
+        # Indigo is the primary renderer for all structures.
+        # Ketcher and OpenBabel remain as fallbacks.
+        %i[indigo ketcher open_babel]
       end
     end
 
@@ -190,6 +187,32 @@ module Chemotion
     rescue StandardError => e
       Rails.logger.error("KetcherService exception: #{e.message}")
       nil
+    end
+
+    # Injects a <title> element into the SVG root so hovering shows which service rendered it.
+    # OpenBabel already includes its own title; only Indigo and Ketcher need one added.
+    SERVICE_TITLES = {
+      indigo: 'Indigo depiction',
+      ketcher: 'Ketcher depiction',
+    }.freeze
+
+    def self.inject_service_title(svg, service_name)
+      return svg if svg.blank?
+
+      label = SERVICE_TITLES[service_name]
+      return svg unless label
+
+      doc = Nokogiri::XML(svg)
+      root = doc.xpath('//*[local-name()="svg"]').first
+      return svg unless root
+
+      root.children.select { |n| n.element? && n.name.casecmp('title').zero? }.each(&:remove)
+      title = Nokogiri::XML::Node.new('title', doc)
+      title.content = label
+      root.prepend_child(title)
+      doc.to_xml
+    rescue StandardError
+      svg
     end
 
     # Attempts to render SVG using OpenBabelService

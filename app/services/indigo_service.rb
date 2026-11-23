@@ -17,12 +17,14 @@ require 'base64'
 # @attr [String] output_format The desired output format (default: 'image/svg+xml')
 # @attr [Hash] options Additional rendering options
 #
+# rubocop:disable Metrics/ClassLength
 class IndigoService
   ARIAL_COMPATIBLE_FONT = begin
     path = Rails.root.join('app/assets/fonts/arial.ttf')
     encoded = Base64.strict_encode64(File.binread(path))
     [{ name: 'Arial', data: encoded }].to_json
   rescue StandardError
+    Rails.logger.warn("IndigoService: arial.ttf not found at #{Rails.root.join('app/assets/fonts/arial.ttf')}, font embedding disabled")
     nil
   end
 
@@ -45,6 +47,7 @@ class IndigoService
     unit = 'px'
     @options = {
       'render-coloring' => false,
+      'render-stereo-style' => 'ext',
       # font
       'render-font-size' => label_font_size,
       'render-font-size-sub' => sub_font_size,
@@ -59,7 +62,7 @@ class IndigoService
       'render-font-size-sub-unit' => unit,
       'render-hash-spacing' => 1.5,
       # others
-      'render-margins' => '0,0',
+      'render-margins' => '8,8',
     }.tap { |o| o['render-fonts'] = ARIAL_COMPATIBLE_FONT if ARIAL_COMPATIBLE_FONT }
     @service_url = Rails.configuration.indigo_service.indigo_service_url
   end
@@ -131,16 +134,19 @@ class IndigoService
     struct = rescale_pixel_coords(struct) if pixel_scale_coords?(struct)
     struct = request_2d_layout(struct) if needs_2d_layout?(struct)
 
-    response = make_request('POST', "#{@service_url}v2/indigo/convert", {
+    convert_opts = {
       headers: { 'Content-Type': 'application/json' },
       body: { struct: struct, output_format: 'chemical/x-mdl-molfile' }.to_json,
-    })
+    }
+    response = make_request('POST', "#{@service_url}v2/indigo/convert", convert_opts)
     return nil unless response&.success? && response.body.present?
 
     JSON.parse(response.body)['struct'].presence
   rescue JSON::ParserError
     nil
   end
+
+  KETCHER_PIXEL_BOND_LENGTH = 32.0
 
   private
 
@@ -197,7 +203,6 @@ class IndigoService
   # Rescales atom coords from pixel-scale (Ketcher legacy ~32px/bond) to
   # standard Å-scale (~1 Å/bond), centred at the origin, preserving orientation.
   # Handles both V2000 (fixed-width columns) and V3000 (space-separated fields).
-  KETCHER_PIXEL_BOND_LENGTH = 32.0
   def rescale_pixel_coords(molfile_string)
     if molfile_string.include?('V3000')
       rescale_pixel_coords_v3000(molfile_string)
@@ -206,8 +211,10 @@ class IndigoService
     end
   end
 
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def rescale_pixel_coords_v2000(molfile_string)
-    counts_match = molfile_string.match(/^\s*(\d+)\s+\d+\s+.*V2000/)
+    counts_line = molfile_string.each_line.find { |l| l.include?('V2000') }
+    counts_match = counts_line&.match(/^\s*(\d+)\s+\d+/)
     return molfile_string unless counts_match
 
     atom_count = counts_match[1].to_i
@@ -228,12 +235,14 @@ class IndigoService
       x = (line[0, 10].to_f - cx) * scale
       y = (line[10, 10].to_f - cy) * scale
       z = line[20, 10].to_f
-      format('%10.4f%10.4f%10.4f', x, y, z) + line[30..]
+      "#{format('%<x>10.4f', x: x)}#{format('%<y>10.4f', y: y)}#{format('%<z>10.4f', z: z)}#{line[30..]}"
     end
 
     molfile_string[0...atom_block_start] + scaled_lines.join + rest
   end
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def rescale_pixel_coords_v3000(molfile_string)
     atom_lines_with_idx = []
     in_atom_block = false
@@ -259,24 +268,26 @@ class IndigoService
     scale = 1.0 / KETCHER_PIXEL_BOND_LENGTH
 
     scaled_by_line_idx = atom_lines_with_idx.to_h do |idx, parts|
-      x = format('%.4f', (parts[4].to_f - cx) * scale)
-      y = format('%.4f', (parts[5].to_f - cy) * scale)
+      x = format('%<val>.4f', val: (parts[4].to_f - cx) * scale)
+      y = format('%<val>.4f', val: (parts[5].to_f - cy) * scale)
       new_parts = parts.dup
       new_parts[4] = x
       new_parts[5] = y
-      [idx, new_parts.join(' ') + "\n"]
+      [idx, "#{new_parts.join(' ')}\n"]
     end
 
     molfile_string.each_line.with_index.map do |line, idx|
       scaled_by_line_idx[idx] || line
     end.join
   end
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
   # Returns true when the molfile has coordinates Indigo cannot render correctly as-is:
   #   - non-zero Z (3D structure, e.g. WATER from QM geometry)
   #   - stacked atoms sharing XY coords (R-group templates, e.g. multiple_R.mol)
   #   - 3D-projection bond distances > 2 Å (e.g. cubane drawn as 3D projection)
   # Pixel-scale coords are handled separately by pixel_scale_coords? + rescale_pixel_coords.
+  # rubocop:disable Metrics/CyclomaticComplexity
   def needs_2d_layout?(molfile_string)
     return false if molfile_string.blank?
 
@@ -296,6 +307,7 @@ class IndigoService
 
     false
   end
+  # rubocop:enable Metrics/CyclomaticComplexity
 
   # Returns true if any bond spans more than 2 Å. Handles V2000 and V3000.
   # Non-bonded atoms can be close in 3D projections, so we check bonded pairs.
@@ -309,8 +321,10 @@ class IndigoService
     end
   end
 
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def any_long_bond_v2000?(molfile_string, coords)
-    counts_match = molfile_string.match(/^\s*(\d+)\s+(\d+)\s+.*V2000/)
+    counts_line = molfile_string.each_line.find { |l| l.include?('V2000') }
+    counts_match = counts_line&.match(/^\s*(\d+)\s+(\d+)/)
     return false unless counts_match
 
     atom_count = counts_match[1].to_i
@@ -331,10 +345,12 @@ class IndigoService
 
       x1, y1 = coords[a1]
       x2, y2 = coords[a2]
-      (x2 - x1)**2 + (y2 - y1)**2 > 4.0
+      ((x2 - x1)**2 + (y2 - y1)**2) > 4.0
     end
   end
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def any_long_bond_v3000?(molfile_string, coords)
     in_bond_block = false
     molfile_string.each_line.any? do |line|
@@ -355,17 +371,20 @@ class IndigoService
 
       x1, y1 = coords[a1]
       x2, y2 = coords[a2]
-      (x2 - x1)**2 + (y2 - y1)**2 > 4.0
+      ((x2 - x1)**2 + (y2 - y1)**2) > 4.0
     end
   end
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
   # Calls Indigo's layout endpoint to generate clean 2D coordinates.
   # Falls back to the original struct on any error.
+  # rubocop:disable Metrics/CyclomaticComplexity
   def request_2d_layout(struct)
-    response = make_request('POST', "#{@service_url}v2/indigo/layout", {
+    opts = {
       headers: { 'Content-Type': 'application/json' },
       body: { struct: struct, output_format: 'chemical/x-mdl-molfile' }.to_json,
-    })
+    }
+    response = make_request('POST', "#{@service_url}v2/indigo/layout", opts)
     return struct unless response&.success? && response.body.present?
 
     parsed = JSON.parse(response.body)
@@ -379,6 +398,7 @@ class IndigoService
   rescue JSON::ParserError
     struct
   end
+  # rubocop:enable Metrics/CyclomaticComplexity
 
   # Extracts [x, y, z] float triples from V2000 or V3000 atom blocks.
   def extract_atom_coords(molfile_string)
@@ -392,7 +412,8 @@ class IndigoService
   end
 
   def extract_v2000_coords(molfile_string)
-    counts_match = molfile_string.match(/^\s*(\d+)\s+\d+\s+.*V2000/)
+    counts_line = molfile_string.each_line.find { |l| l.include?('V2000') }
+    counts_match = counts_line&.match(/^\s*(\d+)\s+\d+/)
     return [] unless counts_match
 
     atom_count = counts_match[1].to_i
@@ -474,3 +495,4 @@ class IndigoService
     Rails.logger.error("IndigoService Error: #{message}, Method: #{method}, URL: #{url}")
   end
 end
+# rubocop:enable Metrics/ClassLength

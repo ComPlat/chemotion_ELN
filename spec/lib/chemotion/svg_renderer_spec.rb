@@ -573,25 +573,46 @@ RSpec.describe Chemotion::SvgRenderer do
   end
 
   describe '.service_chain' do
-    it 'routes V3000 to Indigo first regardless of explicit service' do
-      expect(described_class.service_chain(nil, false, is_v3000: true)).to eq(%i[indigo ketcher open_babel])
-      expect(described_class.service_chain('ketcher', false, is_v3000: true)).to eq(%i[ketcher open_babel])
+    it 'uses Indigo first for all structures by default' do
+      expect(described_class.service_chain(nil)).to eq(%i[indigo ketcher open_babel])
     end
 
-    it 'routes V2000 non-polymer to Ketcher first' do
-      expect(described_class.service_chain(nil, false, is_v3000: false)).to eq(%i[ketcher open_babel])
+    it 'respects explicit ketcher service override' do
+      expect(described_class.service_chain('ketcher')).to eq(%i[ketcher open_babel])
     end
 
-    it 'routes polymer to Indigo first' do
-      expect(described_class.service_chain(nil, true, is_v3000: false)).to eq(%i[indigo ketcher open_babel])
+    it 'respects explicit indigo service override' do
+      expect(described_class.service_chain('indigo')).to eq(%i[indigo ketcher open_babel])
     end
 
-    it 'respects explicit indigo service' do
-      expect(described_class.service_chain('indigo', false, is_v3000: false)).to eq(%i[indigo ketcher open_babel])
+    it 'respects explicit open_babel service override' do
+      expect(described_class.service_chain('open_babel')).to eq(%i[open_babel])
+    end
+  end
+
+  describe '.inject_service_title' do
+    let(:svg_no_title) { '<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>' }
+    let(:svg_with_title) { '<svg xmlns="http://www.w3.org/2000/svg"><title>Old Title</title><g/></svg>' }
+
+    it 'inserts a title element for known service names' do
+      result = described_class.inject_service_title(svg_no_title, :indigo)
+      expect(result).to include('<title>Indigo depiction</title>')
     end
 
-    it 'respects explicit open_babel service' do
-      expect(described_class.service_chain('open_babel', false, is_v3000: false)).to eq(%i[open_babel])
+    it 'replaces an existing title element' do
+      result = described_class.inject_service_title(svg_with_title, :ketcher)
+      expect(result).to include('<title>Ketcher depiction</title>')
+      expect(result).not_to include('Old Title')
+    end
+
+    it 'returns the original SVG unchanged for an unknown service name' do
+      result = described_class.inject_service_title(svg_no_title, :unknown)
+      expect(result).to eq(svg_no_title)
+    end
+
+    it 'returns the original SVG unchanged when input is blank' do
+      expect(described_class.inject_service_title('', :indigo)).to eq('')
+      expect(described_class.inject_service_title(nil, :indigo)).to eq(nil)
     end
   end
 

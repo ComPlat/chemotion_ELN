@@ -231,9 +231,12 @@ module Chemotion
       desc 'Look up or create a molecule from a molfile, returning its attributes and a rendered SVG'
       params do
         requires :molfile, type: String, desc: 'MDL molfile (V2000 or V3000)'
-        optional :svg_file, type: String, desc: 'Pre-rendered SVG from the editor; used only when editor is EPAM Ketcher'
+        optional :svg_file, type: String,
+                            desc: 'Pre-rendered SVG from the editor; used only when editor is EPAM Ketcher'
         optional :editor, type: String, desc: 'Editor identifier'
-        optional :decoupled, type: Boolean, desc: 'When true, returns a dummy molecule instead of looking up by structure', default: false
+        optional :decoupled, type: Boolean,
+                             desc: 'When true, returns a dummy molecule instead of looking up by structure',
+                             default: false
       end
       post do
         molfile = params[:molfile]
@@ -251,7 +254,8 @@ module Chemotion
                         cleaned = KetcherService::SVGProcessor.clean_and_trim_svg(client_svg) || client_svg
                         SVG::Processor.new.structure_svg('ketcher_epam', cleaned, svg_digest, true)
                       else
-                        svg = Molecule.svg_reprocess(nil, molfile)
+                        svc = Chemotion::MolfilePolymerSupport.has_polymer_content?(molfile) ? 'indigo' : nil
+                        svg = Molecule.svg_reprocess(nil, molfile, service: svc)
                         return error!('Failed to generate SVG from molfile', 422) if svg.blank?
 
                         SVG::Processor.new.structure_svg('ketcher', svg, svg_digest, true)

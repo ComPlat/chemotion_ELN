@@ -104,7 +104,6 @@ RSpec.describe IndigoService do
 
     context 'when Indigo convert succeeds' do
       it 'returns a V2000 molfile string' do
-        stub_request(:post, "#{service_url}v2/indigo/render").to_return(status: 200, body: valid_svg)
         stub_request(:post, "#{service_url}v2/indigo/convert")
           .to_return(status: 200, body: { struct: "V2000 molfile\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n" }.to_json,
                      headers: { 'Content-Type' => 'application/json' })
@@ -116,7 +115,6 @@ RSpec.describe IndigoService do
 
     context 'when Indigo convert fails' do
       it 'returns nil' do
-        stub_request(:post, "#{service_url}v2/indigo/render").to_return(status: 200, body: valid_svg)
         stub_request(:post, "#{service_url}v2/indigo/convert")
           .to_return(status: 400, body: '{"error":"bad struct"}')
 

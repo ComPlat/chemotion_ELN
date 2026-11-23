@@ -26,13 +26,12 @@ module ReactionRinchi
     Rinchi.convert(rcts, prds, agts)
   end
 
+  # rubocop:disable Metrics/CyclomaticComplexity
   def retrieve_molfiles
     mole_molfile_or_no = ->(x) {
       mf = x.molecule_molfile || no_structure
       version = x.molecule&.molfile_version
-      if version =~ /^(V[23]000).*T9/
-        mf = Chemotion::OpenBabelService.mofile_clear_coord_bonds(mf, $1)
-      end
+      mf = Chemotion::OpenBabelService.mofile_clear_coord_bonds(mf, $1) if version =~ /^(V[23]000).*T9/
       mf
     }
     mols_rcts = starting_materials.map(&mole_molfile_or_no)
@@ -42,6 +41,7 @@ module ReactionRinchi
 
     [mols_rcts, mols_prds, (mols_agts + mols_sols)]
   end
+  # rubocop:enable Metrics/CyclomaticComplexity
 
   def no_structure
     <<~MOLFILE
