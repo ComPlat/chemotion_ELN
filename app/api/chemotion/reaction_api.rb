@@ -264,7 +264,6 @@ module Chemotion
 
             reaction.update!(attributes.merge(updated_at: Time.current))
             reaction_vessel_size = attributes[:vessel_size]
-            # Also drops variations keys of materials removed in this update (ReactionVariationMaterialKeys).
             reaction = Usecases::Reactions::UpdateMaterials.new(
               reaction, materials,
               current_user,
@@ -382,7 +381,6 @@ module Chemotion
               prod
             end
           end
-          # Also points a copy's variations keys at the saved materials (ReactionVariationMaterialKeys).
           Usecases::Reactions::UpdateMaterials.new(
             reaction,
             materials,
