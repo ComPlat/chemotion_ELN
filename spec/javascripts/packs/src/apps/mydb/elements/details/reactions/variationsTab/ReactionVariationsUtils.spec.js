@@ -207,6 +207,59 @@ describe('ReactionVariationsUtils', () => {
         .toBeCloseTo(product.amount_mol / reference.amount_mol / stoichiometryCoeff, 9);
     });
 
+    // A product whose amount was never edited in the scheme tab has no yield yet; its rows have amounts.
+    it('works out the yield of a product whose parent has none', () => {
+      reaction.products[0].equivalent = undefined;
+      const variationReaction = makeVariationReaction(reaction, {});
+      const [reference] = variationReaction.starting_materials;
+      const [product] = variationReaction.products;
+      const stoichiometryCoeff = (product.coefficient || 1) / (reference.coefficient || 1);
+
+      expect(product.equivalent)
+        .toBeCloseTo(Math.min(1, product.amount_mol / reference.amount_mol / stoichiometryCoeff), 9);
+    });
+
+    it('works out the missing yields of the parent, which its rows then inherit', () => {
+      reaction.products.forEach((product) => { product.equivalent = null; });
+      reaction.variations = [{
+        id: 'row', idx: 0, group: [0, 0], analyses: [], notes: '', data: { id: 'row-reaction' },
+      }];
+
+      const [row] = convertVariationDatasetToInternalVariations(reaction);
+
+      reaction.products.forEach((product, index) => {
+        expect(Number.isFinite(product.equivalent)).toBe(true);
+        expect(row.data.products[index].equivalent).toBe(product.equivalent);
+      });
+      expect(reaction.variations[0].data._products).toBe(undefined);
+    });
+
+    // E.g. 0, stored while the reference had no amount yet; a row that changed nothing inherited it.
+    it('replaces a stale yield of the parent, also in the rows that changed nothing', () => {
+      reaction.products[0].equivalent = 0;
+      reaction.variations = [{
+        id: 'row', idx: 0, group: [0, 0], analyses: [], notes: '', data: { id: 'row-reaction' },
+      }];
+
+      const [row] = convertVariationDatasetToInternalVariations(reaction);
+      const [product] = reaction.products;
+
+      expect(product.equivalent).toBeGreaterThan(0);
+      expect(row.data.products[0].equivalent).toBe(product.equivalent);
+      expect(reaction.variations[0].data._products).toBe(undefined);
+    });
+
+    it('leaves an equivalent the parent has alone', () => {
+      reaction.starting_materials[1].equivalent = 0.123;
+      reaction.variations = [{
+        id: 'row', idx: 0, group: [0, 0], analyses: [], notes: '', data: { id: 'row-reaction' },
+      }];
+
+      convertVariationDatasetToInternalVariations(reaction);
+
+      expect(reaction.starting_materials[1].equivalent).toBe(0.123);
+    });
+
     it('brings a stale stored equivalent up to date in the diff', () => {
       const edited = makeVariationReaction(reaction, { id: 'row-reaction' });
       edited.starting_materials[1].setAmount({ value: 50, unit: 'g' });
@@ -226,6 +279,9 @@ describe('ReactionVariationsUtils', () => {
     });
 
     it('stores nothing for a row that changed nothing', () => {
+      // A parent with values to inherit; without them, the row works out and keeps its own.
+      reaction.starting_materials[0].equivalent = 1;
+      reaction.products.forEach((product) => { product.equivalent = 0.5; });
       reaction.variations = [{
         id: 'row', idx: 0, group: [0, 0], analyses: [], notes: '', data: { id: 'row-reaction' },
       }];
