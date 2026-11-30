@@ -20,44 +20,49 @@ require 'rails_helper'
 
 RSpec.describe ElementalComposition, type: :model do
   describe '.set_loading' do
-    before do
-      attrs_found = {
+    let(:sample) { create(:sample) }
+    let(:residue) { create(:residue) }
+    let(:el_comp_found) do
+      described_class.new(
         composition_type: 'found',
         data: { 'C' => '90', 'H' => '10' },
-        loading: 3
-      }
-      attrs_expected = {
+        loading: 3,
+      )
+    end
+    let(:el_comp_expected) do
+      described_class.new(
         composition_type: 'full_conv',
         data: { 'C' => '95', 'H' => '5' },
-        loading: 3
-      }
-      @sample = create(:sample)
-      @residue = create(:residue)
-      @sample.residues << @residue
-      @el_comp_found = described_class.new(attrs_found)
-      @el_comp_expected = described_class.new(attrs_expected)
-      @sample.elemental_compositions << [@el_comp_found, @el_comp_expected]
+        loading: 3,
+      )
+    end
+
+    before do
+      sample.residues << residue
+      sample.elemental_compositions << [el_comp_found, el_comp_expected]
     end
 
     context 'not product/reactant' do
       context 'from `found` composition' do
         it 'calculate loading' do
-          @el_comp_found.set_loading(@sample)
-          updated_loading = @el_comp_found.loading
-          target = Chemotion::Calculations.get_loading(@sample.molecule.sum_formular,
-                                                       @residue[:custom_info]['formula'],
-                                                       @el_comp_found.data).to_f
+          el_comp_found.set_loading(sample)
+          updated_loading = el_comp_found.loading
+          target = Chemotion::Calculations.get_loading(
+            sample.molecule.sum_formular,
+            residue[:custom_info]['formula'],
+            el_comp_found.data,
+          ).to_f
 
           expect(updated_loading).to eq(target)
         end
       end
 
       context 'from `full_conv` composition' do
-        let(:original_loading) { @el_comp_expected.loading }
+        let(:original_loading) { el_comp_expected.loading }
 
         it 'take the original loading' do
-          @el_comp_expected.set_loading(@sample)
-          updated_loading = @el_comp_expected.loading
+          el_comp_expected.set_loading(sample)
+          updated_loading = el_comp_expected.loading
 
           expect(updated_loading).to eq(original_loading)
         end
@@ -70,21 +75,40 @@ RSpec.describe ElementalComposition, type: :model do
       before do
         reaction = create(:reaction)
         ReactionsStartingMaterialSample.create!(sample: starting_material, reaction: reaction)
-        ReactionsProductSample.create!(sample: @sample, reaction: reaction)
-        @sample.reload
+        ReactionsProductSample.create!(sample: sample, reaction: reaction)
+        sample.reload
       end
 
       it 'calculate loading from amount & yield' do
-        updated_loading = @el_comp_found.set_loading(@sample)
+        updated_loading = el_comp_found.set_loading(sample)
 
-        product_yield = Chemotion::Calculations.get_yield(@el_comp_found.data,
-                                                          { 'H' => '11.19', 'O' => '88.81' },
-                                                          @el_comp_expected.data)
+        product_yield = Chemotion::Calculations.get_yield(
+          el_comp_found.data,
+          { 'H' => '11.19', 'O' => '88.81' },
+          el_comp_expected.data,
+        )
         new_amount = starting_material.amount_mmol * product_yield
-        amount = @sample.amount_mg
+        amount = sample.amount_mg
         target = new_amount / amount * 1000.0
 
         expect(updated_loading).to eq(target)
+      end
+
+      [[:amount_mmol, nil], [:amount_mg, nil], [:amount_mg, 0]].each do |method, value|
+        it "keeps the loading when #{method} is #{value.inspect}" do
+          allow(Chemotion::Calculations).to receive(:get_yield).and_return(0.5)
+          amount_sample = if method == :amount_mmol
+                            sample.reactions_product_samples.load.first.reaction
+                                  .reactions_starting_material_samples.load.first.sample
+                          else
+                            sample
+                          end
+          allow(amount_sample).to receive(method).and_return(value)
+          original_loading = el_comp_found.loading
+
+          expect { el_comp_found.set_loading(sample) }.not_to raise_error
+          expect(el_comp_found.loading).to eq(original_loading)
+        end
       end
     end
   end

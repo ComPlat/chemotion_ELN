@@ -19,7 +19,7 @@ module Usecases
       # Attributes of an SBMM sample that a split made from a copy of it does not take over.
       SBMM_COPY_EXCLUDED_ATTRIBUTES = %w[id short_label ancestry user_id created_at updated_at deleted_at].freeze
 
-      attr_reader :current_user
+      attr_reader :current_user, :material_id_map
 
       # Variations group => client key => persisted key, filled by {#execute!}: the id a material was
       # sent with (a preliminary uuid for a new one) and the id of the sample it was saved as, with the
@@ -30,14 +30,16 @@ module Usecases
         @variation_key_map ||= Hash.new { |map, group| map[group] = {} }
       end
 
-      # @param origin_reaction [Reaction, nil] for a copy: the source reaction, already access-checked;
+      # @option options [Reaction, nil] :origin_reaction for a copy: the source reaction, already access-checked;
       #   variations keys naming its materials are mapped to the copy's by group position
-      def initialize(reaction, materials, user, vessel_size, origin_reaction: nil)
-        @origin_reaction = origin_reaction
+      # @option options [Array<Integer>] :preserve_removed_sample_ids ([]) removed samples to keep
+      def initialize(reaction, materials, user, vessel_size, **options)
+        initialize_options(**options)
         @reaction = reaction
         @materials = build_materials(materials)
         @current_user = user
         @vessel_size = vessel_size
+        @material_id_map = {}
       end
 
       def execute!
@@ -77,6 +79,7 @@ module Usecases
                 )
 
                 reconcile_mixture_components(modified_sample, sample)
+                record_material_ids(sample, modified_sample)
 
                 if sample.segments
                   modified_sample.save_segments(segments: sample.segments,
@@ -99,6 +102,11 @@ module Usecases
       end
 
       private
+
+      def initialize_options(origin_reaction: nil, preserve_removed_sample_ids: [])
+        @origin_reaction = origin_reaction
+        @preserved_sample_ids = Array(preserve_removed_sample_ids)
+      end
 
       def build_materials(materials)
         samples = MATERIAL_PARAMS.transform_values { |param| Array(materials[param]).map { |m| OSample.new(m) } }
@@ -125,6 +133,17 @@ module Usecases
           key_map: variation_key_map, origin_reaction: @origin_reaction,
         )
         @reaction.variations = reconciled unless reconciled == @reaction.variations
+      end
+
+      def record_material_ids(sample, modified_sample)
+        return unless sample.is_new && sample.id
+
+        component_ids = Array(sample.components).map { |component| component['id'] || component[:id] }
+        persisted_ids = modified_sample.components.order(:id).pluck(:id)
+        @material_id_map[sample.id] = {
+          id: modified_sample.id,
+          component_ids: component_ids.zip(persisted_ids).to_h,
+        }
       end
 
       # Reconcile a mixture sample's persisted components with the client payload,
@@ -339,6 +358,14 @@ module Usecases
         existing_sample.dry_solvent = sample.dry_solvent
         existing_sample.solvent = sample.solvent
 
+        # Save the settled legacy flag with the amounts, without replacing composition metadata.
+        if existing_sample.sample_type == Sample::SAMPLE_TYPE_MIXTURE && sample.sample_details.is_a?(Hash) &&
+           sample.sample_details['reference_component_changed'] == false
+          existing_sample.sample_details = (existing_sample.sample_details || {}).merge(
+            'reference_component_changed' => false,
+          )
+        end
+
         if r = existing_sample.residues[0]
           r.assign_attributes sample.residues_attributes[0]
         end
@@ -397,8 +424,11 @@ module Usecases
         sample_ids_to_delete = current_sample_ids - modified_sample_ids
         shared_ids = ReactionsSample.where(sample_id: sample_ids_to_delete)
                                     .where.not(reaction_id: [@reaction.id, nil]).distinct.pluck(:sample_id)
-        @reaction.reactions_samples.where(sample_id: shared_ids).destroy_all
-        Sample.where(id: sample_ids_to_delete - shared_ids).destroy_all
+        preserved = Sample.where(id: sample_ids_to_delete & @preserved_sample_ids,
+                                 sample_type: Sample::SAMPLE_TYPE_MIXTURE).pluck(:id)
+        retained_ids = shared_ids | preserved
+        @reaction.reactions_samples.where(sample_id: retained_ids).destroy_all
+        Sample.where(id: sample_ids_to_delete - retained_ids).destroy_all
       end
 
       def destroy_unused_sbmm_samples(modified_sbmm_ids)

@@ -235,6 +235,126 @@ describe Chemotion::ReactionAPI do
     end
   end
 
+  describe 'PUT /api/v1/reactions/:id/materials/:sample_id/equivalent' do
+    let(:collection) { create(:collection, user: user) }
+    let(:reaction) { create(:reaction, name: 'Saved reaction', collections: [collection]) }
+    let(:sample) { create(:sample, sample_type: Sample::SAMPLE_TYPE_MIXTURE, collections: [collection]) }
+    let!(:material) do
+      create(:reactions_starting_material_sample, reaction: reaction, sample: sample, equivalent: 0.6)
+    end
+    let(:endpoint) { "/api/v1/reactions/#{reaction.id}/materials/#{sample.id}/equivalent" }
+
+    it 'rejects a negative equivalent without changing the material' do
+      put endpoint, params: { equivalent: -0.5 }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(material.reload.equivalent).to eq(0.6)
+    end
+
+    it 'keeps a server-side reference at one despite an unsaved client reference switch' do
+      material.update!(reference: true, equivalent: 1)
+      put endpoint, params: { equivalent: 0.5 }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(material.reload.equivalent).to eq(1)
+      put endpoint, params: { equivalent: 1 }, as: :json
+      expect(response).to have_http_status(:ok)
+    end
+
+    it 'rejects a numeric equivalent for a material governed by weight percentage' do
+      material.update!(weight_percentage: 0.5, equivalent: nil)
+      put endpoint, params: { equivalent: 0.5 }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(material.reload.equivalent).to be_nil
+    end
+
+    it 'rejects ordinary samples outside this mixture-specific endpoint' do
+      sample.update!(sample_type: Sample::SAMPLE_TYPE_MICROMOLECULE)
+      put endpoint, params: { equivalent: 0.5 }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects a product yield above 100 percent' do
+      material.update!(type: 'ReactionsProductSample')
+      put endpoint, params: { equivalent: 1.5 }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(ReactionsSample.find(material.id).equivalent).to eq(0.6)
+    end
+
+    it 'persists the edited equivalent and returns it on reaction reload' do
+      put endpoint, params: { equivalent: 1.2 }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(material.reload.equivalent).to eq(1.2)
+
+      get "/api/v1/reactions/#{reaction.id}"
+
+      expect(parsed_json_response.dig('reaction', 'starting_materials').first['equivalent']).to eq(1.2)
+    end
+
+    it 'persists the reverse switch' do
+      material.update!(equivalent: 1.2)
+
+      put endpoint, params: { equivalent: 0.6 }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(material.reload.equivalent).to eq(0.6)
+    end
+
+    it 'does not save unrelated reaction fields or material associations' do
+      other = create(:reactions_reactant_sample, reaction: reaction, equivalent: 2)
+      original_material = material.reload.attributes.except('equivalent', 'updated_at')
+      original_reaction = reaction.reload.attributes
+
+      put endpoint, params: { equivalent: 1.2, name: 'Unsaved name', reference: true, coefficient: 5 }, as: :json
+
+      expect(reaction.reload.attributes).to eq(original_reaction)
+      expect(material.reload.attributes.except('equivalent', 'updated_at')).to eq(original_material)
+      expect(other.reload.equivalent).to eq(2)
+    end
+
+    it 'rejects a sample that is not associated with this reaction' do
+      unrelated = create(:reactions_starting_material_sample, equivalent: 0.3)
+
+      put "/api/v1/reactions/#{reaction.id}/materials/#{unrelated.sample_id}/equivalent",
+          params: { equivalent: 1.2 }, as: :json
+
+      expect(response).to have_http_status(:not_found)
+      expect(unrelated.reload.equivalent).to eq(0.3)
+    end
+
+    it 'requires update permission on the reaction' do
+      other_collection = create(:collection, user: other_user)
+      other_reaction = create(:reaction, collections: [other_collection])
+      other_material = create(:reactions_starting_material_sample, reaction: other_reaction, equivalent: 0.6)
+
+      put "/api/v1/reactions/#{other_reaction.id}/materials/#{other_material.sample_id}/equivalent",
+          params: { equivalent: 1.2 }, as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(other_material.reload.equivalent).to eq(0.6)
+    end
+
+    it 'rejects a missing equivalent without changing the association' do
+      put endpoint, params: {}, as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(material.reload.equivalent).to eq(0.6)
+    end
+
+    it 'rejects a null equivalent with 422 without changing the association' do
+      put endpoint, params: { equivalent: nil }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(material.reload.equivalent).to eq(0.6)
+    end
+
+    it 'accepts zero as a valid equivalent' do
+      put endpoint, params: { equivalent: 0 }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(material.reload.equivalent).to eq(0)
+    end
+  end
+
   describe 'DELETE /api/v1/reactions' do
     context 'with valid parameters' do
       let(:collection1) { create(:collection, user_id: user.id) }
@@ -297,6 +417,167 @@ describe Chemotion::ReactionAPI do
       ReactionsProductSample.create!(
         reaction: reaction1, sample: sample4, equivalent: 1,
       )
+    end
+
+    context 'when saving a settled legacy mixture' do
+      let(:stored_details) do
+        {
+          'reference_component_changed' => true,
+          'previous_amount_g' => 10,
+          'previous_amount_mol' => 0.04,
+          'reference_relative_molecular_weight' => 250,
+          'total_mixture_mass_g' => 10,
+        }
+      end
+      let(:material_payload) do
+        {
+          'id' => sample3.id, 'is_new' => false, 'sample_type' => Sample::SAMPLE_TYPE_MIXTURE,
+          'target_amount_value' => 0, 'target_amount_unit' => 'g',
+          'real_amount_value' => 0.02, 'real_amount_unit' => 'mol', 'equivalent' => 0.02,
+          'sample_details' => stored_details.merge(
+            'reference_component_changed' => false,
+            'reference_relative_molecular_weight' => 999,
+          )
+        }
+      end
+      let(:save_payload) do
+        {
+          container: reaction_container,
+          materials: {
+            starting_materials: [{ id: sample1.id, is_new: false, reference: true, equivalent: 1,
+                                   target_amount_value: 1, target_amount_unit: 'mol' }],
+            products: [material_payload],
+          },
+        }
+      end
+
+      before do
+        sample3.update!(sample_type: Sample::SAMPLE_TYPE_MIXTURE, sample_details: stored_details)
+        sample3.components.create!(
+          position: 0,
+          component_properties: {
+            'molecule_id' => sample3.molecule_id,
+            'reference' => true,
+            'relative_molecular_weight' => 250,
+            'amount_mol' => 0.02,
+          },
+        )
+      end
+
+      legacy_amount_cases = {
+        'zero snapshot' => { previous_mass: 0, value: 0.02, unit: 'mol', mass: 5 },
+        'locked molar amount' => { previous_mass: 10, value: 0.02, unit: 'mol', mass: 5 },
+        'unlocked snapshot' => { previous_mass: 10, value: 10, unit: 'g', mass: 10 },
+        'explicit zero' => { previous_mass: 10, value: 0, unit: 'mol', mass: 0 },
+      }
+      %w[target real].each do |amount_type|
+        legacy_amount_cases.each do |scenario, quantities|
+          it "persists the settled #{amount_type} #{scenario} across save and GET" do
+            legacy_details = stored_details.merge('previous_amount_g' => quantities[:previous_mass])
+            amounts = {
+              'target_amount_value' => 0,
+              'target_amount_unit' => 'g',
+              'real_amount_value' => 0,
+              'real_amount_unit' => 'g',
+              "#{amount_type}_amount_value" => quantities[:value].zero? ? 0 : 0.02,
+              "#{amount_type}_amount_unit" => 'mol',
+            }
+            sample3.update!(amounts.merge('sample_details' => legacy_details))
+            component_ids = sample3.components.ids
+            material_payload.merge!(amounts)
+            material_payload["#{amount_type}_amount_value"] = quantities[:value]
+            material_payload["#{amount_type}_amount_unit"] = quantities[:unit]
+
+            put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+            expect(response).to have_http_status(:ok)
+            expect(sample3.reload.sample_details).to eq(legacy_details.merge('reference_component_changed' => false))
+            expect(sample3["#{amount_type}_amount_value"]).to eq(quantities[:value])
+            expect(sample3["#{amount_type}_amount_unit"]).to eq(quantities[:unit])
+            expect(sample3.amount_g(amount_type)).to eq(quantities[:mass])
+            expect(sample3.components.ids).to eq(component_ids)
+
+            get "/api/v1/reactions/#{reaction1.id}"
+
+            expect(response).to have_http_status(:ok)
+            product = parsed_json_response.dig('reaction', 'products').find { |entry| entry['id'] == sample3.id }
+            expect(product).to include(
+              "#{amount_type}_amount_value" => quantities[:value],
+              "#{amount_type}_amount_unit" => quantities[:unit],
+              'sample_details' => legacy_details.merge('reference_component_changed' => false),
+            )
+          end
+        end
+      end
+
+      [nil, {}, { 'reference_component_changed' => true }].each do |details|
+        it "keeps unresolved metadata when sample_details is #{details.inspect}" do
+          material_payload['sample_details'] = details
+
+          put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(sample3.reload.sample_details).to eq(stored_details)
+        end
+      end
+
+      it 'keeps unresolved metadata when sample_details is omitted' do
+        material_payload.delete('sample_details')
+
+        put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(sample3.reload.sample_details).to eq(stored_details)
+      end
+
+      it 'does not settle metadata for an ordinary sample' do
+        sample3.update!(sample_type: Sample::SAMPLE_TYPE_MICROMOLECULE)
+
+        put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(sample3.reload.sample_details).to eq(stored_details)
+      end
+    end
+
+    context 'when an open mixture draft outlives its reaction row' do
+      it 'unlinks the removed mixture without deleting its sample or analyses' do
+        sample2.update!(sample_type: Sample::SAMPLE_TYPE_MIXTURE)
+        container_id = sample2.container.id
+        put "/api/v1/reactions/#{reaction1.id}", params: {
+          container: reaction_container, preserve_removed_sample_ids: [sample2.id],
+          materials: { starting_materials: [{ id: sample1.id, is_new: false, reference: true,
+                                              target_amount_value: 1, target_amount_unit: 'g', equivalent: 1 }] }
+        }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(Sample.find(sample2.id).container.id).to eq(container_id)
+        expect(reaction1.reactions_samples.where(sample_id: sample2.id)).not_to exist
+        expect(sample2.reload.update(name: 'Saved standalone draft')).to be(true)
+      end
+
+      it 'returns explicit temporary ids for newly persisted mixtures and their components' do
+        stock = create(:sample, sample_type: Sample::SAMPLE_TYPE_MIXTURE, collections: [collection1])
+        components = Array.new(2) do |index|
+          { id: "new-component-#{index}", position: index, component_properties: {
+            molecule_id: stock.molecule_id, reference: index.zero?, amount_mol: 0.01,
+            relative_molecular_weight: 100
+          } }
+        end
+        put "/api/v1/reactions/#{reaction1.id}", params: {
+          container: reaction_container,
+          materials: { reactants: [{ id: 'new-mixture', parent_id: stock.id, is_new: true,
+                                     sample_type: Sample::SAMPLE_TYPE_MIXTURE, target_amount_value: 1,
+                                     target_amount_unit: 'g', equivalent: 1, components: components }] },
+        }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        material = reaction1.reload.reactants.first
+        mapping = parsed_json_response.dig('material_id_map', 'new-mixture')
+        expect(mapping['id']).to eq(material.id)
+        expect(mapping['component_ids'].values).to match_array(material.components.pluck(:id))
+        expect(mapping['component_ids'].keys).to contain_exactly('new-component-0', 'new-component-1')
+      end
     end
 
     context 'when updating and reassigning existing materials' do
@@ -621,6 +902,61 @@ describe Chemotion::ReactionAPI do
         reaction_id = JSON.parse(response.body)['reaction']['id']
         match = CollectionsReaction.where(collection_id: collection1.id, reaction_id: reaction_id).first
         expect(match).not_to be_nil
+      end
+
+      it 'persists product mixture components and returns ID mappings on create' do
+        payload = params.deep_dup
+        payload['materials']['products'].first.merge!(
+          'sample_type' => Sample::SAMPLE_TYPE_MIXTURE,
+          'real_amount_value' => 10,
+          'real_amount_unit' => 'g',
+          'sample_details' => { 'total_mixture_mass_g' => 10, 'reference_relative_molecular_weight' => 2789.5 },
+          'components' => [0.3017, 9.6983].map.with_index do |mass, index|
+            {
+              'id' => "temporary-component-#{index}",
+              'position' => index,
+              'component_properties' => {
+                'molecule_id' => sample1.molecule_id,
+                'material_group' => 'solid',
+                'amount_g' => mass,
+                'amount_mol' => mass / sample1.molecule.molecular_weight,
+                'reference' => index.zero?,
+                'purity' => 1,
+              },
+            }
+          end,
+        )
+
+        post '/api/v1/reactions', params: payload, as: :json
+
+        expect(response).to have_http_status(:created)
+        reaction = Reaction.find(parsed_json_response.dig('reaction', 'id'))
+        product = reaction.products.first
+        expect(product.components.count).to eq(2)
+        expect(product.components.order(:position).map { |component| component.component_properties['amount_g'] })
+          .to eq([0.3017, 9.6983])
+        client_id = payload['materials']['products'].first.fetch('id')
+        mapping = parsed_json_response.fetch('material_id_map').fetch(client_id)
+        expect(mapping).to eq(
+          'id' => product.id,
+          'component_ids' => {
+            'temporary-component-0' => product.components.find_by!(position: 0).id,
+            'temporary-component-1' => product.components.find_by!(position: 1).id,
+          },
+        )
+        get "/api/v1/components/#{product.id}"
+        expect(response).to have_http_status(:ok)
+        expect(parsed_json_response.size).to eq(2)
+      end
+
+      it 'returns an empty material map when no materials are created' do
+        post '/api/v1/reactions', params: {
+          collection_id: collection1.id, container: new_root_container, materials: {}
+        }, as: :json
+
+        expect(response).to have_http_status(:created)
+        expect(parsed_json_response.fetch('material_id_map')).to eq({})
+        expect(parsed_json_response.dig('reaction', 'id')).to be_an(Integer)
       end
     end
 
