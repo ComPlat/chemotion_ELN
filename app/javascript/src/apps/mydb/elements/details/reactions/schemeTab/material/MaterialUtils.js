@@ -394,6 +394,12 @@ export default class MaterialHandler {
       const maxAmount = (refMaterial.amount_mol || 0) * stoichiometryCoeff * molecularWeight;
       const eq = maxAmount !== 0 ? (material.amount_g * (material.purity || 1)) / maxAmount : 0;
       calculateYield = `${(eq * 100).toFixed(1)}%`;
+    } else if (material.equivalent == null && this.uncappedYield() !== null) {
+      /*
+      No yield stored - a product whose amount was never edited in the scheme tab, so nothing worked
+      it out (and null would read as 0 %). Shown from the amounts, as an amount edit would set it.
+      */
+      calculateYield = `${(Math.min(this.uncappedYield(), 1) * 100).toFixed(0)}%`;
     } else if (isNumeric(material.equivalent)) {
       const eq = material.equivalent <= 1 ? material.equivalent : 1;
       calculateYield = `${((eq || 0) * 100).toFixed(0)}%`;

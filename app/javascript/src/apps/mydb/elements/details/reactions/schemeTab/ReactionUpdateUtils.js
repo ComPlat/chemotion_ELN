@@ -1756,7 +1756,12 @@ export default class ReactionUpdateHandler {
               if (updatedSample.isGas()) {
                 const equivalent = this.calculateEquivalentForGasProduct(sample, vesselVolume);
                 sample.equivalent = equivalent > 1 ? 1 : equivalent;
-              } else if (!this.lockEquivColumn) {
+              } else {
+                /*
+                A product's yield follows its amount whether or not the equivalents are locked: the
+                lock keeps the equivalents of the other materials, and a yield is never entered. An
+                edit of another material recomputes the yields the same way (see below).
+                */
                 if (referenceMaterial.amount_mol > 0) {
                   sample.equivalent = sample.amount_mol / referenceMaterial.amount_mol / stoichiometryCoeff;
                 } else if (!sample.reference) {

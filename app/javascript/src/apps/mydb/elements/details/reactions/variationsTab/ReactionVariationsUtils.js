@@ -90,9 +90,16 @@ variation records what was done, so its amounts are what counts; the equivalents
 holds were computed at the time and go stale once the parent changes what the row inherits, the
 reference amount above all.
 
-A material whose amount, coefficient and purity - and whose reaction's reference amount - are those
-of the parent takes the parent's equivalent or yield, so a row shows what the scheme tab shows for
-everything it did not change, and stores nothing for it. Only the others are computed here.
+A starting material, reactant or solvent whose amount, coefficient and purity - and whose reaction's
+reference amount - are those of the parent takes the parent's equivalent, so a row shows what the
+scheme tab shows for everything it did not change, and stores nothing for it: with equivalents locked,
+an equivalent is what the user entered. Only the others are computed here - and those whose parent
+has no equivalent to take.
+
+A product's yield is never entered, only worked out - and the one stored with the parent may be stale
+(e.g. 0 from before the reference had an amount). So it is always worked out from the amounts, for
+the parent as well (see convertVariationDatasetToInternalVariations); a row that changed nothing
+then has the parent's and stores nothing either.
 
 Left alone: SBMM samples, gas products (their yield is computed from the vessel while rendering), and
 reactions with polymers or a decoupled reference, whose equivalents come from loading or are not
@@ -141,11 +148,14 @@ const refreshDerivedValuesOf = (variationReaction, parentReaction) => {
   const parentReference = parentReaction.referenceMaterial;
   const sameReference = parentReference instanceof Sample && sameInputs(referenceMaterial, parentReference);
 
-  const refresh = (group, derive, applies = () => true) => {
+  const refresh = (group, derive, { applies = () => true, inherit = true } = {}) => {
     variationReaction[group].forEach((material, index) => {
       if (!(material instanceof Sample) || !applies(material)) return;
       const parentMaterial = parentReaction[group]?.[index];
-      if (sameReference && sameInputs(material, parentMaterial)) {
+      // A parent that has no equivalent yet - e.g. a material whose amount was never edited in the
+      // scheme tab - has nothing to inherit, so the row works out its own.
+      if (inherit && sameReference && sameInputs(material, parentMaterial)
+        && Number.isFinite(parentMaterial.equivalent)) {
         setDerived(material, 'equivalent', parentMaterial.equivalent);
       } else {
         derive(material);
@@ -175,7 +185,7 @@ const refreshDerivedValuesOf = (variationReaction, parentReaction) => {
       return;
     }
     setDerived(product, 'equivalent', productYield(product, referenceMaterial));
-  }, (product) => !product.isGas() && !product.decoupled);
+  }, { applies: (product) => !product.isGas() && !product.decoupled, inherit: false });
 
   variationReaction.updateMaxAmountOfProducts();
 };
@@ -372,6 +382,17 @@ const unlinkMissingAnalyses = (reaction) => {
 const convertVariationDatasetToInternalVariations = (reaction) => {
   const internalVariation = [];
   unlinkMissingAnalyses(reaction);
+  /*
+  An equivalent or yield is only stored once an amount is edited in the scheme tab, so a reaction
+  seeded, imported or given its amounts elsewhere has none - and its rows nothing to inherit - and a
+  stored yield may be stale. Worked out here from the reaction's own amounts (refreshDerivedValues
+  against itself fills the missing equivalents and works out every product's yield afresh), the rows
+  have the same and store nothing, and the scheme tab shows them. They reach the database with the
+  reaction's next save.
+  */
+  if (reaction.variations.length > 0) {
+    refreshDerivedValues(reaction, reaction);
+  }
   reaction.variations.forEach((v) => {
     if (needsLegacyConversion(v)) {
       convertLegacyVariation(reaction, v);

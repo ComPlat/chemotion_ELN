@@ -5,6 +5,8 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import ReactionFactory from 'factories/ReactionFactory';
 import { calculateFeedstockMoles } from 'src/utilities/UnitsConversion';
 import MaterialHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/material/MaterialUtils';
+import ComponentStore from 'src/stores/alt/stores/ComponentStore';
+import ReactionUpdateHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
 import { EquivalentOrYield } from 'src/apps/mydb/elements/details/reactions/schemeTab/material/MaterialComponents';
 import {
   makeVariationReaction, variationDiffOf,
@@ -204,5 +206,83 @@ describe('Gas product yield of a reaction with variations', () => {
 
   it('shows no range where the variations give the reaction\'s yield', () => {
     expect(yieldShown([{ idx: 0, data: variationWithGasYield(0.2) }])).toEqual({ value: '20%', readOnly: undefined });
+  });
+});
+
+/*
+A product's yield is only stored once its amount is edited in the scheme tab. One that never was -
+seeded, imported or dropped in with an amount - comes from the server with a yield of null, which
+must not read as 0 %.
+*/
+describe('Product yield that was never stored', () => {
+  let reaction;
+
+  const handlerFor = (product) => new MaterialHandler({
+    variations: [], material: product, reaction, materialGroup: 'products', index: 0,
+  });
+
+  beforeEach(async () => {
+    reaction = await ReactionFactory.build('ReactionFactory.water+water=>water+water');
+    reaction.starting_materials[0].reference = true;
+  });
+
+  [null, undefined].forEach((stored) => {
+    it(`is worked out from the amounts for a stored ${stored}`, () => {
+      const [product] = reaction.products;
+      const reference = reaction.getReferenceMaterial();
+      const stoichiometryCoeff = (product.coefficient || 1) / (reference.coefficient || 1);
+      const maxAmount = reference.amount_mol * stoichiometryCoeff * product.molecule_molecular_weight;
+      product.setAmount({ value: maxAmount * 0.4, unit: 'g' });
+      product.equivalent = stored;
+
+      expect(handlerFor(product).calculateYield()).toBe('40%');
+    });
+  });
+
+  it('keeps a stored yield of 0 %', () => {
+    const [product] = reaction.products;
+    product.equivalent = 0;
+
+    expect(handlerFor(product).calculateYield()).toBe('0%');
+  });
+});
+
+/*
+Locked equivalents keep the equivalents of the starting materials and reactants; a product's yield is
+never entered, so it still follows the product's amount.
+*/
+describe('Product yield with the equivalents locked', () => {
+  let reaction;
+  let previousLocks;
+
+  beforeEach(async () => {
+    reaction = await ReactionFactory.build('ReactionFactory.water+water=>water+water');
+    reaction.starting_materials[0].reference = true;
+    previousLocks = ComponentStore.state.lockReactionEquivColumnByReaction;
+  });
+
+  afterEach(() => {
+    ComponentStore.state.lockReactionEquivColumnByReaction = previousLocks;
+  });
+
+  [false, true].forEach((locked) => {
+    it(`follows an edit of the product amount (${locked ? 'locked' : 'unlocked'})`, () => {
+      ComponentStore.state.lockReactionEquivColumnByReaction = { [reaction.id]: locked };
+      const [reference] = reaction.starting_materials;
+      const [product] = reaction.products;
+      product.equivalent = 0.9;
+      const handler = new ReactionUpdateHandler({
+        reaction, onReactionChange: () => {}, onLockEquivColChange: () => {},
+      });
+
+      handler.handleMaterialsChange({
+        type: 'amountChanged', sampleID: product.id, materialGroup: 'products', amount: { value: 10, unit: 'g' },
+      });
+
+      const stoichiometryCoeff = (product.coefficient || 1) / (reference.coefficient || 1);
+      expect(reaction.products[0].equivalent)
+        .toBeCloseTo(reaction.products[0].amount_mol / reference.amount_mol / stoichiometryCoeff, 9);
+      expect(reaction.products[0].equivalent).toBeLessThan(0.9);
+    });
   });
 });
