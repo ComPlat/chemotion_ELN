@@ -87,7 +87,8 @@ class OlsTerm < ApplicationRecord
 
       # compile sanitized values
       nodes.each do |node|
-        term_id = node['id'].presence || term_id_from_iri(node['rdf:about'])
+        term_id = node['id'].presence
+        term_id ||= term_id_from_iri(node['rdf:about']) if owl_name == 'bao'
         next if term_id.blank? || node['label'].blank? || node['deprecated'] == 'true'
 
         subClassTermId = extract_subclass_term_id_from_node(node)

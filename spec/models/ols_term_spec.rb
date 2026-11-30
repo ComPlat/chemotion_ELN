@@ -44,6 +44,55 @@ RSpec.describe OlsTerm do
   end
 
   describe '.create_from_owl_nodes' do
+    %w[chmo rxno].each do |owl_name|
+      context "when importing #{owl_name.upcase}" do
+        it 'skips labelled classes without an explicit ID' do
+          nodes = [{ 'rdf:about' => 'http://purl.obolibrary.org/obo/OBI_0000070', 'label' => 'assay' }]
+
+          described_class.create_from_owl_nodes(nodes, owl_name)
+
+          expect(described_class.where(owl_name: owl_name)).to be_empty
+        end
+
+        it 'uses the explicit ID even when the IRI identifies a different term' do
+          term_id = "#{owl_name.upcase}:0000001"
+          nodes = [
+            { 'id' => term_id, 'rdf:about' => "http://purl.obolibrary.org/obo/#{owl_name.upcase}_0000002",
+              'label' => 'explicitly identified term' },
+          ]
+
+          described_class.create_from_owl_nodes(nodes, owl_name)
+
+          expect(described_class.where(owl_name: owl_name).pluck(:term_id)).to eq([term_id])
+        end
+      end
+    end
+
+    it 'does not collide an IRI-only CHMO declaration with an explicit ID' do
+      nodes = [
+        { 'rdf:about' => 'http://purl.obolibrary.org/obo/CHMO_0002934', 'label' => 'open circuit voltage' },
+        { 'id' => 'CHMO:0002934', 'rdf:about' => 'http://purl.obolibrary.org/obo/CHMO_0002937',
+          'label' => 'potentiostatic electrochemical impedance spectroscopy' },
+      ]
+
+      described_class.create_from_owl_nodes(nodes, 'chmo')
+
+      expect(described_class.where(owl_name: 'chmo').pluck(:term_id, :label))
+        .to eq([['CHMO:0002934', 'potentiostatic electrochemical impedance spectroscopy']])
+    end
+
+    it 'uses explicit BAO IDs and falls back to IRIs only when the ID is absent' do
+      nodes = [
+        { 'id' => 'BAO:0000001', 'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000009',
+          'label' => 'explicitly identified term' },
+        { 'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000002', 'label' => 'IRI-identified term' },
+      ]
+
+      described_class.create_from_owl_nodes(nodes, 'bao')
+
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id)).to contain_exactly('BAO:0000001', 'BAO:0000002')
+    end
+
     it 'continues importing CHMO identifiers and OBO parent IRIs' do
       nodes = [
         { 'id' => 'CHMO:0000001', 'label' => 'parent', 'hasExactSynonym' => 'synonym' },
