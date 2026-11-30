@@ -27,6 +27,22 @@ RSpec.describe OlsTerm do
     end
   end
 
+  describe '.rebuilt_ancestry_by_owl_name' do
+    it 'reconstructs ancestry when a child is declared before its parent and grandparent' do
+      described_class.import_and_create_ols_from_file_path(
+        'bao',
+        Rails.root.join('spec/fixtures/ontologies/bao_child_before_parent.owl'),
+      )
+      root = described_class.find_by!(owl_name: 'bao', term_id: 'BAO:0002753')
+      parent = described_class.find_by!(owl_name: 'bao', term_id: 'BAO:0000001')
+      child = described_class.find_by!(owl_name: 'bao', term_id: 'BAO:0000002')
+
+      expect(child.ancestry).to eq("/#{root.id}/#{parent.id}/")
+      expect(child.ancestors.pluck(:term_id)).to eq([root.term_id, parent.term_id])
+      expect(parent.descendants.pluck(:term_id)).to eq([child.term_id])
+    end
+  end
+
   describe '.create_from_owl_nodes' do
     it 'continues importing CHMO identifiers and OBO parent IRIs' do
       nodes = [

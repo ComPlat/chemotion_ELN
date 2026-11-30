@@ -129,7 +129,7 @@ class OlsTerm < ApplicationRecord
         OlsTerm.where(owl_name: owl_name).find_each do |o|
           next if (root = o.root) == o
           next if root.root == root
-          new_a = root.ancestry + o.ancestry
+          new_a = root.ancestry + o.ancestry[1..]
           o.update_columns(ancestry: new_a)
           count += 1
         end
