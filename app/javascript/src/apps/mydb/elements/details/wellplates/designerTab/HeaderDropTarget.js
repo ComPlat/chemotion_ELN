@@ -36,11 +36,12 @@ const HeaderDropTarget = ({
 
   return connectDropTarget(
     <div
-      className={`${className} border border-dashed`}
+      className={className}
       role={clearable ? 'button' : undefined}
       tabIndex={clearable ? 0 : undefined}
       style={{
-        '--bs-border-color': canDrop && empty > 0 ? undefined : 'transparent',
+        outline: canDrop && empty > 0 ? '1px dashed var(--bs-border-color)' : 'none',
+        outlineOffset: '-1px',
         cursor: clearable ? 'pointer' : undefined,
       }}
       onClick={clearable ? clear : undefined}
