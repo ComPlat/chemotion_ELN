@@ -5,10 +5,8 @@ import { act } from 'react-dom/test-utils';
 import { configure, mount } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import {
-  ColumnVisibilityHeader, isInputKeyboardEvent, useGridHeightCap
+  isInputKeyboardEvent, useGridHeightCap
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationComponents';
-import VariationsGridContext
-  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsGridContext';
 
 configure({ adapter: new Adapter() });
 
@@ -44,58 +42,6 @@ describe('ReactionVariationComponents isInputKeyboardEvent', () => {
   it('leaves every key to the grid outside an input', () => {
     expect(isInputKeyboardEvent(keyIn('DIV', 'a', { ctrlKey: true }))).toBe(false);
     expect(isInputKeyboardEvent(keyIn('DIV', 'ArrowLeft'))).toBe(false);
-  });
-});
-
-/*
-"Hide all" in a group's column picker clears the checkboxes but keeps the popover open, so a single
-column can be picked; hiding every column at once would take the header and the popover with it.
-*/
-describe('ReactionVariationComponents ColumnVisibilityHeader', () => {
-  const columns = [
-    { colId: 'mass', headerName: 'Mass' },
-    { colId: 'volume', headerName: 'Volume' },
-    { colId: 'amount', headerName: 'Amount' },
-  ];
-
-  const render = () => {
-    const setColumnsHidden = sinon.spy();
-    const wrapper = mount(
-      <VariationsGridContext.Provider value={{ hiddenColumns: [], setColumnsHidden }}>
-        <ColumnVisibilityHeader displayName="Water" columns={columns} movable={false} />
-      </VariationsGridContext.Provider>,
-      { attachTo: document.body.appendChild(document.createElement('div')) }
-    );
-    act(() => { wrapper.find('button[title="Show or hide columns"]').simulate('click'); });
-    wrapper.update();
-    return { wrapper, setColumnsHidden };
-  };
-
-  const clickLink = (wrapper, text) => {
-    act(() => { wrapper.find('button').filterWhere((button) => button.text() === text).simulate('click'); });
-    wrapper.update();
-  };
-  const checkboxes = (wrapper) => wrapper.find('input[type="checkbox"]');
-
-  it('clears every checkbox on "Hide all", keeping the popover open and the columns shown', () => {
-    const { wrapper, setColumnsHidden } = render();
-    clickLink(wrapper, 'Hide all');
-
-    expect(checkboxes(wrapper).length).toBe(3);
-    checkboxes(wrapper).forEach((checkbox) => expect(checkbox.prop('checked')).toBe(false));
-    expect(setColumnsHidden.called).toBe(false);
-    wrapper.detach();
-  });
-
-  it('keeps the one column ticked after "Hide all" and hides the others', () => {
-    const { wrapper, setColumnsHidden } = render();
-    clickLink(wrapper, 'Hide all');
-    act(() => { checkboxes(wrapper).at(1).simulate('change', { target: { checked: true } }); });
-
-    expect(setColumnsHidden.calledWith(['mass', 'amount'], true)).toBe(true);
-    expect(setColumnsHidden.calledWith(['volume'], false)).toBe(true);
-    expect(setColumnsHidden.calledWith(['mass', 'volume', 'amount'], true)).toBe(false);
-    wrapper.detach();
   });
 });
 

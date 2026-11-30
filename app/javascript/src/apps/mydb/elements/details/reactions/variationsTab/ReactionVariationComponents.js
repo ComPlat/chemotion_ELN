@@ -9,12 +9,12 @@ ReactionVariationSchemaComponents.
 import React, {
   useCallback, useContext, useEffect, useMemo, useRef, useState
 } from 'react';
+import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { AgGridReact } from 'ag-grid-react';
 import {
-  Button, ButtonGroup, Form, OverlayTrigger, Popover
+  Button, ButtonGroup, Form
 } from 'react-bootstrap';
-import ReorderableList from 'src/components/common/ReorderableList';
 import Reaction from 'src/models/Reaction';
 import { permitOn } from 'src/components/common/uis';
 import DragHandle from 'src/components/common/DragHandle';
@@ -30,9 +30,14 @@ import {
   persistColumnState,
   placeUnknownColumns,
   isHiddenByDefault,
+  isHiddenInDefaultLayout,
   persistUserColumnKinds,
+  clearUserColumnKinds,
+  getShownCellDetails,
+  persistShownCellDetails,
   GROUP_ID_SEPARATOR
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsUtils';
+import ColumnChooser from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsColumnChooser';
 import VariationsGridContext
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsGridContext';
 import { SortableHeaderName }
@@ -275,40 +280,6 @@ GroupCell.propTypes = {
   }).isRequired,
 };
 
-// One toolbar entry per top level group header, hiding or showing that whole group.
-const GroupToggleButton = ({
-  group, allHidden, colIds, className
-}) => {
-  const { setColumnsHidden } = useContext(VariationsGridContext);
-  return (
-    <Button
-      size="sm"
-      variant={allHidden ? 'dark' : 'info'}
-      className={className}
-      // The header row squeezes its buttons into equal columns, so the name may be cut short.
-      title={group.headerName}
-      onClick={() => setColumnsHidden(colIds, !allHidden)}
-    >
-      <i className={allHidden ? 'fa fa-eye me-1' : 'fa fa-eye-slash me-1'} aria-hidden="true" />
-      {group.headerName}
-    </Button>
-  );
-};
-
-GroupToggleButton.propTypes = {
-  group: PropTypes.shape({
-    headerName: PropTypes.string.isRequired,
-    columns: PropTypes.arrayOf(PropTypes.shape({ colId: PropTypes.string.isRequired })).isRequired,
-  }).isRequired,
-  allHidden: PropTypes.bool.isRequired,
-  colIds: PropTypes.arrayOf(PropTypes.string).isRequired,
-  className: PropTypes.string,
-};
-
-GroupToggleButton.defaultProps = {
-  className: undefined,
-};
-
 /*
 Header of a movable column. AG Grid drags the whole header cell, so the handle is an affordance
 rather than the drag source; it is revealed on hover by the stylesheet.
@@ -342,126 +313,34 @@ DraggableHeader.defaultProps = {
 };
 
 /*
-Parent-header column picker. Every group carries one, so any single column can be hidden from the
-header it sits under. Hiding goes through the grid API rather than through the column definitions,
-so a toggle does not rebuild the columns and throw away the user's resizing; `hiddenColumns` is kept
-as state only to drive the checkboxes and to seed `hide` when the columns really are rebuilt.
+Heading of a group: its name - or what the group brings instead, e.g. the schema groups'
+shared-sample name - and, for a group that may move, a drag handle. Showing and hiding columns is the
+column chooser's job (ReactionVariationsColumnChooser), one place for the whole grid.
 
-The popover is portalled to the body because the grid header clips its own overflow, which would cut
-an inline menu off.
-
-"Hide all" only clears the checkboxes while the popover is open. Hiding every column of a group would
-take its header - and with it this popover - off the grid at once, where the point of clearing them
-is mostly to tick the one column to keep. Ticking one hides the others; closing the popover with none
-ticked hides them all.
+Deliberately not `w-100`: updateStickyNames travels this along the horizontal scroll inside its own
+group, and measures it to know how far it may go, which only works while it is as wide as its contents
+rather than as wide as the group.
 */
-const ColumnVisibilityHeader = ({
-  displayName, columns, movable, label
-}) => {
-  const { hiddenColumns, setColumnsHidden } = useContext(VariationsGridContext);
-  const [show, setShow] = useState(false);
-  const [allCleared, setAllCleared] = useState(false);
-  const colIds = columns.map((column) => column.colId);
-  const hiddenCount = colIds.filter((colId) => hiddenColumns.includes(colId)).length;
+const GroupHeader = ({ displayName, movable, label }) => (
+  <div className={`d-flex align-items-center gap-1 ${STICKY_GROUP_LABEL_CLASS}`}>
+    {movable && <DragHandle />}
+    {label ?? <span className="text-truncate">{displayName}</span>}
+  </div>
+);
 
-  const showAll = () => {
-    setAllCleared(false);
-    setColumnsHidden(colIds, false);
-  };
-
-  const toggleColumn = (colId, visible) => {
-    if (allCleared) {
-      setAllCleared(false);
-      setColumnsHidden(colIds.filter((id) => id !== colId), true);
-      setColumnsHidden([colId], !visible);
-      return;
-    }
-    setColumnsHidden([colId], !visible);
-  };
-
-  const onToggle = (nextShow) => {
-    if (!nextShow && allCleared) {
-      setAllCleared(false);
-      setColumnsHidden(colIds, true);
-    }
-    setShow(nextShow);
-  };
-
-  const popover = (
-    <Popover className="reaction-variations-grid__column-picker">
-      <Popover.Header as="h3">{displayName}</Popover.Header>
-      <Popover.Body>
-        <div className="d-flex gap-2 mb-2">
-          <Button size="sm" variant="link" className="p-0" onClick={showAll}>
-            Show all
-          </Button>
-          <Button size="sm" variant="link" className="p-0" onClick={() => setAllCleared(true)}>
-            Hide all
-          </Button>
-        </div>
-        {columns.map((column) => (
-          <Form.Check
-            key={column.colId}
-            type="checkbox"
-            id={`toggle-column-${column.colId}`}
-            label={column.headerName}
-            checked={!allCleared && !hiddenColumns.includes(column.colId)}
-            onChange={(event) => toggleColumn(column.colId, event.target.checked)}
-          />
-        ))}
-      </Popover.Body>
-    </Popover>
-  );
-
-  /*
-  Deliberately not `w-100`: updateStickyNames travels this along the horizontal scroll inside its
-  own group, and measures it to know how far it may go, which only works while it is as wide as its
-  contents rather than as wide as the group.
-  */
-  return (
-    <div className={`d-flex align-items-center gap-1 ${STICKY_GROUP_LABEL_CLASS}`}>
-      {movable && <DragHandle />}
-      {/* A group may replace the plain heading, e.g. with the schema groups' shared-sample name. */}
-      {label ?? <span className="text-truncate">{displayName}</span>}
-      <OverlayTrigger
-        trigger="click"
-        rootClose
-        show={show}
-        onToggle={onToggle}
-        placement="top-start"
-        overlay={popover}
-        container={typeof document === 'undefined' ? undefined : document.body}
-      >
-        <Button
-          variant={hiddenCount ? 'warning' : 'light'}
-          size="sm"
-          className="py-0 px-1"
-          title="Show or hide columns"
-        >
-          <i className="fa fa-columns" aria-hidden="true" />
-        </Button>
-      </OverlayTrigger>
-    </div>
-  );
-};
-
-ColumnVisibilityHeader.propTypes = {
+GroupHeader.propTypes = {
   displayName: PropTypes.string.isRequired,
-  columns: PropTypes.arrayOf(PropTypes.shape({
-    colId: PropTypes.string.isRequired,
-    headerName: PropTypes.string.isRequired,
-  })).isRequired,
   movable: PropTypes.bool.isRequired,
   label: PropTypes.node,
 };
 
-ColumnVisibilityHeader.defaultProps = {
+GroupHeader.defaultProps = {
   label: null,
 };
 
 const buildColumnGroups = (variations, currentSegment, segmentFields) => {
-  // The row-level columns are a group of their own so that they get the same per-column picker in
-  // their parent header as everything else.
+  // The row-level columns are a group of their own so that the column chooser lists them like
+  // everything else.
   const group = [
     {
       groupId: VARIATION_GROUP,
@@ -510,8 +389,9 @@ const buildColumnGroups = (variations, currentSegment, segmentFields) => {
       ],
     },
     /*
-     Analyses are a group of their own rather than part of Variation: they get their own header, and
-     with it their own column picker and drag handle, so they can be hidden or moved independently.
+     Analyses are a group of their own rather than part of Variation: they get their own header and
+     drag handle, and their own entry in the column chooser, so they can be hidden or moved
+     independently.
      */
     {
       groupId: ANALYSES_GROUP,
@@ -561,10 +441,9 @@ const buildColumnDefs = (columnGroups, hiddenColumns) => columnGroups.map((group
     // AG Grid's own sticky label is off: updateStickyNames moves the heading instead, on the same
     // events as the material name cells, so the two travel together rather than on separate clocks.
     suppressStickyLabel: true,
-    headerGroupComponent: ColumnVisibilityHeader,
+    headerGroupComponent: GroupHeader,
     headerGroupComponentParams: {
       movable,
-      columns: group.columns.map(({ colId, headerName }) => ({ colId, headerName })),
       // A group may bring params of its own, e.g. the schema groups' shared-sample label.
       ...(group.headerGroupComponentParams ?? {}),
     },
@@ -737,7 +616,7 @@ const useGridHeightCap = (gridElementRef, toolbarRef) => {
       return;
     }
 
-    // The tab bar, the toolbar, the group buttons and the top scrollbar: everything from the tab bar
+    // The tab bar, the toolbar and the top scrollbar: everything from the tab bar
     // down to the grid, measured as the distance between the two, which scrolling does not change.
     const tabBar = scrollContainer.querySelector('ul.nav-tabs.has-config-overlay');
     const above = wrapper.getBoundingClientRect().top - (tabBar ?? wrapper).getBoundingClientRect().top;
@@ -790,7 +669,7 @@ const VariationSchemaTable = ({
                                 allReactionAnalyses,
                                 reactionShortLabel,
                                 reactionId,
-                                advancedMode,
+                                columnChooserContainer,
                                 currentSegment,
                                 currentSegmentName,
 }) => {
@@ -829,13 +708,12 @@ const VariationSchemaTable = ({
   // Bumped once the grid is ready, for TopHorizontalScrollbar to find the elements it mirrors.
   const [gridToken, setGridToken] = useState(0);
   const toolbarRef = useRef(null);
-  const scrollThumbRef = useRef(null);
   const { gridHeight, syncGridHeight } = useGridHeightCap(gridElementRef, toolbarRef);
 
   /*
-  Mirrors the grid's own top level header order into state, so the toolbar always shows the groups
-  in the order they actually appear. The grid stays the single source of truth: both header drags
-  and toolbar drags end up here.
+  Mirrors the grid's own top level header order into state, so the column chooser always lists the
+  groups in the order they actually appear. The grid stays the single source of truth: both header
+  drags and drags in the chooser end up here.
   */
   const syncGroupOrder = useCallback(() => {
     const api = gridApiRef.current;
@@ -855,7 +733,7 @@ const VariationSchemaTable = ({
   /*
   Lays the groups out left to right by moving each one to a running column index. Groups locked to
   the left are counted but not moved: the grid would refuse anyway, and `syncGroupOrder` then pulls
-  the toolbar back in line with what actually happened.
+  the column chooser back in line with what actually happened.
   */
   const applyGroupOrder = useCallback((orderedGroups) => {
     const api = gridApiRef.current;
@@ -876,7 +754,7 @@ const VariationSchemaTable = ({
 
   /*
   Applies the change through the grid API so the columns are not rebuilt, and mirrors it into state
-  so the pickers stay in sync and a later structural rebuild keeps the same columns hidden.
+  so the column chooser stays in sync and a later structural rebuild keeps the same columns hidden.
   */
   const setColumnsHidden = useCallback((colIds, hidden) => {
     gridApiRef.current?.setColumnsVisible(colIds, !hidden);
@@ -951,98 +829,6 @@ const VariationSchemaTable = ({
       label.style.transform = offset ? `translateX(${offset}px)` : '';
     });
   }, []);
-
-  /*
-  The toolbar table doubles as a map of the grid, so the thumb under its header row marks the part
-  of the columns the horizontal scroll has on screen - like a scrollbar whose track is the button
-  row. Grid coordinates are mapped cell by cell: a group's equal-width cell stands for the group's
-  actual width, however wide that is. Imperative for the same reason as updateStickyNames: this
-  moves on every scroll frame.
-  */
-  const updateToolbarScrollIndicator = useCallback(() => {
-    const api = gridApiRef.current;
-    const toolbar = toolbarRef.current;
-    const thumb = scrollThumbRef.current;
-    if (!api || !toolbar || !thumb) {
-      return;
-    }
-
-    const { left: viewLeft, right: viewRight } = api.getHorizontalPixelRange();
-    const columns = api.getDisplayedCenterColumns();
-    const lastColumn = columns[columns.length - 1];
-    const totalWidth = lastColumn ? (lastColumn.getLeft() ?? 0) + lastColumn.getActualWidth() : 0;
-    // Everything is on screen: there is no scroll position to mark.
-    if (totalWidth <= viewRight - viewLeft + 1) {
-      thumb.style.display = 'none';
-      return;
-    }
-
-    // Each top level group's extent in grid coordinates, keyed by the id its toolbar cell carries.
-    const extents = new Map();
-    columns.forEach((column) => {
-      const groupId = column.getParent()?.getGroupId();
-      if (!groupId) {
-        return;
-      }
-      const columnLeft = column.getLeft() ?? 0;
-      const columnRight = columnLeft + column.getActualWidth();
-      const extent = extents.get(groupId) ?? { left: columnLeft, right: columnRight };
-      extent.left = Math.min(extent.left, columnLeft);
-      extent.right = Math.max(extent.right, columnRight);
-      extents.set(groupId, extent);
-    });
-
-    const toolbarRect = toolbar.getBoundingClientRect();
-    const segments = [...toolbar.querySelectorAll('td[data-item-id]')]
-      .map((cell) => {
-        const extent = extents.get(cell.getAttribute('data-item-id'));
-        if (!extent || extent.right <= extent.left) {
-          return null;
-        }
-        const rect = cell.getBoundingClientRect();
-        return {
-          ...extent,
-          cellLeft: rect.left - toolbarRect.left,
-          cellWidth: rect.width,
-          cellBottom: rect.bottom - toolbarRect.top,
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.left - b.left);
-
-    if (segments.length === 0) {
-      thumb.style.display = 'none';
-      return;
-    }
-
-    // A grid x lands in some group's cell at the fraction it has of that group; outside every
-    // group (e.g. next to a fully hidden fixed group) it clamps to the nearest cell edge.
-    const mapToToolbar = (x) => {
-      const segment = segments.find((entry) => x <= entry.right) ?? segments[segments.length - 1];
-      const fraction = Math.min(Math.max((x - segment.left) / (segment.right - segment.left), 0), 1);
-      return segment.cellLeft + fraction * segment.cellWidth;
-    };
-
-    const thumbLeft = mapToToolbar(viewLeft);
-    const thumbRight = mapToToolbar(viewRight);
-    thumb.style.display = 'block';
-    thumb.style.left = `${thumbLeft}px`;
-    thumb.style.width = `${Math.max(thumbRight - thumbLeft, 8)}px`;
-    // Into the strip the header row's bottom padding reserves, whichever height the row has.
-    thumb.style.top = `${segments[0].cellBottom - 3}px`;
-  }, []);
-
-  // The mapping depends on the toolbar's own size too, which changes without any grid event when
-  // the panel is resized or the table (dis)appears with the edit mode.
-  useEffect(() => {
-    const toolbar = toolbarRef.current;
-    if (!toolbar || typeof ResizeObserver === 'undefined') {
-      return undefined;
-    }
-    const observer = new ResizeObserver(updateToolbarScrollIndicator);
-    observer.observe(toolbar);
-    return () => observer.disconnect();
-  }, [updateToolbarScrollIndicator]);
 
   const syncActiveSlot = useCallback(() => {
     const api = gridApiRef.current;
@@ -1184,15 +970,23 @@ const VariationSchemaTable = ({
   }, [variations]);
 
   /*
-  Simple mode hides parts of the cells by stylesheet - the IUPAC name, the concentration basis, the
-  second duration line - which changes how tall they are without AG Grid noticing: its autoHeight
-  rows keep the height they were measured at, and clip what advanced mode adds. So the rows are
-  measured again when the mode changes.
+  Details the cells show on top of their values (see CELL_DETAILS), switched in the column chooser.
+  They are shown and hidden by stylesheet, which changes how tall the cells are without AG Grid
+  noticing: its autoHeight rows keep the height they were measured at, and would clip a detail. So
+  the rows are measured again when they change.
   */
+  const [shownDetails, setShownDetails] = useState(getShownCellDetails);
+  const changeDetail = useCallback((key, shown) => {
+    setShownDetails((previous) => {
+      const next = { ...previous, [key]: shown };
+      persistShownCellDetails(next);
+      return next;
+    });
+  }, []);
   useEffect(() => {
     gridApiRef.current?.resetRowHeights();
     syncGridHeight();
-  }, [advancedMode, syncGridHeight]);
+  }, [shownDetails, syncGridHeight]);
 
   // Writes order, widths and hidden columns back to storage.
   const saveColumnState = () => {
@@ -1211,14 +1005,32 @@ const VariationSchemaTable = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hiddenColumns]);
 
-  // Toolbar order follows the grid, so its buttons line up with the header groups they toggle.
+  // The chooser lists the groups in the order the grid shows them.
   const groupsById = Object.fromEntries(columnGroups.map((group) => [group.groupId, group]));
   const orderedGroups = [
     ...groupOrder.map((groupId) => groupsById[groupId]).filter(Boolean),
     ...columnGroups.filter((group) => !groupOrder.includes(group.groupId)),
   ];
-  const fixedGroups = orderedGroups.filter((group) => group.fixedPosition);
-  const movableGroups = orderedGroups.filter((group) => !group.fixedPosition);
+
+  /*
+  "Reset to default" in the column chooser: the columns a reaction starts with when the user has
+  chosen nothing (see isHiddenByDefault), the groups in their defined order, and no cell details. The
+  user's remembered choices go as well, so other reactions without a layout of their own start from
+  the default too.
+  */
+  const resetColumns = () => {
+    const colIds = columnGroups.flatMap((group) => group.columns.map((column) => column.colId));
+    const hidden = colIds.filter((colId) => isHiddenInDefaultLayout(colId, currentSegmentName));
+    const api = gridApiRef.current;
+    api?.setColumnsVisible(colIds.filter((colId) => !hidden.includes(colId)), true);
+    api?.setColumnsVisible(hidden, false);
+    setHiddenColumns(hidden);
+    clearUserColumnKinds(currentSegmentName);
+    applyGroupOrder(columnGroups);
+    const noDetails = Object.fromEntries(Object.keys(shownDetails).map((key) => [key, false]));
+    persistShownCellDetails(noDetails);
+    setShownDetails(noDetails);
+  };
 
   // See VariationsGridContext: intentionally a fresh object on every render.
   const gridContext = {
@@ -1236,88 +1048,48 @@ const VariationSchemaTable = ({
     allReactionAnalyses,
     reactionShortLabel,
     activeSlot,
-    hiddenColumns,
-    setColumnsHidden
   };
 
-  const getGroupAllHidden = (group) => {
-    const colIds = group.columns.map((column) => column.colId);
-    const allHidden = colIds.length > 0 && colIds.every((colId) => hiddenColumns.includes(colId));
-    return { allHidden, colIds };
-  };
-
-  const movableGroupsAdvanced = movableGroups.map((group) => ({ group, ...getGroupAllHidden(group) }));
-  const fixedGroupsAdvanced = fixedGroups.map((group) => ({ group, ...getGroupAllHidden(group) }));
-
-  /*
-  The toolbar table mirrors the grid header: its first row holds one equal-width cell per group the
-  header shows, in the header's order. AG Grid drops a group from the header once nothing under it
-  is displayed, and the toolbar is the only way back for those, so the fully hidden groups get a
-  second row spanning the full table width.
-  */
-  const shownMovableGroups = movableGroupsAdvanced.filter(({ allHidden }) => !allHidden);
-  const fullyHiddenMovableGroups = movableGroupsAdvanced.filter(({ allHidden }) => allHidden);
-  const headerCellCount = fixedGroupsAdvanced.length + shownMovableGroups.length;
+  const columnChooser = (
+    <ColumnChooser
+      groups={orderedGroups.map(({
+        groupId, headerName, fixedPosition, columns,
+      }) => ({
+        groupId,
+        headerName,
+        fixedPosition: !!fixedPosition,
+        columns: columns.map(({ colId, headerName: columnName }) => ({ colId, headerName: columnName })),
+      }))}
+      hiddenColumns={hiddenColumns}
+      setColumnsHidden={setColumnsHidden}
+      onReorderGroups={applyGroupOrder}
+      shownDetails={shownDetails}
+      onDetailsChange={changeDetail}
+      onReset={resetColumns}
+    />
+  );
 
   return (
 
     <VariationsGridContext.Provider value={gridContext}>
       {/*
-      The segment picker sits at the right end of the same row as the group buttons, and stays there
-      when the group buttons are gone: it selects what the grid shows rather than editing it, so it
-      is not part of the edit mode toolbar.
+      The column chooser belongs with the buttons above the grid, so the parent hands in a place for it
+      there; without one it sits right above the grid.
       */}
-      <div className="reaction-variations-grid__toolbar position-relative mb-2" ref={toolbarRef}>
-        {advancedMode && (
-          <table>
-            <tbody>
-              <tr>
-                {fixedGroupsAdvanced.map(({ group, allHidden, colIds }) => (
-                  <td key={group.groupId} data-item-id={group.groupId}>
-                    <GroupToggleButton
-                      group={group}
-                      allHidden={allHidden}
-                      colIds={colIds}
-                      className="w-100 text-truncate"
-                    />
-                  </td>
-                ))}
-                <ReorderableList
-                  horizontal
-                  items={shownMovableGroups}
-                  getItemId={({ group }) => group.groupId}
-                  onReorder={(reordered) => applyGroupOrder([...fixedGroups, ...reordered.map(({ group }) => group)])}
-                  renderItem={({ group, allHidden, colIds }) => (
-                    <GroupToggleButton
-                      group={group}
-                      allHidden={allHidden}
-                      colIds={colIds}
-                      className="w-100 text-truncate"
-                    />
-                  )}
-                />
-              </tr>
-              {fullyHiddenMovableGroups.length > 0 && (
-                <tr>
-                  <td colSpan={headerCellCount || 1}>
-                    <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
-                      {fullyHiddenMovableGroups.map(({ group, allHidden, colIds }) => (
-                        <GroupToggleButton key={group.groupId} group={group} allHidden={allHidden} colIds={colIds} />
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-        {/* Positioned by updateToolbarScrollIndicator; hidden while the grid has no overflow. */}
-        {advancedMode && <div className="reaction-variations-grid__scroll-thumb" ref={scrollThumbRef} />}
+      {columnChooserContainer && createPortal(columnChooser, columnChooserContainer)}
+      <div
+        className={cs('reaction-variations-grid__toolbar position-relative', { 'mb-2': !columnChooserContainer })}
+        ref={toolbarRef}
+      >
+        {!columnChooserContainer && columnChooser}
       </div>
       <TopHorizontalScrollbar gridElementRef={gridElementRef} gridToken={gridToken} />
       <div
-        className={cs('ag-theme-alpine reaction-variations-grid',
-          { 'reaction-variations-grid__simple-mode': !advancedMode })}
+        className={cs('ag-theme-alpine reaction-variations-grid', {
+          'reaction-variations-grid--hide-iupac-names': !shownDetails.iupacNames,
+          'reaction-variations-grid--hide-concentration-basis': !shownDetails.concentrationBasis,
+          'reaction-variations-grid--hide-duration-times': !shownDetails.durationTimes,
+        })}
         ref={gridElementRef}
         style={gridHeight ? { height: `${gridHeight}px` } : undefined}
       >
@@ -1344,8 +1116,8 @@ const VariationSchemaTable = ({
           // Keeps a user's drag order when the columns are rebuilt for a structural reason, e.g. a
           // material being added, instead of snapping back to the order of the definitions.
           maintainColumnOrder
-          // Dragging a column off the grid would hide it behind the pickers' backs, leaving the
-          // checkboxes claiming it is visible. Hiding stays the pickers' job.
+          // Dragging a column off the grid would hide it behind the column chooser's back, leaving its
+          // checkboxes claiming it is visible. Hiding stays the chooser's job.
           suppressDragLeaveHidesColumns
           // The sticky name cell must survive being scrolled out of the rendered column window,
           // otherwise AG Grid destroys it halfway through its own group.
@@ -1367,19 +1139,16 @@ const VariationSchemaTable = ({
             syncActiveSlot();
             syncGroupOrder();
             updateStickyNames();
-            updateToolbarScrollIndicator();
             syncGridHeight();
           }}
           onFirstDataRendered={() => {
             syncActiveSlot();
             updateStickyNames();
-            updateToolbarScrollIndicator();
             syncGridHeight();
           }}
           onBodyScroll={() => {
             syncActiveSlot();
             updateStickyNames();
-            updateToolbarScrollIndicator();
           }}
           onModelUpdated={() => {
             updateStickyNames();
@@ -1388,12 +1157,10 @@ const VariationSchemaTable = ({
           onVirtualColumnsChanged={() => {
             syncActiveSlot();
             updateStickyNames();
-            updateToolbarScrollIndicator();
           }}
           onColumnResized={({ finished }) => {
             syncActiveSlot();
             updateStickyNames();
-            updateToolbarScrollIndicator();
             if (finished) {
               saveColumnState();
             }
@@ -1403,12 +1170,10 @@ const VariationSchemaTable = ({
             syncActiveSlot();
             syncGroupOrder();
             updateStickyNames();
-            updateToolbarScrollIndicator();
             saveColumnState();
           }}
           onDisplayedColumnsChanged={() => {
             syncGroupOrder();
-            updateToolbarScrollIndicator();
           }}
         />
       </div>
@@ -1417,7 +1182,8 @@ const VariationSchemaTable = ({
 };
 
 VariationSchemaTable.propTypes = {
-  advancedMode: PropTypes.bool.isRequired,
+  // Where the column chooser goes (see ReactionVariations); right above the grid without one.
+  columnChooserContainer: PropTypes.instanceOf(typeof Element === 'undefined' ? Object : Element),
   onGridApiReady: PropTypes.func,
   variations: PropTypes.arrayOf(PropTypes.shape({
     idx: PropTypes.number.isRequired,
@@ -1446,13 +1212,13 @@ VariationSchemaTable.propTypes = {
 };
 
 VariationSchemaTable.defaultProps = {
+  columnChooserContainer: null,
   onGridApiReady: null,
   reactionShortLabel: '',
   currentSegment: null
 };
 
 export {
-  ColumnVisibilityHeader,
   isInputKeyboardEvent,
   useGridHeightCap,
   READ_ONLY_CELL_CLASS,

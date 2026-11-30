@@ -37,16 +37,17 @@
     flex: 1 1 auto;
   }
 
-  &__simple-mode {
-      .ag-cell .reaction-material__iupac-name {
-        display: None !important;
-      }
-      [col-id="reaction_reaction_volume"] .form-select {
-        display: None !important;
-      }
-      [col-id="reaction_duration"] .input-group:nth-child(2) {
-        display: None !important;
-      }
+  // Details the cells show only when switched on in the column chooser (CELL_DETAILS).
+  &--hide-iupac-names .ag-cell .reaction-material__iupac-name {
+    display: none !important;
+  }
+
+  &--hide-concentration-basis [col-id="reaction_reaction_volume"] .form-select {
+    display: none !important;
+  }
+
+  &--hide-duration-times [col-id="reaction_duration"] .input-group:nth-child(2) {
+    display: none !important;
   }
 
   .ag-header-group-cell {
@@ -217,25 +218,47 @@ full name as a tooltip).
   }
 }
 
-// The scroll position of the grid, drawn onto the toolbar table: the header row is the track and
-// this is the thumb. updateToolbarScrollIndicator places it; without horizontal overflow it stays
-// hidden.
-.reaction-variations-grid__scroll-thumb {
-  display: none;
-  position: absolute;
-  height: 3px;
-  border-radius: 2px;
-  background-color: var(--bs-info);
-  pointer-events: none;
-}
-
-// Not nested in the grid block: the picker is portalled to the body to escape the header's overflow.
+// Not nested in the grid block: the chooser is portalled to the body to escape the header's overflow.
 .reaction-variations-grid__column-picker {
-  max-width: 320px;
+  width: 360px;
+  max-width: 90vw;
 
   .popover-body {
-    max-height: 320px;
+    max-height: 70vh;
     overflow-y: auto;
+  }
+}
+
+.reaction-variations-column-chooser {
+  &__heading {
+    margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+  }
+
+  // Each group is a row of the reorderable list, its drag handle first; the fixed groups have none,
+  // so they are indented by the handle's width to line up.
+  .reorderable-list__item,
+  &__fixed {
+    padding: 0.125rem 0;
+    align-items: flex-start;
+  }
+
+  &__fixed {
+    padding-left: 1.25rem;
+  }
+
+  &__columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.75rem;
+    padding: 0.25rem 0 0.25rem 1.5rem;
+  }
+
+  .min-w-0 {
+    min-width: 0;
   }
 }
 

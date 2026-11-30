@@ -589,7 +589,7 @@ const persistColumnState = (reactionId, columnState, view = SCHEMA_VIEW) => {
 Which columns a reaction without a stored layout of its own starts with. A material takes some twelve
 columns, which makes the grid very wide, so the scheme view starts compact: the starting materials,
 reactants and products show their name, Ref, Mass, Amount and Eq or Yield, and everything else is a
-tick away in the column pickers.
+tick away in the column chooser.
 
 Whatever the user shows or hides there is also remembered per user - by kind of column, e.g. "density
 of a starting material" rather than the column of one slot - and a reaction without a layout of its
@@ -636,6 +636,48 @@ const persistUserColumnKinds = (colIds, hidden, view = SCHEMA_VIEW) => {
 const isHiddenByDefault = (colId, view = SCHEMA_VIEW, userKinds = getUserColumnKinds(view)) => {
   const kind = columnKind(colId);
   return userKinds[kind] ?? isHiddenInCompactLayout(kind, view);
+};
+
+// "Reset to default" in the column chooser: the compact layout, without the user's own choices.
+const isHiddenInDefaultLayout = (colId, view = SCHEMA_VIEW) => isHiddenInCompactLayout(columnKind(colId), view);
+
+const clearUserColumnKinds = (view = SCHEMA_VIEW) => {
+  try {
+    window.localStorage.removeItem(getUserColumnKindsId(view));
+  } catch (e) { /* ignore storage errors */ }
+};
+
+/*
+Details the cells can show on top of their values, switched on in the column chooser: the IUPAC name
+under a material's name, the concentration basis next to the reaction volume, and the start and stop
+time the duration is worked out from. Off by default - they make the rows taller - and remembered per
+user, for every reaction.
+*/
+const CELL_DETAILS = [
+  { key: 'iupacNames', label: 'IUPAC names' },
+  { key: 'concentrationBasis', label: 'Concentration basis of the reaction volume' },
+  { key: 'durationTimes', label: 'Start and stop time of the duration' },
+];
+
+const getCellDetailsId = () => {
+  const { currentUser } = UserStore.getState();
+  return `user${currentUser?.id}-reactionVariationsCellDetails`;
+};
+
+// The details shown, as { key: true }; anything else is off.
+const getShownCellDetails = () => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(getCellDetailsId())) || {};
+    return Object.fromEntries(CELL_DETAILS.map(({ key }) => [key, stored[key] === true]));
+  } catch (e) {
+    return Object.fromEntries(CELL_DETAILS.map(({ key }) => [key, false]));
+  }
+};
+
+const persistShownCellDetails = (shown) => {
+  try {
+    window.localStorage.setItem(getCellDetailsId(), JSON.stringify(shown));
+  } catch (e) { /* ignore storage errors */ }
 };
 
 /*
@@ -802,7 +844,12 @@ export {
   placeUnknownColumns,
   columnKind,
   isHiddenByDefault,
+  isHiddenInDefaultLayout,
   persistUserColumnKinds,
+  clearUserColumnKinds,
+  CELL_DETAILS,
+  getShownCellDetails,
+  persistShownCellDetails,
   convertVariationDatasetToInternalVariations,
   addInternalVariationObject,
   addNewVariationDataset,

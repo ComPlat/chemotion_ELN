@@ -13,6 +13,7 @@ import {
   copyVariationDataset, reorderVariationDatasets, getInitialColumnState, persistColumnState,
   adoptLegacyVariationsLayout, convertVariationDatasetToInternalVariations,
   exportVariationsToCsv, columnKind, isHiddenByDefault, persistUserColumnKinds,
+  isHiddenInDefaultLayout, clearUserColumnKinds, getShownCellDetails, persistShownCellDetails,
   placeUnknownColumns
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsUtils';
 import ReactionUpdateHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
@@ -538,6 +539,29 @@ describe('ReactionVariationsUtils', () => {
         expect(isHiddenByDefault('products_1_mass')).toBe(true);
         expect(Object.keys(storage)).toEqual(['user7-reactionVariationsColumnKinds']);
       });
+    });
+
+    // "Reset to default" in the column chooser.
+    it('resets to the compact layout, forgetting what the user chose', () => {
+      persistUserColumnKinds(['starting_materials_0_density'], false);
+
+      expect(isHiddenByDefault('starting_materials_0_density')).toBe(false);
+      expect(isHiddenInDefaultLayout('starting_materials_0_density')).toBe(true);
+      expect(isHiddenInDefaultLayout('starting_materials_0_mass')).toBe(false);
+      clearUserColumnKinds();
+      expect(isHiddenByDefault('starting_materials_0_density')).toBe(true);
+    });
+
+    // IUPAC names, concentration basis and duration times, switched on in the column chooser.
+    it('shows no cell details until the user switches them on, and remembers them per user', () => {
+      expect(getShownCellDetails())
+        .toEqual({ iupacNames: false, concentrationBasis: false, durationTimes: false });
+
+      persistShownCellDetails({ iupacNames: true, concentrationBasis: false, durationTimes: true });
+
+      expect(getShownCellDetails())
+        .toEqual({ iupacNames: true, concentrationBasis: false, durationTimes: true });
+      expect(Object.keys(storage)).toEqual(['user7-reactionVariationsCellDetails']);
     });
 
     it('keeps the scheme layout under the key it always had', () => {
