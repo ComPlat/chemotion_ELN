@@ -14,9 +14,10 @@ RSpec.describe 'queuing of a recurring job through delayed_job initializer' do
       CRON_CONFIG_PC_CID
       CRON_CONFIG_REFRESH_ELEMENT_TAG
       CRON_CONFIG_DISK_USAGE
+      CRON_CONFIG_CHEMICAL_EXPIRATION
     ]
   end
-  let(:days_from_now) { [2, 3, 4] }
+  let(:days_from_now) { [2, 3, 4, 5] }
   # map to week day as integers
   let(:wdays_from_now) { days_from_now.map { |num| Time.zone.now.next_day(num).wday } }
   # map to weekly cron schedules starting in x days
@@ -35,7 +36,7 @@ RSpec.describe 'queuing of a recurring job through delayed_job initializer' do
                        .count
     end
   end
-  let(:expected_count) { [1, 1, 1] }
+  let(:expected_count) { [1, 1, 1, 1] }
 
   # rubocop:disable RSpec/BeforeAfterAll
   before(:all) do
@@ -51,6 +52,24 @@ RSpec.describe 'queuing of a recurring job through delayed_job initializer' do
     # set env variables and trigger the initializers for example with a rake command
     `#{env_vars} bundle exec rake db:version`
     expect(jobs_count_with_correct_run_at).to eq(expected_count)
+  end
+
+  it 'schedules ChemicalExpirationNotificationJob from CRON_CONFIG_CHEMICAL_EXPIRATION' do
+    `#{env_vars} bundle exec rake db:version`
+
+    expect(
+      delayed_job_scope.where("handler like '%ChemicalExpirationNotificationJob%'")
+    ).to be_present
+  end
+
+  it 'uses the configured expiration notification schedule' do
+    `#{env_vars} bundle exec rake db:version`
+
+    job = delayed_job_scope.find_by(
+      "handler like '%ChemicalExpirationNotificationJob%'"
+    )
+
+    expect(job&.cron).to eq(cron_schedules.last)
   end
 
   it 'schedules PubchemLookupJob from CRON_CONFIG_PC_CID' do
