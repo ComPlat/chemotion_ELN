@@ -2,10 +2,12 @@ describe('Reaction Variations', () => {
   // A row is split over the pinned and the scrolling part of the grid, each with the same row-index.
   const cell = (index, colId) => cy.get(`.ag-row[row-index="${index}"] .ag-cell[col-id="${colId}"]`).first();
   const rows = () => cy.get('.ag-center-cols-container .ag-row');
-  const columnPicker = (groupTitle) => {
-    cy.get('.ag-header-group-cell').contains(groupTitle).closest('.ag-header-group-cell')
-      .find('button[title="Show or hide columns"]').click();
-    return cy.get('.reaction-variations-grid__column-picker').should('be.visible');
+  // The column chooser, with the columns of `groupTitle` unfolded.
+  const columnChooser = (groupTitle) => {
+    cy.get('button[title="Show or hide columns"]').click();
+    cy.get('.reaction-variations-grid__column-picker').should('be.visible')
+      .find(`button[aria-label="Show the columns of ${groupTitle}"]`).click();
+    return cy.get('.reaction-variations-grid__column-picker');
   };
 
   beforeEach(() => {
@@ -68,19 +70,20 @@ describe('Reaction Variations', () => {
     rows().should('have.length', 0);
   });
 
-  it('hides all columns of a material but the one ticked, and shows them again', () => {
-    columnPicker('Starting material 1').contains('button', 'Hide all').click();
-    // The popup stays open, so a single column can be picked.
-    cy.get('.reaction-variations-grid__column-picker').should('be.visible')
-      .contains('label', 'Mass').click();
-    cy.get('body').type('{esc}');
-
-    cy.get('.ag-header [col-id="starting_materials_0_mass"]').should('exist');
+  it('hides a column and a whole material, and shows them again', () => {
+    columnChooser('Starting material 1').contains('label', 'Amount').click();
     cy.get('.ag-header [col-id="starting_materials_0_amount"]').should('not.exist');
+    cy.get('.ag-header [col-id="starting_materials_0_mass"]').should('exist');
 
-    columnPicker('Starting material 1').contains('button', 'Show all').click();
-    cy.get('body').type('{esc}');
+    // The group checkbox is half-ticked now; a click shows the rest, another one hides the group.
+    cy.get('.reaction-variations-grid__column-picker').contains('label', 'Starting material 1').click();
     cy.get('.ag-header [col-id="starting_materials_0_amount"]').should('exist');
+    cy.get('.reaction-variations-grid__column-picker').contains('label', 'Starting material 1').click();
+    cy.get('.ag-header [col-id="starting_materials_0_mass"]').should('not.exist');
+
+    cy.get('.reaction-variations-grid__column-picker').contains('button', 'Show all').click();
+    cy.get('body').type('{esc}');
+    cy.get('.ag-header [col-id="starting_materials_0_mass"]').should('exist');
   });
 
   it('switches the unit of a column, also for a row added afterwards', () => {

@@ -92,7 +92,8 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
     : null;
   // Filled once the grid is up; the export button reads the grid through it.
   const gridApiRef = useRef(null);
-  const [advancedMode, setAdvancedMode] = useState(false);
+  // The grid puts its column chooser here, with the view picker - see VariationSchemaTable.
+  const [columnChooserContainer, setColumnChooserContainer] = useState(null);
   const [currentSegment, setCurrentSegment] = useState('Schema');
   const [allSegment, setAllSegment] = useState([]);
 
@@ -300,26 +301,6 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
           <i className="fa fa-download me-1"/>
           Export to CSV
         </Button>
-        <OverlayTrigger
-          placement="bottom"
-          overlay={(
-            <Tooltip id="advanced-mode-tooltip">
-              Advanced mode adds a toolbar above the grid to show, hide and reorder the material groups,
-              and shows more in the cells: IUPAC names, the concentration basis next to the reaction
-              volume, and the duration taken from start and stop time.
-            </Tooltip>
-          )}
-        >
-          <Button
-            className="mb-2"
-            size="sm"
-            variant="info"
-            onClick={() => setAdvancedMode(!advancedMode)}
-          >
-            <i className="fa fa-wrench"></i>
-            {advancedMode ? 'Disable advanced mode' : 'Enable advanced mode'}
-          </Button>
-        </OverlayTrigger>
         <RemoveVariationsModal
           onRemoveAll={() => {
             reaction.variations = [];
@@ -327,7 +308,8 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
             onReactionChange(reaction);
           }}
         />
-        <div className="ms-auto d-flex align-items-center gap-1">
+        <div className="ms-auto d-flex align-items-center gap-1 mb-2">
+          <span ref={setColumnChooserContainer} className="d-inline-flex me-2" />
           <label htmlFor="reaction-variations-view" className="mb-0 text-nowrap">Show:</label>
           <Select
             inputId="reaction-variations-view"
@@ -371,7 +353,7 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
         allReactionAnalyses={getReactionAnalyses(reaction)}
         reactionShortLabel={reaction.short_label}
         reactionId={reaction.id}
-        advancedMode={advancedMode}
+        columnChooserContainer={columnChooserContainer}
         currentSegment={allSegment[currentSegment]}
         currentSegmentName={currentSegment}
       />
