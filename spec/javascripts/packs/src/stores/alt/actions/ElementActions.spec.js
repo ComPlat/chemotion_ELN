@@ -649,6 +649,58 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
     sinon.assert.calledOnceWithExactly(fullReactionSave, reaction, [draft.id]);
   });
 
+  [false, true].forEach((sourceTabClosed) => {
+    it(`offers open mixture drafts the Create response before navigation, source tab closed=${sourceTabClosed}`, () => {
+      const { reaction, mixture } = build();
+      reaction.id = 'temporary-reaction';
+      mixture.belongTo = reaction;
+      mixture.isDetachedMixtureDraft = true;
+      mixture._mixtureDraftSourceState = mixture.mixtureReactionState();
+      const { reaction: otherReaction, mixture: otherDraft } = build();
+      otherDraft.belongTo = otherReaction;
+      otherDraft.isDetachedMixtureDraft = true;
+      const ordinary = reaction.referenceMaterial;
+      const attachedMixture = build().mixture;
+      const savedReaction = new Reaction({
+        id: 202,
+        starting_materials: [sampleData(2000, massG, 'g', { sample_type: 'Mixture' })],
+      });
+      const materialMap = { [mixture.id]: { id: 2000, component_ids: { 1: 101, 2: 102 } } };
+      Object.defineProperty(savedReaction, '_mixtureSourceReactionId', { value: reaction.id });
+      Object.defineProperty(savedReaction, '_mixtureMaterialIdMap', { value: materialMap });
+      const rebind = sandbox.spy(mixture, 'rebindReactionMixtureDraft');
+      const otherRebind = sandbox.spy(otherDraft, 'rebindReactionMixtureDraft');
+      const ordinaryRebind = sandbox.spy(ordinary, 'rebindReactionMixtureDraft');
+      const attachedRebind = sandbox.spy(attachedMixture, 'rebindReactionMixtureDraft');
+      sandbox.stub(UserActions, 'fetchCurrentUser');
+      sandbox.stub(UserActions, 'fetchOlsRxno');
+      sandbox.stub(UserActions, 'fetchOlsChmo');
+      const store = Object.create(ElementStore.StoreModel.prototype);
+      store.state = {
+        selecteds: [mixture, otherDraft, ordinary, attachedMixture, ...(sourceTabClosed ? [] : [reaction])],
+      };
+      const refresh = sandbox.stub(store, 'handleRefreshElements');
+      const navigate = sandbox.stub(store, 'navigateToNewElement').callsFake((opened) => {
+        sinon.assert.calledOnceWithExactly(rebind, savedReaction);
+        expect(opened._mixtureSourceReactionId).toBe(reaction.id);
+        expect(opened._mixtureMaterialIdMap).toBe(materialMap);
+      });
+
+      store.handleCreateReaction(savedReaction);
+
+      sinon.assert.callOrder(rebind, refresh, navigate);
+      sinon.assert.calledOnceWithExactly(navigate, savedReaction);
+      expect(mixture.id).toBe(2000);
+      expect(mixture.belongTo).toBe(savedReaction);
+      expect(mixture.components.map((component) => component.id)).toEqual([101, 102]);
+      sinon.assert.calledOnceWithExactly(otherRebind, savedReaction);
+      expect(otherDraft.belongTo).toBe(otherReaction);
+      expect(otherDraft.id).toBe(1315);
+      sinon.assert.notCalled(ordinaryRebind);
+      sinon.assert.notCalled(attachedRebind);
+    });
+  });
+
   [false, true].forEach((dirty) => {
     it(`rekeys a newly persisted mixture draft without losing edits, dirty=${dirty}`, async () => {
       const { reaction, mixture } = build();
@@ -684,6 +736,114 @@ describe('ElementActions.updateSampleForReaction mixture equivalent', () => {
       await new ElementActions().updateSampleForReaction(draft, reaction, false)(sinon.spy());
       sinon.assert.calledOnce(SamplesFetcher.update);
       sinon.assert.calledOnce(equivalentSave);
+    });
+  });
+
+  ['temporary', 'copied'].forEach((componentIdKind) => {
+    describe(`first Create mixture draft rebinding with ${componentIdKind} component IDs`, () => {
+      let sourceReaction;
+      let savedReaction;
+      let draft;
+      let materialMap;
+
+      beforeEach(async () => {
+        const { reaction, mixture } = build();
+        sourceReaction = reaction;
+        sourceReaction.id = 'temporary-reaction';
+        sourceReaction.isNew = true;
+        mixture.id = 'temporary-mixture';
+        mixture.isNew = true;
+        mixture.short_label = 'CU1-242';
+        if (componentIdKind === 'temporary') {
+          mixture.components.forEach((component, index) => { component.id = `temporary-component-${index}`; });
+        }
+        await new ElementActions().showReactionMaterial({ sample: mixture, reaction })(({ sample }) => {
+          draft = sample;
+        });
+        draft.belongTo = sourceReaction;
+        savedReaction = build().reaction;
+        savedReaction.id = 202;
+        savedReaction.referenceMaterial.short_label = 'CU1-242';
+        const savedMixture = savedReaction.sampleById(1315);
+        savedMixture.id = 2000;
+        savedMixture.short_label = 'CU1-243';
+        savedMixture.components.forEach((component, index) => { component.id = 101 + index; });
+        savedReaction.recordPersistedMaterials();
+        materialMap = { [mixture.id]: {
+          id: savedMixture.id,
+          component_ids: Object.fromEntries(mixture.components.map((component, index) => [component.id, 101 + index])),
+        } };
+        Object.defineProperty(savedReaction, '_mixtureMaterialIdMap', { value: materialMap });
+        sandbox.stub(ElementStore, 'getState').returns({ selecteds: [savedReaction, draft] });
+      });
+
+      [false, true].forEach((dirty) => {
+        it(`rebinds and saves using persisted IDs while preserving edits, dirty=${dirty}`, async () => {
+          Object.defineProperty(savedReaction, '_mixtureSourceReactionId', { value: sourceReaction.id });
+          if (dirty) {
+            draft.external_label = 'unsaved draft edit';
+            draft.location = 'shelf-S46';
+            draft.purity = 0.5;
+            draft.changed = true;
+          }
+          const originalState = JSON.parse(draft._mixtureDraftSourceState);
+
+          draft.rebindReactionMixtureDraft(savedReaction);
+
+          expect(draft.id).toBe(2000);
+          expect(draft.short_label).toBe('CU1-243');
+          expect(savedReaction.referenceMaterial.short_label).toBe('CU1-242');
+          expect(draft.isNew).toBe(false);
+          expect(draft.belongTo).toBe(savedReaction);
+          expect(draft.components.map((component) => component.id)).toEqual([101, 102]);
+          expect(draft.reference_component.id).toBe(101);
+          expect(JSON.parse(draft._mixtureDraftSourceState)).toEqual({
+            ...originalState, referenceComponentId: 101, componentIds: [101, 102],
+          });
+          expect(draft.hasReactionMixtureConflict()).toBe(false);
+          expect(draft.purity).toBe(dirty ? 0.5 : 1);
+          if (dirty) {
+            expect(draft.external_label).toBe('unsaved draft edit');
+            expect(draft.location).toBe('shelf-S46');
+          }
+          expect(draft.isPendingToSave).toBe(dirty);
+          const equivalentSave = sandbox.stub(ReactionsFetcher, 'updateMaterialEquivalent').resolves({});
+          const dispatch = sinon.spy();
+
+          await new ElementActions().updateSampleForReaction(draft, savedReaction, false)(dispatch);
+
+          sinon.assert.calledOnceWithExactly(SamplesFetcher.update, draft);
+          sinon.assert.calledOnce(equivalentSave);
+          expect(equivalentSave.firstCall.args.slice(0, 2)).toEqual([202, 2000]);
+          sinon.assert.calledOnce(dispatch);
+          const { sample, reaction } = dispatch.firstCall.args[0];
+          expect(reaction).toBe(savedReaction);
+          expect(sample.id).toBe(2000);
+          expect(sample.short_label).toBe('CU1-243');
+          expect(sample.components.map((component) => component.id)).toEqual([101, 102]);
+          expect(sample.hasReactionMixtureConflict()).toBe(false);
+        });
+      });
+
+      [undefined, 'another-temporary-reaction'].forEach((sourceId) => {
+        it(`rejects an unrelated saved reaction despite a matching material map, source ID=${sourceId}`, () => {
+          if (sourceId !== undefined) {
+            Object.defineProperty(savedReaction, '_mixtureSourceReactionId', { value: sourceId });
+          }
+          draft.external_label = 'keep this edit';
+          const checksum = draft.checksum();
+          const sourceState = draft._mixtureDraftSourceState;
+
+          draft.rebindReactionMixtureDraft(savedReaction);
+
+          expect(draft.belongTo).toBe(sourceReaction);
+          expect(draft.id).toBe('temporary-mixture');
+          expect(draft.isNew).toBe(true);
+          expect(draft.isDetachedMixtureDraft).toBe(true);
+          expect(draft._mixtureDraftSourceState).toBe(sourceState);
+          expect(draft.checksum()).toBe(checksum);
+        });
+      });
     });
   });
 

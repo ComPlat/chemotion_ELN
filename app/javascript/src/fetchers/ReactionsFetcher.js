@@ -55,6 +55,7 @@ export default class ReactionsFetcher {
   }
 
   static create(reaction) {
+    const sourceReactionId = reaction.id;
     const tasks = [
       AttachmentFetcher.uploadNewAttachmentsForContainer(reaction.container),
       ...reaction.products.map((prod) => AttachmentFetcher.uploadNewAttachmentsForContainer(prod.container)),
@@ -66,7 +67,11 @@ export default class ReactionsFetcher {
         const { id } = json.reaction;
         return GenericElsFetcher.uploadGenericFiles(reaction, id, 'Reaction')
           .then(() => this.updateAnnotationsInReaction(reaction))
-          .then(() => this.reactionElement(json, id));
+          .then(() => {
+            const savedReaction = this.reactionElement(json, id);
+            Object.defineProperty(savedReaction, '_mixtureSourceReactionId', { value: sourceReactionId });
+            return savedReaction;
+          });
       });
   }
 

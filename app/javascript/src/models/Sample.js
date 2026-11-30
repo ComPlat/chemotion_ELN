@@ -461,11 +461,14 @@ export default class Sample extends Element {
   /** Keep open drafts attached after persistence, or detach when their reaction row was removed. */
   rebindReactionMixtureDraft(reaction = this.resolveReactionContext()) {
     if (!this.isMixture() || !this.isDetachedMixtureDraft || !reaction) return;
-    if (this.belongTo?.id != null && this.belongTo.id !== reaction.id) return;
+    if (this.belongTo?.id != null
+      && this.belongTo.id !== reaction.id
+      && this.belongTo.id !== reaction._mixtureSourceReactionId) return;
     const mapping = reaction._mixtureMaterialIdMap?.[this.id];
     if (!reaction.sampleById(this.id) && mapping && reaction.sampleById(mapping.id)) {
       const pending = this.changed || this.isEdited;
       this.id = mapping.id;
+      this.short_label = reaction.sampleById(mapping.id).short_label;
       this.isNew = false;
       (this.components || []).forEach((component) => {
         component.id = mapping.component_ids[component.id] || component.id;

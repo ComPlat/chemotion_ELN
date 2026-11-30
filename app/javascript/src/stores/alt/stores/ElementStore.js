@@ -975,6 +975,11 @@ class ElementStore {
   }
 
   handleCreateReaction(reaction) {
+    this.state.selecteds.forEach((element) => {
+      if (element instanceof Sample && element.isDetachedMixtureDraft) {
+        element.rebindReactionMixtureDraft(reaction);
+      }
+    });
     UserActions.fetchCurrentUser();
     fetchOls('reaction');
     this.handleRefreshElements('reaction');

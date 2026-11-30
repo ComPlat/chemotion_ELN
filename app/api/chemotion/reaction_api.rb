@@ -338,6 +338,7 @@ module Chemotion
         # Database writes are rolled back together if a step fails, so a failed create leaves no
         # half-saved reaction behind. Files written meanwhile (SVGs) are not rolled back, and a client
         # retrying after a timeout on a successful create still creates a second reaction.
+        material_update = nil
         reaction = ActiveRecord::Base.transaction do
           reaction = Reaction.create!(attributes)
           recent_ols_term_update('rxno', [params[:rxno]]) if params[:rxno].present?
@@ -365,19 +366,21 @@ module Chemotion
             end
           end
           # Also points a copy's variations keys at the saved materials (ReactionVariationMaterialKeys).
-          Usecases::Reactions::UpdateMaterials.new(
+          material_update = Usecases::Reactions::UpdateMaterials.new(
             reaction,
             materials,
             current_user,
             attributes[:vessel_size],
             origin_reaction: origin_reaction,
-          ).execute!.reload
+          )
+          material_update.execute!.reload
         end
 
         # save to profile
         kinds = reaction.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
         recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
 
+        present material_update.material_id_map, root: :material_id_map
         present(
           reaction,
           with: Entities::ReactionEntity,

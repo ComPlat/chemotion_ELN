@@ -59,6 +59,86 @@ describe('ReactionsFetcher reaction save preservation', () => {
   });
 });
 
+describe('ReactionsFetcher first-save source identity', () => {
+  let sandbox;
+  let source;
+  let saved;
+  let response;
+  let decode;
+  let post;
+
+  beforeEach(() => {
+    sandbox = sinon.createSandbox();
+    source = Reaction.buildEmpty(5);
+    const { materials, ...attributes } = source.serialize();
+    response = {
+      reaction: { ...attributes, ...materials, id: 17, is_new: false },
+      material_id_map: { 'temporary-mixture': { id: 42, component_ids: { 'temporary-component': 71 } } },
+    };
+    saved = ReactionsFetcher.reactionElement(response, 17, { updateStores: false });
+    decode = sandbox.stub(ReactionsFetcher, 'reactionElement').returns(saved);
+    sandbox.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
+    sandbox.stub(GenericElsFetcher, 'uploadGenericFiles').resolves();
+    sandbox.stub(ReactionsFetcher, 'updateAnnotationsInReaction').resolves();
+    post = sandbox.stub(ApiClient, 'postJson').resolves(response);
+    sandbox.stub(ApiClient, 'putJson').resolves(response);
+    sandbox.stub(ApiClient, 'getJson').resolves(response);
+  });
+
+  afterEach(() => { sandbox.restore(); });
+
+  it('returns the saved reaction with its temporary source ID and existing material map', async () => {
+    const sourceId = source.id;
+
+    const result = await ReactionsFetcher.create(source);
+
+    expect(result).toBe(saved);
+    expect(result).toBeInstanceOf(Reaction);
+    expect(result.id).toBe(17);
+    expect(result._mixtureSourceReactionId).toBe(sourceId);
+    expect(result._mixtureMaterialIdMap).toEqual(response.material_id_map);
+    expect(source.id).toBe(sourceId);
+    expect(source._mixtureSourceReactionId).toBeUndefined();
+    sinon.assert.calledOnceWithExactly(decode, response, 17);
+  });
+
+  it('keeps the source ID out of serialization and checksums without marking the reaction dirty', async () => {
+    const checksum = saved.checksum();
+
+    const result = await ReactionsFetcher.create(source);
+
+    expect(result._mixtureSourceReactionId).toBe(source.id);
+    expect(Object.keys(result)).not.toContain('_mixtureSourceReactionId');
+    expect(result.serialize()._mixtureSourceReactionId).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(result))._mixtureSourceReactionId).toBeUndefined();
+    expect(result.checksum()).toBe(checksum);
+    expect(result.isPendingToSave).toBe(false);
+  });
+
+  ['fetch', 'update'].forEach((operation) => {
+    it(`does not attach first-save source metadata during a normal ${operation}`, async () => {
+      const result = operation === 'fetch'
+        ? await ReactionsFetcher.fetchById(saved.id) : await ReactionsFetcher.update(saved);
+
+      expect(result).toBe(saved);
+      expect(result._mixtureSourceReactionId).toBeUndefined();
+    });
+  });
+
+  it('leaves the source reaction untouched when Create fails', async () => {
+    const failure = new Error('Create failed');
+    const checksum = source.checksum();
+    post.rejects(failure);
+
+    await expect(ReactionsFetcher.create(source)).rejects.toBe(failure);
+
+    expect(source._mixtureSourceReactionId).toBeUndefined();
+    expect(source.isNew).toBe(true);
+    expect(source.checksum()).toBe(checksum);
+    sinon.assert.notCalled(decode);
+  });
+});
+
 describe('ReactionsFetcher background context loading', () => {
   let sandbox;
   let actions;

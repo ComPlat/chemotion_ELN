@@ -904,7 +904,7 @@ describe Chemotion::ReactionAPI do
         expect(match).not_to be_nil
       end
 
-      it 'persists product mixture components on create' do
+      it 'persists product mixture components and returns ID mappings on create' do
         payload = params.deep_dup
         payload['materials']['products'].first.merge!(
           'sample_type' => Sample::SAMPLE_TYPE_MIXTURE,
@@ -931,9 +931,28 @@ describe Chemotion::ReactionAPI do
         expect(product.components.count).to eq(2)
         expect(product.components.order(:position).map { |component| component.component_properties['amount_g'] })
           .to eq([0.3017, 9.6983])
+        client_id = payload['materials']['products'].first.fetch('id')
+        mapping = parsed_json_response.fetch('material_id_map').fetch(client_id)
+        expect(mapping).to eq(
+          'id' => product.id,
+          'component_ids' => {
+            'temporary-component-0' => product.components.find_by!(position: 0).id,
+            'temporary-component-1' => product.components.find_by!(position: 1).id,
+          },
+        )
         get "/api/v1/components/#{product.id}"
         expect(response).to have_http_status(:ok)
         expect(parsed_json_response.size).to eq(2)
+      end
+
+      it 'returns an empty material map when no materials are created' do
+        post '/api/v1/reactions', params: {
+          collection_id: collection1.id, container: new_root_container, materials: {}
+        }, as: :json
+
+        expect(response).to have_http_status(:created)
+        expect(parsed_json_response.fetch('material_id_map')).to eq({})
+        expect(parsed_json_response.dig('reaction', 'id')).to be_an(Integer)
       end
     end
 
