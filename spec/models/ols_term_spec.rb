@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'tempfile'
 
 RSpec.describe OlsTerm do
   describe '.import_and_create_ols_from_file_path' do
@@ -27,6 +28,35 @@ RSpec.describe OlsTerm do
     end
   end
 
+  describe '.import_and_create_ols_from_file_path with duplicate declarations' do
+    it 'keeps the first eligible declaration when a duplicate is in a later batch' do
+      first_declaration = <<~XML
+        <owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000001">
+          <rdfs:label>first declaration</rdfs:label>
+        </owl:Class>
+      XML
+      classes = [first_declaration] + Array.new(99, '<owl:Class rdf:about="http://example.org/unused"/>')
+      classes << first_declaration.sub('first declaration', 'later declaration')
+      xml = <<~XML
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                 xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+                 xmlns:owl="http://www.w3.org/2002/07/owl#">
+          <owl:Ontology rdf:about="http://www.bioassayontology.org/bao/bao_complete.owl"/>
+          #{classes.join}
+        </rdf:RDF>
+      XML
+
+      Tempfile.create(['bao_duplicates', '.owl']) do |file|
+        file.write(xml)
+        file.flush
+        described_class.import_and_create_ols_from_file_path('bao', file.path)
+      end
+
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id, :label))
+        .to eq([['BAO:0000001', 'first declaration']])
+    end
+  end
+
   describe '.rebuilt_ancestry_by_owl_name' do
     it 'reconstructs ancestry when a child is declared before its parent and grandparent' do
       described_class.import_and_create_ols_from_file_path(
@@ -44,6 +74,53 @@ RSpec.describe OlsTerm do
   end
 
   describe '.create_from_owl_nodes' do
+    it 'keeps the first eligible BAO declaration and its parent, definition and metadata' do
+      first_declaration = {
+        'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000001',
+        'label' => 'first declaration',
+        'IAO_0000115' => 'first definition',
+        'subClassOf' => { 'rdf:resource' => 'http://www.bioassayontology.org/bao#BAO_0000002' },
+      }
+      later_declaration = first_declaration.merge(
+        'label' => 'later declaration',
+        'IAO_0000115' => 'later definition',
+        'subClassOf' => { 'rdf:resource' => 'http://www.bioassayontology.org/bao#BAO_0000003' },
+      )
+
+      described_class.create_from_owl_nodes([first_declaration, later_declaration], 'bao')
+
+      terms = described_class.where(owl_name: 'bao')
+      expect(terms.pluck(:term_id, :label, :desc, :ancestry_term_id))
+        .to eq([['BAO:0000001', 'first declaration', 'first definition', 'BAO:0000002']])
+      expect(terms.first.metadata['klass']).to eq(first_declaration)
+    end
+
+    it 'keeps the first declaration when explicit CHMO IDs are duplicated' do
+      nodes = [
+        { 'id' => 'CHMO:0000001', 'label' => 'first declaration' },
+        { 'id' => 'CHMO:0000001', 'label' => 'later declaration' },
+      ]
+
+      described_class.create_from_owl_nodes(nodes, 'chmo')
+
+      expect(described_class.where(owl_name: 'chmo').pluck(:term_id, :label))
+        .to eq([['CHMO:0000001', 'first declaration']])
+    end
+
+    it 'does not let unlabelled or deprecated declarations displace an eligible declaration' do
+      iri = 'http://www.bioassayontology.org/bao#BAO_0000001'
+      nodes = [
+        { 'rdf:about' => iri },
+        { 'rdf:about' => iri, 'label' => 'deprecated declaration', 'deprecated' => 'true' },
+        { 'rdf:about' => iri, 'label' => 'eligible declaration' },
+      ]
+
+      described_class.create_from_owl_nodes(nodes, 'bao')
+
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id, :label))
+        .to eq([['BAO:0000001', 'eligible declaration']])
+    end
+
     %w[chmo rxno].each do |owl_name|
       context "when importing #{owl_name.upcase}" do
         it 'skips labelled classes without an explicit ID' do

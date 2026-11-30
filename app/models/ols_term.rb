@@ -74,14 +74,15 @@ class OlsTerm < ApplicationRecord
       json_doc = Hash.from_xml(xml_doc).as_json
       all_terms = Array.wrap(json_doc['RDF']['Class'])
       version_info = json_doc['RDF']['Ontology']
+      seen_term_ids = {}
       all_terms.each_slice(100) do |nodes|
-        create_from_owl_nodes(nodes, owl_name, version_info: version_info)
+        create_from_owl_nodes(nodes, owl_name, version_info: version_info, seen_term_ids: seen_term_ids)
       end
       rebuilt_ancestry_by_owl_name(owl_name)
     end
 
     # bulk insert from a slice of owl nodes
-    def create_from_owl_nodes(nodes, owl_name, version_info: {})
+    def create_from_owl_nodes(nodes, owl_name, version_info: {}, seen_term_ids: {})
       values = []
       created_at = Time.now
 
@@ -90,7 +91,9 @@ class OlsTerm < ApplicationRecord
         term_id = node['id'].presence
         term_id ||= term_id_from_iri(node['rdf:about']) if owl_name == 'bao'
         next if term_id.blank? || node['label'].blank? || node['deprecated'] == 'true'
+        next if seen_term_ids[term_id]
 
+        seen_term_ids[term_id] = true
         subClassTermId = extract_subclass_term_id_from_node(node)
 
         synonym = synonyms = nil
