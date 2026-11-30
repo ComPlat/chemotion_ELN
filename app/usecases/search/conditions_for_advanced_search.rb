@@ -15,6 +15,7 @@ module Usecases
         'chemicals' => %w[samples],
         'measurements' => %w[samples],
         'molecules' => %w[samples],
+        'molecule_names' => %w[samples],
         'device_descriptions' => %w[device_descriptions],
         'sequence_based_macromolecules' => %w[sequence_based_macromolecule_samples],
         'protein_sequence_modifications' => %w[sequence_based_macromolecule_samples],
@@ -238,6 +239,8 @@ module Usecases
       end
 
       def whitelisted_table?(table:, column:, **_)
+        return column == 'name' if table == 'molecule_names'
+
         tables = %w[
           elements segments chemicals containers measurements molecules literals literatures datasets
           sequence_based_macromolecules protein_sequence_modifications post_translational_modifications
@@ -319,6 +322,15 @@ module Usecases
       # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
 
       def special_non_generic_field_options(filter)
+        if @field_table == 'molecule_names'
+          molecule_name_join =
+            'LEFT JOIN molecule_names ON molecule_names.id = samples.molecule_name_id ' \
+            'AND molecule_names.deleted_at IS NULL'
+          @conditions[:joins] << molecule_name_join if @conditions[:joins].exclude?(molecule_name_join)
+          @conditions[:condition_table] = 'molecule_names.'
+          return
+        end
+
         case filter['field']['column']
         when 'body'
           key = identifier(filter['field']['opt'])
