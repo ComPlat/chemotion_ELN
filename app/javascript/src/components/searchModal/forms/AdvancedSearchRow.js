@@ -11,6 +11,12 @@ import { statusOptions, temperatureOptions, durationOptions } from 'src/componen
 import { selectOptions } from 'src/apps/mydb/elements/details/sequenceBasedMacromoleculeSamples/SelectOptions';
 import { deviceDescriptionSelectOptions } from 'src/apps/mydb/elements/details/deviceDescriptions/SelectOptions';
 
+// Not in SelectFieldData: the detail search keys its inputs by column and would mix it up with the sample name
+const moleculeNameField = {
+  value: { column: 'name', label: 'Molecule name', type: 'text', table: 'molecule_names' },
+  label: 'Molecule name',
+};
+
 const AdvancedSearchRow = ({ idx }) => {
   const searchStore = useContext(StoreContext).search;
   const selection = searchStore.advancedSearchValues[idx];
@@ -27,6 +33,7 @@ const AdvancedSearchRow = ({ idx }) => {
   fieldOptions = fieldOptions?.filter(f => {
     return f.value.advanced === true && f.value.advanced !== undefined
   });
+  if (searchElement.table === 'samples') { fieldOptions = [...fieldOptions, moleculeNameField]; }
 
   const specialMatcherFields = ['temperature', 'duration', 'sequence_length'];
   if (specialMatcherFields.includes(selection.field.column)) {
