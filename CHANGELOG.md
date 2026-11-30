@@ -2,6 +2,10 @@
 
 # [Unreleased]
 
+## Search
+
+* Samples can be searched by molecule name. In quick search, existing ranked results appear first, followed by samples that match only by molecule name.
+
 ## Upgrade notes
 
 * The application runs on Rails 7.2.3.2 and Ruby 3.2.11 ([#3576](https://github.com/ComPlat/chemotion_ELN/pull/3576)). Rebuild native gems (openbabel, inchi, rinchi, semacode, nokogiri, rmagick) for Ruby 3.2.
@@ -2687,4 +2691,3 @@ ton to element view
 
 * Features
   * ELN for (organic) chemistry
-

@@ -12,7 +12,10 @@ module Usecases
       end
 
       def search_by_substring
-        Results.new(PgSearch.multisearch(@term), collection_id: @collection_id)
+        name_matches = PgSearch::Document.where(searchable_type: 'Sample',
+                                                searchable_id: Sample.by_molecule_name(@term))
+        documents = QuickSearch.with_molecule_name_matches(PgSearch.multisearch(@term), name_matches)
+        Results.new(documents, collection_id: @collection_id)
                .by_collection_id(@collection_id, @user, @pg_elements)
       end
 
