@@ -353,6 +353,14 @@ module Usecases
         existing_sample.dry_solvent = sample.dry_solvent
         existing_sample.solvent = sample.solvent
 
+        # Save the settled legacy flag with the amounts, without replacing composition metadata.
+        if existing_sample.sample_type == Sample::SAMPLE_TYPE_MIXTURE && sample.sample_details.is_a?(Hash) &&
+           sample.sample_details['reference_component_changed'] == false
+          existing_sample.sample_details = (existing_sample.sample_details || {}).merge(
+            'reference_component_changed' => false,
+          )
+        end
+
         if r = existing_sample.residues[0]
           r.assign_attributes sample.residues_attributes[0]
         end

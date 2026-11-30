@@ -419,6 +419,127 @@ describe Chemotion::ReactionAPI do
       )
     end
 
+    context 'when saving a settled legacy mixture' do
+      let(:stored_details) do
+        {
+          'reference_component_changed' => true,
+          'previous_amount_g' => 10,
+          'previous_amount_mol' => 0.04,
+          'reference_relative_molecular_weight' => 250,
+          'total_mixture_mass_g' => 10,
+        }
+      end
+      let(:material_payload) do
+        {
+          'id' => sample3.id, 'is_new' => false, 'sample_type' => Sample::SAMPLE_TYPE_MIXTURE,
+          'target_amount_value' => 0, 'target_amount_unit' => 'g',
+          'real_amount_value' => 0.02, 'real_amount_unit' => 'mol', 'equivalent' => 0.02,
+          'sample_details' => stored_details.merge(
+            'reference_component_changed' => false,
+            'reference_relative_molecular_weight' => 999,
+          )
+        }
+      end
+      let(:save_payload) do
+        {
+          container: reaction_container,
+          materials: {
+            starting_materials: [{ id: sample1.id, is_new: false, reference: true, equivalent: 1,
+                                   target_amount_value: 1, target_amount_unit: 'mol' }],
+            products: [material_payload],
+          },
+        }
+      end
+
+      before do
+        sample3.update!(sample_type: Sample::SAMPLE_TYPE_MIXTURE, sample_details: stored_details)
+        sample3.components.create!(
+          position: 0,
+          component_properties: {
+            'molecule_id' => sample3.molecule_id,
+            'reference' => true,
+            'relative_molecular_weight' => 250,
+            'amount_mol' => 0.02,
+          },
+        )
+      end
+
+      legacy_amount_cases = {
+        'zero snapshot' => { previous_mass: 0, value: 0.02, unit: 'mol', mass: 5 },
+        'locked molar amount' => { previous_mass: 10, value: 0.02, unit: 'mol', mass: 5 },
+        'unlocked snapshot' => { previous_mass: 10, value: 10, unit: 'g', mass: 10 },
+        'explicit zero' => { previous_mass: 10, value: 0, unit: 'mol', mass: 0 },
+      }
+      %w[target real].each do |amount_type|
+        legacy_amount_cases.each do |scenario, quantities|
+          it "persists the settled #{amount_type} #{scenario} across save and GET" do
+            legacy_details = stored_details.merge('previous_amount_g' => quantities[:previous_mass])
+            amounts = {
+              'target_amount_value' => 0,
+              'target_amount_unit' => 'g',
+              'real_amount_value' => 0,
+              'real_amount_unit' => 'g',
+              "#{amount_type}_amount_value" => quantities[:value].zero? ? 0 : 0.02,
+              "#{amount_type}_amount_unit" => 'mol',
+            }
+            sample3.update!(amounts.merge('sample_details' => legacy_details))
+            component_ids = sample3.components.ids
+            material_payload.merge!(amounts)
+            material_payload["#{amount_type}_amount_value"] = quantities[:value]
+            material_payload["#{amount_type}_amount_unit"] = quantities[:unit]
+
+            put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+            expect(response).to have_http_status(:ok)
+            expect(sample3.reload.sample_details).to eq(legacy_details.merge('reference_component_changed' => false))
+            expect(sample3["#{amount_type}_amount_value"]).to eq(quantities[:value])
+            expect(sample3["#{amount_type}_amount_unit"]).to eq(quantities[:unit])
+            expect(sample3.amount_g(amount_type)).to eq(quantities[:mass])
+            expect(sample3.components.ids).to eq(component_ids)
+
+            get "/api/v1/reactions/#{reaction1.id}"
+
+            expect(response).to have_http_status(:ok)
+            product = parsed_json_response.dig('reaction', 'products').find { |entry| entry['id'] == sample3.id }
+            expect(product).to include(
+              "#{amount_type}_amount_value" => quantities[:value],
+              "#{amount_type}_amount_unit" => quantities[:unit],
+              'sample_details' => legacy_details.merge('reference_component_changed' => false),
+            )
+          end
+        end
+      end
+
+      [nil, {}, { 'reference_component_changed' => true }].each do |details|
+        it "keeps unresolved metadata when sample_details is #{details.inspect}" do
+          material_payload['sample_details'] = details
+
+          put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(sample3.reload.sample_details).to eq(stored_details)
+        end
+      end
+
+      it 'keeps unresolved metadata when sample_details is omitted' do
+        material_payload.delete('sample_details')
+
+        put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(sample3.reload.sample_details).to eq(stored_details)
+      end
+
+      it 'does not settle metadata for an ordinary sample' do
+        sample3.update!(sample_type: Sample::SAMPLE_TYPE_MICROMOLECULE)
+
+        put "/api/v1/reactions/#{reaction1.id}", params: save_payload, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(sample3.reload.sample_details).to eq(stored_details)
+      end
+    end
+
     context 'when an open mixture draft outlives its reaction row' do
       it 'unlinks the removed mixture without deleting its sample or analyses' do
         sample2.update!(sample_type: Sample::SAMPLE_TYPE_MIXTURE)
