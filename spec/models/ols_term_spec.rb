@@ -57,6 +57,50 @@ RSpec.describe OlsTerm do
     end
   end
 
+  describe '.import_and_create_ols_from_file_path with equivalent-class parents' do
+    before do
+      described_class.import_and_create_ols_from_file_path(
+        'rxno',
+        Rails.root.join('spec/fixtures/ontologies/rxno_equivalent_classes.owl'),
+      )
+    end
+
+    {
+      'RXNO:0000024' => 'a single equivalent class',
+      'RXNO:0000025' => 'repeated equivalent classes',
+      'RXNO:0000026' => 'repeated descriptions',
+      'RXNO:0000027' => 'mixed and repeated elements at every level',
+    }.each do |term_id, structure|
+      it "selects the first named parent from #{structure}" do
+        term = described_class.find_by!(owl_name: 'rxno', term_id: term_id)
+
+        expect(term.ancestry_term_id).to eq('RXNO:0000001')
+        expect(term.parent.term_id).to eq('RXNO:0000001')
+      end
+    end
+
+    it 'prefers a direct named parent over equivalent-class parents' do
+      term = described_class.find_by!(owl_name: 'rxno', term_id: 'RXNO:0000028')
+
+      expect(term.ancestry_term_id).to eq('RXNO:0000002')
+      expect(term.parent.term_id).to eq('RXNO:0000002')
+    end
+
+    it 'does not select IRIs nested inside OWL restrictions as parents' do
+      term = described_class.find_by!(owl_name: 'rxno', term_id: 'RXNO:0000029')
+
+      expect(term.ancestry_term_id).to be_nil
+      expect(term).to be_root
+    end
+
+    it 'imports classes without parent elements as roots' do
+      term = described_class.find_by!(owl_name: 'rxno', term_id: 'RXNO:0000030')
+
+      expect(term.ancestry_term_id).to be_nil
+      expect(term).to be_root
+    end
+  end
+
   describe '.rebuilt_ancestry_by_owl_name' do
     it 'reconstructs ancestry when a child is declared before its parent and grandparent' do
       described_class.import_and_create_ols_from_file_path(

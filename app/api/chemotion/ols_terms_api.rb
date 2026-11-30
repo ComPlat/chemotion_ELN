@@ -31,7 +31,18 @@ module Chemotion
         result ||= { 'ols_terms' => [] }
         if params[:edited] && result['ols_terms'].present?
           recent_term_ids = current_user.profile&.data&.fetch(params[:name], nil)
-          result['ols_terms'][0]['children'] = recent_term_ids if recent_term_ids.present?
+          if recent_term_ids.present?
+            history_node = result['ols_terms'].find do |node|
+              node['title'] == OlsTerm::NODE_RECENTLY_SELECTED[:title]
+            end
+            if history_node
+              history_node['children'] = recent_term_ids
+            else
+              result['ols_terms'].unshift(
+                OlsTerm::NODE_RECENTLY_SELECTED.merge(children: recent_term_ids).stringify_keys,
+              )
+            end
+          end
         end
         result
       end

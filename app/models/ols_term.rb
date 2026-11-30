@@ -185,14 +185,24 @@ class OlsTerm < ApplicationRecord
     end
 
     def extract_subclass_term_id_from_node(node)
-      parents = Array.wrap(node['subClassOf'])
-      subClass = parents.find { |parent| parent['rdf:resource'].present? }&.fetch('rdf:resource')
+      parents = Array.wrap(node['subClassOf']).grep(Hash)
+      parent_iri = parents.find { |parent| parent['rdf:resource'].present? }&.fetch('rdf:resource')
+      parent_iri ||= equivalent_class_parent_iri(node)
 
-      ## special case: RXNO:0000024
-      if subClass.nil? && (sc = node.dig('equivalentClass', 'Class', 'intersectionOf', 'Description', 'rdf:about'))
-        subClass = sc
+      term_id_from_iri(parent_iri)
+    end
+
+    # RXNO:0000024 encodes its parent in an equivalent-class intersection.
+    def equivalent_class_parent_iri(node)
+      entries = [node]
+      %w[equivalentClass Class intersectionOf Description].each do |element|
+        entries = entries.grep(Hash).flat_map { |entry| Array.wrap(entry[element]) }
       end
-      term_id_from_iri(subClass)
+      description = entries.grep(Hash).find do |entry|
+        iri = entry['rdf:about']
+        iri.is_a?(String) && iri.present?
+      end
+      description&.fetch('rdf:about')
     end
 
     def term_id_from_iri(iri)

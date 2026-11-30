@@ -50,6 +50,60 @@ RSpec.describe Chemotion::OlsTermsAPI do
     expect(parsed_json_response.fetch('ols_terms').first.fetch('children')).to eq([term])
   end
 
+  context 'with recent BAO history and a populated instance tree' do
+    let(:recent_term) do
+      { 'term_id' => 'BAO:0000001', 'title' => 'bioassay', 'value' => ' BAO:0000001 | bioassay' }
+    end
+    let(:root_term) do
+      {
+        'term_id' => 'BAO:0002753',
+        'title' => 'assay method component',
+        'value' => 'BAO:0002753 | assay method component',
+        'children' => [{ 'term_id' => 'BAO:0000002', 'title' => 'test assay', 'value' => 'BAO:0000002 | test assay' }],
+      }
+    end
+
+    before do
+      user.profile.update!(data: user.profile.data.merge('bao' => [recent_term]))
+      Rails.public_path.join('ontologies/bao.edited.json').write({ ols_terms: [root_term] }.to_json)
+    end
+
+    it 'inserts a history node without replacing the first real term or its children' do
+      get '/api/v1/ols_terms/list', params: { name: 'bao' }
+
+      nodes = parsed_json_response.fetch('ols_terms')
+      expect(nodes.first).to include(
+        'title' => '-- Recently selected --',
+        'value' => 'recently selected',
+        'selectable' => false,
+        'children' => [recent_term],
+      )
+      expect(nodes.drop(1)).to eq([root_term])
+      expect(OlsTerm::NODE_RECENTLY_SELECTED[:children]).to be_empty
+    end
+
+    it 'updates an existing history node even when it is not the first node' do
+      Rails.public_path.join('ontologies/bao.edited.json').write(
+        { ols_terms: [root_term, OlsTerm::NODE_RECENTLY_SELECTED] }.to_json,
+      )
+
+      get '/api/v1/ols_terms/list', params: { name: 'bao' }
+
+      nodes = parsed_json_response.fetch('ols_terms')
+      expect(nodes.first).to eq(root_term)
+      expect(nodes.count { |node| node['title'] == '-- Recently selected --' }).to eq(1)
+      expect(nodes.last.fetch('children')).to eq([recent_term])
+    end
+
+    it 'does not insert history into the unedited admin tree' do
+      Rails.public_path.join('ontologies/bao.json').write({ ols_terms: [root_term] }.to_json)
+
+      get '/api/v1/ols_terms/list', params: { name: 'bao', edited: false }
+
+      expect(parsed_json_response.fetch('ols_terms')).to eq([root_term])
+    end
+  end
+
   it 'honors instance files even when all terms have been disabled' do
     OlsTerm.create!(owl_name: 'bao', term_id: 'BAO:0002317', label: 'quantum chemistry', is_enabled: false)
     Rails.public_path.join('ontologies/bao.edited.json').write(
