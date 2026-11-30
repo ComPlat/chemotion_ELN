@@ -30,16 +30,16 @@ module Usecases
         @variation_key_map ||= Hash.new { |map, group| map[group] = {} }
       end
 
-      # @param origin_reaction [Reaction, nil] for a copy: the source reaction, already access-checked;
+      # @option options [Reaction, nil] :origin_reaction for a copy: the source reaction, already access-checked;
       #   variations keys naming its materials are mapped to the copy's by group position
-      def initialize(reaction, materials, user, vessel_size, origin_reaction: nil, preserve_removed_sample_ids: [])
-        @origin_reaction = origin_reaction
+      # @option options [Array<Integer>] :preserve_removed_sample_ids ([]) removed samples to keep
+      def initialize(reaction, materials, user, vessel_size, **options)
+        initialize_options(**options)
         @reaction = reaction
         @materials = build_materials(materials)
         @current_user = user
         @vessel_size = vessel_size
         @material_id_map = {}
-        @preserved_sample_ids = Array(preserve_removed_sample_ids)
       end
 
       def execute!
@@ -102,6 +102,11 @@ module Usecases
       end
 
       private
+
+      def initialize_options(origin_reaction: nil, preserve_removed_sample_ids: [])
+        @origin_reaction = origin_reaction
+        @preserved_sample_ids = Array(preserve_removed_sample_ids)
+      end
 
       def build_materials(materials)
         samples = MATERIAL_PARAMS.transform_values { |param| Array(materials[param]).map { |m| OSample.new(m) } }

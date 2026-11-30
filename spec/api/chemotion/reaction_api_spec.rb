@@ -913,11 +913,15 @@ describe Chemotion::ReactionAPI do
           'sample_details' => { 'total_mixture_mass_g' => 10, 'reference_relative_molecular_weight' => 2789.5 },
           'components' => [0.3017, 9.6983].map.with_index do |mass, index|
             {
-              'id' => "temporary-component-#{index}", 'position' => index,
+              'id' => "temporary-component-#{index}",
+              'position' => index,
               'component_properties' => {
-                'molecule_id' => sample1.molecule_id, 'material_group' => 'solid',
-                'amount_g' => mass, 'amount_mol' => mass / sample1.molecule.molecular_weight,
-                'reference' => index.zero?, 'purity' => 1,
+                'molecule_id' => sample1.molecule_id,
+                'material_group' => 'solid',
+                'amount_g' => mass,
+                'amount_mol' => mass / sample1.molecule.molecular_weight,
+                'reference' => index.zero?,
+                'purity' => 1,
               },
             }
           end,

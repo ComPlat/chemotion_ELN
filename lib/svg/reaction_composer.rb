@@ -549,7 +549,11 @@ module SVG
           y_shift = (y_center - vb[3] / 2).round
           yield_svg = ''
           if m.is_a?(Array) && m.size > 1 && yield_amount != false
-            yield_svg = compose_yield_svg(yield_amount, (vb[2] / 2).round, ((@max_height_for_products + vb[3]) / 2).round)
+            yield_svg = compose_yield_svg(
+              yield_amount,
+              (vb[2] / 2).round,
+              ((@max_height_for_products + vb[3]) / 2).round,
+            )
           end
           group_width += vb[2] + 10
           svg['width'] = "#{vb[2]}px;"

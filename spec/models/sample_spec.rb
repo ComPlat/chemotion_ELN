@@ -517,7 +517,9 @@ RSpec.describe Sample do
     end
 
     it 'keeps mixture conversions unknown until a component is explicitly marked as reference', :aggregate_failures do
-      reference_component.update!(component_properties: reference_component.component_properties.merge('reference' => false))
+      reference_component.update!(
+        component_properties: reference_component.component_properties.merge('reference' => false),
+      )
       mixture.reload
 
       expect(mixture.mixture_relative_molecular_weight).to be_nil
@@ -526,7 +528,9 @@ RSpec.describe Sample do
       expect(mixture.convert_to_gram(0.02, 'mol')).to be_nil
       expect(mixture.convert_amount_to_mol(0.02, 'mol')).to eq(0.02)
 
-      reference_component.update!(component_properties: reference_component.component_properties.merge('reference' => true))
+      reference_component.update!(
+        component_properties: reference_component.component_properties.merge('reference' => true),
+      )
       mixture.reload
       expect(mixture.amount_mmol).to eq(20)
       expect(mixture.convert_to_gram(0.02, 'mol')).to eq(10)
@@ -538,8 +542,9 @@ RSpec.describe Sample do
                                   real_amount_value: 0.02, real_amount_unit: 'l')
       end
 
+      molarities = [0, 1]
       [nil, 0].each do |density|
-        [0, 1].each do |molarity|
+        molarities.each do |molarity|
           it "keeps mass and moles unknown with density=#{density.inspect} and molarity=#{molarity}" do
             mixture.assign_attributes(density: density, molarity_value: molarity)
 

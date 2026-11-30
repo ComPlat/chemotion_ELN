@@ -49,7 +49,6 @@ describe Chemotion::ReactionSvgAPI do
         expect(output_svg).to include((product_yield * 100).round(0).to_s + '%')
         expect(output_svg.strip).to eq standard_svg.strip
       end
-
     end
 
     describe 'POST /api/v1/reaction_svg unavailable yield labels' do
@@ -58,7 +57,8 @@ describe Chemotion::ReactionSvgAPI do
           path = '/../spec/fixtures/images/molecule.svg'
           post '/api/v1/reaction_svg', params: {
             materials_svg_paths: { starting_materials: [path], reactants: [], products: [[path, amount]] },
-            temperature: '', solvents: [],
+            temperature: '',
+            solvents: [],
           }, as: :json
 
           expect(response).to have_http_status(:created)

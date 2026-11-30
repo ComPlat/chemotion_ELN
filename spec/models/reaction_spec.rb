@@ -92,9 +92,15 @@ RSpec.describe Reaction, type: :model do
 
       it 'preserves the yield of a quantified mixture' do
         product.update!(sample_type: Sample::SAMPLE_TYPE_MIXTURE)
-        create(:component, sample: product, component_properties: {
-          'molecule_id' => product.molecule_id, 'reference' => true, 'relative_molecular_weight' => 2789.5,
-        })
+        create(
+          :component,
+          sample: product,
+          component_properties: {
+            'molecule_id' => product.molecule_id,
+            'reference' => true,
+            'relative_molecular_weight' => 2789.5,
+          },
+        )
         material.update!(equivalent: 0.28)
         expect(reaction.yield_amount(product.id)).to eq(0.28)
       end
