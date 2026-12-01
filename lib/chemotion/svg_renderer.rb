@@ -20,7 +20,7 @@ module Chemotion
     #   i2d35c239-glyph-0-1_1a2b3c4d  the prefixed id after remapping
     # The optional token before "glyph-" is the only addition to the legacy rules (id starts with "glyph-",
     # matched case-insensitively when removing placeholder glyphs).
-    GLYPH_ID_PATTERN = /\A(?:[A-Za-z0-9]+-)?glyph-/i.freeze
+    GLYPH_ID_PATTERN = /\A(?:[A-Za-z0-9]+-)?glyph-/i
 
     # Renders SVG from molfile. Service order can be chosen or auto-detected from molfile.
     #
