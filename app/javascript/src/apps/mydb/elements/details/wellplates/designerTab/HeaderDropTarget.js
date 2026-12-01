@@ -23,31 +23,31 @@ const collectTarget = (connect, monitor) => ({
 });
 
 const HeaderDropTarget = ({
-  connectDropTarget, canDrop, className, children, axis, index, empty, filled, readOnly, onClear
+  connectDropTarget, canDrop, className, children, axis, index, empty, filled, readOnly, onClear, clearTitle
 }) => {
   const clearable = !readOnly && filled > 0;
-  const clear = () => onClear(axis, index, filled);
-  const onKeyDown = (event) => {
-    if (!['Enter', ' '].includes(event.key)) return;
-
-    event.preventDefault();
-    clear();
-  };
+  const spot = axis === 'x' ? 'top-0 translate-middle-x' : 'top-50 translate-middle';
 
   return connectDropTarget(
     <div
-      className={className}
-      role={clearable ? 'button' : undefined}
-      tabIndex={clearable ? 0 : undefined}
+      className={`${className} position-relative ${axis === 'x' ? 'pt-3' : ''}`}
       style={{
         outline: canDrop && empty > 0 ? '1px dashed var(--bs-border-color)' : 'none',
         outlineOffset: '-1px',
-        cursor: clearable ? 'pointer' : undefined,
       }}
-      onClick={clearable ? clear : undefined}
-      onKeyDown={clearable ? onKeyDown : undefined}
     >
       {children}
+      {clearable && (
+        <button
+          type="button"
+          aria-label={clearTitle}
+          title={clearTitle}
+          className={`btn btn-link p-0 border-0 lh-1 position-absolute start-50 ${spot}`}
+          onClick={() => onClear(axis, index, filled)}
+        >
+          <i className="fa fa-minus-circle text-danger" />
+        </button>
+      )}
     </div>
   );
 };
@@ -62,6 +62,7 @@ HeaderDropTarget.propTypes = {
   onFill: PropTypes.func.isRequired,
   onFull: PropTypes.func.isRequired,
   onClear: PropTypes.func.isRequired,
+  clearTitle: PropTypes.string.isRequired,
   readOnly: PropTypes.bool,
   className: PropTypes.string,
   children: PropTypes.node,

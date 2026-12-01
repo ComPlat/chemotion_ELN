@@ -52,8 +52,16 @@ const collectSource = (connect, monitor) => ({
 });
 
 class WellContainer extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hovered: false };
+  }
+
   render() {
-    const { isDragging, connectDragSource, connectDropTarget, well, isOver, canDrop, active } = this.props;
+    const {
+      isDragging, connectDragSource, connectDropTarget, well, isOver, canDrop, active, readOnly, onClear
+    } = this.props;
+    const { hovered } = this.state;
     const styleOverrides = {
       backgroundColor: well.color_code || 'white',
     };
@@ -65,12 +73,28 @@ class WellContainer extends Component {
 
     return (
       connectDragSource(connectDropTarget(
-        <div className={classes.join(' ')} style={{ ...styleOverrides }}>
+        <div
+          className={`${classes.join(' ')} position-relative`}
+          style={{ ...styleOverrides }}
+          onMouseEnter={() => this.setState({ hovered: true })}
+          onMouseLeave={() => this.setState({ hovered: false })}
+        >
           <Well
             active={active}
             label={well.label}
             sample={well.sample}
           />
+          {hovered && well.sample && !readOnly && (
+            <button
+              type="button"
+              aria-label="Clear well"
+              title="Clear well"
+              className="btn btn-link p-0 border-0 lh-1 position-absolute top-0 end-0"
+              onClick={(event) => { event.stopPropagation(); onClear(well); }}
+            >
+              <i className="fa fa-trash-o text-danger" />
+            </button>
+          )}
         </div>
       ))
     );
@@ -89,6 +113,7 @@ WellContainer.propTypes = {
   dropSample: PropTypes.func.isRequired,
   well: PropTypes.object,
   readOnly: PropTypes.bool,
+  onClear: PropTypes.func.isRequired,
 };
 
 WellContainer.defaultProps = {

@@ -69,6 +69,10 @@ const Wellplate = ({ wellplate, handleWellsChange, readOnly }) => {
 
   const askClear = (axis, index, count) => setPendingClear({ axis, index, count });
 
+  const clearWell = (cleared) => {
+    handleWellsChange(wellplate.wells.map((well) => (well === cleared ? { ...well, sample: null } : well)));
+  };
+
   const clearMessage = ({ axis, index, count }) => `Clear ${count} well${count === 1 ? '' : 's'} `
     + `in ${lineName(axis, index)}? Their split samples are deleted when you save.`;
 
@@ -90,6 +94,7 @@ const Wellplate = ({ wellplate, handleWellsChange, readOnly }) => {
       onFill: fillLine,
       onFull: warnFull,
       onClear: askClear,
+      clearTitle: `Clear ${lineName(axis, index)}`,
       readOnly,
     };
   };
@@ -148,6 +153,7 @@ const Wellplate = ({ wellplate, handleWellsChange, readOnly }) => {
             well={well}
             swapWells={swapWells}
             dropSample={dropSample}
+            onClear={clearWell}
             active={isWellActive(well)}
             readOnly={readOnly}
             key={`${well.id}-container`}
