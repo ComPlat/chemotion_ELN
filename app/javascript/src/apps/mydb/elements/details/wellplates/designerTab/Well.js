@@ -1,14 +1,30 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
 import SVG from 'react-inlinesvg';
+import centerDrawing from 'src/apps/mydb/elements/details/wellplates/designerTab/centerDrawing';
 
 export default class Well extends Component {
+  constructor(props) {
+    super(props);
+    this.svgRef = React.createRef();
+  }
+
   render() {
     const { sample, active, label } = this.props;
     if (!sample) return null;
 
     const className = (active) ? "well-molecule molecule-selected" : "well-molecule";
-    const svg = (<div><SVG className={className} key={sample.id} src={sample.svgPath}/></div>);
+    const svg = (
+      <div>
+        <SVG
+          className={className}
+          key={sample.id}
+          src={sample.svgPath}
+          innerRef={this.svgRef}
+          onLoad={() => centerDrawing(this.svgRef.current)}
+        />
+      </div>
+    );
     if (!label) return svg;
 
     const labels = label.split(',');

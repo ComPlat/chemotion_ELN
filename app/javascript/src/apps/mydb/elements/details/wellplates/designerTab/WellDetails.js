@@ -6,6 +6,7 @@ import {
 } from 'react-bootstrap';
 import SVG from 'react-inlinesvg';
 import PropTypes from 'prop-types';
+import centerDrawing from 'src/apps/mydb/elements/details/wellplates/designerTab/centerDrawing';
 import AppModal from 'src/components/common/AppModal';
 import { Select } from 'src/components/common/Select';
 import { wellplateShowSample } from 'src/utilities/routesUtils';
@@ -44,7 +45,16 @@ const sampleVisualisation = (well, onChange, readOnly) => {
   };
 
   if (sample) {
-    svg = <SVG key={sample.id} className="molecule-mid" src={sample.svgPath} />;
+    let svgElement = null;
+    svg = (
+      <SVG
+        key={sample.id}
+        className="molecule-mid w-100 h-100"
+        src={sample.svgPath}
+        innerRef={(element) => { svgElement = element; }}
+        onLoad={() => centerDrawing(svgElement)}
+      />
+    );
     if (!readOnly) {
       removeButton = (
         <Button size="sm" variant="danger" onClick={removeSampleFromWell}>
@@ -56,7 +66,7 @@ const sampleVisualisation = (well, onChange, readOnly) => {
   return (
     <>
       {removeButton}
-      <div className="well-details-svg-container">
+      <div className="well-details-svg-container d-flex align-items-center justify-content-center">
         {svg}
       </div>
       <p className="wellplate-overlay text-center">
