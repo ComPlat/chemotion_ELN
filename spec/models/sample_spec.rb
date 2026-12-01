@@ -613,6 +613,125 @@ RSpec.describe Sample do
     end
   end
 
+  describe 'the picture of a sample with shapes' do
+    let(:pictures) { [] }
+    let(:molfile) { Rails.root.join('spec/fixtures/surface_chemistry/pure.mol').read }
+    let(:other_molfile) { Rails.root.join('spec/fixtures/surface_chemistry/mixed.mol').read }
+    let(:sample) { create(:sample, creator: create(:person), molecule: create(:molecule, is_partial: true)) }
+    let(:client_svg) { '<svg xmlns="http://www.w3.org/2000/svg"><title>epam-ketcher-ssc</title><image/></svg>' }
+
+    def composed(molfile)
+      key = Chemotion::SurfaceSvgComposer.new(Chemotion::SurfaceDrawing.new(molfile)).key
+      %(<svg xmlns="http://www.w3.org/2000/svg" data-surface-key="#{key}"><image/></svg>)
+    end
+
+    def picture_file(name)
+      Rails.public_path.join('images', 'samples', name).tap { |path| pictures << path }
+    end
+
+    # What the dialog leaves behind: a temporary file that the client names when it saves the sample.
+    def upload(svg)
+      name = "TMPFILE#{SecureRandom.hex(32)}.svg"
+      File.write(picture_file(name), svg)
+      name
+    end
+
+    def stored
+      sample.sample_svg_file && File.read(picture_file(sample.sample_svg_file))
+    end
+
+    before do
+      allow(PubChem).to receive_messages(fetch_record_from_inchikey: [nil, :not_found], get_molfile_by_smiles: nil)
+      allow(Molecule).to receive(:svg_reprocess) { |_svg, source| composed(source) }
+      sample.update!(molfile: molfile)
+      stored
+    end
+
+    after { pictures.each { |path| FileUtils.rm_f(path) } }
+
+    it 'is drawn from the molfile' do
+      expect(Chemotion::SurfaceSvgComposer.current?(stored, molfile)).to be(true)
+    end
+
+    it 'is not the picture that the client sent' do
+      sample.update!(molfile: other_molfile, sample_svg_file: upload(client_svg))
+      expect(Chemotion::SurfaceSvgComposer.current?(stored, other_molfile)).to be(true)
+    end
+
+    it 'is not a new picture that the client sent for the same molfile' do
+      sample.update!(sample_svg_file: upload(client_svg))
+      expect(Chemotion::SurfaceSvgComposer.current?(stored, molfile)).to be(true)
+    end
+
+    it 'is not drawn again when the dialog already had it drawn', :aggregate_failures do
+      RSpec::Mocks.space.proxy_for(Molecule).reset
+      allow(Molecule).to receive(:svg_reprocess)
+      sample.update!(molfile: other_molfile, sample_svg_file: upload(composed(other_molfile)))
+      expect(Chemotion::SurfaceSvgComposer.current?(stored, other_molfile)).to be(true)
+      expect(Molecule).not_to have_received(:svg_reprocess)
+    end
+
+    it 'is removed when the new drawing cannot be drawn', :aggregate_failures do
+      allow(Molecule).to receive(:svg_reprocess).and_return(nil)
+      sample.update!(molfile: other_molfile, sample_svg_file: upload(client_svg))
+      expect(sample.reload.sample_svg_file).to be_nil
+      expect(sample.molfile).to eq(other_molfile)
+    end
+
+    it 'is drawn on the next save when there was none' do
+      sample.update_columns(sample_svg_file: nil) # rubocop:disable Rails/SkipsModelValidations
+      sample.reload.update!(name: 'renamed')
+      expect(Chemotion::SurfaceSvgComposer.current?(stored, molfile)).to be(true)
+    end
+
+    it 'is not replaced by the picture of the molecule, which other samples share', :aggregate_failures do
+      sample.molecule.update!(is_partial: false)
+      sample.update_columns(sample_svg_file: nil) # rubocop:disable Rails/SkipsModelValidations
+      expect(sample.molecule.molecule_svg_file).to be_present
+      expect(sample.get_svg_path).to be_nil
+      allow(sample.molecule).to receive(:current_svg_full_path).and_return('molecule.svg')
+      expect(sample.current_svg_full_path).to be_nil
+    end
+
+    context 'with an R group but no shapes' do
+      let(:molfile) { build(:molfile, type: :cubane) }
+      let(:drawn) { '<svg xmlns="http://www.w3.org/2000/svg"><circle/></svg>' }
+
+      before { allow(Molecule).to receive(:svg_reprocess).and_return(drawn) }
+
+      it 'is drawn when there is none, as a partial molecule has no picture of its own' do
+        sample.update_columns(sample_svg_file: nil) # rubocop:disable Rails/SkipsModelValidations
+        sample.reload.update!(name: 'renamed')
+        expect(stored).to include('<circle')
+      end
+
+      it 'is a new picture that the client sent for the same molfile' do
+        sample.update!(sample_svg_file: upload(client_svg))
+        expect(stored).to include('epam-ketcher-ssc')
+      end
+
+      it 'stays when it cannot be drawn again' do
+        name = sample.sample_svg_file
+        allow(Molecule).to receive(:svg_reprocess).and_return(nil)
+        sample.update!(molfile: "#{molfile}\n")
+        expect([name.present?, sample.sample_svg_file]).to eq([true, name])
+      end
+    end
+
+    it 'stays as it is when neither the drawing nor the picture changes' do
+      name = sample.sample_svg_file
+      File.write(picture_file(name), client_svg)
+      sample.update!(name: 'renamed')
+      expect([sample.sample_svg_file, stored]).to eq([name, client_svg])
+    end
+
+    it 'is drawn for a mixed drawing whose molecule is not partial' do
+      sample.molecule.update!(is_partial: false)
+      sample.update!(molfile: other_molfile, sample_svg_file: upload(client_svg))
+      expect(Chemotion::SurfaceSvgComposer.current?(stored, other_molfile)).to be(true)
+    end
+  end
+
   describe '#get_svg_path — polymer auto-heal' do
     # rubocop:disable Rails/SkipsModelValidations -- update_column intentionally bypasses
     # save callbacks here, to set up a stale/blank sample_svg_file precondition without

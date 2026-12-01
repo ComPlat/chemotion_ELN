@@ -23,6 +23,9 @@ import {
 import ComponentStore from 'src/stores/alt/stores/ComponentStore';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
+// A PolymersList with at least one entry. Ketcher also writes empty lists.
+const SHAPES = /^> <PolymersList>\r?\n\s*\d/m;
+
 const SAMPLE_TYPE_MIXTURE = 'Mixture';
 const SAMPLE_TYPE_MICROMOLECULE = 'Micromolecule';
 
@@ -1712,6 +1715,8 @@ export default class Sample extends Element {
   set molecule(molecule) {
     this._molecule = molecule ? new Molecule(molecule) : null;
     if (molecule && molecule.temp_svg) { this.sample_svg_file = molecule.temp_svg; }
+    // The server has no picture for the new drawing, and the old one would show another drawing.
+    if (molecule && molecule.temp_svg === '') { this.sample_svg_file = null; }
   }
 
   get polymer_formula() {
@@ -1786,6 +1791,10 @@ export default class Sample extends Element {
 
     if (this.sample_svg_file && this.sample_svg_file !== '***') {
       return `/images/samples/${this.sample_svg_file}`;
+    }
+    // Samples share the molecule svg, so for a drawing with shapes it could show another drawing.
+    if (!this.sample_svg_file && SHAPES.test(this.molfile)) {
+      return '/images/wild_card/no_image_180.svg';
     }
     if (this.molecule && this.molecule.molecule_svg_file) {
       return `/images/molecules/${this.molecule.molecule_svg_file}`;

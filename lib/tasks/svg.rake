@@ -18,6 +18,33 @@ namespace :svg do
     processor(model: Sample, **args)
   end
 
+  desc 're-render SVG for samples with surface chemistry shapes: [{dry_run|apply}, int(optional), int(optional)]; ' \
+       '- dry_run (default): only shows what would change; ' \
+       '- apply: stores new SVGs and keeps the old files. The log it names is for svg:surface_restore; ' \
+       '- updated_at stays unchanged, and SVGs of reactions are not updated; ' \
+       '- example: rake \'svg:surface_samples[dry_run]\''
+  task :surface_samples, %i[mode from to] => [:environment] do |_t, args|
+    mode = args[:mode].presence || 'dry_run'
+    raise ArgumentError, 'Accepted modes are dry_run and apply' unless %w[dry_run apply].include?(mode)
+
+    log = Rails.root.join('log', "surface_svg_#{Time.current.strftime('%Y%m%d%H%M%S')}.csv")
+    counts = Hash.new(0)
+    scope = build_scope(model: Sample, from: args[:from], to: args[:to])
+    Chemotion::SurfaceSvgRefresh.new(scope, log: log).run(apply: mode == 'apply') do |result|
+      counts[result.status] += 1
+      puts "sample #{result.sample_id}: #{[result.status, result.detail].compact.join(' - ')}"
+    end
+    puts "#{mode}: #{counts.map { |status, count| "#{count} #{status}" }.join(', ').presence || 'no samples'}"
+    puts "To undo: rake 'svg:surface_restore[#{log}]'" if log.exist?
+  end
+
+  desc 'undo svg:surface_samples[apply]: [log file]'
+  task :surface_restore, %i[log] => [:environment] do |_t, args|
+    Chemotion::SurfaceSvgRefresh.restore(args.fetch(:log)).each do |result|
+      puts "sample #{result.sample_id}: #{result.status}"
+    end
+  end
+
   # rubocop:disable Metrics/AbcSize
   # rubocop:disable Metrics/PerceivedComplexity
   # rubocop:disable Metrics/CyclomaticComplexity
@@ -27,6 +54,9 @@ namespace :svg do
     scope = build_scope(**args)
 
     scope.find_each do |element|
+      # These keep their old SVG until svg:surface_samples replaces it.
+      next if element.is_a?(Sample) && Chemotion::MolfilePolymerSupport.has_polymer_content?(element.molfile)
+
       svg_path = element.send(:full_svg_path)
       svg_file_exists = svg_path.present? && File.file?(svg_path)
 

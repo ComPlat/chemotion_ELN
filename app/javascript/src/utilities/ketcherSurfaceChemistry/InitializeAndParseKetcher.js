@@ -13,7 +13,9 @@ import {
   allNodesSetter,
   imagesListSetter,
   molsSetter,
+  textList,
   textListSetter,
+  textNodeStruct,
   textNodeStructSetter,
   ImagesToBeUpdatedSetter,
   setBase64TemplateHashSetter,
@@ -21,9 +23,11 @@ import {
   storedPolymersListLineSetter,
 } from 'src/utilities/ketcherSurfaceChemistry/stateManager';
 import {
+  imageUsedCounterSetter,
   latestDataSetter,
 } from 'src/components/structureEditor/KetcherEditor';
 import { addPolymerTags } from 'src/utilities/ketcherSurfaceChemistry/PolymersTemplates';
+import { findEntryAtoms, matchKetAtomOrder } from 'src/utilities/ketcherSurfaceChemistry/atomOrder';
 import {
   addTextNodes
 } from 'src/utilities/ketcherSurfaceChemistry/TextNode';
@@ -152,11 +156,12 @@ const hasKetcherData = async (molfile) => {
     const lines = molfile.trim().split('\n');
     const firstIndex = lines.findIndex((line) => line.includes(KET_TAGS.polymerIdentifier));
     if (firstIndex === -1) return null;
-    // Collect content lines after "> <PolymersList>" until next block tag (preserve order for shapes)
+    // Collect content lines after "> <PolymersList>" until the next block tag or the end of the
+    // file (preserve order for shapes)
     const contentLines = [];
     for (let i = firstIndex + 1; i < lines.length; i++) {
       const line = lines[i].trim();
-      if (line.startsWith('> <')) break;
+      if (line.startsWith('> <') || line === KET_TAGS.fileEndIdentifier) break;
       if (line.length > 0) contentLines.push(line);
     }
     return contentLines.length > 0 ? contentLines.join(' ') : null;
@@ -185,11 +190,10 @@ const hasTextNodes = async (molfile) => {
   }
 };
 
-// Strip stereoLabel / stereoFlagPosition that Indigo auto-generates from wedge bonds.
-// V2000 MOL cannot store stereogroup data so these fields are always Indigo inventions, never
-// user-set values. Removing them prevents "ABS" from reappearing on every reopen while leaving
-// wedge bond geometry intact. Users may still add stereo labels in-session; they just won't
-// persist (V2000 limitation).
+// Strip the "abs" labels and the stereoFlagPosition that Indigo generates from wedge bonds. A stereo
+// center without a label is absolute, so this prevents "ABS" from reappearing on every reopen while
+// leaving the structure as it is. Other labels are kept: "&1" is how Indigo reads a V2000 file with
+// chiral flag 0 (racemic), and without it the structure would be saved with flag 1 (absolute).
 //
 // Also converts bare rg-label atoms (R# without M RGP / no R-group definition) to plain label
 // atoms. Indigo produces rg-label type when converting a bare R# atom, but its own JSON loader
@@ -212,8 +216,8 @@ const stripAutoEnhancedStereo = (ketJson) => {
     if (!mol || typeof mol !== 'object') continue;
     if (mol.atoms) {
       mol.atoms = mol.atoms.map((atom) => {
-        // eslint-disable-next-line no-unused-vars
-        const { stereoLabel, ...rest } = atom;
+        const rest = { ...atom };
+        if (rest.stereoLabel === 'abs') delete rest.stereoLabel;
         // Convert rg-label atoms whose R-group definitions are absent — Indigo's JSON loader
         // rejects them and the user cannot save. Keep the label so the atom still displays as R#.
         if (rest.type === 'rg-label') {
@@ -317,12 +321,38 @@ const reindexPastedAliases = (pastedMolData, imageIndexOffset) => {
   });
 };
 
-// Merge current canvas ket with pasted ket so structure and PolymersList can be extended.
+const countImages = (ket) => (ket?.root?.nodes || []).filter((n) => n?.type === 'image').length;
+
+// Move the labels of a pasted structure to the aliases its shapes get from reindexPastedAliases. They also
+// get new keys, because pasting a copy of a drawing would otherwise give two labels the same key.
+const reindexPastedTextNodes = (textNodes, imageIndexOffset) => (textNodes || []).map((line) => {
+  const parts = line.split(KET_TAGS.textIdentifier);
+  const [, template, imageIndex] = /^t_(\d+)_(\d+)$/.exec(parts[2]) || [];
+  if (!template) return line;
+  parts[1] = Math.random().toString(36).substring(2, 8);
+  parts[2] = `t_${template}_${Number(imageIndex) + imageIndexOffset}`;
+  return parts.join(KET_TAGS.textIdentifier);
+});
+
+// The links between labels and shapes whose shape is still on the canvas.
+const labelLinksOf = (ket) => {
+  const aliases = new Set(Object.values(ket).flatMap((mol) => mol?.atoms || []).map((atom) => atom.alias));
+  return Object.fromEntries(Object.entries(textNodeStruct).filter(([alias]) => aliases.has(alias)));
+};
+
+// getKet() returns labels without the key that links them to their shape, so use the known ones instead.
+const withKnownLabels = (ket, labels) => {
+  if (!labels.length || !ket?.root?.nodes) return ket;
+  const nodes = [...ket.root.nodes.filter((n) => n?.type !== 'text'), ...labels];
+  return { ...ket, root: { ...ket.root, nodes } };
+};
+
+// Merge current canvas ket with pasted ket, which already has the images of its shapes.
 const mergeKetWithPasted = (currentKet, pastedKet) => {
   if (!currentKet?.root?.nodes?.length) return pastedKet;
   if (!pastedKet?.root?.nodes?.length) return currentKet;
   const currentMolRefs = currentKet.root.nodes.filter((n) => n && n.$ref);
-  const currentImageCount = currentKet.root.nodes.filter((n) => n && n.type === 'image').length;
+  const currentImageCount = countImages(currentKet);
   const nextMolIndex = currentMolRefs.length;
   const pastedMolRefs = pastedKet.root.nodes.filter((n) => n && n.$ref);
   const merged = JSON.parse(JSON.stringify(currentKet));
@@ -335,7 +365,8 @@ const mergeKetWithPasted = (currentKet, pastedKet) => {
     reindexPastedAliases(merged[newKey], currentImageCount);
     merged.root.nodes.splice(insertIndex + i, 0, { $ref: newKey });
   }
-  // Do not add pasted image/text nodes; addPolymerTags will create images for all R# atoms
+  // The pasted images go after the current ones, where the reindexed aliases point. Text nodes are not added.
+  merged.root.nodes.push(...pastedKet.root.nodes.filter((n) => n && n.type === 'image'));
   return merged;
 };
 
@@ -382,6 +413,19 @@ const parsePolymerEntryByAtomIndex = (polymerValue) => {
   return { atomIndex, type: templateId, size: parts[2] || '1-1' };
 };
 
+// Rewrite short PolymersList entries ("0", "1s/1.00-1.00") as atomIndex/templateId/size, because
+// addingPolymersToKetcher skips them when the list also has entries in that format.
+// A list that does not fit the shape atoms is returned unchanged.
+const toIndexedPolymerTag = (polymerTag, ket) => {
+  const entries = polymerTag.trim().split(/\s+/);
+  const atomIndices = findEntryAtoms(entries, ket);
+  if (!atomIndices) return polymerTag;
+  return entries.map((entry, i) => {
+    const { type, size } = getTemplateType(entry);
+    return `${atomIndices[i]}/${type}/${size}`;
+  }).join(' ');
+};
+
 // Helper to create a bounding box for a template with atom location
 const templateWithBoundingBox = async (templateType, atomLocation, templateSize) => {
   let template = await fetchSurfaceChemistryImageData(templateType);
@@ -425,9 +469,9 @@ const fetchKetcherData = async (editor) => {
 const prepareKetcherData = async (editor, initMol, options = {}) => {
   const { isPaste = false } = options;
   try {
-    const polymerTagFromPasted = await hasKetcherData(initMol)
+    let polymerTagFromPasted = await hasKetcherData(initMol)
       || extractPolymerTagFromAliases(initMol);
-    const textNodes = await hasTextNodes(initMol);
+    let textNodes = await hasTextNodes(initMol);
 
     // Fast path: no polymer or text data and not a paste-merge operation.
     // Pass the V2000 MOL directly to Ketcher (bypasses indigo.convert) so:
@@ -489,25 +533,47 @@ const prepareKetcherData = async (editor, initMol, options = {}) => {
     }
 
     let fileContent = stripAutoEnhancedStereo(JSON.parse(ketFile.struct));
+    ({ polymerTag: polymerTagFromPasted, textNodes } = matchKetAtomOrder(
+      molfileForIndigo,
+      fileContent,
+      polymerTagFromPasted,
+      textNodes
+    ));
     let polymerTagToUse = polymerTagFromPasted;
+    let labelLinks = {};
 
     if (isPaste && (storedPolymersListLine || polymerTagFromPasted)) {
-      const extended = [storedPolymersListLine, polymerTagFromPasted].filter(Boolean).map((s) => s.trim()).join(' ');
-      polymerTagToUse = extended || polymerTagToUse;
+      const labelsOnCanvas = textList; // addPolymerTags resets textList
+      // Only the pasted structure gets its shapes here. The shapes on the canvas already have their
+      // aliases and images, and the list they were opened with may no longer match them.
+      if (polymerTagFromPasted) {
+        imageUsedCounterSetter(-1);
+        ({ molfileData: fileContent } = await addPolymerTags(
+          toIndexedPolymerTag(polymerTagFromPasted, fileContent),
+          fileContent
+        ));
+      }
+      polymerTagToUse = null;
+      // Not used as a list any more, but it tells the next paste that there is something to merge with.
+      storedPolymersListLineSetter([storedPolymersListLine, polymerTagFromPasted].filter(Boolean).join(' '));
       try {
         const currentKetString = await editor.structureDef.editor.getKet();
-        const currentKet = JSON.parse(currentKetString);
+        const currentKet = withKnownLabels(JSON.parse(currentKetString), labelsOnCanvas);
         fileContent = mergeKetWithPasted(currentKet, fileContent);
+        textNodes = reindexPastedTextNodes(textNodes, countImages(currentKet));
+        labelLinks = labelLinksOf(currentKet);
       } catch (e) {
         console.warn('Could not merge with current canvas, applying pasted only.', e);
       }
+      await initializeKetcherData(fileContent);
+      imageUsedCounterSetter(countImages(fileContent) - 1);
     }
 
     if (!isPaste && polymerTagFromPasted) {
       storedPolymersListLineSetter(polymerTagFromPasted);
     }
 
-    textNodeStructSetter({});
+    textNodeStructSetter(labelLinks);
     await applyKetcherData(polymerTagToUse, fileContent, textNodes, editor);
 
     if (polymerTagToUse) {

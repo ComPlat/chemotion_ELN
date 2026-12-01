@@ -61,7 +61,7 @@ module Reporter
 
       def row_content(p, long_key, web_key, short_key)
         paths = {}
-        paths[:products] = [p[:get_svg_path]]
+        paths[:products] = [p[:get_svg_path]].compact
         svg_img = SVG::SampleComposer.new(paths, core_only: true).compose_svg
 
         serial = Reporter::Helper.mol_serial(p[:molecule][:id], @mol_serials)
