@@ -92,7 +92,7 @@ class WellContainer extends Component {
               className="btn btn-link p-0 border-0 lh-1 position-absolute top-0 end-0"
               onClick={(event) => { event.stopPropagation(); onClear(well); }}
             >
-              <i className="fa fa-trash-o text-danger" />
+              <i className="fa fa-minus-circle text-danger" />
             </button>
           )}
         </div>
