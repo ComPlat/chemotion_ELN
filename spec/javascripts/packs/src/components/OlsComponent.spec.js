@@ -46,6 +46,17 @@ describe('OlsComponent', () => {
       expect(wrapper.prop('treeData')).toEqual([chmo, bao]);
     });
 
+    it('reuses tree data after unrelated store updates and selection changes', () => {
+      wrapper.setProps({ selectName: 'chmo' });
+      const treeData = wrapper.prop('treeData');
+
+      wrapper.instance().onUserStoreChange({ currentTab: 1 });
+      expect(wrapper.prop('treeData')).toBe(treeData);
+
+      wrapper.setProps({ selectedValue: bao.value });
+      expect(wrapper.prop('treeData')).toBe(treeData);
+    });
+
     it('keeps the dedicated BAO and reaction selectors', () => {
       wrapper.setProps({ selectName: 'bao' });
       expect(wrapper.prop('treeData')).toEqual([bao]);

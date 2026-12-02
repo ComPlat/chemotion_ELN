@@ -23,6 +23,35 @@ describe('combineOntologyTrees', () => {
     expect(JSON.stringify([chmos, baos])).toBe(original);
   });
 
+  it('reuses the combined tree while both source arrays are unchanged', () => {
+    const chmos = [recent([chmo]), chmo];
+    const baos = [recent([bao]), bao];
+    const result = combineOntologyTrees(chmos, baos);
+
+    expect(combineOntologyTrees(chmos, baos)).toBe(result);
+  });
+
+  it('rebuilds when CHMO is replaced, even if its contents are identical', () => {
+    const chmos = [chmo];
+    const baos = [bao];
+    const result = combineOntologyTrees(chmos, baos);
+    const refreshed = combineOntologyTrees([...chmos], baos);
+
+    expect(refreshed).not.toBe(result);
+    expect(refreshed).toEqual(result);
+  });
+
+  it('rebuilds with refreshed BAO history when its source array is replaced', () => {
+    const chmos = [chmo];
+    const baos = [recent([]), bao];
+    const result = combineOntologyTrees(chmos, baos);
+    const refreshed = combineOntologyTrees(chmos, [recent([bao]), bao]);
+
+    expect(refreshed).not.toBe(result);
+    expect(refreshed[0].children).toEqual(recent([bao]).children);
+    expect(result[0].children).toEqual([]);
+  });
+
   it('deduplicates BAO terms also present in legacy CHMO history', () => {
     const legacy = { ...bao, term_id: 'BAO:0000001' };
     expect(combineOntologyTrees([recent([legacy])], [recent([{ ...legacy }])])[0].children)
@@ -53,7 +82,7 @@ describe('combineOntologyTrees', () => {
     expect(baoValue).not.toBe(chmoValue);
     expect(result[1].children[0].key).toBe(baoValue);
     expect(removeOntologyTreeId(baoValue)).toBe(shared.value);
-    expect(combineOntologyTrees(chmos, baos)).toEqual(result);
+    expect(combineOntologyTrees([...chmos], [...baos])).toEqual(result);
     expect(baos[0].children[0].value).toBe(shared.value);
   });
 });

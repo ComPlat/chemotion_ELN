@@ -60,7 +60,7 @@ const uniqueTreeValues = (nodes) => {
 };
 
 // Keep one history section when several ontologies share a selector.
-export const combineOntologyTrees = (...trees) => {
+const buildCombinedTree = (...trees) => {
   const nodes = trees.flatMap((tree) => tree || []);
   const recentNodes = nodes.filter(isRecentlySelected);
   const terms = nodes.filter((node) => !isRecentlySelected(node));
@@ -75,4 +75,19 @@ export const combineOntologyTrees = (...trees) => {
   });
 
   return uniqueTreeValues([{ ...recentNodes[0], children }, ...terms]);
+};
+
+// UserStore replaces source arrays on refresh; retain only the latest combination.
+let combinedTreeCache;
+
+export const combineOntologyTrees = (...trees) => {
+  if (combinedTreeCache
+    && trees.length === combinedTreeCache.trees.length
+    && trees.every((tree, index) => tree === combinedTreeCache.trees[index])) {
+    return combinedTreeCache.result;
+  }
+
+  const result = buildCombinedTree(...trees);
+  combinedTreeCache = { trees, result };
+  return result;
 };

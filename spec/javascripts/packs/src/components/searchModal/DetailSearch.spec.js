@@ -66,6 +66,14 @@ describe('DetailSearch ontology selections', () => {
     expect(search.detailSearchValues[0].kind_analyses.value).toBe(canonicalValue);
   });
 
+  it('reuses tree data when the search rerenders with the same ontology sources', () => {
+    const treeData = wrapper.find(TreeSelect).prop('treeData');
+
+    wrapper.setProps({ value: { search } });
+
+    expect(wrapper.find(TreeSelect).prop('treeData')).toBe(treeData);
+  });
+
   it('highlights the restored term when the dropdown is opened', async () => {
     await act(async () => {
       wrapper.find('.ant-select-selector').simulate('mouseDown', { button: 0 });
