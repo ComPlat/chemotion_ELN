@@ -3,8 +3,9 @@
 module Chemotion
   class SurfaceCtabV2000 < Chemotion::SurfaceCtab
     LIMIT = 999
-    # Entries of these property lines on a replaced atom describe a shape, not chemistry.
-    ATOM_PROPERTY = /\AM  (?:CHG|RAD|ISO|RGP)/.freeze
+    # Entries of these property lines on a replaced atom describe a shape, not chemistry. Indigo would draw the
+    # query marks (RBC, SUB, UNS, APO) beside the shape.
+    ATOM_PROPERTY = /\AM  (?:CHG|RAD|ISO|RGP|RBC|SUB|UNS|APO)/.freeze
 
     private
 
@@ -44,7 +45,30 @@ module Chemotion
     end
 
     def render_rows(replaced)
-      [counts_line, *atom_rows(replaced), *@bond_rows, *reference_bond_rows, *properties(replaced)]
+      [counts_line, *atom_rows(replaced), *@bond_rows, *reference_bond_rows, *properties(replaced),
+       *expanded_superatoms]
+    end
+
+    def sgroup_types
+      @properties.grep(/\AM  STY/).flat_map { |line| line[9..].to_s.split.each_slice(2).map(&:last) }
+    end
+
+    # A collapsed superatom is drawn as its label alone, without the atoms that shapes can be bonded to. So
+    # Indigo is asked to show every superatom expanded; the molfile itself is not changed.
+    def expanded_superatoms
+      (superatoms - shown_superatoms).each_slice(15).map do |slice|
+        format('M  SDS EXP%3d', slice.size) + slice.map { |number| format('%4d', number) }.join
+      end
+    end
+
+    def superatoms
+      @properties.grep(/\AM  STY/).flat_map do |line|
+        line[9..].to_s.split.each_slice(2).filter_map { |number, type| integer(number) if type == 'SUP' }
+      end
+    end
+
+    def shown_superatoms
+      @properties.grep(/\AM  SDS EXP/).flat_map { |line| line[10..].to_s.split.drop(1).map { |n| integer(n) } }
     end
 
     def counts_line

@@ -56,6 +56,11 @@ module Chemotion
       REFERENCE.map { |x, y, _symbol| [left + x, bottom + y] }
     end
 
+    # Whether a group shows repeated units only once (MUL): Indigo leaves out the atoms and bonds of the copies.
+    def repeated_units?
+      sgroup_types.include?('MUL')
+    end
+
     # Mean length of all rendered bonds, reference bonds included: Indigo scales the picture by it.
     def mean_bond_length
       lengths = bond_lengths

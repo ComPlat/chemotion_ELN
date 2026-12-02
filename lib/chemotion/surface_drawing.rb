@@ -25,7 +25,7 @@ module Chemotion
 
     attr_reader :shapes, :locked, :bonds
 
-    delegate :atoms, :reference, :mean_bond_length, to: :@ctab
+    delegate :atoms, :reference, :mean_bond_length, :repeated_units?, to: :@ctab
 
     # @param molfile [String]
     # @raise [Error] if the drawing cannot be read without guessing

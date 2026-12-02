@@ -4,6 +4,7 @@ module Chemotion
   # Indigo's picture of SurfaceDrawing#render_ctab. It finds the exact position and scale from the reference
   # atoms, checks them, and then turns the picture into the structure below the shapes: without the reference
   # atoms and the letters of the pseudo-atoms, and with the bonds drawn up to the shapes.
+  # rubocop:disable Metrics/ClassLength -- one pass over one picture; its steps share the scale and position
   class SurfaceIndigoSvg
     # A straight line, in pixels of the picture.
     Line = Struct.new(:node, :matrix, :ends)
@@ -15,6 +16,7 @@ module Chemotion
     LINE_PATH = /\A\s*M\s+(#{NUMBER})\s+(#{NUMBER})\s+L\s+(#{NUMBER})\s+(#{NUMBER})\s*\z/.freeze
     IDENTITY = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0].freeze
     XLINK = 'http://www.w3.org/1999/xlink'
+    OUTSIDE_DEFS = '[not(ancestor::*[local-name()="defs"])]'
 
     # Limits for the lines of a bond, in units: Indigo ends them up to GAP before a letter. The lines of double
     # and triple bonds run up to SIDE beside the axis, and can start that far behind the other atom.
@@ -27,8 +29,9 @@ module Chemotion
     def initialize(svg, drawing)
       @drawing = drawing
       @doc = Nokogiri::XML(svg)
+      @layers = Chemotion::SurfaceIndigoLayers.new(@doc).unpack
       @lines = path_nodes.filter_map { |node| read_line(node) }
-      @glyphs = @doc.xpath('//*[local-name()="use"]').map { |node| read_glyph(node) }
+      @glyphs = @doc.xpath("//*[local-name()='use']#{OUTSIDE_DEFS}").map { |node| read_glyph(node) }
       calibrate
       remove_pseudo_atoms
       index_lines
@@ -58,7 +61,7 @@ module Chemotion
     private
 
     def path_nodes
-      @doc.xpath('//*[local-name()="path"][not(ancestor::*[local-name()="defs"])]')
+      @doc.xpath("//*[local-name()='path']#{OUTSIDE_DEFS}")
     end
 
     def matrix(node)
@@ -133,7 +136,7 @@ module Chemotion
 
     def remove_pseudo_atoms
       bonded_at, lone_at = @drawing.reference.last(2).map { |x, y| position(x, y) }
-      lone = @glyphs.min_by { |glyph| glyph.position[0] } || raise_reference
+      lone = @glyphs.min_by { |glyph| distance(glyph.position, lone_at) } || raise_reference
       same = @glyphs.select { |glyph| glyph.id == lone.id } - [lone]
       bonded = same.min_by { |glyph| distance(glyph.position, bonded_at) } || raise_reference
       found = match_atoms(same - [bonded], [offset(lone, lone_at), offset(bonded, bonded_at)])
@@ -141,7 +144,10 @@ module Chemotion
     end
 
     def remove_glyphs(glyphs)
-      glyphs.each { |glyph| remove(glyph.node) }
+      glyphs.each do |glyph|
+        remove(glyph.node)
+        @layers.remove_area(glyph.position)
+      end
       @glyphs -= glyphs
     end
 
@@ -205,13 +211,20 @@ module Chemotion
       @lines.each { |line| @grid.add(line, line.ends) }
     end
 
-    # The lines of the bond between a shape and +other+, with the number of the end near the shape.
+    # The lines of the bond between a shape and +other+, with the number of the end near the shape. Repeated
+    # units are drawn once, so a bond to a shape could be missing from the picture.
     def bond_lines(centre, direction, length)
-      @grid.near(centre).filter_map do |line|
+      check_drawn(@grid.near(centre).filter_map do |line|
         places = line.ends.map { |point| along(point, centre, direction) }
         near, far = places.sort_by(&:first)
         [line, places.index(near)] if on_bond?(near, far, length) && parallel?(near, far)
-      end
+      end)
+    end
+
+    def check_drawn(lines)
+      raise Chemotion::SurfaceCtab::Error, 'a bond to a shape is not drawn' if lines.empty? && @drawing.repeated_units?
+
+      lines
     end
 
     def on_bond?(near, far, length)
@@ -273,4 +286,5 @@ module Chemotion
       @grid.add(line, line.ends)
     end
   end
+  # rubocop:enable Metrics/ClassLength
 end

@@ -57,7 +57,30 @@ module Chemotion
       rows = @rows.each_with_index.flat_map do |row, i|
         @atom_range.cover?(i) || @bond_range.cover?(i) ? [] : render_row(row, replaced)
       end
-      [@lines[@start], *rows.map { |row| PREFIX + row }]
+      [@lines[@start], *expanded_superatoms(rows).map { |row| PREFIX + row }]
+    end
+
+    def sgroup_types
+      sgroup_rows.map { |row| row.split[1] }
+    end
+
+    def sgroup_rows
+      inside = false
+      @rows.select do |row|
+        inside = row == 'BEGIN SGROUP' || (inside && row != 'END SGROUP')
+        inside && row != 'BEGIN SGROUP'
+      end
+    end
+
+    # A collapsed superatom is drawn as its label alone, without the atoms that shapes can be bonded to. So
+    # Indigo is asked to show every superatom expanded; the molfile itself is not changed.
+    def expanded_superatoms(rows)
+      inside = false
+      rows.map do |row|
+        inside = row == 'BEGIN SGROUP' || (inside && row != 'END SGROUP')
+        collapsed = inside && row.match?(/\A\d+ SUP /) && row.gsub(/"[^"]*"/, '').exclude?(' ESTATE=')
+        collapsed ? "#{row} ESTATE=E" : row
+      end
     end
 
     def render_row(row, replaced)

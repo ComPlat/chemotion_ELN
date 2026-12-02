@@ -377,6 +377,75 @@ RSpec.describe Chemotion::SurfaceDrawing do
         expect(lines.last).to eq('M  END')
       end
     end
+
+    # A collapsed superatom hides its atoms, and with them the bonds of shapes to those atoms.
+    context 'with superatoms' do
+      def sty(groups)
+        groups.each_slice(8).map do |slice|
+          format('M  STY%3d', slice.size) + slice.map { |n, type| format('%<n>4d %<t>3s', n: n, t: type) }.join
+        end
+      end
+
+      def v2000_groups(groups, *extra)
+        drawing(mixed_atoms, mixed_bonds, props: [*sty(groups), *extra], data: polymers('3/95/1-1'))
+      end
+
+      def v3000_groups(*rows)
+        described_class.new(['', '', '', '  0  0  0     0  0            999 V3000', 'M  V30 BEGIN CTAB',
+                             'M  V30 COUNTS 2 1 1 0 0', 'M  V30 BEGIN ATOM', 'M  V30 1 R# 0 0 0 0',
+                             'M  V30 2 N 1 0 0 0', 'M  V30 END ATOM', 'M  V30 BEGIN BOND', 'M  V30 1 1 1 2',
+                             'M  V30 END BOND', 'M  V30 BEGIN SGROUP', *rows.map { |row| "M  V30 #{row}" },
+                             'M  V30 END SGROUP', 'M  V30 END CTAB', 'M  END', *polymers('0/95/1-1'), '$$$$']
+                              .join("\n"))
+      end
+
+      it 'shows every superatom expanded to Indigo, in V2000' do
+        ctab = v2000_groups([[1, 'SUP'], [2, 'SUP']]).render_ctab
+        expect(ctab).to end_with("\nM  STY  2   1 SUP   2 SUP\nM  SDS EXP  2   1   2\nM  END\n")
+      end
+
+      it 'leaves other groups, and superatoms already shown expanded, as they are' do
+        ctab = v2000_groups([[1, 'SUP'], [2, 'SRU'], [3, 'SUP']], 'M  SDS EXP  1   1').render_ctab
+        expect(ctab).to end_with("\nM  SDS EXP  1   1\nM  SDS EXP  1   3\nM  END\n")
+      end
+
+      it 'lists at most 15 groups on a line' do
+        ctab = v2000_groups(Array.new(16) { |i| [i + 1, 'SUP'] }).render_ctab
+        expect(ctab.lines.grep(/SDS EXP/).map(&:chomp))
+          .to eq(["M  SDS EXP 15#{(1..15).map { |n| format('%4d', n) }.join}", 'M  SDS EXP  1  16'])
+      end
+
+      it 'adds nothing for other groups' do
+        expect(v2000_groups([[1, 'SRU']]).render_ctab).not_to include('SDS')
+      end
+
+      it 'shows every superatom expanded to Indigo, in V3000' do
+        lines = v3000_groups('1 SUP 0 ATOMS=(1 2) LABEL=Boc', '2 SRU 0 ATOMS=(1 2)', '3 SUP 0 ATOMS=(1 2) ESTATE=E',
+                             '4 SUP 0 ATOMS=(1 2) LABEL="x ESTATE=E"').render_ctab.split("\n")
+        start = lines.index('M  V30 BEGIN SGROUP') + 1
+        expect(lines[start, 4]).to eq(['M  V30 1 SUP 0 ATOMS=(1 2) LABEL=Boc ESTATE=E', 'M  V30 2 SRU 0 ATOMS=(1 2)',
+                                       'M  V30 3 SUP 0 ATOMS=(1 2) ESTATE=E',
+                                       'M  V30 4 SUP 0 ATOMS=(1 2) LABEL="x ESTATE=E" ESTATE=E'])
+      end
+    end
+
+    # Indigo draws query marks beside their atom, so marks of a shape or a plain R# would be left in the picture.
+    context 'with query features' do
+      def queries(*props)
+        drawing(mixed_atoms, mixed_bonds, props: props, data: polymers('3/95/1-1')).render_ctab
+      end
+
+      it 'leaves out the query marks of shapes and plain R#, and keeps those of other atoms' do
+        ctab = queries('M  RBC  3   1   2   2   2   4  -2', 'M  SUB  2   2   2   3   3', 'M  UNS  1   4   1',
+                       'M  APO  2   1   1   2   3')
+        expect(ctab).to end_with("\n  8  5  1  0\nM  RBC  1   1   2\nM  SUB  1   3   3\nM  APO  1   1   1\nM  END\n")
+      end
+
+      it 'keeps atom lists and custom queries as they are' do
+        ctab = queries('M  ALS   3  2 F C   N   ', 'M  MRV SMA   1 [#6;R]')
+        expect(ctab).to end_with("\n  8  5  1  0\nM  ALS   3  2 F C   N\nM  MRV SMA   1 [#6;R]\nM  END\n")
+      end
+    end
   end
 
   describe '#mean_bond_length' do

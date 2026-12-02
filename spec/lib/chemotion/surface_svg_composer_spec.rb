@@ -133,6 +133,167 @@ RSpec.describe Chemotion::SurfaceSvgComposer do
       expect([text.text, text['text-anchor'], text['x'].to_f, text['y'].to_f])
         .to eq(['R#', 'middle', 40.0, 60.0 + (13 * 0.35)])
     end
+
+    it 'adds no cleared areas to a picture without S-groups' do
+      expect(compose('mixed').xpath('//path[@fill="#ffffff"]')).to be_empty
+    end
+  end
+
+  # Made-up N–C–O–C chain with a bead on the last C (atom 4) and a plain R# on N (atom 5); the group holds C and O.
+  # With S-groups, Indigo draws the structure inside layers that clear the area behind each letter.
+  describe 'drawings with S-groups' do
+    let(:raw) { Nokogiri::XML(fixture("#{name}.indigo.svg")).remove_namespaces! }
+    let(:doc) { compose(name) }
+    # The letters of the bead, the plain R# and the two reference pseudo-atoms.
+    let(:removed) { 4 }
+
+    def bracket?(node)
+      node['d'].to_s.match?(/\A\s*M \S+ \S+ L \S+ \S+ L \S+ \S+ L \S+ \S+\s*\z/)
+    end
+
+    def brackets(svg)
+      svg.xpath('//path').count { |node| bracket?(node) }
+    end
+
+    def letters(svg)
+      svg.xpath('//use[not(ancestor::defs)]').count { |node| node['href'].to_s.include?('glyph') }
+    end
+
+    def all_glyphs(svg)
+      svg.xpath('//use').count { |node| node['href'].to_s.include?('glyph') }
+    end
+
+    def areas(svg)
+      svg.xpath('//path[@fill="#ffffff"]')
+    end
+
+    %w[sgroup_sru sgroup_dat sgroup_gen sgroup_mul sgroup_sup sgroup_sup_expanded sgroup_sru_v3000
+       sgroup_sup_v3000].each do |fixture_name|
+      context "with #{fixture_name}" do
+        let(:name) { fixture_name }
+
+        it 'draws the bead at its atom and extends its bond to the centre', :aggregate_failures do
+          expect(attributes(image(doc, 4), 'x', 'y', 'width', 'height'))
+            .to eq([120.0, -(0.866 + 0.5) * unit, 40.0, 40.0].map { |n| n.round(3) })
+          expect(line_ends(doc)).to include(be_near(at(3.5, 0.866)))
+        end
+
+        it 'draws a picture without layers, filters or masks', :aggregate_failures do
+          expect(doc.at_xpath('//g[@data-part="structure"]//path')).to be_present
+          expect(doc.xpath('//filter | //mask | //feImage | //*[@filter] | //*[@mask]')).to be_empty
+        end
+
+        it 'keeps the brackets, the group text and the letters of the atoms', :aggregate_failures do
+          expect(brackets(doc)).to eq(brackets(raw))
+          expect(all_glyphs(doc)).to eq(all_glyphs(raw) - removed)
+          expect(doc.at_xpath('//text[@data-atom="5"]').text).to eq('R#')
+        end
+
+        it 'keeps the cleared area of each letter that is left, white and below the letters', :aggregate_failures do
+          expect(areas(doc).size).to eq(letters(raw) - removed)
+          nodes = doc.xpath('//path[@fill="#ffffff"] | //use[not(ancestor::defs)]').to_a
+          last_area = nodes.rindex { |node| node.name == 'path' }
+          expect(nodes[(last_area + 1)..].map(&:name).uniq).to eq(%w[use])
+          expect(nodes[(last_area + 1)..].size).to eq(areas(doc).size)
+        end
+
+        it 'removes the reference drawing' do
+          expect(line_ends(doc).map(&:first).min).to be >= -0.5 * unit
+        end
+      end
+    end
+
+    context 'with a data label further left than the reference atoms' do
+      let(:name) { 'sgroup_dat' }
+
+      it 'keeps the label and still finds the reference atoms' do
+        label_x = raw.xpath('//defs//use[@x]').map { |node| node['x'].to_f }.min
+        expect(doc.xpath('//use').map { |node| node['x'].to_f }).to include(be_within(0.001).of(label_x))
+      end
+    end
+
+    describe 'when the layers are not as expected' do
+      let(:svg) { fixture('sgroup_sru.indigo.svg') }
+
+      def failure(body)
+        stub_indigo('sgroup_sru', body: body)
+        described_class.render!(fixture('sgroup_sru.mol'))
+        nil
+      rescue Chemotion::SurfaceCtab::Error => e
+        e.message
+      end
+
+      it 'fails for a layer of another kind' do
+        expect(failure(svg.sub(/<feImage [^>]*result="source"[^>]*>/, ''))).to match(/layer/)
+      end
+
+      it 'fails when a layer moves what it holds' do
+        moved = svg.sub(/(-mask-1\)">\s*<g transform="translate\()([\d.]+)/) do
+          "#{Regexp.last_match(1)}#{Regexp.last_match(2).to_f + 1}"
+        end
+        expect(failure(moved)).to match(/layer/)
+      end
+
+      it 'fails when a removed letter has no cleared area' do
+        moved = svg.gsub(/(fill="rgb\(100%, 100%, 100%\)" fill-opacity="1" d=")([^"]*)/) do
+          start, path = Regexp.last_match.captures
+          start + path.gsub(/([\d.]+) ([\d.]+)/) { "#{Regexp.last_match(1).to_f + 40} #{Regexp.last_match(2)}" }
+        end
+        expect(failure(moved)).to match(/area/)
+      end
+
+      it 'fails when a repeated unit hides a bond to a shape' do
+        stub_indigo('sgroup_mul_hidden')
+        expect { described_class.render!(fixture('sgroup_mul_hidden.mol')) }
+          .to raise_error(Chemotion::SurfaceCtab::Error, /bond/)
+      end
+    end
+  end
+
+  # The same made-up chain with query features: atom lists, query atoms, counts, custom queries, attachment
+  # points and a bond with several end points. Indigo draws such a drawing without implicit hydrogens.
+  describe 'drawings with query features' do
+    let(:raw) { Nokogiri::XML(fixture("#{name}.indigo.svg")).remove_namespaces! }
+    let(:doc) { compose(name) }
+
+    def glyphs(svg)
+      svg.xpath('//use').count { |node| node['href'].to_s.include?('glyph') }
+    end
+
+    %w[query_list query_notlist query_aq query_x_star query_counts query_counts_shape query_smarts
+       query_smarts_shape query_apo query_v3000_list query_v3000_notlist query_v3000_counts query_v3000_endpts
+       query_v3000_attchord].each do |fixture_name|
+      context "with #{fixture_name}" do
+        let(:name) { fixture_name }
+
+        it 'draws the bead at its atom and extends its bond to the centre', :aggregate_failures do
+          expect(attributes(image(doc, 4), 'x', 'y', 'width', 'height'))
+            .to eq([120.0, -(0.866 + 0.5) * unit, 40.0, 40.0].map { |n| n.round(3) })
+          expect(line_ends(doc)).to include(be_near(at(3.5, 0.866)))
+        end
+
+        it 'keeps the query marks and the letters of the atoms', :aggregate_failures do
+          # Left out: the letters of the bead, the plain R# and the two reference pseudo-atoms.
+          expect(glyphs(doc)).to eq(glyphs(raw) - 4)
+          expect(doc.at_xpath('//text[@data-atom="5"]').text).to eq('R#')
+        end
+
+        it 'removes the reference drawing' do
+          expect(line_ends(doc).map(&:first).min).to be >= -0.5 * unit
+        end
+      end
+    end
+
+    it 'gives no picture for an atom list that Indigo cannot read' do
+      molfile = fixture('query_v3000_notlist.mol').sub('NOT[F,Cl]', 'NOT [F,Cl]')
+      expect { described_class.render!(molfile) }.to raise_error(Chemotion::SurfaceCtab::Error)
+    end
+
+    it 'gives no picture when Indigo refuses the drawing, as it does with LINKNODE' do
+      molfile = fixture('query_v3000_list.mol').sub('M  V30 END BOND', "M  V30 END BOND\nM  V30 LINKNODE 1 3 2 3 2 3 4")
+      stub_request(:post, "#{indigo_url}v2/indigo/render").to_return(status: 400, body: '{"error":"not recognized"}')
+      expect { described_class.render!(molfile) }.to raise_error(Chemotion::SurfaceCtab::Error, /Indigo/)
+    end
   end
 
   describe 'labels' do
