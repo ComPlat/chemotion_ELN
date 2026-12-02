@@ -59,7 +59,7 @@ class WellContainer extends Component {
 
   render() {
     const {
-      isDragging, connectDragSource, connectDropTarget, well, isOver, canDrop, active, readOnly, onClear
+      isDragging, connectDragSource, connectDropTarget, well, isOver, canDrop, active, readOnly, onClear, forPrint
     } = this.props;
     const { hovered } = this.state;
     const styleOverrides = {
@@ -83,6 +83,7 @@ class WellContainer extends Component {
             active={active}
             label={well.label}
             sample={well.sample}
+            forPrint={forPrint}
           />
           {hovered && well.sample && !readOnly && (
             <button
@@ -114,8 +115,10 @@ WellContainer.propTypes = {
   well: PropTypes.object,
   readOnly: PropTypes.bool,
   onClear: PropTypes.func.isRequired,
+  forPrint: PropTypes.bool,
 };
 
 WellContainer.defaultProps = {
   readOnly: false,
+  forPrint: false,
 };

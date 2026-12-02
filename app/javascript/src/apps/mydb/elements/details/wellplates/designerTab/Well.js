@@ -10,20 +10,25 @@ export default class Well extends Component {
   }
 
   render() {
-    const { sample, active, label } = this.props;
+    const {
+      sample, active, label, forPrint
+    } = this.props;
     if (!sample) return null;
 
     const className = (active) ? "well-molecule molecule-selected" : "well-molecule";
     const svg = (
       <div>
-        <SVG
-          className={className}
-          key={sample.id}
-          src={sample.svgPath}
-          innerRef={this.svgRef}
-          loader={<span className="well-molecule-loading" />}
-          onLoad={() => centerDrawing(this.svgRef.current)}
-        />
+        {forPrint ? (
+          <img className="rounded-circle" src={sample.svgPath} alt={sample.name} width={40} height={40} />
+        ) : (
+          <SVG
+            className={className}
+            key={sample.id}
+            src={sample.svgPath}
+            innerRef={this.svgRef}
+            onLoad={() => centerDrawing(this.svgRef.current)}
+          />
+        )}
       </div>
     );
     if (!label) return svg;
@@ -51,5 +56,6 @@ export default class Well extends Component {
 Well.propTypes = {
   sample: PropTypes.object,
   active: PropTypes.bool,
-  label: PropTypes.string
+  label: PropTypes.string,
+  forPrint: PropTypes.bool,
 };

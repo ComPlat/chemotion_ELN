@@ -2,7 +2,7 @@ import React, { Component } from 'react';
 import html2pdf from 'html2pdf.js/src';
 import PropTypes from 'prop-types';
 import {
-  Card, ListGroup, ListGroupItem, Tabs, Tab
+  Button, Card, ListGroup, ListGroupItem, Tabs, Tab
 } from 'react-bootstrap';
 import { findIndex } from 'lodash';
 import { List } from 'immutable';
@@ -128,16 +128,9 @@ export default class WellplateDetails extends Component {
   handlePrint() {
     if (this.state.printing) { return; }
 
-    this.setState({ printing: true }, () => setTimeout(() => this.setState({ printCopy: true }, async () => {
+    this.setState({ printing: true }, () => setTimeout(() => this.setState({ printCopy: true }, () => {
       const done = () => this.setState({ printing: false, printCopy: false });
       const element = document.getElementById('wellplate-print');
-      const started = Date.now();
-      await new Promise((resolve) => {
-        const check = () => (element.querySelector('.well-molecule-loading') && Date.now() - started < 5000
-          ? setTimeout(check, 100)
-          : resolve());
-        check();
-      });
       const { scrollWidth: width, scrollHeight: height } = element;
       const margin = 10;
       const pageWidth = 297;
@@ -147,7 +140,7 @@ export default class WellplateDetails extends Component {
           filename: `${this.state.wellplate.name}-wells.pdf`,
           margin,
           html2canvas: {
-            scale: 3,
+            scale: 2,
             width,
             height,
             windowWidth: width,
@@ -325,13 +318,20 @@ export default class WellplateDetails extends Component {
         {wellplate && !wellplate.isNew && (
           <ExportSamplesButton type="wellplate" id={wellplate.id} />
         )}
-        <DetailCardButton
-          label={printing ? 'Printing…' : 'Print Wells'}
-          iconClass={printing ? 'fa fa-spinner fa-spin' : 'fa fa-print'}
-          header={false}
-          onClick={() => this.handlePrint()}
-          disabled={printing || wellplate.size === 0}
-        />
+        {printing ? (
+          <Button variant="secondary" disabled>
+            Printing…
+            <i className="fa fa-spinner fa-spin ms-1" />
+          </Button>
+        ) : (
+          <DetailCardButton
+            label="Print Wells"
+            iconClass="fa fa-print"
+            header={false}
+            onClick={() => this.handlePrint()}
+            disabled={wellplate.size === 0}
+          />
+        )}
       </>
     );
   }
@@ -487,7 +487,7 @@ export default class WellplateDetails extends Component {
             <div style={{ position: 'fixed', left: '-10000px', top: 0 }}>
               <div id="wellplate-print" className="p-3 bg-white" style={{ width: 'max-content' }}>
                 <h5>{wellplate.name}</h5>
-                <Wellplate wellplate={wellplate} handleWellsChange={() => {}} readOnly />
+                <Wellplate wellplate={wellplate} handleWellsChange={() => {}} readOnly forPrint />
               </div>
             </div>
           )}

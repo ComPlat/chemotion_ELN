@@ -20,7 +20,9 @@ const VerticalHeaderField = ({ label }) => {
   );
 }
 
-const Wellplate = ({ wellplate, handleWellsChange, readOnly }) => {
+const Wellplate = ({
+  wellplate, handleWellsChange, readOnly, forPrint
+}) => {
   const [selectedWell, setSelectedWell] = useState(null)
   const [pendingClear, setPendingClear] = useState(null);
   const { notifications } = useContext(StoreContext);
@@ -156,6 +158,7 @@ const Wellplate = ({ wellplate, handleWellsChange, readOnly }) => {
             onClear={clearWell}
             active={isWellActive(well)}
             readOnly={readOnly}
+            forPrint={forPrint}
             key={`${well.id}-container`}
           />
         </div>
@@ -196,10 +199,12 @@ Wellplate.propTypes = {
   wellplate: PropTypes.instanceOf(WellplateModel),
   handleWellsChange: PropTypes.func.isRequired,
   readOnly: PropTypes.bool,
+  forPrint: PropTypes.bool,
 };
 
 Wellplate.defaultProps = {
   readOnly: false,
+  forPrint: false,
 };
 
 export default Wellplate;
