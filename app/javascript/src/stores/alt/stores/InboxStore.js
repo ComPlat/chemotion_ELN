@@ -316,8 +316,9 @@ class InboxStore {
           if (removed > 0 && Number.isFinite(parent.children_count)) {
             newParent.children_count -= removed;
             const lastPage = Math.max(1, Math.ceil(newParent.children_count / this.state.dataItemsPerPage));
-            if (parent.datasetPage > lastPage) {
-              InboxActions.fetchInboxContainer(parent.id, lastPage);
+            const datasetPage = parent.datasetPage || 1;
+            if (datasetPage > lastPage || newParent.children.length === 0) {
+              InboxActions.fetchInboxContainer(parent.id, Math.min(datasetPage, lastPage));
             }
           }
           return newParent;
