@@ -30,6 +30,9 @@ module Entities
         metadata[:report] = report
         metadata[:status] = object.extended_metadata['status']
         metadata[:kind] = object.extended_metadata['kind']
+        if object.extended_metadata['kind_ontology'].present?
+          metadata[:kind_ontology] = object.extended_metadata['kind_ontology']
+        end
         metadata[:index] = object.extended_metadata['index']
         metadata[:instrument] = object.extended_metadata['instrument']
         metadata[:preferred_thumbnail] = object.extended_metadata['preferred_thumbnail']

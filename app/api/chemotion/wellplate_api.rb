@@ -176,8 +176,7 @@ module Chemotion
                                                        current_user.id).execute!
 
           # save to profile
-          kinds = wellplate.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-          recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+          recent_analysis_ols_term_update(wellplate.container)
 
           present(
             wellplate,
@@ -213,8 +212,7 @@ module Chemotion
         update_element_labels(wellplate, params[:user_labels], current_user.id)
 
         # save to profile
-        kinds = wellplate.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-        recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+        recent_analysis_ols_term_update(wellplate.container)
 
         present(
           wellplate,

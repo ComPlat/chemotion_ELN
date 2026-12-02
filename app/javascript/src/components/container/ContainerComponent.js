@@ -67,7 +67,7 @@ export default class ContainerComponent extends Component {
     this.setState({ textTemplate: textTemplate && textTemplate.toJS() });
   }
 
-  handleInputChange(type, ev) {
+  handleInputChange(type, ev, sourceOntology) {
     const { container } = this.state;
     let isChanged = false;
     switch (type) {
@@ -83,6 +83,7 @@ export default class ContainerComponent extends Component {
         let kind = (ev || '');
         kind = `${kind.split('|')[0].trim()} | ${(kind.split('|')[1] || '').trim()}`;
         container.extended_metadata.kind = kind;
+        container.extended_metadata.kind_ontology = sourceOntology || '';
         isChanged = true;
         break;
       }
@@ -222,7 +223,10 @@ export default class ContainerComponent extends Component {
             <OlsTreeSelect
               selectName={this.props.ontologyName}
               selectedValue={container.extended_metadata.kind || ''}
-              onSelectChange={(event) => this.handleInputChange('kind', event)}
+              selectedOntology={container.extended_metadata.kind_ontology}
+              onSelectChange={(event, selectorName, sourceOntology) => (
+                this.handleInputChange('kind', event, sourceOntology)
+              )}
               selectedDisable={readOnly || disabled || false}
             />
           </div>

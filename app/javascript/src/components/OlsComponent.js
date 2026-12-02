@@ -28,11 +28,23 @@ export default class OlsTreeSelect extends Component {
     this.setState(state);
   }
 
-  OnSelectChange(e) {
+  OnSelectChange(e, treeData = []) {
     const cleanedOlsEntry = this.removeArtificalId(e || '');
+    const findOntology = (nodes) => {
+      for (const node of nodes) {
+        if (node.value === e) return node.owl_name;
+        const ontology = node.children && findOntology(node.children);
+        if (ontology) return ontology;
+      }
+      return undefined;
+    };
+    const ontology = cleanedOlsEntry
+      ? findOntology(treeData) || (this.props.selectName !== 'chmo' ? this.props.selectName : undefined)
+      : '';
     this.props.onSelectChange(
       cleanedOlsEntry,
-      this.props.selectName
+      this.props.selectName,
+      ontology
     );
   }
 
@@ -65,11 +77,11 @@ export default class OlsTreeSelect extends Component {
         showSearch
         className='w-100'
         style={{ height }}
-        value={resolveOntologyTreeValue(treeData, this.props.selectedValue)}
+        value={resolveOntologyTreeValue(treeData, this.props.selectedValue, this.props.selectedOntology)}
         treeData={treeData}
         placeholder="Select..."
         allowClear
-        onChange={(e) => this.OnSelectChange(e)}
+        onChange={(e) => this.OnSelectChange(e, treeData)}
         disabled={this.props.selectedDisable}
         filterTreeNode={filterTreeNode}
       />
@@ -80,6 +92,7 @@ export default class OlsTreeSelect extends Component {
 OlsTreeSelect.propTypes = {
   selectName: PropTypes.string.isRequired,
   selectedValue: PropTypes.string.isRequired,
+  selectedOntology: PropTypes.string,
   onSelectChange: PropTypes.func.isRequired,
   selectedDisable: PropTypes.bool.isRequired,
 };

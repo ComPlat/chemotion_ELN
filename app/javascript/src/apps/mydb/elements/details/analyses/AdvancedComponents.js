@@ -44,7 +44,7 @@ class ContainerWrapper {
 function AnalysisListItem({
   backgroundColor, container, setContainer, addContainer, removeContainer
 }) {
-  const handlesSetOntology = (ev) => {
+  const handlesSetOntology = (ev, selectorName, sourceOntology) => {
     let kind = (ev || '');
     kind = `${kind.split('|')[0].trim()} | ${(kind.split('|')[1] || '').trim()}`;
 
@@ -57,7 +57,8 @@ function AnalysisListItem({
         ...x,
         extended_metadata: {
           ...extendedMetadata,
-          kind
+          kind,
+          kind_ontology: sourceOntology || ''
         }
       };
     });
@@ -104,6 +105,7 @@ function AnalysisListItem({
           <OlsTreeSelect
             selectName="chmo"
             selectedValue={container.extended_metadata?.kind || ''}
+            selectedOntology={container.extended_metadata?.kind_ontology}
             onSelectChange={handlesSetOntology}
             selectedDisable={false}
           />
@@ -215,6 +217,7 @@ function AdvancedAnalysesList({
         const anaContainer = addNewAnalyses(element);
         anaContainer.name = ana.name;
         anaContainer.extended_metadata.kind = ana.extended_metadata.kind;
+        anaContainer.extended_metadata.kind_ontology = ana.extended_metadata.kind_ontology || '';
         anaContainer.id = ana.id;
         const newDsObj = datasets.map((ds) => {
           const fileObjs = ds.files.map((fp) => ({ fp, fa: FileContainer.pathAsArray(fp) })).map(({ fp, fa }) => {
