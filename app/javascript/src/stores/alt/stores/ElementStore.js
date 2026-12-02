@@ -37,7 +37,10 @@ const fetchOls = (elementType, element) => {
   const hasBaoAnalysis = element?.container?.children?.some((group) => (
     group.children?.some((analysis) => (
       analysis.container_type === 'analysis'
-      && analysis.extended_metadata?.kind?.trim().startsWith('BAO:')
+      && (
+        analysis.extended_metadata?.kind_ontology === 'bao'
+        || analysis.extended_metadata?.kind?.trim().startsWith('BAO:')
+      )
     ))
   ));
 

@@ -5,8 +5,8 @@ import {
 } from 'src/utilities/OntologyHelpers';
 
 describe('combineOntologyTrees', () => {
-  const chmo = { value: 'CHMO:0000593 | NMR', title: 'NMR' };
-  const bao = { value: 'BAO:0000001 | bioassay', title: 'bioassay' };
+  const chmo = { value: 'CHMO:0000593 | NMR', title: 'NMR', owl_name: 'chmo' };
+  const bao = { value: 'BAO:0000001 | bioassay', title: 'bioassay', owl_name: 'bao' };
   const recent = (children, value = 'recently selected') => ({
     title: '-- Recently selected --',
     value,
@@ -55,7 +55,7 @@ describe('combineOntologyTrees', () => {
   it('deduplicates BAO terms also present in legacy CHMO history', () => {
     const legacy = { ...bao, term_id: 'BAO:0000001' };
     expect(combineOntologyTrees([recent([legacy])], [recent([{ ...legacy }])])[0].children)
-      .toEqual(recent([legacy]).children);
+      .toEqual(recent([{ ...legacy, owl_name: 'chmo' }]).children);
   });
 
   it('keeps terms when only one ontology has history', () => {
@@ -84,6 +84,17 @@ describe('combineOntologyTrees', () => {
     expect(removeOntologyTreeId(baoValue)).toBe(shared.value);
     expect(combineOntologyTrees([...chmos], [...baos])).toEqual(result);
     expect(baos[0].children[0].value).toBe(shared.value);
+    expect(result[0].children[0].owl_name).toBe('chmo');
+    expect(result[1].children[0].owl_name).toBe('bao');
+    expect(shared.owl_name).toBe(undefined);
+  });
+
+  it('keeps the source of BAO recent selections after merging the history sections', () => {
+    const external = { title: 'carbohydrate', value: 'CHEBI:16646 | carbohydrate' };
+    const result = combineOntologyTrees([recent([chmo])], [recent([external])]);
+
+    expect(result[0].children.map((node) => node.owl_name)).toEqual(['chmo', 'bao']);
+    expect(external.owl_name).toBe(undefined);
   });
 });
 
@@ -135,6 +146,8 @@ describe('resolveOntologyTreeValue', () => {
     expect(tree[0].value).not.toBe(tree[1].value);
     expect(resolveOntologyTreeValue(tree, shared.value)).toBe(tree[0].value);
     expect(resolveOntologyTreeValue(tree, tree[1].value)).toBe(tree[1].value);
+    expect(resolveOntologyTreeValue(tree, shared.value, 'bao')).toBe(tree[1].value);
+    expect(resolveOntologyTreeValue(tree, shared.value, 'chmo')).toBe(tree[0].value);
   });
 
   it('uses the replacement tree when an ontology is refreshed', () => {

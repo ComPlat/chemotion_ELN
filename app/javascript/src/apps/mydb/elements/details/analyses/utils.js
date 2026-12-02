@@ -49,9 +49,10 @@ function createAttachements(files) {
   });
 }
 
-function createAnalsesForSingelFiles(element, files, name, ontology = '') {
+function createAnalsesForSingelFiles(element, files, name, ontology = '', sourceOntology = '') {
   const newContainer = addNewAnalyses(element);
   newContainer.extended_metadata.kind = ontology;
+  newContainer.extended_metadata.kind_ontology = sourceOntology;
   newContainer.name = `File: ${name}`;
   const datasetContainer = createDataset();
   const newAttachments = createAttachements(files);

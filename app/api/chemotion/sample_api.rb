@@ -400,8 +400,7 @@ module Chemotion
           @sample.save_segments(segments: params[:segments], current_user_id: current_user.id)
 
           # save to profile
-          kinds = @sample.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-          recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+          recent_analysis_ols_term_update(@sample.container)
 
           {
             sample: Entities::SampleEntity.represent(
@@ -573,8 +572,7 @@ module Chemotion
         sample.save_segments(segments: params[:segments], current_user_id: current_user.id)
 
         # save to profile
-        kinds = sample.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-        recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+        recent_analysis_ols_term_update(sample.container)
 
         present sample, with: Entities::SampleEntity, root: :sample
       end
