@@ -168,6 +168,10 @@ module Chemotion
           optional :disableIds, type: Array, desc: 'disable term_ids'
         end
         post do
+          if params[:owl_name] == 'bao' && !OlsTerm.exists?(owl_name: 'bao')
+            error!('Import the BAO ontology before changing term visibility.', 422)
+          end
+
           %i[enableIds disableIds].each do |cat|
             next if params[cat].blank?
 

@@ -1,5 +1,8 @@
 import expect from 'expect';
-import { combineOntologyTrees, removeOntologyTreeId } from 'src/utilities/OntologyHelpers';
+import { readFileSync } from 'fs';
+import {
+  combineOntologyTrees, removeOntologyTreeId, resolveOntologyTreeValue,
+} from 'src/utilities/OntologyHelpers';
 
 describe('combineOntologyTrees', () => {
   const chmo = { value: 'CHMO:0000593 | NMR', title: 'NMR' };
@@ -52,6 +55,70 @@ describe('combineOntologyTrees', () => {
     expect(removeOntologyTreeId(baoValue)).toBe(shared.value);
     expect(combineOntologyTrees(chmos, baos)).toEqual(result);
     expect(baos[0].children[0].value).toBe(shared.value);
+  });
+});
+
+describe('resolveOntologyTreeValue', () => {
+  const canonicalValue = 'BAO:0000001 | bioassay';
+  const firstValue = `${canonicalValue} $550e8400-e29b-41d4-a716-446655440000`;
+  const secondValue = `${canonicalValue} $550e8400-e29b-41d4-a716-446655440001`;
+
+  it('resolves a saved value against the actual bundled BAO tree', () => {
+    const bao = JSON.parse(readFileSync('public/ontologies_default/bao.default.json', 'utf8')).ols_terms;
+    const value = 'BAO:0002753 | assay method component';
+    const node = bao.find((term) => removeOntologyTreeId(term.value) === value);
+    const tree = combineOntologyTrees([], bao);
+
+    expect(resolveOntologyTreeValue(tree, value)).toBe(node.value);
+    expect(node.value).not.toBe(value);
+  });
+
+  it('finds nested canonical matches in document order without changing the tree', () => {
+    const tree = [{ value: 'group', children: [{ value: firstValue }, { value: secondValue }] }];
+    const original = JSON.stringify(tree);
+
+    expect(resolveOntologyTreeValue(tree, canonicalValue)).toBe(firstValue);
+    expect(JSON.stringify(tree)).toBe(original);
+  });
+
+  it('prefers an exact match even when a canonical match appears earlier', () => {
+    const tree = [{ value: firstValue }, { value: secondValue }, { value: canonicalValue }];
+
+    expect(resolveOntologyTreeValue(tree, secondValue)).toBe(secondValue);
+    expect(resolveOntologyTreeValue(tree, canonicalValue)).toBe(canonicalValue);
+  });
+
+  it('resolves an outdated UI UUID to an available node for the same canonical value', () => {
+    expect(resolveOntologyTreeValue([{ value: firstValue }], secondValue)).toBe(firstValue);
+  });
+
+  it('handles the leading space in recent-history values', () => {
+    const historyValue = ` ${canonicalValue}`;
+    const tree = [{ title: '-- Recently selected --', children: [{ value: historyValue }] }];
+
+    expect(resolveOntologyTreeValue(tree, canonicalValue)).toBe(historyValue);
+  });
+
+  it('preserves unique UI values for terms shared by two ontologies', () => {
+    const shared = { value: 'BFO:0000015 | process', title: 'process' };
+    const tree = combineOntologyTrees([shared], [{ ...shared }]);
+
+    expect(tree[0].value).not.toBe(tree[1].value);
+    expect(resolveOntologyTreeValue(tree, shared.value)).toBe(tree[0].value);
+    expect(resolveOntologyTreeValue(tree, tree[1].value)).toBe(tree[1].value);
+  });
+
+  it('uses the replacement tree when an ontology is refreshed', () => {
+    expect(resolveOntologyTreeValue([{ value: firstValue }], canonicalValue)).toBe(firstValue);
+    expect(resolveOntologyTreeValue([{ value: secondValue }], canonicalValue)).toBe(secondValue);
+  });
+
+  it('preserves empty, loading, and unknown historical values', () => {
+    expect(resolveOntologyTreeValue([{ value: firstValue }], '')).toBe('');
+    expect(resolveOntologyTreeValue([], canonicalValue)).toBe(canonicalValue);
+    expect(resolveOntologyTreeValue(undefined, canonicalValue)).toBe(canonicalValue);
+    expect(resolveOntologyTreeValue([{ value: firstValue }], 'BAO:9999999 | removed term'))
+      .toBe('BAO:9999999 | removed term');
   });
 });
 

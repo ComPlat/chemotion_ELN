@@ -2,7 +2,9 @@ import React, { Component } from 'react';
 import TreeSelect from 'antd/lib/tree-select';
 import PropTypes from 'prop-types';
 import UserStore from 'src/stores/alt/stores/UserStore';
-import { combineOntologyTrees, removeOntologyTreeId } from 'src/utilities/OntologyHelpers';
+import {
+  combineOntologyTrees, removeOntologyTreeId, resolveOntologyTreeValue,
+} from 'src/utilities/OntologyHelpers';
 
 const filterTreeNode = (input, child) => String(child.props.search && child.props.search.toLowerCase())
   .indexOf(input && input.toLowerCase()) !== -1;
@@ -63,7 +65,7 @@ export default class OlsTreeSelect extends Component {
         showSearch
         className='w-100'
         style={{ height }}
-        value={this.props.selectedValue}
+        value={resolveOntologyTreeValue(treeData, this.props.selectedValue)}
         treeData={treeData}
         placeholder="Select..."
         allowClear

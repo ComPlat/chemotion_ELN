@@ -7,15 +7,46 @@ export const removeOntologyTreeId = (value = '') => value
 const isRecentlySelected = (node) => node.title === '-- Recently selected --'
   || ['-- Recently selected --', 'recently selected'].includes(node.value);
 
+const treeValueIndexes = new WeakMap();
+
+const indexTreeValue = (index, value) => {
+  if (typeof value !== 'string') return;
+
+  // An exact node value takes precedence over an earlier canonical alias.
+  index.set(value, value);
+  const canonicalValue = removeOntologyTreeId(value);
+  if (!index.has(canonicalValue)) index.set(canonicalValue, value);
+};
+
+export const resolveOntologyTreeValue = (treeData, savedValue = '') => {
+  if (!savedValue || !treeData?.length) return savedValue;
+
+  let index = treeValueIndexes.get(treeData);
+  if (!index) {
+    index = new Map();
+    const visit = (nodes) => nodes.forEach((node) => {
+      indexTreeValue(index, node.value);
+      if (node.children) visit(node.children);
+    });
+    visit(treeData);
+    // Fetched trees are replaced rather than edited in place.
+    treeValueIndexes.set(treeData, index);
+  }
+
+  return index.get(savedValue) ?? index.get(removeOntologyTreeId(savedValue)) ?? savedValue;
+};
+
 // Imported ontologies can share external terms. TreeSelect requires unique values.
 const uniqueTreeValues = (nodes) => {
   const seen = new Set();
-  const visit = (tree, path) => tree.map((node, index) => {
-    const nodePath = `${path}/${index}`;
+  const index = new Map();
+  const visit = (tree, path) => tree.map((node, nodeIndex) => {
+    const nodePath = `${path}/${nodeIndex}`;
     const value = seen.has(node.value)
       ? `${removeOntologyTreeId(node.value)} $${uuidv5(nodePath, uuidv5.URL)}`
       : node.value;
     seen.add(value);
+    indexTreeValue(index, value);
     return {
       ...node,
       value,
@@ -23,7 +54,9 @@ const uniqueTreeValues = (nodes) => {
       ...(node.children ? { children: visit(node.children, nodePath) } : {})
     };
   });
-  return visit(nodes, 'ontologies');
+  const treeData = visit(nodes, 'ontologies');
+  treeValueIndexes.set(treeData, index);
+  return treeData;
 };
 
 // Keep one history section when several ontologies share a selector.

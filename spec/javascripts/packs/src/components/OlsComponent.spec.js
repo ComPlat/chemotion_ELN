@@ -66,6 +66,52 @@ describe('OlsComponent', () => {
       wrapper.prop('onChange')('BAO:0000001 | bioassay $550e8400-e29b-41d4-a716-446655440000');
       expect(currentSelectedValue).toBe('BAO:0000001 | bioassay');
     });
+
+    it('matches a reopened analysis to a nested UUID-suffixed BAO node', () => {
+      const treeValue = `${bao.value} $550e8400-e29b-41d4-a716-446655440000`;
+      wrapper.instance().onUserStoreChange({
+        bao: [{
+          title: 'assay methods', value: 'BAO:0002753 | assay methods', children: [{ ...bao, value: treeValue }],
+        }],
+      });
+      wrapper.setProps({ selectName: 'chmo', selectedValue: bao.value });
+
+      expect(wrapper.prop('value')).toBe(treeValue);
+      wrapper.prop('onChange')(wrapper.prop('value'));
+      expect(currentSelectedValue).toBe(bao.value);
+      expect(wrapper.instance().props.selectedValue).toBe(bao.value);
+    });
+
+    it('resolves saved values in the dedicated BAO selector too', () => {
+      const treeValue = `${bao.value} $550e8400-e29b-41d4-a716-446655440000`;
+      wrapper.instance().onUserStoreChange({ bao: [{ ...bao, value: treeValue }] });
+      wrapper.setProps({ selectName: 'bao', selectedValue: bao.value });
+
+      expect(wrapper.prop('value')).toBe(treeValue);
+    });
+
+    it('resolves a saved value when BAO finishes loading without changing the saved value', () => {
+      const treeValue = `${bao.value} $550e8400-e29b-41d4-a716-446655440000`;
+      wrapper.instance().onUserStoreChange({ bao: [] });
+      wrapper.setProps({ selectName: 'chmo', selectedValue: bao.value });
+      expect(wrapper.prop('value')).toBe(bao.value);
+
+      wrapper.instance().onUserStoreChange({ bao: [{ ...bao, value: treeValue }] });
+
+      expect(wrapper.prop('value')).toBe(treeValue);
+      expect(wrapper.instance().props.selectedValue).toBe(bao.value);
+    });
+
+    it('keeps clearing and unknown historical values working', () => {
+      wrapper.setProps({ selectName: 'chmo', selectedValue: 'BAO:9999999 | removed term' });
+      expect(wrapper.prop('value')).toBe('BAO:9999999 | removed term');
+
+      wrapper.prop('onChange')(undefined);
+      wrapper.setProps({ selectedValue: currentSelectedValue });
+
+      expect(currentSelectedValue).toBe('');
+      expect(wrapper.prop('value')).toBe('');
+    });
   });
 
   describe('.OnSelectChange()', () => {

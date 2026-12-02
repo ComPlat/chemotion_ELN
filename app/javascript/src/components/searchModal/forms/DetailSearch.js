@@ -12,7 +12,9 @@ import { unitSystems } from 'src/components/staticDropdownOptions/units';
 import { selectOptions } from 'src/apps/mydb/elements/details/sequenceBasedMacromoleculeSamples/SelectOptions';
 import { deviceDescriptionSelectOptions } from 'src/apps/mydb/elements/details/deviceDescriptions/SelectOptions';
 import UserStore from 'src/stores/alt/stores/UserStore';
-import { combineOntologyTrees, removeOntologyTreeId } from 'src/utilities/OntologyHelpers';
+import {
+  combineOntologyTrees, removeOntologyTreeId, resolveOntologyTreeValue,
+} from 'src/utilities/OntologyHelpers';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
@@ -477,7 +479,7 @@ const DetailSearch = () => {
         <TreeSelect
           key={option.column}
           showSearch={true}
-          value={selectedValue ? selectedValue[column].value : ''}
+          value={resolveOntologyTreeValue(options, selectedValue ? selectedValue[column].value : '')}
           treeData={options}
           placeholder="Select type"
           dropdownStyle={{ maxHeight: '250px', zIndex: '800000' }}
