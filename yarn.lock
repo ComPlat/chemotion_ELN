@@ -1132,9 +1132,10 @@
     uuid "^13.0.0"
     zustand "^4.5.7"
 
-"@complat/react-spectra-editor@github:ComPlat/react-spectra-editor#v1.9.0":
+"@complat/react-spectra-editor@1.9.0":
   version "1.9.0"
-  resolved "https://codeload.github.com/ComPlat/react-spectra-editor/tar.gz/9fa88f5c830dfb58aab72f3b94de3829542cdfaa"
+  resolved "https://registry.yarnpkg.com/@complat/react-spectra-editor/-/react-spectra-editor-1.9.0.tgz#5e2699ed41173e274cced94af50c118749d4e999"
+  integrity sha512-DF7XvZT7WJNzJ5iuF6+fH4hnuRJzrGIoa3qYOlQUxCZfp0DOY0L8epIsgXPPicftV50Xdv4k4Ln9oUX4S4TR1w==
   dependencies:
     "@babel/runtime" "^7.28.0"
     "@complat/react-svg-file-zoom-pan" "1.1.5"
