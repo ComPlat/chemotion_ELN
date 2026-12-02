@@ -405,6 +405,8 @@ class InboxStore {
 
   setActiveDeviceBoxId(deviceBoxId) {
     this.state.activeDeviceBoxId = deviceBoxId;
+    const deviceBox = (this.state.inbox.children || []).find((box) => box.id === deviceBoxId);
+    this.state.currentContainerPage = deviceBox?.datasetPage || 1;
   }
 
   sync() {

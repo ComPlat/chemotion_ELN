@@ -100,6 +100,7 @@ describe('Inbox device folder visibility during refresh', () => {
   });
 
   it('does not reopen a folder that the user explicitly collapsed', async () => {
+    selectDevicePage(100, 2);
     wrapper.find('div[role="button"]').simulate('click');
     expect(wrapper.state('visible')).toBe(false);
     sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox: inboxPayload() });
@@ -107,6 +108,74 @@ describe('Inbox device folder visibility during refresh', () => {
     await InboxActions.fetchInbox();
 
     expect(wrapper.state('visible')).toBe(false);
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(null);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+  });
+
+  [200, -1].forEach((previousSelection) => {
+    it(`selects reopened folder A and its loaded page after selecting ${previousSelection === -1 ? 'Unsorted' : 'folder B'}`, async () => {
+      selectDevicePage(100, 2);
+      if (previousSelection === -1) {
+        InboxActions.setActiveDeviceBoxId(-1);
+      } else {
+        selectDevicePage(previousSelection, 1);
+      }
+      expect(wrapper.state('visible')).toBe(false);
+      InboxActions.fetchInboxContainer.resetHistory();
+
+      wrapper.find('div[role="button"]').simulate('click');
+
+      expect(wrapper.state('visible')).toBe(true);
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+      expect(InboxStore.getState().currentContainerPage).toBe(2);
+      sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+      sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox: inboxPayload() });
+
+      await InboxActions.fetchInbox();
+
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 2);
+      expect(wrapper.find(Pagination).prop('currentDataSetPage')).toBe(2);
+      expect(wrapper.state('visible')).toBe(true);
+    });
+  });
+
+  ['deleteAttachment', 'bulkDeleteAttachments'].forEach((action) => {
+    it(`refreshes reopened folder A on its loaded page after ${action}`, () => {
+      selectDevicePage(100, 2);
+      InboxActions.setActiveDeviceBoxId(-1);
+      wrapper.find('div[role="button"]').simulate('click');
+      InboxActions.fetchInboxContainer.resetHistory();
+
+      alt.dispatch(InboxActions[action].id, { fromUnsorted: false });
+
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 2);
+    });
+  });
+
+  it('selects datasets from the reopened folder rather than the previous folder', () => {
+    selectDevicePage(100, 2);
+    selectDevicePage(200, 1);
+    wrapper.find('div[role="button"]').simulate('click');
+
+    wrapper.find('input[type="checkbox"]').simulate('change');
+
+    expect(InboxStore.getState().checkedDeviceIds).toEqual([102]);
+    expect(InboxStore.getState().checkedIds).toEqual([1102]);
+  });
+
+  it('opens a folder with no loaded page at page 1', () => {
+    selectDevicePage(100, 2);
+    const inbox = inboxPayload();
+    inbox.children[0].children = [];
+    alt.dispatch(fetchInboxActionId, { inbox, activeDeviceBoxId: null });
+    InboxActions.fetchInboxContainer.resetHistory();
+
+    wrapper.find('div[role="button"]').simulate('click');
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
   });
 
   it('honors an explicit request to clear the selected folder', () => {
@@ -191,6 +260,38 @@ describe('Inbox device folder visibility during refresh', () => {
     expect(wrapper.find(Pagination).exists()).toBe(false);
     expect(wrapper.instance().props.device_box.children).toHaveLength(35);
     expect(InboxStore.getState().currentContainerPage).toBe(1);
+  });
+
+  [1, 2].forEach((page) => {
+    it(`refills page ${page} after deleting all its datasets from a three-page folder`, () => {
+      const datasets = Array.from({ length: 35 }, (_, index) => dataset(101 + (page - 1) * 35 + index));
+      alt.dispatch(fetchContainerActionId, {
+        inbox: { id: 100, inbox_count: 80, children_count: 80, children: datasets },
+        containerId: 100,
+        currentContainerPage: page,
+      });
+      InboxActions.fetchInboxContainer.resetHistory();
+
+      datasets.slice(0, -1).forEach((child) => {
+        alt.dispatch(InboxActions.deleteContainer.id, { id: child.id });
+      });
+      sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+      alt.dispatch(InboxActions.deleteContainer.id, { id: datasets[datasets.length - 1].id });
+
+      expect(wrapper.instance().props.device_box.children_count).toBe(45);
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, page);
+      const remainingDatasets = Array.from({ length: page === 1 ? 35 : 10 },
+        (_, index) => dataset(101 + page * 35 + index));
+      alt.dispatch(fetchContainerActionId, {
+        inbox: { id: 100, inbox_count: 45, children_count: 45, children: remainingDatasets },
+        containerId: 100,
+        currentContainerPage: page,
+      });
+
+      expect(wrapper.instance().props.device_box.children).toEqual(remainingDatasets);
+      expect(wrapper.find(Pagination).prop('currentDataSetPage')).toBe(page);
+      expect(InboxStore.getState().currentContainerPage).toBe(page);
+    });
   });
 
   it('clamps a refresh to page 1 when the server now has only 35 datasets', async () => {
