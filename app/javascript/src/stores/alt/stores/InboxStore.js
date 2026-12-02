@@ -155,6 +155,7 @@ class InboxStore {
 
   handleFetchInboxContainer(payload) {
     const { inbox, dataItemsPerPage } = this.state;
+    if (!payload?.inbox || !inbox.children?.some((child) => child.id === payload.containerId)) return;
     const lastPage = Math.max(1, Math.ceil(payload.inbox.children_count / dataItemsPerPage));
     if (payload.currentContainerPage > lastPage) {
       InboxActions.fetchInboxContainer(payload.containerId, lastPage);
@@ -306,7 +307,11 @@ class InboxStore {
     if (parentIndex >= 0) {
       const newInbox = { ...this.state.inbox };
       newInbox.children.splice(parentIndex, 1);
-      this.setState({ inbox: newInbox });
+      this.setState({
+        inbox: newInbox,
+        activeDeviceBoxId: result.id === activeDeviceBoxId ? null : activeDeviceBoxId,
+        currentContainerPage: result.id === activeDeviceBoxId ? 1 : currentContainerPage,
+      });
     } else {
       const updatedChildren = inbox.children.map((parent) => {
         if (parent.children && parent.children.length > 0) {

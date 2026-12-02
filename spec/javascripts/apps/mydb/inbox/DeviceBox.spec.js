@@ -182,6 +182,48 @@ describe('Inbox device folder visibility during refresh', () => {
     sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
   });
 
+  it('clears selection and resets the page when the selected folder is deleted', () => {
+    selectDevicePage(100, 2);
+
+    alt.dispatch(InboxActions.deleteContainer.id, { id: 100 });
+
+    expect(InboxStore.getState().inbox.children.map((box) => box.id)).toEqual([200]);
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(null);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(wrapper.state('visible')).toBe(false);
+    sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+  });
+
+  it('preserves the selected folder and page when another folder is deleted', () => {
+    selectDevicePage(100, 2);
+
+    alt.dispatch(InboxActions.deleteContainer.id, { id: 200 });
+
+    expect(InboxStore.getState().inbox.children.map((box) => box.id)).toEqual([100]);
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+    expect(InboxStore.getState().currentContainerPage).toBe(2);
+    expect(wrapper.state('visible')).toBe(true);
+    sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+  });
+
+  [
+    ['a missing payload', undefined],
+    ['a missing inbox', { containerId: 100, currentContainerPage: 2, isLatestContainerRequest: true }],
+  ].forEach(([description, payload]) => {
+    it(`ignores ${description} in a container response without changing the displayed folder`, () => {
+      selectDevicePage(100, 2);
+
+      expect(() => alt.dispatch(fetchContainerActionId, payload)).not.toThrow();
+
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+      expect(InboxStore.getState().currentContainerPage).toBe(2);
+      expect(InboxStore.getState().inbox.inbox_count).toBe(37);
+      expect(InboxStore.getState().numberOfAttachments).toBe(37);
+      expect(wrapper.instance().props.device_box.children).toEqual([dataset(102)]);
+      sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+    });
+  });
+
   it('honors an explicit request to clear the selected folder', () => {
     alt.dispatch(fetchInboxActionId, { inbox: inboxPayload(), activeDeviceBoxId: null });
 
@@ -672,6 +714,42 @@ describe('Inbox container request sequencing', () => {
       expect(InboxStore.getState().inbox.inbox_count).toBe(80);
       expect(InboxStore.getState().numberOfAttachments).toBe(80);
     });
+  });
+
+  it('ignores a deleted selected folder response before attempting a page clamp', async () => {
+    const pending = sinon.promise();
+    fetchContainer.returns(pending);
+    InboxActions.fetchInboxContainer(100, 3);
+    alt.dispatch(InboxActions.deleteContainer.id, { id: 100 });
+
+    pending.resolve(response(100, 3, 35, 999));
+    await flushRequests();
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(null);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.children.map((box) => box.id)).toEqual([200]);
+    expect(InboxStore.getState().inbox.inbox_count).toBe(80);
+    expect(InboxStore.getState().numberOfAttachments).toBe(80);
+    sinon.assert.calledOnceWithExactly(fetchContainer, 100, 3);
+  });
+
+  it('ignores a deleted inactive folder response without changing the selected folder or count', async () => {
+    InboxActions.setActiveDeviceBoxId(200);
+    const pending = sinon.promise();
+    fetchContainer.returns(pending);
+    InboxActions.fetchInboxContainer(100, 2);
+    alt.dispatch(InboxActions.deleteContainer.id, { id: 100 });
+
+    pending.resolve(response(100, 2, 80, 999));
+    await flushRequests();
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(200);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.children.map((box) => box.id)).toEqual([200]);
+    expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(201)]);
+    expect(InboxStore.getState().inbox.inbox_count).toBe(80);
+    expect(InboxStore.getState().numberOfAttachments).toBe(80);
+    sinon.assert.calledOnceWithExactly(fetchContainer, 100, 2);
   });
 
   it('still loads the clamped page when the latest response reports a smaller folder', async () => {
