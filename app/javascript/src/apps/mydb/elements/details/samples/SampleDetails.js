@@ -560,10 +560,14 @@ export default class SampleDetails extends React.Component {
     );
   }
 
-  saveSampleOrChemical() {
+  saveSampleOrChemical(closeView = false) {
     const { sample, isChemicalEdited } = this.state;
     const needChemicalSave = isChemicalEdited && !sample.isNew;
     const needChemicalCreate = isChemicalEdited && sample.isNew;
+    // With inventory edits the tab must stay open until the chemical is handled:
+    // existing samples close after the inventory save, new samples stay open so the
+    // fresh SampleDetails instance can create the chemical.
+    const closeAfterSample = closeView && !needChemicalSave && !needChemicalCreate;
 
     if (sample.isPendingToSave) {
       // Snapshot chemical data BEFORE handleSubmit closes this instance.
@@ -575,11 +579,13 @@ export default class SampleDetails extends React.Component {
 
       // When chemical also needs saving on an existing sample, don't close on
       // the sample save so ChemicalTab stays mounted to receive saveInventoryAction.
-      this.handleSubmit(needChemicalSave ? false : undefined);
+      this.handleSubmit(closeAfterSample);
+    } else if (closeAfterSample) {
+      DetailActions.close(sample, true);
     }
 
     if (needChemicalSave) {
-      this.setState({ saveInventoryAction: true });
+      this.setState({ saveInventoryAction: true, closeAfterInventorySave: closeView });
     }
   }
 
@@ -1599,6 +1605,7 @@ export default class SampleDetails extends React.Component {
         titleAppendixLeading={sampleTitleAppendixLeading(sample)}
         titleAppendix={sampleTitleAppendix(sample, this.handleFastInput)}
         onSave={() => this.saveSampleOrChemical()}
+        onSaveClose={() => this.saveSampleOrChemical(true)}
         saveDisabled={saveDisabled}
         showPrintCode
         showCalendar
