@@ -4,6 +4,11 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import ContainerFetcher from 'src/fetchers/ContainerFetcher';
 
 class InboxActions {
+  constructor() {
+    this.containerRequestId = 0;
+    this.latestContainerRequests = {};
+  }
+
   deleteContainerLinkUnselected(params) {
     return (dispatch) => {
       ContainerFetcher.deleteContainerLinkUnselected(params)
@@ -89,13 +94,18 @@ class InboxActions {
   }
 
   fetchInboxContainer(containerId, currentContainerPage) {
+    this.containerRequestId += 1;
+    const requestId = this.containerRequestId;
+    this.latestContainerRequests[containerId] = requestId;
     return (dispatch) => {
       InboxFetcher.fetchInboxByContainer(containerId, currentContainerPage)
         .then((result) => {
+          if (requestId !== this.latestContainerRequests[containerId]) return;
           dispatch({
             inbox: result.inbox,
             currentContainerPage,
             containerId,
+            isLatestContainerRequest: requestId === this.containerRequestId,
           });
         }).catch((errorMessage) => {
           console.log(errorMessage);
@@ -135,6 +145,7 @@ class InboxActions {
   }
 
   setActiveDeviceBoxId(deviceBoxId) {
+    this.latestContainerRequests = {};
     return deviceBoxId;
   }
 

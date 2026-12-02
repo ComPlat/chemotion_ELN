@@ -175,11 +175,11 @@ class InboxStore {
     this.setState((prevState) => ({
       inbox: {
         ...prevState.inbox,
-        inbox_count: payload.inbox.inbox_count,
+        inbox_count: payload.isLatestContainerRequest ? payload.inbox.inbox_count : prevState.inbox.inbox_count,
         children: updatedChildren,
       },
-      currentContainerPage: payload.currentContainerPage,
-      activeDeviceBoxId: payload.containerId
+      currentContainerPage: payload.containerId === prevState.activeDeviceBoxId
+        ? payload.currentContainerPage : prevState.currentContainerPage,
     }));
 
     this.sync();

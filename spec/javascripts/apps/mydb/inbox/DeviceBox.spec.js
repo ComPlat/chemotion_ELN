@@ -30,16 +30,20 @@ const inboxPayload = () => ({
     { id: 200, name: 'Device B', children_count: 1, children: [dataset(201)] }],
 });
 
-const selectDevicePage = (containerId, currentContainerPage) => alt.dispatch(fetchContainerActionId, {
-  inbox: {
-    id: containerId,
-    inbox_count: 37,
-    children_count: containerId === 100 ? 36 : 1,
-    children: [dataset(containerId + currentContainerPage)],
-  },
-  containerId,
-  currentContainerPage,
-});
+const selectDevicePage = (containerId, currentContainerPage) => {
+  InboxActions.setActiveDeviceBoxId(containerId);
+  alt.dispatch(fetchContainerActionId, {
+    isLatestContainerRequest: true,
+    inbox: {
+      id: containerId,
+      inbox_count: 37,
+      children_count: containerId === 100 ? 36 : 1,
+      children: [dataset(containerId + currentContainerPage)],
+    },
+    containerId,
+    currentContainerPage,
+  });
+};
 
 describe('Inbox device folder visibility during refresh', () => {
   let wrapper;
@@ -250,6 +254,7 @@ describe('Inbox device folder visibility during refresh', () => {
     expect(wrapper.instance().props.device_box.children_count).toBe(35);
     sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
     alt.dispatch(fetchContainerActionId, {
+      isLatestContainerRequest: true,
       inbox: {
         id: 100, inbox_count: 36, children_count: 35,
         children: Array.from({ length: 35 }, (_, index) => dataset(index + 101)),
@@ -266,6 +271,7 @@ describe('Inbox device folder visibility during refresh', () => {
     it(`refills page ${page} after deleting all its datasets from a three-page folder`, () => {
       const datasets = Array.from({ length: 35 }, (_, index) => dataset(101 + (page - 1) * 35 + index));
       alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
         inbox: { id: 100, inbox_count: 80, children_count: 80, children: datasets },
         containerId: 100,
         currentContainerPage: page,
@@ -283,6 +289,7 @@ describe('Inbox device folder visibility during refresh', () => {
       const remainingDatasets = Array.from({ length: page === 1 ? 35 : 10 },
         (_, index) => dataset(101 + page * 35 + index));
       alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
         inbox: { id: 100, inbox_count: 45, children_count: 45, children: remainingDatasets },
         containerId: 100,
         currentContainerPage: page,
@@ -312,6 +319,7 @@ describe('Inbox device folder visibility during refresh', () => {
     InboxActions.fetchInboxContainer.resetHistory();
 
     alt.dispatch(fetchContainerActionId, {
+      isLatestContainerRequest: true,
       inbox: { id: 100, inbox_count: 36, children_count: 35, children: [] },
       containerId: 100,
       currentContainerPage: 2,
@@ -340,6 +348,7 @@ describe('Inbox device folder visibility during refresh', () => {
 
   it('bulk-deletes independently selected files while excluding files inside selected datasets', async () => {
     alt.dispatch(fetchContainerActionId, {
+      isLatestContainerRequest: true,
       inbox: { id: 100, inbox_count: 38, children_count: 37, children: [dataset(102), dataset(103)] },
       containerId: 100,
       currentContainerPage: 2,
@@ -365,6 +374,7 @@ describe('Inbox device folder visibility during refresh', () => {
   ].forEach(([failure, response]) => {
     it(`keeps both selected datasets and page 2 when their DELETE requests fail with ${failure}`, async () => {
       alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
         inbox: { id: 100, inbox_count: 38, children_count: 37, children: [dataset(102), dataset(103)] },
         containerId: 100,
         currentContainerPage: 2,
@@ -398,6 +408,7 @@ describe('Inbox device folder visibility during refresh', () => {
     const outcome = bothSucceed ? 'both datasets succeed' : 'one dataset fails';
     it(`removes only confirmed deletes when ${outcome}`, async () => {
       alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
         inbox: { id: 100, inbox_count: 38, children_count: 37, children: [dataset(102), dataset(103)] },
         containerId: 100,
         currentContainerPage: 2,
@@ -449,6 +460,7 @@ describe('Inbox device folder visibility during refresh', () => {
     alt.dispatch(InboxActions.deleteContainer.id, { id: 102 });
     sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
     alt.dispatch(fetchContainerActionId, {
+      isLatestContainerRequest: true,
       inbox: { id: 100, inbox_count: 36, children_count: 35, children: [dataset(101)] },
       containerId: 100,
       currentContainerPage: 1,
@@ -460,5 +472,224 @@ describe('Inbox device folder visibility during refresh', () => {
     expect(wrapper.instance().props.device_box.children[0].attachments).toEqual([]);
     expect(InboxStore.getState().cache.map((item) => item.id)).toEqual([attachment.id]);
     expect(targetDataset.attachments).toEqual([attachment]);
+  });
+});
+
+describe('Inbox container request sequencing', () => {
+  const response = (containerId, page, count = 80, inboxCount = count) => ({
+    inbox: {
+      id: containerId, inbox_count: inboxCount, children_count: count,
+      children: [dataset(containerId + page)],
+    },
+  });
+  const flushRequests = () => new Promise((resolve) => setImmediate(resolve));
+  let fetchContainer;
+
+  beforeEach(() => {
+    alt.recycle(InboxStore);
+    alt.dispatch(fetchInboxActionId, { inbox: inboxPayload() });
+    InboxActions.setActiveDeviceBoxId(100);
+    alt.dispatch(fetchContainerActionId, {
+      isLatestContainerRequest: true,
+      ...response(100, 1), containerId: 100, currentContainerPage: 1,
+    });
+    fetchContainer = sinon.stub(InboxFetcher, 'fetchInboxByContainer');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it('keeps page 3 when an older page-2 response arrives last', async () => {
+    const older = sinon.promise();
+    const newer = sinon.promise();
+    fetchContainer.onFirstCall().returns(older);
+    fetchContainer.onSecondCall().returns(newer);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.fetchInboxContainer(100, 3);
+
+    newer.resolve(response(100, 3));
+    await flushRequests();
+    expect(InboxStore.getState().currentContainerPage).toBe(3);
+    older.resolve(response(100, 2));
+    await flushRequests();
+
+    expect(InboxStore.getState().currentContainerPage).toBe(3);
+    expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(3);
+    expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(103)]);
+  });
+
+  it('ignores an older response even when both requests target the same page', async () => {
+    const older = sinon.promise();
+    const newer = sinon.promise();
+    fetchContainer.onFirstCall().returns(older);
+    fetchContainer.onSecondCall().returns(newer);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.fetchInboxContainer(100, 2);
+
+    older.resolve(response(100, 2));
+    await flushRequests();
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    newer.resolve(response(100, 2));
+    await flushRequests();
+
+    expect(InboxStore.getState().currentContainerPage).toBe(2);
+    expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(102)]);
+  });
+
+  [null, -1, 200].forEach((selection) => {
+    it(`preserves selection ${selection} when a previous folder response arrives`, async () => {
+      const pending = sinon.promise();
+      fetchContainer.returns(pending);
+      InboxActions.fetchInboxContainer(100, 2);
+      InboxActions.setActiveDeviceBoxId(selection);
+
+      pending.resolve(response(100, 2));
+      await flushRequests();
+
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(selection);
+      expect(InboxStore.getState().currentContainerPage).toBe(1);
+      expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(1);
+    });
+  });
+
+  it('ignores a pending response after the same loaded folder is collapsed and reopened', async () => {
+    const pending = sinon.promise();
+    fetchContainer.returns(pending);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.setActiveDeviceBoxId(null);
+    InboxActions.setActiveDeviceBoxId(100);
+
+    pending.resolve(response(100, 2));
+    await flushRequests();
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(101)]);
+  });
+
+  it('accepts the newest response when switching to another folder', async () => {
+    const older = sinon.promise();
+    const newer = sinon.promise();
+    fetchContainer.onFirstCall().returns(older);
+    fetchContainer.onSecondCall().returns(newer);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.setActiveDeviceBoxId(200);
+    InboxActions.fetchInboxContainer(200, 1);
+
+    newer.resolve(response(200, 1, 1));
+    await flushRequests();
+    older.resolve(response(100, 2));
+    await flushRequests();
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(200);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.children[1].children).toEqual([dataset(201)]);
+  });
+
+  it('keeps an in-flight response for one folder when another folder is fetched', async () => {
+    const folderA = sinon.promise();
+    const folderB = sinon.promise();
+    fetchContainer.onFirstCall().returns(folderA);
+    fetchContainer.onSecondCall().returns(folderB);
+    InboxActions.setActiveDeviceBoxId(200);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.fetchInboxContainer(200, 1);
+
+    folderB.resolve(response(200, 1, 1, 80));
+    await flushRequests();
+    expect(InboxStore.getState().inbox.inbox_count).toBe(80);
+    folderA.resolve(response(100, 2, 80, 81));
+    await flushRequests();
+
+    expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(2);
+    expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(102)]);
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(200);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.inbox_count).toBe(80);
+    expect(InboxStore.getState().numberOfAttachments).toBe(80);
+  });
+
+  it('preserves the shared count when an older cross-folder response arrives first', async () => {
+    const folderA = sinon.promise();
+    const folderB = sinon.promise();
+    fetchContainer.onFirstCall().returns(folderA);
+    fetchContainer.onSecondCall().returns(folderB);
+    InboxActions.setActiveDeviceBoxId(200);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.fetchInboxContainer(200, 1);
+
+    folderA.resolve(response(100, 2, 80, 81));
+    await flushRequests();
+
+    expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(2);
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(200);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.inbox_count).toBe(80);
+    folderB.resolve(response(200, 1, 1, 79));
+    await flushRequests();
+
+    expect(InboxStore.getState().inbox.inbox_count).toBe(79);
+    expect(InboxStore.getState().numberOfAttachments).toBe(79);
+  });
+
+  [false, true].forEach((deletionRefetchStartsLast) => {
+    const order = deletionRefetchStartsLast ? 'after' : 'before';
+    it(`keeps B selected when A's deletion refetch starts ${order} B's refresh`, async () => {
+      alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
+        ...response(100, 2, 36, 81), containerId: 100, currentContainerPage: 2,
+      });
+      InboxActions.setActiveDeviceBoxId(200);
+      alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
+        ...response(200, 2, 36, 81), containerId: 200, currentContainerPage: 2,
+      });
+      const folderA = sinon.promise();
+      const folderB = sinon.promise();
+      fetchContainer.withArgs(100, 1).returns(folderA);
+      fetchContainer.withArgs(200, 2).returns(folderB);
+
+      if (deletionRefetchStartsLast) InboxActions.fetchInboxContainer(200, 2);
+      alt.dispatch(InboxActions.deleteContainer.id, { id: 102 });
+      if (!deletionRefetchStartsLast) InboxActions.fetchInboxContainer(200, 2);
+      sinon.assert.calledTwice(fetchContainer);
+      folderB.resolve(response(200, 2, 36, deletionRefetchStartsLast ? 81 : 80));
+      await flushRequests();
+
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(200);
+      expect(InboxStore.getState().currentContainerPage).toBe(2);
+      expect(InboxStore.getState().inbox.inbox_count).toBe(deletionRefetchStartsLast ? 81 : 80);
+      folderA.resolve(response(100, 1, 35, deletionRefetchStartsLast ? 80 : 81));
+      await flushRequests();
+
+      expect(InboxStore.getState().inbox.children[0].children_count).toBe(35);
+      expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(1);
+      expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(101)]);
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(200);
+      expect(InboxStore.getState().currentContainerPage).toBe(2);
+      expect(InboxStore.getState().inbox.children[1].datasetPage).toBe(2);
+      expect(InboxStore.getState().inbox.inbox_count).toBe(80);
+      expect(InboxStore.getState().numberOfAttachments).toBe(80);
+    });
+  });
+
+  it('still loads the clamped page when the latest response reports a smaller folder', async () => {
+    const requested = sinon.promise();
+    const clamped = sinon.promise();
+    fetchContainer.onFirstCall().returns(requested);
+    fetchContainer.onSecondCall().returns(clamped);
+    InboxActions.fetchInboxContainer(100, 3);
+
+    requested.resolve(response(100, 3, 70));
+    await flushRequests();
+    sinon.assert.calledWithExactly(fetchContainer, 100, 2);
+    clamped.resolve(response(100, 2, 70));
+    await flushRequests();
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+    expect(InboxStore.getState().currentContainerPage).toBe(2);
+    expect(InboxStore.getState().inbox.children[0].children_count).toBe(70);
+    expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(2);
   });
 });
