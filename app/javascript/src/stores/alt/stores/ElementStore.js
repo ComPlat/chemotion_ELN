@@ -33,8 +33,18 @@ import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import ComponentsFetcher from 'src/fetchers/ComponentsFetcher';
 import Component from 'src/models/Component';
 
-const fetchOls = (elementType) => {
-  UserActions.fetchOlsBao();
+const fetchOls = (elementType, element) => {
+  const hasBaoAnalysis = element?.container?.children?.some((group) => (
+    group.children?.some((analysis) => (
+      analysis.container_type === 'analysis'
+      && analysis.extended_metadata?.kind?.trim().startsWith('BAO:')
+    ))
+  ));
+
+  if (hasBaoAnalysis) {
+    UserActions.fetchOlsBao();
+  }
+
   switch (elementType) {
     case 'reaction':
       UserActions.fetchOlsRxno();
@@ -500,7 +510,7 @@ class ElementStore {
         });
     }
     UserActions.fetchCurrentUser();
-    fetchOls('sample');
+    fetchOls('sample', element);
     this.handleRefreshElements('sample');
     if (!closeView) {
       this.navigateToNewElement(element);
@@ -762,7 +772,7 @@ class ElementStore {
   }
 
   handleCreateWellplate(wellplate) {
-    fetchOls('wellplate');
+    fetchOls('wellplate', wellplate);
     this.handleRefreshElements('wellplate');
     this.navigateToNewElement(wellplate);
   }
@@ -777,7 +787,7 @@ class ElementStore {
   // -- Screens --
 
   handleAddResearchPlanToScreen(screen) {
-    fetchOls('screen');
+    fetchOls('screen', screen);
     this.handleRefreshElements('screen');
     this.navigateToNewElement(screen);
   }
@@ -790,7 +800,7 @@ class ElementStore {
   }
 
   handleCreateScreen(screen) {
-    fetchOls('screen');
+    fetchOls('screen', screen);
     this.handleRefreshElements('screen');
     this.navigateToNewElement(screen);
   }
@@ -962,7 +972,7 @@ class ElementStore {
 
   handleCreateReaction(reaction) {
     UserActions.fetchCurrentUser();
-    fetchOls('reaction');
+    fetchOls('reaction', reaction);
     this.handleRefreshElements('reaction');
     this.navigateToNewElement(reaction);
   }
@@ -1417,16 +1427,16 @@ class ElementStore {
   handleUpdateElement(updatedElement) {
     switch (updatedElement?.type) {
       case 'sample':
-        fetchOls('sample');
+        fetchOls('sample', updatedElement);
         this.handleRefreshElements('sample');
         break;
       case 'reaction':
-        fetchOls('reaction');
+        fetchOls('reaction', updatedElement);
         this.handleRefreshElements('reaction');
         this.handleRefreshElements('sample');
         break;
       case 'screen':
-        fetchOls('screen');
+        fetchOls('screen', updatedElement);
         this.handleRefreshElements('screen');
         this.handleUpdateScreen(updatedElement);
         break;
@@ -1449,7 +1459,7 @@ class ElementStore {
         break;
       case 'wellplate':
         this.handleUpdateWellplate(updatedElement);
-        fetchOls('wellplate');
+        fetchOls('wellplate', updatedElement);
         this.handleRefreshElements('wellplate');
         this.handleUpdateWellplateAttaches(updatedElement);
         this.handleRefreshElements('sample');
