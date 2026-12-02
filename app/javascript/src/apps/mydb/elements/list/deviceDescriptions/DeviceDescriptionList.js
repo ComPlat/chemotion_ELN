@@ -9,6 +9,12 @@ import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import DeviceDescription from 'src/models/DeviceDescription';
 
+// The group of a device description by one of its fields. A field never filled in comes back as null
+// (e.g. serial_number, the default grouping): it is grouped as '[empty]' and must not crash the list.
+export const groupKeyOrEmpty = (key) => (
+  key === undefined || key === null || key.length === 0 ? '[empty]' : key
+);
+
 function ListItemHeader({
   group,
   getGroupKey,
@@ -67,22 +73,20 @@ function DeviceDescriptionList({
   const groupedByValue = deviceDescriptionsStore.list_grouped_by;
 
   const getGroupKey = useCallback((element) => {
-    const identifierKey = (key) => (key === undefined || key.length === 0 ? '[empty]' : key);
-
     switch (groupedByValue) {
       case 'ontology': {
         const keys = element?.ontologies ? element?.ontologies.map((ontology) => ontology?.data.label).join(' - ') : '';
-        return identifierKey(keys);
+        return groupKeyOrEmpty(keys);
       }
       case 'ontology_combined': {
         const keys = element?.ontologies ? element?.ontologies.map((ontology) => ontology?.data.label) : '';
         const sortedKeys = keys ? keys.sort().join(' - ') : '';
-        return identifierKey(sortedKeys);
+        return groupKeyOrEmpty(sortedKeys);
       }
       case 'short_label':
-        return identifierKey(element.ancestor_ids[0] || element.id);
+        return groupKeyOrEmpty(element.ancestor_ids[0] || element.id);
       default:
-        return identifierKey(element[groupedByValue]);
+        return groupKeyOrEmpty(element[groupedByValue]);
     }
   }, [groupedByValue]);
 
