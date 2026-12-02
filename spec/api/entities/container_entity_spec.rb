@@ -65,6 +65,16 @@ describe Entities::ContainerEntity do
           content: JSON.parse('{"ops": [{"insert": "analysis contents"}]}'),
         )
       end
+
+      it 'returns the saved source ontology alongside the kind' do
+        container.update!(extended_metadata: container.extended_metadata.merge('kind_ontology' => 'bao'))
+
+        expect(grape_entity_as_hash[:extended_metadata][:kind_ontology]).to eq('bao')
+      end
+
+      it 'does not add a source ontology to legacy analyses' do
+        expect(grape_entity_as_hash[:extended_metadata]).not_to have_key(:kind_ontology)
+      end
     end
 
     context 'when an analysis container has nil extended_metadata' do
