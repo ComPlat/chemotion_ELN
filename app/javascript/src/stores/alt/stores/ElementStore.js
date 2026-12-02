@@ -558,7 +558,8 @@ class ElementStore {
 
     if (closeView) {
       this.changeCurrentElement(reaction);
-    } else {
+    } else if (this.elementIndex(this.state.selecteds, sample) !== -1) {
+      // A late response must not reopen a tab that was closed in the meantime.
       this.changeCurrentElement(sample);
     }
 
@@ -588,7 +589,8 @@ class ElementStore {
     }
     if (closeView) {
       this.deleteCurrentElement(element);
-    } else {
+    } else if (this.elementIndex(this.state.selecteds, element) !== -1) {
+      // A late response must not reopen a tab that was closed in the meantime.
       this.changeCurrentElement(element);
     }
     this.handleUpdateElement(element);
