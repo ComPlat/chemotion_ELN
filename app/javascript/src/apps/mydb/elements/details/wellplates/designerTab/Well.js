@@ -21,6 +21,7 @@ export default class Well extends Component {
           key={sample.id}
           src={sample.svgPath}
           innerRef={this.svgRef}
+          loader={<span className="well-molecule-loading" />}
           onLoad={() => centerDrawing(this.svgRef.current)}
         />
       </div>

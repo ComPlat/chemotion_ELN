@@ -53,6 +53,7 @@ export default class WellplateDetails extends Component {
       activeTab: UIStore.getState().wellplate.activeTab,
       showWellplate: true,
       printing: false,
+      printCopy: false,
       visible: List(),
       currentUser: (UserStore.getState() && UserStore.getState().currentUser) || {},
     };
@@ -127,9 +128,16 @@ export default class WellplateDetails extends Component {
   handlePrint() {
     if (this.state.printing) { return; }
 
-    this.setState({ printing: true }, () => setTimeout(() => {
-      const done = () => this.setState({ printing: false });
+    this.setState({ printing: true }, () => setTimeout(() => this.setState({ printCopy: true }, async () => {
+      const done = () => this.setState({ printing: false, printCopy: false });
       const element = document.getElementById('wellplate-print');
+      const started = Date.now();
+      await new Promise((resolve) => {
+        const check = () => (element.querySelector('.well-molecule-loading') && Date.now() - started < 5000
+          ? setTimeout(check, 100)
+          : resolve());
+        check();
+      });
       const { scrollWidth: width, scrollHeight: height } = element;
       const margin = 10;
       const pageWidth = 297;
@@ -157,7 +165,7 @@ export default class WellplateDetails extends Component {
         .from(element)
         .save()
         .then(done, done);
-    }, 50));
+    }), 50));
   }
 
   handleWellsChange(wells) {
@@ -475,7 +483,7 @@ export default class WellplateDetails extends Component {
             {tabContents}
           </Tabs>
           <CommentModal element={wellplate} />
-          {this.state.printing && (
+          {this.state.printCopy && (
             <div style={{ position: 'fixed', left: '-10000px', top: 0 }}>
               <div id="wellplate-print" className="p-3 bg-white" style={{ width: 'max-content' }}>
                 <h5>{wellplate.name}</h5>
