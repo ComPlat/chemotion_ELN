@@ -214,6 +214,7 @@ module Chemotion
           extname = File.extname(params[:file][:filename])
           if /\.(owl?|xml)/i.match?(extname)
             owl_name = File.basename(params[:file][:filename], '.*')
+            owl_name = 'bao' if %w[bao_complete bao_complete_merged].include?(owl_name)
             file_path = params[:file][:tempfile].path
             OlsTerm.transaction do
               OlsTerm.delete_owl_by_name(owl_name)

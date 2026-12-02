@@ -125,14 +125,54 @@ RSpec.describe Chemotion::OlsTermsAPI do
     expect(parsed_json_response.fetch('ols_terms')).to eq([term.stringify_keys])
   end
 
-  it 'imports BAO through the admin workflow and serves the generated hierarchy' do
-    upload = fixture_file_upload(Rails.root.join('spec/fixtures/ontologies/bao.owl'), 'application/rdf+xml')
-    post '/api/v1/admin/importOlsTerms', params: { file: upload }
+  other_ontologies = %w[chmo rxno]
+  edit_modes = [true, false]
+  %w[bao.owl bao_complete.owl bao_complete_merged.owl].each do |filename|
+    # rubocop:disable RSpec/MultipleExpectations
+    it "imports BAO from #{filename} under the canonical name and serves both exports" do
+      OlsTerm.create!(owl_name: 'bao', term_id: 'BAO:9999997', label: 'old BAO term')
+      other_term_ids = other_ontologies.map do |name|
+        OlsTerm.create!(owl_name: name, term_id: 'TEST:1', label: 'other ontology').id
+      end
+      upload = Rack::Test::UploadedFile.new(
+        Rails.root.join('spec/fixtures/ontologies/bao.owl'),
+        'application/rdf+xml',
+        original_filename: filename,
+      )
+      post '/api/v1/admin/importOlsTerms', params: { file: upload }
 
-    expect(response).to have_http_status(:no_content)
-    get '/api/v1/ols_terms/list', params: { name: 'bao' }
-    expect(response_nodes.filter_map { |node| node['term_id'] })
-      .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+      expect(response).to have_http_status(:no_content)
+      expect(OlsTerm.where(owl_name: 'bao').pluck(:term_id))
+        .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+      expect(OlsTerm.where.not(owl_name: 'bao').pluck(:id)).to match_array(other_term_ids)
+
+      edit_modes.each do |edited|
+        export_name = edited ? 'bao.edited.json' : 'bao.json'
+        expect(Rails.public_path.join('ontologies', export_name)).to exist
+
+        get '/api/v1/ols_terms/list', params: { name: 'bao', edited: edited }
+        expect(response).to have_http_status(:ok)
+        expect(response_nodes.filter_map { |node| node['term_id'] })
+          .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+      end
+    end
+    # rubocop:enable RSpec/MultipleExpectations
+  end
+
+  %w[chmo rxno bao_complete_custom].each do |name|
+    it "preserves the filename-based import name for #{name}.owl" do
+      # This fixture has explicit IDs, which non-BAO imports require.
+      upload = Rack::Test::UploadedFile.new(
+        Rails.root.join('spec/fixtures/ontologies/rxno_equivalent_classes.owl'),
+        'application/rdf+xml',
+        original_filename: "#{name}.owl",
+      )
+      post '/api/v1/admin/importOlsTerms', params: { file: upload }
+
+      expect(response).to have_http_status(:no_content)
+      expect(OlsTerm.where(term_id: 'RXNO:0000001').pluck(:owl_name)).to eq([name])
+      expect(Rails.public_path.join('ontologies', "#{name}.json")).to exist
+    end
   end
 
   it 'curates terms only within the selected ontology' do
