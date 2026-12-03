@@ -84,6 +84,10 @@ class Well < ApplicationRecord
     "#{row}#{format('%02i', position_x)}"
   end
 
+  def position_label
+    wellplate.leading_zeros ? sortable_alphanumeric_position : alphanumeric_position
+  end
+
   # Whether the well sits at a position any grid could hold. Mirrors
   # Wellplate.positionOutside on the client.
   #

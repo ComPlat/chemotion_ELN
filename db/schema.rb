@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_03_100000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -1850,6 +1850,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.integer "width", default: 12
     t.integer "height", default: 8
     t.jsonb "log_data"
+    t.boolean "leading_zeros", default: true, null: false
     t.index ["deleted_at"], name: "index_wellplates_on_deleted_at"
   end
 
