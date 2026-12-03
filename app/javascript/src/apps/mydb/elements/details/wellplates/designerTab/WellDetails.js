@@ -166,11 +166,13 @@ const colorPicker = (well, onChange, activeColor, setActiveColor, readOnly) => (
   </Form.Group>
 );
 
-function WellDetails({ well, readoutTitles, handleClose, onChange, readOnly }) {
+function WellDetails({
+  well, readoutTitles, leadingZeros, handleClose, onChange, readOnly
+}) {
   const [activeColor, setActiveColor] = useState(well.color_code || null);
   return (
     <AppModal
-      title={`Well Details for Well ${well.alphanumericPosition}`}
+      title={`Well Details for Well ${well.positionLabel(leadingZeros)}`}
       show={Boolean(well)}
       onHide={handleClose}
       showFooter={false}
@@ -186,6 +188,7 @@ function WellDetails({ well, readoutTitles, handleClose, onChange, readOnly }) {
 WellDetails.propTypes = {
   well: PropTypes.object.isRequired,
   readoutTitles: PropTypes.array.isRequired,
+  leadingZeros: PropTypes.bool.isRequired,
   handleClose: PropTypes.func.isRequired,
   onChange: PropTypes.func.isRequired,
   readOnly: PropTypes.bool,

@@ -93,7 +93,7 @@ RSpec.describe Usecases::Wellplates::Resize do
       end
 
       it 'names the blocking position' do
-        expect { resize }.to raise_error(/C4/)
+        expect { resize }.to raise_error(/C04/)
       end
 
       it 'leaves the dimensions untouched' do

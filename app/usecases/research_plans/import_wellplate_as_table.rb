@@ -89,7 +89,7 @@ module Usecases
 
       def create_row_from_well(well)
         row = {
-          wellplate_position: well.sortable_alphanumeric_position,
+          wellplate_position: well.position_label,
           sample: well&.sample&.short_label || '',
         }
         add_readouts(row, well)

@@ -178,6 +178,7 @@ const Wellplate = ({
         <WellDetails
           well={selectedWell}
           readoutTitles={wellplate.readout_titles}
+          leadingZeros={wellplate.leading_zeros}
           handleClose={hideDetails}
           onChange={updateSelectedWell}
           readOnly={readOnly}
