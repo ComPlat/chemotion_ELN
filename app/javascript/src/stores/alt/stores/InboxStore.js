@@ -93,10 +93,12 @@ class InboxStore {
 
   handleFetchInbox(payload) {
     const {
-      itemsPerPage, currentContainerPage, activeDeviceBoxId: previousDeviceBoxId,
+      itemsPerPage, currentContainerPage: previousContainerPage, activeDeviceBoxId: previousDeviceBoxId,
       inbox: previousInbox, dataItemsPerPage,
     } = this.state;
-    const { inbox, activeDeviceBoxId = previousDeviceBoxId } = payload;
+    const {
+      inbox, activeDeviceBoxId = previousDeviceBoxId, currentContainerPage = previousContainerPage,
+    } = payload;
     this.state.inbox = inbox;
     this.state.totalPages = Math.ceil(this.state.inbox.count / itemsPerPage);
     // Background refreshes omit the selection; keep the current folder if it is still on this page.
@@ -114,7 +116,9 @@ class InboxStore {
         deviceBox.datasetPage = previousBox.datasetPage;
       }
       this.state.currentContainerPage = containerPage;
-      InboxActions.fetchInboxContainer(this.state.activeDeviceBoxId, containerPage);
+      if (this.state.inboxVisible && this.state.inboxModalVisible) {
+        InboxActions.fetchInboxContainer(this.state.activeDeviceBoxId, containerPage);
+      }
     }
 
     this.sync();
@@ -142,7 +146,9 @@ class InboxStore {
     };
 
     const { currentPage, itemsPerPage, activeDeviceBoxId } = this.state;
-    InboxActions.fetchInbox({ currentPage, itemsPerPage, activeDeviceBoxId });
+    InboxActions.fetchInbox({
+      currentPage, itemsPerPage, activeDeviceBoxId, currentContainerPage: 1,
+    });
   }
 
   handleChangeInboxSize(inboxSize) {

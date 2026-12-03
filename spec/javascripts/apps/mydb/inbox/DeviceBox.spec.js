@@ -7,6 +7,7 @@ import alt from 'src/stores/alt/alt';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
 import InboxFetcher from 'src/fetchers/InboxFetcher';
 import InboxStore from 'src/stores/alt/stores/InboxStore';
+import UserStore from 'src/stores/alt/stores/UserStore';
 import ContainerFetcher from 'src/fetchers/ContainerFetcher';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import DeviceBox from 'src/apps/mydb/inbox/DeviceBox';
@@ -51,12 +52,15 @@ describe('Inbox device folder visibility during refresh', () => {
 
   beforeEach(() => {
     alt.recycle(InboxStore);
+    InboxActions.toggleInboxModal();
+    InboxActions.setInboxVisible({ inboxVisible: true });
     alt.dispatch(fetchInboxActionId, { inbox: inboxPayload() });
     selectDevicePage(100, 1);
     sinon.stub(InboxActions, 'fetchInboxContainer');
     wrapper = shallow(
       <DeviceBox device_box={InboxStore.getState().inbox.children[0]} deviceBoxVisible />
     );
+    InboxActions.fetchInboxContainer.resetHistory();
     // Match InboxModal.inboxSubtrees: the store selection controls this prop.
     onStoreChange = (state) => wrapper.setProps({
       device_box: state.inbox.children.find((box) => box.id === 100) || inboxPayload().children[0],
@@ -101,6 +105,142 @@ describe('Inbox device folder visibility during refresh', () => {
     sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 2);
     expect(wrapper.state('visible')).toBe(true);
     expect(wrapper.find(Pagination).prop('currentDataSetPage')).toBe(2);
+  });
+
+  [
+    [false, true],
+    [true, false],
+    [false, false],
+  ].forEach(([modalVisible, contentsVisible]) => {
+    it(`skips the folder refresh when modal=${modalVisible} and contents=${contentsVisible}`, async () => {
+      selectDevicePage(100, 2);
+      if (!modalVisible) InboxActions.toggleInboxModal();
+      InboxActions.setInboxVisible({ inboxVisible: contentsVisible });
+      const displayed = wrapper.instance().props.device_box.children;
+      const inbox = inboxPayload();
+      inbox.inbox_count = 40;
+      inbox.children[0].children = [];
+      sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox });
+
+      await InboxActions.fetchInbox();
+
+      sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+      expect(InboxStore.getState().currentContainerPage).toBe(2);
+      expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(2);
+      expect(InboxStore.getState().inbox.children[0].children).toBe(displayed);
+      expect(InboxStore.getState().numberOfAttachments).toBe(40);
+
+      if (!modalVisible) InboxActions.toggleInboxModal();
+      InboxActions.setInboxVisible({ inboxVisible: true });
+      wrapper.unmount();
+      wrapper = shallow(
+        <DeviceBox device_box={InboxStore.getState().inbox.children[0]} deviceBoxVisible />
+      );
+
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 2);
+      alt.dispatch(fetchContainerActionId, {
+        isLatestContainerRequest: true,
+        inbox: { id: 100, inbox_count: 40, children_count: 36, children: [dataset(999)] },
+        containerId: 100,
+        currentContainerPage: 2,
+      });
+      expect(wrapper.instance().props.device_box.children).toEqual([dataset(999)]);
+      expect(wrapper.find(Pagination).prop('currentDataSetPage')).toBe(2);
+      sinon.assert.calledOnce(InboxActions.fetchInboxContainer);
+    });
+  });
+
+  it('loads the clamped page on reopening after a hidden refresh reduces the dataset count', async () => {
+    selectDevicePage(100, 2);
+    InboxActions.toggleInboxModal();
+    const inbox = inboxPayload();
+    inbox.children[0].children_count = 35;
+    inbox.children[0].children = [];
+    sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox });
+
+    await InboxActions.fetchInbox();
+
+    sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    InboxActions.toggleInboxModal();
+    wrapper.unmount();
+    wrapper = shallow(
+      <DeviceBox device_box={InboxStore.getState().inbox.children[0]} deviceBoxVisible />
+    );
+
+    sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
+  });
+
+  it('keeps the sort reset when reopening after sorting a hidden inbox', async () => {
+    selectDevicePage(100, 2);
+    InboxActions.setInboxVisible({ inboxVisible: false });
+    sinon.stub(UserStore, 'getState').returns({ profile: { data: { filters: {} } } });
+    const inbox = inboxPayload();
+    inbox.children[0].children = [];
+    sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox });
+
+    InboxActions.changeInboxFilter({ name: 'inbox', sort: 'created_at' });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    InboxActions.setInboxVisible({ inboxVisible: true });
+    wrapper.unmount();
+    wrapper = shallow(
+      <DeviceBox device_box={InboxStore.getState().inbox.children[0]} deviceBoxVisible />
+    );
+
+    sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
+  });
+
+  it('does not refresh a collapsed folder when its component mounts', () => {
+    selectDevicePage(100, 2);
+    InboxActions.setActiveDeviceBoxId(null);
+    wrapper.unmount();
+    wrapper = shallow(
+      <DeviceBox device_box={InboxStore.getState().inbox.children[0]} deviceBoxVisible={false} />
+    );
+
+    sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+    expect(wrapper.state('visible')).toBe(false);
+  });
+
+  ['created_at', 'name'].forEach((sort) => {
+    it(`resets the selected folder to page 1 when sorting by ${sort}`, async () => {
+      selectDevicePage(100, 2);
+      const profile = { data: { filters: { inbox: { sort: sort === 'name' ? 'created_at' : 'name' } } } };
+      sinon.stub(UserStore, 'getState').returns({ profile });
+      const fetchInbox = sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox: inboxPayload() });
+
+      InboxActions.changeInboxFilter({ name: 'inbox', sort });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(profile.data.filters.inbox.sort).toBe(sort);
+      sinon.assert.calledOnce(fetchInbox);
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 1);
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+      expect(InboxStore.getState().currentContainerPage).toBe(1);
+      expect(wrapper.find(Pagination).prop('currentDataSetPage')).toBe(1);
+      expect(wrapper.state('visible')).toBe(true);
+    });
+  });
+
+  [null, -1].forEach((selection) => {
+    const description = selection === null ? 'the folder collapsed' : 'Unsorted selected';
+    it(`keeps ${description} when sorting changes`, async () => {
+      selectDevicePage(100, 2);
+      InboxActions.setActiveDeviceBoxId(selection);
+      sinon.stub(UserStore, 'getState').returns({ profile: { data: { filters: {} } } });
+      sinon.stub(InboxFetcher, 'fetchInbox').resolves({ inbox: inboxPayload() });
+
+      InboxActions.changeInboxFilter({ name: 'inbox', sort: 'created_at' });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(InboxStore.getState().activeDeviceBoxId).toBe(selection);
+      expect(wrapper.state('visible')).toBe(false);
+      sinon.assert.notCalled(InboxActions.fetchInboxContainer);
+    });
   });
 
   it('does not reopen a folder that the user explicitly collapsed', async () => {
@@ -270,6 +410,7 @@ describe('Inbox device folder visibility during refresh', () => {
       <DeviceBox device_box={InboxStore.getState().inbox.children[0]} deviceBoxVisible />
     );
 
+    sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 2);
     expect(wrapper.find(Pagination).prop('currentDataSetPage')).toBe(2);
     wrapper.find(Pagination).prop('handlePrevClick')();
     sinon.assert.calledWithExactly(InboxActions.fetchInboxContainer, 100, 1);
@@ -529,6 +670,8 @@ describe('Inbox container request sequencing', () => {
 
   beforeEach(() => {
     alt.recycle(InboxStore);
+    InboxActions.toggleInboxModal();
+    InboxActions.setInboxVisible({ inboxVisible: true });
     alt.dispatch(fetchInboxActionId, { inbox: inboxPayload() });
     InboxActions.setActiveDeviceBoxId(100);
     alt.dispatch(fetchContainerActionId, {
@@ -714,6 +857,33 @@ describe('Inbox container request sequencing', () => {
       expect(InboxStore.getState().inbox.inbox_count).toBe(80);
       expect(InboxStore.getState().numberOfAttachments).toBe(80);
     });
+  });
+
+  it('keeps the sort reset when an older page response arrives before the inbox refresh', async () => {
+    const olderPage = sinon.promise();
+    const sortedInbox = sinon.promise();
+    const firstPage = sinon.promise();
+    fetchContainer.onFirstCall().returns(olderPage);
+    fetchContainer.onSecondCall().returns(firstPage);
+    sinon.stub(UserStore, 'getState').returns({ profile: { data: { filters: {} } } });
+    sinon.stub(InboxFetcher, 'fetchInbox').returns(sortedInbox);
+    InboxActions.fetchInboxContainer(100, 2);
+    InboxActions.changeInboxFilter({ name: 'inbox', sort: 'created_at' });
+
+    olderPage.resolve(response(100, 2));
+    await flushRequests();
+    expect(InboxStore.getState().currentContainerPage).toBe(2);
+    sortedInbox.resolve({ inbox: inboxPayload() });
+    await flushRequests();
+
+    sinon.assert.calledWithExactly(fetchContainer, 100, 1);
+    firstPage.resolve(response(100, 1));
+    await flushRequests();
+
+    expect(InboxStore.getState().activeDeviceBoxId).toBe(100);
+    expect(InboxStore.getState().currentContainerPage).toBe(1);
+    expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(1);
+    expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(101)]);
   });
 
   it('ignores a deleted selected folder response before attempting a page clamp', async () => {

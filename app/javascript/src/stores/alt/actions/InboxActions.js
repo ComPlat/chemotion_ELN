@@ -75,6 +75,7 @@ class InboxActions {
           dispatch({
             inbox: result.inbox,
             activeDeviceBoxId: queryParams.activeDeviceBoxId,
+            currentContainerPage: queryParams.currentContainerPage,
           });
         }).catch((errorMessage) => {
           console.log(errorMessage);

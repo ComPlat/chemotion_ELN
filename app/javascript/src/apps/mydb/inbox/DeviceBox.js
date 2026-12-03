@@ -34,10 +34,8 @@ export default class DeviceBox extends React.Component {
     const { device_box, deviceBoxVisible } = this.props;
     const currentDeviceBoxPage = device_box.datasetPage || 1;
     if (deviceBoxVisible) {
-      if (Array.isArray(device_box.children) && !device_box.children.length) {
-        LoadingActions.start();
-        InboxActions.fetchInboxContainer(device_box.id, currentDeviceBoxPage);
-      }
+      LoadingActions.start();
+      InboxActions.fetchInboxContainer(device_box.id, currentDeviceBoxPage);
     }
     this.setState({ visible: deviceBoxVisible });
     InboxStore.listen(this.onChange);
