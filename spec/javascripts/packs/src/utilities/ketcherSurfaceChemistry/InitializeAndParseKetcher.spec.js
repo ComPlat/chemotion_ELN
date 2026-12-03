@@ -9,6 +9,7 @@ import {
   extractPolymerTagFromAliases,
   parsePolymerEntryByAtomIndex,
   prepareKetcherData,
+  sanitizeRgLabelAtoms,
 } from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
 import * as KetcherEditor from 'src/components/structureEditor/KetcherEditor';
 import * as canvasOperations from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
@@ -495,5 +496,53 @@ describe('InitializeAndParseKetcher — prepareKetcherData with stereo labels', 
 
   it('removes abs, which is the default without a label', async () => {
     assert.deepStrictEqual(await stereoLabelsAfterOpening('abs', '&1'), [undefined, '&1']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// R-group numbers. Ketcher keeps an R# with a group number (M  RGP) as rg-label with $refs and
+// writes no definition node for it; Indigo accepts that. Only an R# without a number is refused.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const numberedR = { type: 'rg-label', location: [1, 0, 0], $refs: ['rg-1'] };
+const bareR = { type: 'rg-label', location: [2, 0, 0] };
+const bareRWithEmptyRefs = { type: 'rg-label', location: [3, 0, 0], $refs: [] };
+
+describe('InitializeAndParseKetcher — sanitizeRgLabelAtoms', () => {
+  const sanitizedAtoms = (...atoms) => sanitizeRgLabelAtoms({
+    root: { nodes: [{ $ref: 'mol0' }] },
+    mol0: { type: 'molecule', atoms: [{ label: 'C', location: [0, 0, 0] }, ...atoms] },
+  }).mol0.atoms.slice(1);
+
+  it('keeps the group number of an R# that has one', () => {
+    assert.deepStrictEqual(sanitizedAtoms(numberedR), [numberedR]);
+  });
+
+  it('turns an R# without a group number into a plain R# label', () => {
+    assert.deepStrictEqual(sanitizedAtoms(bareR, bareRWithEmptyRefs), [
+      { label: 'R#', location: [2, 0, 0] },
+      { label: 'R#', location: [3, 0, 0] },
+    ]);
+  });
+});
+
+describe('InitializeAndParseKetcher — prepareKetcherData with R-group numbers', () => {
+  afterEach(() => {
+    sinon.restore();
+    storedPolymersListLineSetter(null);
+  });
+
+  it('keeps the group number when a drawing with shapes is opened', async () => {
+    let saved;
+    sinon.stub(canvasOperations, 'saveMoveCanvas').callsFake(async (_editor, data) => { saved = data; });
+    sinon.stub(canvasOperations, 'centerPositionCanvas').resolves();
+    sinon.stub(ShapeImages, 'fetchSurfaceChemistryImageData').resolves(null);
+    const struct = JSON.stringify({
+      root: { nodes: [{ $ref: 'mol0' }] },
+      mol0: { type: 'molecule', atoms: [numberedR, bareR, { label: 'R#', location: [9, 0, 0] }] },
+    });
+    const editor = { structureDef: {}, _structureDef: { editor: { indigo: { convert: async () => ({ struct }) } } } };
+    await prepareKetcherData(editor, ['', '', '', 'M  END', POLYMERS_LINE, '2/2/1.00-2.00', '$$$$'].join('\n'));
+    assert.deepStrictEqual(saved.mol0.atoms.slice(0, 2), [numberedR, { label: 'R#', location: [2, 0, 0] }]);
   });
 });
