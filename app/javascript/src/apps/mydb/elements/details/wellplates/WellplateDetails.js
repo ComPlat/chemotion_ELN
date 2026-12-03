@@ -198,6 +198,7 @@ export default class WellplateDetails extends Component {
     if (type === 'name') wellplate.name = value === '' ? 'New Wellplate' : value;
     if (type === 'description') wellplate.description = value;
     if (type === 'readoutTitles') wellplate.readout_titles = value;
+    if (type === 'leadingZeros') wellplate.leading_zeros = value;
     if (type === 'size') {
       this.handleSizeChange(value.width, value.height);
       return;
@@ -365,6 +366,8 @@ export default class WellplateDetails extends Component {
             <WellplateList
               wells={wellplate.wells}
               readoutTitles={readoutTitles}
+              leadingZeros={wellplate.leading_zeros}
+              handleLeadingZerosChange={(value) => this.handleChangeProperties({ type: 'leadingZeros', value })}
               handleWellsChange={(w) => this.handleWellsChange(w)}
               readOnly={wellplate.isReadOnly}
             />

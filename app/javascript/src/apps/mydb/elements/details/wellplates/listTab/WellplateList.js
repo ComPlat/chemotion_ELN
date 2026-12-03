@@ -4,8 +4,11 @@ import React, { useRef, useCallback, useState } from 'react';
 import PropTypes from 'prop-types';
 import SVG from 'react-inlinesvg';
 import { AgGridReact } from 'ag-grid-react';
+import { Form } from 'react-bootstrap';
 
-const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) => {
+const WellplateList = ({
+  wells, readoutTitles, leadingZeros, handleLeadingZerosChange, handleWellsChange, readOnly
+}) => {
   const gridRef = useRef();
   const [wellsList, setWellsList] = useState(wells);
 
@@ -89,6 +92,7 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
     {
       headerName: "Position",
       field: "alphanumericPosition",
+      valueGetter: ({ data }) => data.positionLabel(leadingZeros),
       minWidth: 70,
       maxWidth: 70,
     },
@@ -202,6 +206,16 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
 
   return (
     <div className="ag-theme-alpine">
+      <div className="d-flex justify-content-end align-items-center gap-2 mb-2">
+        <Form.Label htmlFor="wellplate-leading-zeros" className="mb-0">Leading zeros (A01)</Form.Label>
+        <Form.Check
+          type="switch"
+          id="wellplate-leading-zeros"
+          checked={leadingZeros}
+          disabled={readOnly}
+          onChange={(e) => handleLeadingZerosChange(e.target.checked)}
+        />
+      </div>
       <AgGridReact
         ref={gridRef}
         columnDefs={columnDefs}
@@ -225,6 +239,8 @@ WellplateList.propTypes = {
   wells: PropTypes.array.isRequired, // eslint-disable-line react/forbid-prop-types
   readoutTitles: PropTypes.array.isRequired, // eslint-disable-line react/forbid-prop-types
   handleWellsChange: PropTypes.func.isRequired,
+  leadingZeros: PropTypes.bool.isRequired,
+  handleLeadingZerosChange: PropTypes.func.isRequired,
   readOnly: PropTypes.bool,
 };
 

@@ -103,4 +103,9 @@ export default class Well extends Element {
 
     return position
   }
+
+  positionLabel(leadingZeros) {
+    const name = this.alphanumericPosition;
+    return leadingZeros ? name.replace(/\d+/, (n) => n.padStart(2, '0')) : name;
+  }
 }
