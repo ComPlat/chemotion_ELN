@@ -7,10 +7,9 @@ import DetailActions from 'src/stores/alt/actions/DetailActions';
 import DetailCard from 'src/apps/mydb/elements/details/DetailCard';
 import { detailHeaderButton } from 'src/apps/mydb/elements/details/DetailCardButton';
 
-import RetroContainer from './RetroContainer';
-import TemplateContainer from './TemplateContainer';
-import ForwardContainer from './ForwardContainer';
-import ImpurityContainer from './ImpurityContainer';
+import RetroContainer from 'src/apps/mydb/elements/details/predictions/RetroContainer';
+import ForwardContainer from 'src/apps/mydb/elements/details/predictions/ForwardContainer';
+import ImpurityContainer from 'src/apps/mydb/elements/details/predictions/ImpurityContainer';
 
 class MlContainer extends Component {
   constructor(props) {

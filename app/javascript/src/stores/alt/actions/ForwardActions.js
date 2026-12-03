@@ -1,17 +1,15 @@
-import alt from '../alt';
+import alt from 'src/stores/alt/alt';
 import ForwardFetcher from 'src/fetchers/ForwardFetcher';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 import PngFetcher from 'src/fetchers/PngFetcher';
 import SamplesFetcher from 'src/fetchers/SamplesFetcher';
-import NotificationActions from 'src/stores/alt/actions/NotificationActions';
+import { rootStore } from 'src/stores/mobx/RootStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Sample from 'src/models/Sample';
 
-
 class ForwardActions {
 
-  fetchApiResponse = (params) => {
-    return (dispatch) => {
+  fetchApiResponse = (params) => (dispatch) => {
       // ForwardFetcher already reports server errors; it resolves to undefined
       // when the request itself fails.
       ForwardFetcher.fetchforward(params)
@@ -23,50 +21,48 @@ class ForwardActions {
           dispatch({ type: 'FETCH_API_SUCCESS', payload: { tree: response } });
         })
         .catch((error) => {
-          console.log(error);
+          console.error(error);
           dispatch({ type: 'ERROR', payload: { error: error || 'Prediction failed' } });
         });
     };
-  };
 
   resetForward = () => ({ type: 'RESET' });
 
   // Reveal the next page of already fetched products.
   showMoreOutcomes = () => ({ type: 'SHOW_MORE' });
 
-  handleChange = (sample_id, data) => {
-      return (dispatch) => {
+  handleChange = (sample_id, data) => (dispatch) => {
                 SamplesFetcher.fetchById(sample_id)
                   .then((sample) => {
                     const params = { smiles: sample._molecule.cano_smiles };
-          
+
                     return PngFetcher.fetchpng(params).then((pngfile) => {
                       sample['png'] = pngfile;
-                      if (data.label == 'Reactant') {
+                      if (data.label === 'Reactant') {
                       dispatch({
                         type: 'UPDATE_REACTANT',
                         payload: {
-                          sample: sample,
+                          sample,
                           png: pngfile,
                           smiles: sample._molecule.cano_smiles
                         }
                       });
                     }
-                    if (data.label == 'Reagent') {
+                    if (data.label === 'Reagent') {
                       dispatch({
                         type: 'UPDATE_REAGENT',
                         payload: {
-                          sample: sample,
+                          sample,
                           png: pngfile,
                           smiles: sample._molecule.cano_smiles
                         }
                       });
                     }
-                    if (data.label == 'Solvent') {
+                    if (data.label === 'Solvent') {
                       dispatch({
                         type: 'UPDATE_SOLVENT',
                         payload: {
-                          sample: sample,
+                          sample,
                           png: pngfile,
                           smiles: sample._molecule.cano_smiles
                         }
@@ -82,21 +78,18 @@ class ForwardActions {
                   });
               };
 
-  }
-
   handleNodeSelect = (event, node) => {
-    this.setState({ selectedNode: node })
-  }
+    this.setState({ selectedNode: node });
+  };
 
-  handleSave = (currentCollection, selectedNode) => {
-    return (dispatch) => {
+  handleSave = (currentCollection, selectedNode) => (dispatch) => {
 
     const newSample = Sample.buildEmpty(currentCollection.id);
 
     MoleculesFetcher.fetchBySmi(selectedNode.data.smiles)
       .then((result) => {
         if (!result || result == null) {
-          NotificationActions.add({
+          rootStore.notificationsStore.add({
             title: 'Error on Sample creation',
             message: `Cannot create molecule with entered Smiles/CAS! [${selectedNode.data.smiles}]`,
             level: 'error',
@@ -115,7 +108,7 @@ class ForwardActions {
           });
           SamplesFetcher.create(newSample)
             .then((created) => {
-              NotificationActions.add({
+              rootStore.notificationsStore.add({
                 message: `Sample ${created.short_label} saved to "${currentCollection.label}"`,
                 level: 'success'
               });
@@ -123,25 +116,22 @@ class ForwardActions {
             })
             .catch((error) => {
               console.error('Error saving sample', error);
-              NotificationActions.add({ message: 'Saving the sample failed', level: 'error' });
+              rootStore.notificationsStore.add({ message: 'Saving the sample failed', level: 'error' });
             });
 
         }
       }).catch((error) => {
-        console.log(error);
+        console.error(error);
         dispatch({
           type: 'ERROR',
           payload: {
-            error : error,
+            error,
             loading: false
           }
         });
-      })
+      });
 
-  }
+  };
 }
-}
-
-
 
 export default alt.createActions(ForwardActions);

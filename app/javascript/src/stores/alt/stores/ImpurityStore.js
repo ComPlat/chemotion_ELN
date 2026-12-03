@@ -1,4 +1,4 @@
-import alt from '../alt';
+import alt from 'src/stores/alt/alt';
 import ImpurityActions from 'src/stores/alt/actions/ImpurityActions';
 
 class ImpurityStore {
@@ -12,9 +12,9 @@ class ImpurityStore {
       apiResponse: null,
       taskStatus: null,
       taskMessage: '',
-      prediction : [], 
+      prediction : [],
       error: null
-    }
+    };
 
     this.bindListeners({
 
@@ -35,14 +35,14 @@ class ImpurityStore {
     handleUpdateReactant(value) {
         this.setState({ reactant: value.payload });
       }
-    
+
     handleUpdateReagent(value) {
         this.setState({ reagent: value.payload });
-    
+
       }
     handleUpdateProduct(value) {
         this.setState({ product: value.payload });
-    
+
       }
     handleUpdateSolvent(value) {
         this.setState({ solvent: value.payload });
@@ -53,13 +53,13 @@ class ImpurityStore {
       }
 
     handleFetchApiResponse(response) {
-        if (response.error) {
-          this.setState({ error: response.error, taskStatus: 'FAILURE' });
+        if (!response || response.error) {
+          this.setState({ error: response?.error || 'Impurity prediction failed', taskStatus: 'FAILURE' });
         } else {
-          this.setState({ apiResponse: response, taskStatus: 'PENDING' });
+          this.setState({ apiResponse: response, taskStatus: 'PENDING', error: null });
         }
       }
-    
+
     handlePollTaskStatus(response) {
         if (response.error) {
           this.setState({ error: response.error, taskStatus: 'FAILURE' });
@@ -68,10 +68,9 @@ class ImpurityStore {
             taskStatus: response.state,
             taskMessage: response.message,
           });
-    
+
           if (response.state === 'SUCCESS' || response.state === 'FAILURE') {
-            this.setState({ prediction: response.output.predict_expand });
-            console.log(this.state);
+            this.setState({ prediction: response.output?.predict_expand || [] });
           }
         }
       }

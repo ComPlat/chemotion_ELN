@@ -1,7 +1,5 @@
 import React, { Component } from 'react';
-import { BaseEdge, EdgeLabelRenderer, EdgeProps, getBezierPath } from 'reactflow';
-
-
+import { BaseEdge, EdgeLabelRenderer, getBezierPath } from 'reactflow';
 
 const onEdgeClick = (evt, id) => {
   evt.stopPropagation();

@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { Button, Form, InputGroup } from 'react-bootstrap';
-import { PredictionHelp, PredictionToolbar } from './PredictionUI';
+import { PredictionHelp, PredictionToolbar } from 'src/apps/mydb/elements/details/predictions/PredictionUI';
 
 import PredictionTemplateFetcher from 'src/fetchers/PredictionTemplateFetcher';
 const styles = {
@@ -60,8 +60,6 @@ class TemplateContainer extends Component {
       .then((response) => {
         // Update the state with the API response data.
         this.setState({ apiResponse: response });
-        console.log(response);
-        console.log(this.state);
       })
       .catch((error) => {
         console.error('Error fetching API response:', error);
@@ -71,7 +69,7 @@ class TemplateContainer extends Component {
   render() {
     const { apiResponse } = this.state;
     const clickToReset = () => {
-      this.state = this.initialstate;
+      this.setState(this.initialstate);
     };
 
     return (

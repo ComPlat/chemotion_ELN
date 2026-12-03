@@ -1,10 +1,7 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
 import { DropTarget } from 'react-dnd';
-import {DragDropItemTypes} from 'src/utilities/DndConst';
-import ElementActions from 'src/stores/alt/actions/ElementActions';
-import { UrlSilentNavigation } from 'src/utilities/ElementUtils';
-import SampleName from 'src/components/common/SampleName';
+import { DragDropItemTypes } from 'src/utilities/DndConst';
 
 const spec = {
   drop(props, monitor) {
@@ -48,15 +45,13 @@ class DropTargetMolecule extends Component {
     // }
   }
 
-
   componentDidUpdate() {
     // const { idle, sample } = this.state;
     // if (idle && hasAuth(sample.id)) {
     // //   this.setState({ idle: false }, this.fetch);
     // }
   }
-  
-  
+
   render() {
     const { connectDropTarget, isOver, canDrop } = this.props;
     const { sample } = this.state;
