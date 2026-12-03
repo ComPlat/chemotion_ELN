@@ -21,6 +21,7 @@ export default class SelectionGenerateButton extends React.Component {
       enableComputedProps: null,
       enableReactionPredict: null,
       hasSampleExplorer: isUIComponentEnabled('sampleExplorer'),
+      hasReactionPrediction: isUIComponentEnabled('reactionPrediction'),
     };
 
     this.onUIStoreChange = this.onUIStoreChange.bind(this);
@@ -61,6 +62,10 @@ export default class SelectionGenerateButton extends React.Component {
     const hasSampleExplorer = isUIComponentEnabled('sampleExplorer', state);
     if (hasSampleExplorer !== this.state.hasSampleExplorer) {
       this.setState({ hasSampleExplorer });
+    }
+    const hasReactionPrediction = isUIComponentEnabled('reactionPrediction', state);
+    if (hasReactionPrediction !== this.state.hasReactionPrediction) {
+      this.setState({ hasReactionPrediction });
     }
     // The UI matrices (/ui/initialize) and the current user load independently;
     // re-check the feature flags when the matrices arrive after the user.
@@ -117,7 +122,7 @@ export default class SelectionGenerateButton extends React.Component {
 
   render() {
     const {
-      json, checkedIds, enableComputedProps, enableReactionPredict, hasSampleExplorer
+      json, checkedIds, enableComputedProps, enableReactionPredict, hasSampleExplorer, hasReactionPrediction
     } = this.state;
     const ids = checkedIds.toArray();
     const disabledPrint = !(ids.length > 0);
@@ -180,7 +185,7 @@ export default class SelectionGenerateButton extends React.Component {
             </>
           )}
 
-          {enableReactionPredict && (
+          {hasReactionPrediction && enableReactionPredict && (
             <>
               <Dropdown.Divider />
               <Dropdown.Item onClick={ElementActions.showPredictionContainer} title="Predict">

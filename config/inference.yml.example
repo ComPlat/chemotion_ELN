@@ -1,15 +1,33 @@
+# Reaction prediction service (see lib/ai/forwardinf.rb and lib/ai/inference_client.rb).
+#
+# Copy to config/inference.yml and restart the app. Without that file the
+# configs of the 'reactionPrediction' matrice are used instead.
+# The feature must also be turned on in config/ui_components.yml
+# (:reaction_prediction: true), and users need the reactionPrediction matrice.
+#
+#   url:        service host name or IP, no scheme. Required; when blank every
+#               prediction request returns "Prediction server not available".
+#   port:       optional; appended as host:port
+#   scheme:     http or https (default: https)
+#   verify_ssl: verify the TLS certificate (default: true). Set false only for
+#               a host with a self-signed certificate or one served on a bare IP.
+#
+# Keys under shared: apply to every environment; an environment section
+# overrides them.
+
+shared:
+  :url: ''
+  :port: ''
+  :scheme: 'https'
+  :verify_ssl: true
+
 development:
-  :products:
-    :url: '127.0.0.1'
-    :port: '5001'
-  :starting_materials:
-    :url: '127.0.0.1'
-    :port: '5002'
+  :url: 'localhost'
+  :port: '9100'
+  :scheme: 'http'
 
 test:
-  :url: '127.0.0.1'
-  :port: '5001'
+  :url: 'prediction.example.test'
 
 production:
-  :url: '127.0.0.1'
-  :port: '5001'
+  :url: ''
