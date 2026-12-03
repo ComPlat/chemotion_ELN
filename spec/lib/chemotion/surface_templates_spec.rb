@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'mini_magick'
 
 RSpec.describe Chemotion::SurfaceTemplates do
   describe '.size' do
@@ -22,6 +23,55 @@ RSpec.describe Chemotion::SurfaceTemplates do
 
     it 'returns nil for an unknown template' do
       expect(described_class.data_uri(99_999)).to be_nil
+    end
+  end
+
+  describe 'embedded photos' do
+    let(:picture) do
+      ->(id) { Base64.decode64(described_class.data_uri(id).delete_prefix('data:image/svg+xml;base64,')) }
+    end
+    let(:photos) { ->(svg) { svg.scan(%r{data:image/png;base64,((?:[A-Za-z0-9+/=\s]|&#1[03];)+)}).flatten } }
+    let(:png) { ->(text) { MiniMagick::Image.read(Base64.decode64(text.gsub(/&#1[03];|\s/, ''))) } }
+    let(:photo_ids) do
+      described_class.ids.select { |id| described_class.picture_path(id).binread.include?('data:image/png;base64,') }
+    end
+
+    it 'are found in the catalogue' do
+      expect(photo_ids.size).to eq(33)
+    end
+
+    it 'are sent at most 300 px wide or high' do
+      sizes = photo_ids.flat_map { |id| photos.call(picture.call(id)).map { |text| png.call(text).dimensions } }
+      expect(sizes.size).to eq(33)
+      expect(sizes.flatten.max).to be <= 300
+    end
+
+    it 'keep their aspect ratio' do
+      id = photo_ids.first
+      original = png.call(photos.call(described_class.picture_path(id).binread).first)
+      smaller = png.call(photos.call(picture.call(id)).first)
+      expect(smaller.width.fdiv(smaller.height)).to be_within(0.01).of(original.width.fdiv(original.height))
+    end
+
+    it 'make every photo shape picture smaller than 300 kB' do
+      expect(photo_ids.map { |id| described_class.data_uri_size(id) }.max).to be < 300_000
+    end
+
+    it 'leave the rest of the picture unchanged' do
+      id = photo_ids.first
+      without_photo = ->(svg) { svg.gsub(%r{data:image/png;base64,(?:[A-Za-z0-9+/=\s]|&#1[03];)+}, 'PHOTO') }
+      expect(without_photo.call(picture.call(id))).to eq(without_photo.call(described_class.picture_path(id).binread))
+    end
+
+    context 'when a photo cannot be read' do
+      before { described_class.instance_variable_set(:@pictures, nil) }
+      after { described_class.instance_variable_set(:@pictures, nil) }
+
+      it 'keeps the original picture' do
+        id = photo_ids.first
+        allow(MiniMagick::Image).to receive(:read).and_raise(MiniMagick::Error)
+        expect(picture.call(id)).to eq(described_class.picture_path(id).binread)
+      end
     end
   end
 
