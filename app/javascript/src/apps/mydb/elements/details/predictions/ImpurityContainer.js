@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { Button, ProgressBar, Table } from 'react-bootstrap';
-import DropTargetMolecule from './dragNdrop';
-import { PredictionHelp, PredictionToolbar } from './PredictionUI';
+import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
+import { PredictionHelp, PredictionToolbar } from 'src/apps/mydb/elements/details/predictions/PredictionUI';
 import ImpurityActions from 'src/stores/alt/actions/ImpurityActions';
 import ImpurityStore from 'src/stores/alt/stores/ImpurityStore';
 
@@ -16,14 +16,13 @@ class ImpurityContainer extends Component {
       apiResponse: null,
       taskStatus: null,
       taskMessage: '',
-      prediction : [], 
+      prediction : [],
     };
     this.handleReactantChange = this.handleReactantChange.bind(this);
     this.handleReagentChange = this.handleReagentChange.bind(this);
     this.handleProductChange = this.handleProductChange.bind(this);
     this.handleSolventChange = this.handleSolventChange.bind(this);
     this.handleFetch = this.handleFetch.bind(this);
-
 
     this.state = this.initialState;
   }
@@ -32,11 +31,12 @@ class ImpurityContainer extends Component {
   componentDidMount() {
     this.storeListener = ImpurityStore.listen(this.handleStoreChange);
     const initialState = ImpurityStore.getState();
-    this.setState(initialState);  
+    this.setState(initialState);
     }
 
   // Unsubscribe from store updates when the component unmounts
   componentWillUnmount() {
+    ImpurityActions.stopPolling();
     if (this.storeListener) {
       this.storeListener();  // Unsubscribe the listener
     }
@@ -46,7 +46,6 @@ class ImpurityContainer extends Component {
       // Update the component's state with the new store state
       this.setState(newState);
     };
-  
 
   clickToReset = () => {
     this.setState(this.initialState);
@@ -71,7 +70,7 @@ class ImpurityContainer extends Component {
 
     handleFetch = () => {
       const state = ImpurityStore.getState(); // Get current state
-    
+
           // Construct request parameters
           const params = {
             reactants: state.reactant?.molecule?.cano_smiles,
@@ -79,21 +78,19 @@ class ImpurityContainer extends Component {
             products: state.product?.molecule?.cano_smiles,
             solvent: state.solvent?.molecule?.cano_smiles,
           };
-    
+
       ImpurityActions.fetchApiResponse(params);
     };
 
- 
   render() {
     const { apiResponse, taskStatus , taskMessage, prediction } = this.state;
 
     const columns = [
       { displayName: 'No.', keyName: 'no' },
-      { displayName: 'Predicted Impuritites', keyName: 'prd_smiles' },
+      { displayName: 'Predicted impurities', keyName: 'prd_smiles' },
       { displayName: 'Possible mechanisms', keyName: 'modes_name' },
       { displayName: 'Inspector score', keyName: 'avg_insp_score' },
       { displayName: 'Similarity score', keyName: 'similarity_to_major' }
-
 
     ];
 
@@ -109,14 +106,13 @@ class ImpurityContainer extends Component {
     // Get progress value based on task message
     const progress = progressMap[taskMessage] || 0;
 
-
     // Define progress bar variant and label based on task status
     let variant = 'info'; // Default variant
     let label = 'In Progress'; // Default label
     if (taskStatus === 'SUCCESS') {
       variant = 'success';
       label = 'Completed';
-    } 
+    }
     else if (taskStatus === 'FAILURE') {
       variant = 'danger';
       label = 'Failed';
@@ -178,7 +174,7 @@ class ImpurityContainer extends Component {
             <img className="prediction-thumb" src={`data:image/png;base64,${this.state.reagent.png}`} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleReagentChange(event)}>
-              'Reagent'
+              Reagent
             </DropTargetMolecule>
           )}
           </div>
@@ -190,7 +186,7 @@ class ImpurityContainer extends Component {
             <img className="prediction-thumb" src={`data:image/png;base64,${this.state.solvent.png}`} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleSolventChange(event)}>
-              'Solvent'
+              Solvent
             </DropTargetMolecule>
           )}
           </div>
@@ -202,7 +198,7 @@ class ImpurityContainer extends Component {
             <img className="prediction-thumb" src={`data:image/png;base64,${this.state.product.png}`} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleProductChange(event)}>
-              'Product'
+              Product
             </DropTargetMolecule>
           )}
           </div>
@@ -210,7 +206,7 @@ class ImpurityContainer extends Component {
         </div>
         <div className='imp-results'>
           <div className="mt-3">{apiResponse &&
-          <div> 
+          <div>
           <ProgressBar animated now={progress} variant={variant} label={label} />
           {taskStatus === 'SUCCESS' && (
             <>
@@ -239,7 +235,7 @@ class ImpurityContainer extends Component {
           </>)
           }
           </div>
-          
+
           }
           </div>
         </div>

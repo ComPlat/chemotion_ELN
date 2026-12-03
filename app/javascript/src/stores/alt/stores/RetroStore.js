@@ -1,4 +1,4 @@
-import alt from '../alt';
+import alt from 'src/stores/alt/alt';
 import RetroActions from 'src/stores/alt/actions/RetroActions';
 import {
   buildRetroTree, expandMolecule, layoutRetroTree
@@ -6,13 +6,13 @@ import {
 
 class RetroStore {
  constructor() {
- 
+
     this.state = {
         target: '',
         idle: true,
         sample : {},
         newSample : {},
-        reaction : {reaction_obj : null, reactants : [], reagents : [], products : []},
+        reaction : { reaction_obj : null, reactants : [], reagents : [], products : [] },
         nodes: [],
         edges:[],
         tree :{},
@@ -21,8 +21,8 @@ class RetroStore {
         loading : false,
         success : false
 
-     }
- 
+     };
+
      this.bindListeners({
         handleDropElements: RetroActions.handleDrop,
         handleExpandElements: RetroActions.handleNodeExpand,
@@ -33,13 +33,13 @@ class RetroStore {
         handleToggleFold: RetroActions.toggleFold
      });
      }
- 
+
     getState() {
        return this.state;
      }
 
      handleReset(action) {
-        this.setState({ reaction : action.payload.reaction});
+        this.setState({ reaction : action.payload.reaction });
     }
 
     // A dropped sample starts a new tree; expanding grafts reactions onto it.
@@ -90,9 +90,8 @@ class RetroStore {
     handleSampleSave(action) {
         this.setState({ newSample: action.payload.new });
        }
- 
+
     handleCreateSampleForReaction(action) {
-        console.log(action)
         this.setState((prevState) => ({
             reaction: {
                 ...prevState.reaction,
@@ -102,9 +101,8 @@ class RetroStore {
             },
         }));
 
-        console.log('storestate', this.state);
       }
- 
+
 }
 
 export default alt.createStore(RetroStore, 'RetroStore');

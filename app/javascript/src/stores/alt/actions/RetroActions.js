@@ -1,7 +1,7 @@
 import SamplesFetcher from 'src/fetchers/SamplesFetcher';
 import RetroFetcher from 'src/fetchers/RetroFetcher';
-import NotificationActions from 'src/stores/alt/actions/NotificationActions';
-import alt from '../alt';
+import { rootStore } from 'src/stores/mobx/RootStore';
+import alt from 'src/stores/alt/alt';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Sample from 'src/models/Sample';
@@ -9,12 +9,12 @@ import { countReactions } from 'src/apps/mydb/elements/details/predictions/retro
 
 // Prediction failures come back either as a rejected fetch or as { error }.
 const failPrediction = (dispatch, error) => {
-  console.log(error);
+  console.error(error);
   dispatch({ type: 'ERROR', payload: { error: error || 'Prediction failed' } });
 };
 
 const noReactionsFound = () => {
-  NotificationActions.add.defer({
+  rootStore.notificationsStore.add({
     message: 'No further expansion possible',
     level: 'info'
   });
@@ -22,24 +22,21 @@ const noReactionsFound = () => {
 
 class RetroActions {
 
-  handleReactionReset = () =>{
-    return (dispatch) =>{
+  handleReactionReset = () =>(dispatch) =>{
       dispatch({
         type: 'REACTION_RESET',
         payload: {
-        reaction : {reaction_obj : null, reactants : [], reagents : [], products : []}
+        reaction : { reaction_obj : null, reactants : [], reagents : [], products : [] }
         }
     });
-    }
-  }
-  
+    };
+
   resetTree = () => ({ type: 'RESET_TREE' });
 
   // Show or hide everything below the node with this key.
   toggleFold = (key) => key;
 
-  handleDrop = (event) => {
-    return (dispatch) => {
+  handleDrop = (event) => (dispatch) => {
       SamplesFetcher.fetchById(event.sample_id)
         .then((sample) => RetroFetcher.fetchprecursors({ smis: sample._molecule.cano_smiles })
           .then((response) => {
@@ -52,10 +49,8 @@ class RetroActions {
           }))
         .catch((error) => failPrediction(dispatch, error));
     };
-  };
 
-  handleNodeExpand = (selectedNode) => {
-    return (dispatch) => {
+  handleNodeExpand = (selectedNode) => (dispatch) => {
       if (selectedNode.type === 'custom') {
         RetroFetcher.fetchprecursors({ smis: selectedNode.data.smiles })
           .then((response) => {
@@ -74,16 +69,14 @@ class RetroActions {
         }
       }
     };
-  };
 
-    handleCreateMolecule = (currentCollection,smiles) => {
-        return(dispatch)=>{
+    handleCreateMolecule = (currentCollection,smiles) => (dispatch)=>{
 
           const newSample = Sample.buildEmpty(currentCollection.id);
           MoleculesFetcher.fetchBySmi(smiles)
             .then((result) => {
               if (!result || result == null) {
-                NotificationActions.add({
+                rootStore.notificationsStore.add({
                   title: 'Error on Sample creation',
                   message: `Cannot create molecule with entered Smiles/CAS! [${smiles}]`,
                   level: 'error',
@@ -102,7 +95,7 @@ class RetroActions {
                   });
                 SamplesFetcher.create(newSample)
             .then((created) => {
-              NotificationActions.add({
+              rootStore.notificationsStore.add({
                 message: `Sample ${created.short_label} saved to "${currentCollection.label}"`,
                 level: 'success'
               });
@@ -110,33 +103,29 @@ class RetroActions {
             })
             .catch((error) => {
               console.error('Error saving sample', error);
-              NotificationActions.add({ message: 'Saving the sample failed', level: 'error' });
+              rootStore.notificationsStore.add({ message: 'Saving the sample failed', level: 'error' });
             });
               }
             }).catch((error) => {
-              console.log(error);
+              console.error(error);
               dispatch({
                 type: 'ERROR',
                 payload: {
-                error : error,
+                error,
                 loading : false
                 }
             });
-            })
-      
-        }
-    }
+            });
 
+        };
 
-  createSampleforReaction = (currentCollection, smiles, sample_type) => {
-    return (dispatch)=>{
-      return new Promise((resolve, reject) => {
+  createSampleforReaction = (currentCollection, smiles, sample_type) => (dispatch)=>new Promise((resolve) => {
         const newSample = Sample.buildEmpty(currentCollection.id);
-    
+
         MoleculesFetcher.fetchBySmi(smiles)
           .then((result) => {
             if (!result || result === null) {
-              NotificationActions.add({
+              rootStore.notificationsStore.add({
                 title: 'Error on Sample creation',
                 message: `Cannot create molecule with entered Smiles/CAS! [${smiles}]`,
                 level: 'error',
@@ -148,8 +137,6 @@ class RetroActions {
               newSample.molfile = result.molfile;
               newSample.molecule_id = result.id;
               newSample.molecule = result;
-              
-              console.log(newSample)
 
               SamplesFetcher.create(newSample)
                 .then((createdSample) => {
@@ -157,19 +144,19 @@ class RetroActions {
                             type: 'CREATE_SAMPLE',
                             payload: {
                             new: createdSample,
-                            sample_type : sample_type
+                            sample_type
                             }
                       });
-                  NotificationActions.add({
+                  rootStore.notificationsStore.add({
                         title: 'Sample created for reaction',
                         message: `Sample [${smiles}] created for reaction`,
                         level: 'success'
                       });
-                  
+
                   resolve(createdSample); // Resolve the promise with the created sample
                 })
                 .catch((error) => {
-                  console.error("Error creating sample", error);
+                  console.error('Error creating sample', error);
                   resolve(null);
                 });
             }
@@ -178,11 +165,8 @@ class RetroActions {
             console.error(`Error fetching molecule for SMILES: ${smiles}`, error);
             resolve(null);
           });
-        
+
       });
-    }
-    };
-    
 
 }
 
