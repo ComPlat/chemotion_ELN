@@ -190,25 +190,20 @@ const hasTextNodes = async (molfile) => {
   }
 };
 
+// Ketcher keeps an R# with a group number (M  RGP) as an rg-label atom whose $refs name the group
+// (e.g. ['rg-1']), without a definition node; Indigo's KET loader accepts that, and the number is
+// written back as M  RGP. An rg-label without $refs (a bare R#) is refused: "invalid atom type: rg-label".
+const hasRGroupNumber = (atom) => Array.isArray(atom.$refs) && atom.$refs.length > 0;
+
 // Strip the "abs" labels and the stereoFlagPosition that Indigo generates from wedge bonds. A stereo
 // center without a label is absolute, so this prevents "ABS" from reappearing on every reopen while
 // leaving the structure as it is. Other labels are kept: "&1" is how Indigo reads a V2000 file with
 // chiral flag 0 (racemic), and without it the structure would be saved with flag 1 (absolute).
 //
-// Also converts bare rg-label atoms (R# without M RGP / no R-group definition) to plain label
-// atoms. Indigo produces rg-label type when converting a bare R# atom, but its own JSON loader
-// rejects rg-label without a complete R-group definition — causing "invalid atom type: rg-label"
-// errors when the user tries to save.
+// Also converts bare rg-label atoms (R# without M RGP) to plain label atoms, see hasRGroupNumber.
 const stripAutoEnhancedStereo = (ketJson) => {
   if (!ketJson) return ketJson;
   const result = { ...ketJson };
-
-  // Collect all R-group keys actually defined in the KET root nodes
-  const definedRGroups = new Set(
-    (result.root?.nodes || [])
-      .map((n) => n.$ref)
-      .filter((ref) => typeof ref === 'string' && ref.startsWith('rg'))
-  );
 
   for (const key of Object.keys(result)) {
     if (key === 'root') continue;
@@ -218,16 +213,11 @@ const stripAutoEnhancedStereo = (ketJson) => {
       mol.atoms = mol.atoms.map((atom) => {
         const rest = { ...atom };
         if (rest.stereoLabel === 'abs') delete rest.stereoLabel;
-        // Convert rg-label atoms whose R-group definitions are absent — Indigo's JSON loader
-        // rejects them and the user cannot save. Keep the label so the atom still displays as R#.
-        if (rest.type === 'rg-label') {
-          const refs = Array.isArray(rest.$refs) ? rest.$refs : [];
-          const hasDefinition = refs.some((ref) => definedRGroups.has(ref));
-          if (!hasDefinition) {
-            // eslint-disable-next-line no-unused-vars
-            const { type, $refs, ...atomRest } = rest;
-            return { ...atomRest, label: atomRest.label || 'R#' };
-          }
+        // Keep the label so the atom still displays as R#.
+        if (rest.type === 'rg-label' && !hasRGroupNumber(rest)) {
+          // eslint-disable-next-line no-unused-vars
+          const { type, $refs, ...atomRest } = rest;
+          return { ...atomRest, label: atomRest.label || 'R#' };
         }
         return rest;
       });
@@ -241,12 +231,9 @@ const stripAutoEnhancedStereo = (ketJson) => {
   return result;
 };
 
-// Unconditionally convert every rg-label atom to a plain label atom.
-// Ketcher stores R# atoms as rg-label internally and always creates a matching
-// definition node — so the hasDefinition guard in stripAutoEnhancedStereo never
-// fires for them. This function is called on every getKet() result so that
-// latestData and anything downstream (setMolecule, generateImage) never receive
-// the rg-label type that Indigo's KET loader rejects.
+// Convert every rg-label atom without a group number to a plain label atom (see hasRGroupNumber).
+// Called on every getKet() result, so latestData and anything downstream (setMolecule,
+// generateImage) never receive an rg-label that Indigo's KET loader rejects.
 const sanitizeRgLabelAtoms = (ketJson) => {
   if (!ketJson || typeof ketJson !== 'object') return ketJson;
   const result = { ...ketJson };
@@ -254,11 +241,11 @@ const sanitizeRgLabelAtoms = (ketJson) => {
     if (key === 'root') continue;
     const mol = result[key];
     if (!mol?.atoms) continue;
-    if (!mol.atoms.some((a) => a.type === 'rg-label')) continue;
+    if (!mol.atoms.some((a) => a.type === 'rg-label' && !hasRGroupNumber(a))) continue;
     result[key] = {
       ...mol,
       atoms: mol.atoms.map((atom) => {
-        if (atom.type !== 'rg-label') return atom;
+        if (atom.type !== 'rg-label' || hasRGroupNumber(atom)) return atom;
         // eslint-disable-next-line no-unused-vars
         const { type, $refs, ...rest } = atom;
         return { ...rest, label: rest.label || 'R#' };
@@ -398,10 +385,15 @@ const getTemplateType = (polymerValue) => {
   return { type: binaryTemplates, size: templateSplits[1] || '1-1' };
 };
 
-// Parse polymer entry as atomIndex/templateId/size when present (e.g. "2/10/1.00-1.00").
+// Parse polymer entry as atomIndex/templateId/size when present (e.g. "2/10/1.00-1.00"), or as
+// atomIndex + "s" + /size for the surface (e.g. "1s/1.00-2.00", as a Ketcher save writes it).
 // Returns { atomIndex, type, size } or null when format is legacy (e.g. "0", "0s", "3/95/1.00-1.00" without leading index).
 const parsePolymerEntryByAtomIndex = (polymerValue) => {
   const trimmed = (polymerValue || '').trim();
+  const surface = /^(\d+)s\/(\S+)$/.exec(trimmed);
+  if (surface) {
+    return { atomIndex: parseInt(surface[1], 10), type: String(KET_TAGS.templateSurface), size: surface[2] };
+  }
   if (!trimmed || trimmed.includes('s')) return null;
   const parts = trimmed.split('/');
   if (parts.length < 3) return null;

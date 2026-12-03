@@ -56,4 +56,54 @@ RSpec.describe Chemotion::SurfaceTemplates do
       expect(described_class.size(95)).to eq([1.0, 1.0])
     end
   end
+
+  # A template is drawn at about 50-100 px, and every picture with the shape embeds its photos, so the template
+  # files keep their photos small (the editor's scripts/compact-shapes.ts made them so).
+  it 'embeds no photo larger than 500 px in any template picture' do
+    too_large = Rails.public_path.glob('polymerShapes/**/*.svg').flat_map do |path|
+      path.read.scan(%r{data:image/png;base64,((?:[A-Za-z0-9+/=\s]|&#1[03];)+)}).map do |(text)|
+        width, height = Base64.decode64(text.gsub(/&#1[03];|\s/, ''))[16, 8].unpack('NN')
+        "#{path.basename} #{width}x#{height}" if [width, height].max > 500
+      end
+    end
+    expect(too_large.compact).to eq([])
+  end
+
+  describe 'template proportions' do
+    def root_tag(template_id)
+      described_class.picture_path(template_id).read[/<svg\b[^>]*>/m]
+    end
+
+    def attribute(tag, name)
+      tag[/\s#{name}="([^"]+)"/, 1]
+    end
+
+    def picture_ratio(tag)
+      _x, _y, width, height = attribute(tag, 'viewBox').split(/[\s,]+/).map(&:to_f)
+      width / height
+    end
+
+    # A file whose width and height do not match its viewBox is drawn with empty bands in Chromium and stretched
+    # in Firefox, so the shape looks different in the two browsers.
+    it 'draws every template across its whole box' do
+      off = described_class.ids.reject do |id|
+        tag = root_tag(id)
+        next true if tag.include?('preserveAspectRatio="none"')
+
+        ratio = Float(attribute(tag, 'width')) / Float(attribute(tag, 'height'))
+        ((picture_ratio(tag) - ratio) / ratio).abs < 0.01
+      end
+      expect(off.map { |id| described_class.picture_path(id).basename.to_s }).to eq([])
+    end
+
+    # Semantic templates are pictures: a new shape gets a box with the picture's own proportions.
+    it "gives every semantic template a box with its picture's proportions" do
+      off = described_class.ids.select { |id| described_class.templates[id][:category] == 'semantic' }.reject do |id|
+        height, width = described_class.size(id)
+        picture = picture_ratio(root_tag(id))
+        (((width / height) - picture) / picture).abs <= 0.05
+      end
+      expect(off.map { |id| "#{id} #{described_class.size(id).reverse.join('x')}" }).to eq([])
+    end
+  end
 end

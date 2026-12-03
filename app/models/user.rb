@@ -320,7 +320,7 @@ class User < ApplicationRecord
   def increment_counter(key)
     return if counters[key].blank? && !key.in?(COUNTER_KEYS)
 
-    counters[key] = counters[key].to_i.next
+    counters[key] = counters[key].to_i.next.to_s
     save!
     counters[key]
   end

@@ -8,9 +8,9 @@ module Chemotion
 
     def read
       read_rows
-      index = @atom_rows.each_with_index.to_h { |row, i| [row.split[0], i] }
+      @atom_index = @atom_rows.each_with_index.to_h { |row, i| [row.split[0], i] }
       @atoms = @atom_rows.map { |row| read_atom(row) }
-      @bonds = @bond_rows.map { |row| read_bond(row, index) }
+      @bonds = @bond_rows.map { |row| read_bond(row, @atom_index) }
       @rgroups = @atom_rows.each_index.select { |i| @atom_rows[i].include?('RGROUPS=') }
     end
 
@@ -62,6 +62,19 @@ module Chemotion
 
     def sgroup_types
       sgroup_rows.map { |row| row.split[1] }
+    end
+
+    # @return [Array<Integer>] the atoms of each MUL group that are not its parent atoms
+    def repeated_unit_copies
+      sgroup_rows.select { |row| row.split[1] == 'MUL' }.flat_map do |row|
+        atom_list(row, 'ATOMS') - atom_list(row, 'PATOMS')
+      end
+    end
+
+    # @return [Array<Integer>] 0-based atoms of a list such as ATOMS=(2 4 7); its first number is the count
+    def atom_list(row, name)
+      ids = row[/(?:\A|\s)#{name}=\(([^)]*)\)/, 1].to_s.split.drop(1)
+      ids.map { |id| @atom_index[id] || raise(Error, 'S-group of a missing atom') }
     end
 
     def sgroup_rows

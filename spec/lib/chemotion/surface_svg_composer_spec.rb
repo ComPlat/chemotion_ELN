@@ -167,8 +167,8 @@ RSpec.describe Chemotion::SurfaceSvgComposer do
       svg.xpath('//path[@fill="#ffffff"]')
     end
 
-    %w[sgroup_sru sgroup_dat sgroup_gen sgroup_mul sgroup_sup sgroup_sup_expanded sgroup_sru_v3000
-       sgroup_sup_v3000].each do |fixture_name|
+    %w[sgroup_sru sgroup_dat sgroup_gen sgroup_mul sgroup_mul_ketcher sgroup_mul_ketcher_v3000 sgroup_sup
+       sgroup_sup_expanded sgroup_sru_v3000 sgroup_sup_v3000].each do |fixture_name|
       context "with #{fixture_name}" do
         let(:name) { fixture_name }
 

@@ -53,6 +53,22 @@ module Chemotion
       @properties.grep(/\AM  STY/).flat_map { |line| line[9..].to_s.split.each_slice(2).map(&:last) }
     end
 
+    # @return [Array<Integer>] the atoms of each MUL group that are not its parent atoms
+    def repeated_unit_copies
+      groups = @properties.grep(/\AM  STY/).flat_map do |line|
+        line[9..].to_s.split.each_slice(2).filter_map { |number, type| integer(number) if type == 'MUL' }
+      end
+      groups.flat_map { |group| sgroup_atoms('SAL', group) - sgroup_atoms('SPA', group) }
+    end
+
+    # @return [Array<Integer>] 0-based atoms of the SAL or SPA lines of one S-group
+    def sgroup_atoms(tag, group)
+      @properties.grep(/\AM  #{tag}/).flat_map do |line|
+        number, _count, *atoms = line[6..].to_s.split.map { |text| integer(text) }
+        number == group ? atoms.map { |atom| atom - 1 } : []
+      end
+    end
+
     # A collapsed superatom is drawn as its label alone, without the atoms that shapes can be bonded to. So
     # Indigo is asked to show every superatom expanded; the molfile itself is not changed.
     def expanded_superatoms

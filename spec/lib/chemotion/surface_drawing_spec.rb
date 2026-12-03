@@ -176,6 +176,33 @@ RSpec.describe Chemotion::SurfaceDrawing do
         .to refused(/length/)
     end
 
+    context 'with a repeated unit (MUL) as Ketcher saves it, its copy on top of the unit' do
+      let(:mul_atoms) { [[0, 0, 'C'], [1, 0, 'O'], [2, 0, 'R#'], [1, 0, 'O']] }
+      let(:mul_bonds) { [[1, 2, 1], [2, 4, 1], [4, 3, 1]] }
+      let(:mul_props) { ['M  STY  1   1 MUL', 'M  SAL   1  2   2   4', 'M  SPA   1  1   2', 'M  SMT   1 2'] }
+
+      it 'accepts the bond without a length between the unit and its copy, which Indigo does not draw' do
+        result = drawing(mul_atoms, mul_bonds, props: mul_props, data: polymers('2/95/1-1'))
+        expect(shape_list(result)).to eq([[2, 95, 1.0, 1.0]])
+      end
+
+      it 'accepts it in a V3000 file' do
+        molfile = ['', '', '', '  0  0  0     0  0            999 V3000', 'M  V30 BEGIN CTAB',
+                   'M  V30 COUNTS 4 3 1 0 0', 'M  V30 BEGIN ATOM', 'M  V30 1 C 0 0 0 0', 'M  V30 2 O 1 0 0 0',
+                   'M  V30 3 R# 2 0 0 0', 'M  V30 4 O 1 0 0 0', 'M  V30 END ATOM', 'M  V30 BEGIN BOND',
+                   'M  V30 1 1 1 2', 'M  V30 2 1 2 4', 'M  V30 3 1 4 3', 'M  V30 END BOND', 'M  V30 BEGIN SGROUP',
+                   'M  V30 1 MUL 0 ATOMS=(2 2 4) XBONDS=(2 1 3) PATOMS=(1 2) MULT=2', 'M  V30 END SGROUP',
+                   'M  V30 END CTAB', 'M  END', *polymers('2/95/1-1'), '$$$$'].join("\n")
+        expect(shape_list(described_class.new(molfile))).to eq([[2, 95, 1.0, 1.0]])
+      end
+
+      it 'still refuses a bond without a length between atoms that are not copies' do
+        atoms = mul_atoms + [[0, 0, 'N']]
+        expect { drawing(atoms, [*mul_bonds, [1, 5, 1]], props: mul_props, data: polymers('2/95/1-1')) }
+          .to refused(/length/)
+      end
+    end
+
     it 'uses the text of a label whose runs are null' do
       result = drawing([[0, 0, 'R#']], data: block({ label: { text: 'plain', runs: nil, dx: 1, dy: 0 } }))
       expect(result.shapes.first.label.runs).to eq([{ text: 'plain' }])
