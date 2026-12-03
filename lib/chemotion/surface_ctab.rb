@@ -104,8 +104,17 @@ module Chemotion
 
     def check_bonds
       raise Error, 'bond to a missing atom' unless bonds.flat_map { |b| [b.from, b.to] }.all? { |i| atom?(i) }
+
       # Indigo moves the atoms of a drawing that has such a bond.
-      raise Error, 'bond without a length' if bond_lengths.any?(&:zero?)
+      raise Error, 'bond without a length' if bond_lengths.values_at(*drawn_bonds).any?(&:zero?)
+    end
+
+    # Ketcher saves each copy of a repeated unit (MUL) on top of the unit itself. Indigo does not draw the
+    # copies and moves nothing for them.
+    # @return [Array<Integer>] the bonds that touch no such copy
+    def drawn_bonds
+      copies = repeated_unit_copies.to_set
+      bonds.each_index.reject { |i| copies.include?(bonds[i].from) || copies.include?(bonds[i].to) }
     end
 
     def bond_lengths

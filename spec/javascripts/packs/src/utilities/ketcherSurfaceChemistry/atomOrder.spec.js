@@ -167,3 +167,40 @@ describe('atomOrder — matchKetAtomOrder', () => {
     });
   });
 });
+
+// Ketcher keeps a MUL group collapsed: the copies of the repeat unit (the group's atoms that are not its
+// parent atoms) are not ket atoms, so every atom after them moves up in the ket file.
+describe('atomOrder — matchKetAtomOrder with a MUL group', () => {
+  // N - C - C(copy) - C - R#; MUL x2 on atoms 2 and 3 with atom 2 as the repeat unit; the shape is atom 5.
+  const atoms = [['N', 0, 0], ['C', 1, 0], ['C', 1.5, 0.866], ['C', 2.5, 0.866], ['R#', 3.5, 0.866]];
+  const bonds = [[1, 2], [2, 3], [3, 4], [4, 5]];
+  const withProps = (molfile, props) => molfile.replace('M  END', [...props, 'M  END'].join('\n'));
+  const MUL = ['M  STY  1   1 MUL', 'M  SLB  1   1   1', 'M  SAL   1  2   2   3', 'M  SPA   1  1   2', 'M  SMT   1 2'];
+  const ket = () => ketOf([atoms[0], atoms[1], atoms[3], atoms[4]]);
+
+  it('moves a V2000 entry past the copy atoms', () => {
+    const { polymerTag } = matchKetAtomOrder(withProps(v2000(atoms, bonds), MUL), ket(), '4/95/1.00-1.00', []);
+    assert.strictEqual(polymerTag, '3/95/1.00-1.00');
+  });
+
+  it('moves a V3000 entry past the copy atoms', () => {
+    const molfile = v3000(atoms, bonds).replace('M  V30 END CTAB', [
+      'M  V30 BEGIN SGROUP', 'M  V30 1 MUL 1 ATOMS=(2 11 12) PATOMS=(1 11) MULT=2', 'M  V30 END SGROUP', 'M  V30 END CTAB',
+    ].join('\n'));
+    const { polymerTag } = matchKetAtomOrder(molfile, ket(), '4/95/1.00-1.00', []);
+    assert.strictEqual(polymerTag, '3/95/1.00-1.00');
+  });
+
+  it('keeps an entry before the copy atoms', () => {
+    const first = [['R#', -1, 0], ...atoms.slice(0, 4)];
+    const molfile = withProps(v2000(first, [[1, 2], [2, 3], [3, 4], [4, 5]]),
+      ['M  STY  1   1 MUL', 'M  SAL   1  2   3   4', 'M  SPA   1  1   3', 'M  SMT   1 2']);
+    const { polymerTag } = matchKetAtomOrder(molfile, ketOf([first[0], first[1], first[2], first[4]]), '0/95/1.00-1.00', []);
+    assert.strictEqual(polymerTag, '0/95/1.00-1.00');
+  });
+
+  it('leaves the list alone when the ket file still has the copy atoms', () => {
+    const { polymerTag } = matchKetAtomOrder(withProps(v2000(atoms, bonds), MUL), ketOf(atoms), '4/95/1.00-1.00', []);
+    assert.strictEqual(polymerTag, '4/95/1.00-1.00');
+  });
+});

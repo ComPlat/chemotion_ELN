@@ -9,11 +9,19 @@ const parseV2000 = (lines, countsIndex) => {
   const atomCount = Number(lines[countsIndex].slice(0, 3));
   const bondCount = Number(lines[countsIndex].slice(3, 6));
   const firstBond = countsIndex + 1 + atomCount;
+  // S-group lines: M  STY holds (id, type) pairs; M  SAL and M  SPA hold an id, a count and atom numbers.
+  const fields = (tag) => lines.filter((line) => line.startsWith(`M  ${tag}`))
+    .map((line) => line.trim().split(/\s+/).slice(2));
+  const mulIds = fields('STY').flatMap(([, ...pairs]) => pairs.filter((_, i) => i % 2 === 0)
+    .filter((_, i) => pairs[(2 * i) + 1] === 'MUL'));
+  const atomsOf = (tag, id) => fields(tag).filter(([sgroup]) => sgroup === id)
+    .flatMap(([, , ...numbers]) => numbers.map((n) => Number(n) - 1));
   return {
     atoms: lines.slice(countsIndex + 1, firstBond)
       .map((line) => [Number(line.slice(0, 10)), Number(line.slice(10, 20))]),
     bonds: lines.slice(firstBond, firstBond + bondCount)
       .map((line) => [Number(line.slice(0, 3)) - 1, Number(line.slice(3, 6)) - 1]),
+    mulGroups: mulIds.map((id) => ({ atoms: atomsOf('SAL', id), parents: atomsOf('SPA', id) })),
   };
 };
 
@@ -33,9 +41,15 @@ const parseV3000 = (lines) => {
   };
   const atomRows = section('ATOM');
   const indexById = new Map(atomRows.map((row, index) => [row[0], index]));
+  const list = (row, name) => {
+    const match = new RegExp(`(?:^| )${name}=\\(\\d+((?: \\d+)*)\\)`).exec(row.join(' '));
+    return match ? match[1].trim().split(' ').map((id) => indexById.get(id)) : [];
+  };
   return {
     atoms: atomRows.map((row) => [Number(row[2]), Number(row[3])]),
     bonds: section('BOND').map((row) => [indexById.get(row[2]), indexById.get(row[3])]),
+    mulGroups: section('SGROUP').filter((row) => row[1] === 'MUL')
+      .map((row) => ({ atoms: list(row, 'ATOMS'), parents: list(row, 'PATOMS') })),
   };
 };
 
@@ -44,11 +58,45 @@ const parseMolfile = (molfile) => {
   const countsIndex = lines.findIndex((line) => COUNTS_LINE.test(line));
   if (countsIndex < 0) return null;
   const isV3000 = COUNTS_LINE.exec(lines[countsIndex])[1] === '3';
-  const { atoms, bonds } = isV3000 ? parseV3000(lines) : parseV2000(lines, countsIndex);
+  const { atoms, bonds, mulGroups } = isV3000 ? parseV3000(lines) : parseV2000(lines, countsIndex);
+  const isAtom = (index) => Number.isInteger(index) && index >= 0 && index < atoms.length;
   const isValid = atoms.length > 0
     && atoms.every((position) => position.every(Number.isFinite))
-    && bonds.every((bond) => bond.every((index) => index >= 0 && index < atoms.length));
-  return isValid ? { atoms, bonds } : null;
+    && bonds.every((bond) => bond.every(isAtom))
+    && mulGroups.every((group) => [...group.atoms, ...group.parents].every(isAtom) && group.parents.length > 0);
+  return isValid ? { atoms, bonds, mulGroups } : null;
+};
+
+/**
+ * Ketcher keeps a MUL group collapsed: only its parent atoms (the repeat unit) are ket atoms, not their copies.
+ * Returns the structure without the copies (a bond to a copy goes to the group's first parent atom instead,
+ * which keeps the atoms connected as in ket) and the new index of every remaining atom, or null without copies.
+ */
+const withoutMulCopies = ({ atoms, bonds, mulGroups }) => {
+  const parentOf = new Map(mulGroups.flatMap(({ atoms: members, parents }) => members
+    .filter((index) => !parents.includes(index)).map((index) => [index, parents[0]])));
+  if (parentOf.size === 0) return null;
+  const kept = atoms.map((_, index) => index).filter((index) => !parentOf.has(index));
+  const newIndex = new Map(kept.map((index, position) => [index, position]));
+  const at = (index) => newIndex.get(parentOf.has(index) ? parentOf.get(index) : index);
+  return {
+    structure: {
+      atoms: kept.map((index) => atoms[index]),
+      bonds: bonds.map(([from, to]) => [at(from), at(to)]).filter(([from, to]) => from !== to),
+    },
+    newIndex,
+  };
+};
+
+// PolymersList entries named by atom number, renumbered with newIndex; null when one names a copy atom.
+const renumberEntries = (polymerTag, newIndex) => {
+  const entries = polymerTag.trim().split(/\s+/).map((entry) => {
+    const named = /^\d+(?=s|\/|$)/.exec(entry);
+    if (!named) return entry;
+    const index = newIndex.get(parseInt(named[0], 10));
+    return index === undefined ? null : entry.replace(/^\d+/, index);
+  });
+  return entries.includes(null) ? null : entries.join(' ');
 };
 
 // Molfile atom indices in the order Indigo writes them to ket: one molecule per group of connected
@@ -102,6 +150,7 @@ const findEntryAtoms = (entries, ket) => {
  * Indigo groups connected atoms when it converts a molfile to ket, so atoms can end up at another
  * position than in the molfile. PolymersList entries and text node aliases count atoms and shapes
  * in molfile order; this moves them to the ket order.
+ * Copies of a MUL group's repeat unit are not ket atoms (see withoutMulCopies), so the atoms after them move up.
  * Returns the input unchanged when both orders are the same, or when the atom positions show that
  * the ket file is not ordered as expected.
  *
@@ -113,11 +162,17 @@ const findEntryAtoms = (entries, ket) => {
  */
 const matchKetAtomOrder = (molfile, ket, polymerTag, textNodes) => {
   const unchanged = { polymerTag, textNodes };
-  const structure = polymerTag ? parseMolfile(molfile) : null;
-  if (!structure) return unchanged;
+  const parsed = polymerTag ? parseMolfile(molfile) : null;
+  if (!parsed) return unchanged;
+
+  // Without MUL copies the ket atoms are the molfile atoms; with them, the list is first renumbered to match.
+  const collapsed = withoutMulCopies(parsed);
+  const structure = collapsed ? collapsed.structure : parsed;
+  const listTag = collapsed ? renumberEntries(polymerTag, collapsed.newIndex) : polymerTag;
+  if (!listTag) return unchanged;
 
   const order = groupConnectedAtoms(structure);
-  if (order.every((atomIndex, position) => atomIndex === position)) return unchanged;
+  if (!collapsed && order.every((atomIndex, position) => atomIndex === position)) return unchanged;
 
   const ketAtoms = ketAtomsOf(ket);
   const isExpectedOrder = ketAtoms.length === order.length && order.every((atomIndex, position) => (
@@ -127,7 +182,7 @@ const matchKetAtomOrder = (molfile, ket, polymerTag, textNodes) => {
   ));
   if (!isExpectedOrder) return unchanged;
 
-  const entries = polymerTag.trim().split(/\s+/);
+  const entries = listTag.trim().split(/\s+/);
   const shapeAtoms = order.filter((_, position) => isShapeAtom(ketAtoms[position])).sort((a, b) => a - b);
   const atomsOfEntries = entryAtoms(entries, shapeAtoms);
   if (!atomsOfEntries) return unchanged;
