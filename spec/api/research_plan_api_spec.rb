@@ -758,6 +758,85 @@ describe Chemotion::ResearchPlanAPI do
       end
     end
 
+    describe 'POST /api/v1/research_plans/svg' do
+      let(:picture_dir) { Rails.public_path.join('images/research_plans') }
+      let(:pictures) { -> { Dir.glob(picture_dir.join('*.svg')) } }
+      let(:svg) do
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' \
+          '<path d="M 10 10 L 90 90" stroke="black"/></svg>'
+      end
+
+      let!(:existing_pictures) do
+        FileUtils.mkdir_p(picture_dir)
+        pictures.call
+      end
+
+      after { FileUtils.rm_f(pictures.call - existing_pictures) }
+
+      ['', "  \n"].each do |empty|
+        it "refuses #{empty.inspect} and writes no file" do
+          before_files = pictures.call
+
+          post '/api/v1/research_plans/svg', params: { svg_file: empty, is_chemdraw: false }, as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(pictures.call).to match_array(before_files)
+        end
+      end
+
+      it 'stores a picture with content' do
+        post '/api/v1/research_plans/svg', params: { svg_file: svg, is_chemdraw: false }, as: :json
+
+        expect(response).to have_http_status(:created)
+        name = JSON.parse(response.body)['svg_path']
+        expect(File.size(picture_dir.join(name))).to be > 22
+      end
+
+      context 'with the drawing\'s molfile' do
+        let(:shapes) { Rails.root.join('spec/fixtures/surface_chemistry/pure.mol').read }
+        let(:composed) do
+          '<svg xmlns="http://www.w3.org/2000/svg" data-surface-key="k" width="10" height="10"><rect/></svg>'
+        end
+        let(:stored) { -> { picture_dir.join(JSON.parse(response.body)['svg_path']).read } }
+
+        before { allow(Chemotion::SurfaceSvgComposer).to receive(:render).and_return(composed) }
+
+        it 'stores the server picture for a drawing with shapes', :aggregate_failures do
+          post '/api/v1/research_plans/svg', params: { svg_file: svg, is_chemdraw: false, sdf_file: shapes }, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(stored.call).to eq(composed)
+          expect(Chemotion::SurfaceSvgComposer).to have_received(:render).with(shapes)
+        end
+
+        it 'stores the editor picture when the server cannot draw the shapes', :aggregate_failures do
+          allow(Chemotion::SurfaceSvgComposer).to receive(:render).and_return(nil)
+
+          post '/api/v1/research_plans/svg', params: { svg_file: svg, is_chemdraw: false, sdf_file: shapes }, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(stored.call).to include('M 10 10 L 90 90')
+        end
+
+        it 'keeps the editor picture for a drawing without shapes', :aggregate_failures do
+          plain = "#{build(:molfile, type: :cubane)}\n> <PolymersList>\n\n$$$$\n"
+
+          post '/api/v1/research_plans/svg', params: { svg_file: svg, is_chemdraw: false, sdf_file: plain }, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(stored.call).to include('M 10 10 L 90 90')
+          expect(Chemotion::SurfaceSvgComposer).not_to have_received(:render)
+        end
+
+        it 'keeps the editor picture when no molfile is sent', :aggregate_failures do
+          post '/api/v1/research_plans/svg', params: { svg_file: svg, is_chemdraw: false }, as: :json
+
+          expect(stored.call).to include('M 10 10 L 90 90')
+          expect(Chemotion::SurfaceSvgComposer).not_to have_received(:render)
+        end
+      end
+    end
+
     describe 'GET /api/v1/research_plans/linked' do
       let!(:c) { create(:collection, label: 'C1', user: user) }
       let!(:research_plan) { create(:research_plan, :with_linked) }

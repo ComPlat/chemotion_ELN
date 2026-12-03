@@ -250,15 +250,25 @@ module Chemotion
       params do
         requires :svg_file, type: String, desc: 'SVG raw file'
         requires :is_chemdraw, type: Boolean, desc: 'is chemdraw file?'
+        optional :sdf_file, type: String, desc: 'Molfile of the drawing'
       end
       post :svg do
-        svg = params[:svg_file]
-        processor = if params[:is_chemdraw]
-                      Chemotion::ChemdrawSvgProcessor.new(svg)
-                    else
-                      KetcherService::SVGProcessor.new(svg)
-                    end
-        svg = processor.centered_and_scaled_svg
+        # A drawing with shapes gets the server's picture, as samples do. It is already final.
+        sdf = params[:sdf_file]
+        svg = Chemotion::SurfaceSvgComposer.render(sdf) if Chemotion::MolfilePolymerSupport.has_polymer_content?(sdf)
+
+        if svg.nil?
+          svg = params[:svg_file]
+          # An empty picture would be stored as an empty file and replace the field's picture.
+          error!('422 Unprocessable Entity: empty SVG', 422) if svg.strip.empty?
+
+          processor = if params[:is_chemdraw]
+                        Chemotion::ChemdrawSvgProcessor.new(svg)
+                      else
+                        KetcherService::SVGProcessor.new(svg)
+                      end
+          svg = processor.centered_and_scaled_svg
+        end
         digest = Digest::SHA256.hexdigest svg
         digest = Digest::SHA256.hexdigest digest
         svg_file_name = "#{digest}.svg"

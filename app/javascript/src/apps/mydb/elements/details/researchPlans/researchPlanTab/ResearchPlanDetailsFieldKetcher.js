@@ -38,6 +38,16 @@ export default class ResearchPlanDetailsFieldKetcher extends Component {
   handleStructureEditorSave(sdf_file, svg_file, config = null) {
     const { field, onChange } = this.state;
 
+    // An editor may return no picture (e.g. for a drawing it keeps unchanged without
+    // rendering it): keep the previous picture instead of storing an empty one.
+    if (!svg_file || !svg_file.trim()) {
+      field.value = { sdf_file, svg_file: field.value.svg_file };
+      this.setState({ field, loadingMolecule: false });
+      onChange(field.value, field.id);
+      this.hideStructureEditor();
+      return;
+    }
+
     field.value = {
       sdf_file,
       svg_file
@@ -49,7 +59,7 @@ export default class ResearchPlanDetailsFieldKetcher extends Component {
 
     const isChemdraw = !!smiles;
 
-    ResearchPlansFetcher.updateSVGFile(svg_file, isChemdraw).then((json) => {
+    ResearchPlansFetcher.updateSVGFile(svg_file, isChemdraw, sdf_file).then((json) => {
       field.value.svg_file = json.svg_path;
       this.setState({
         field,
