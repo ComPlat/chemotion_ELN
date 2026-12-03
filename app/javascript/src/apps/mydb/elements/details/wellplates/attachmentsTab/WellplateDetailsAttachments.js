@@ -205,10 +205,8 @@ export class WellplateDetailsAttachments extends Component {
 
   renderTemplateDownload() {
     const { wellplate } = this.props;
-    // The template is built server-side from the stored wells, so a wellplate that is not saved
-    // yet has nothing to build it from. A saved one always matches the screen: its only input,
-    // the well positions, changes solely through a resize, which is persisted immediately.
-    const disabled = wellplate.isNew;
+    // The template is built server-side from the stored wellplate, so unsaved changes would not be in it.
+    const disabled = wellplate.isPendingToSave;
     const templateButton = (
       <Button
         variant="light"
@@ -382,7 +380,7 @@ WellplateDetailsAttachments.propTypes = {
       PropTypes.number
     ]).isRequired,
     changed: PropTypes.bool,
-    isNew: PropTypes.bool,
+    isPendingToSave: PropTypes.bool,
     attachments: PropTypes.arrayOf(
       PropTypes.shape({
         id: PropTypes.oneOfType([
