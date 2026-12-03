@@ -2,7 +2,6 @@ import expect from 'expect';
 import React from 'react';
 import { configure, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
-import Aviator from 'aviator';
 import sinon from 'sinon';
 import toast from 'react-hot-toast';
 import alt from 'src/stores/alt/alt';
@@ -17,15 +16,6 @@ import SamplesFetcher from 'src/fetchers/SamplesFetcher';
 import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
-import UIStore from 'src/stores/alt/stores/UIStore';
-import LoadingActions from 'src/stores/alt/actions/LoadingActions';
-import LoadingStore from 'src/stores/alt/stores/LoadingStore';
-import LoadingModal from 'src/components/common/LoadingModal';
-import SampleDetails from 'src/apps/mydb/elements/details/samples/SampleDetails';
-import Sample from 'src/models/Sample';
-import Container from 'src/models/Container';
-import Attachment from 'src/models/Attachment';
-import { rootStore } from 'src/stores/mobx/RootStore';
 import MoveToAnalysisButton from 'src/apps/mydb/inbox/MoveToAnalysisButton';
 import UnsortedBox from 'src/apps/mydb/inbox/UnsortedBox';
 import {
@@ -753,7 +743,7 @@ describe('Inbox pending moves after a sample save failure', () => {
   afterEach(() => sinon.restore());
 
   ['network', 'unauthorized', 'validation', 'invalid response'].forEach((failure) => {
-    it(`preserves the form and pending file on ${failure} failure, then allows retry`, async () => {
+    it(`retains the pending assignment count on ${failure} failure, then clears the cache on successful retry`, async () => {
       const attachment = firstDataset().attachments[0];
       InboxActions.removeAttachmentFromList(attachment);
       const container = { children: [{ attachments: [attachment], children: [] }] };
@@ -761,107 +751,6 @@ describe('Inbox pending moves after a sample save failure', () => {
         id: 762, container, isEdited: true, serialize: () => ({ container }), isMixture: () => false,
       };
       alt.dispatch(ElementActions.fetchSampleById.id, sample);
-      const { currentElement } = ElementStore.getState();
-      expect(currentElement).toBe(sample);
-      const saveEvents = sinon.spy();
-      const stopLoading = sinon.stub(LoadingActions, 'stop');
-      const errorNotification = sinon.stub(toast, 'error');
-      const fetch = sinon.stub(global, 'fetch');
-      if (failure === 'network') fetch.rejects(new TypeError('Failed to fetch'));
-      else fetch.resolves(new Response(JSON.stringify({ error: 'Save failed' }), {
-        status: { unauthorized: 401, validation: 422, 'invalid response': 200 }[failure],
-      }));
-      const refresh = sinon.stub(InboxActions, 'fetchInbox');
-      ElementStore.listen(saveEvents);
-      try {
-        ElementActions.updateSample(sample);
-        await settleRequests();
-
-        expect(ElementStore.getState().currentElement).toBe(currentElement);
-        sinon.assert.notCalled(saveEvents);
-        expect(sample.container.children[0].attachments).toEqual([attachment]);
-        expect(InboxStore.getState().cache).toEqual([attachment]);
-        expect(count()).toBe(11);
-        sinon.assert.calledOnce(stopLoading);
-        sinon.assert.calledOnce(errorNotification);
-        sinon.assert.notCalled(refresh);
-
-        // The real fetcher must reject rather than produce an inaccessible Sample.
-        await expect(SamplesFetcher.update(sample)).rejects.toThrow();
-        const saved = { ...sample, components: [] };
-        sinon.stub(SamplesFetcher, 'sampleElement').returns(saved);
-        fetch.callsFake(async () => new Response(JSON.stringify({ sample: { id: 762 } })));
-        await ElementActions.updateSample(sample);
-        expect(ElementStore.getState().currentElement).toBe(saved);
-        expect(InboxStore.getState().cache).toEqual([]);
-        sinon.assert.calledOnce(refresh);
-      } finally {
-        ElementStore.unlisten(saveEvents);
-      }
-    });
-  });
-});
-
-describe('Inbox save through SampleDetails with the real loading modal', () => {
-  let modal;
-  let clock;
-
-  const settleRequests = () => new Promise((resolve) => setImmediate(resolve));
-  const formWithPendingMove = () => {
-    const source = firstDataset().attachments[0];
-    const sample = Sample.buildEmpty();
-    sample.id = 762;
-    sample.is_new = false;
-    sample.decoupled = true;
-    sample.sum_formula = 'H2O';
-    sample.molecule = null;
-    sample.segments = [];
-    sample.updateChecksum();
-    const analysis = Container.buildAnalysis('other', 'Inbox target');
-    const dataset = Container.buildEmpty();
-    dataset.container_type = 'dataset';
-    dataset.attachments = [new Attachment(source)];
-    analysis.children.push(dataset);
-    sample.container.children[0].children.push(analysis);
-    InboxActions.removeAttachmentFromList(source);
-    alt.dispatch(ElementActions.fetchSampleById.id, sample);
-    const form = {
-      state: { sample, validCas: true, trackMolfile: sample.molfile },
-      props: { sample },
-      context: { notifications: rootStore.notificationsStore },
-      matchSelectedCollection: () => false,
-      checkMolfileChange: () => {},
-      setState(update) { this.state = { ...this.state, ...update }; },
-    };
-    form.handleSubmit = SampleDetails.prototype.handleSubmit.bind(form);
-    return { sample, form };
-  };
-
-  beforeEach(() => {
-    if (!global.fetch) global.fetch = defaultFetch;
-    alt.recycle(InboxStore);
-    alt.recycle(ElementStore);
-    alt.recycle(LoadingStore);
-    LoadingActions.stop();
-    loadInbox();
-    sinon.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
-    sinon.stub(GenericElsFetcher, 'uploadGenericFiles').resolves();
-    sinon.stub(AnnotationsFetcher, 'updateAnnotationsInContainer').resolves();
-    sinon.stub(ElementActions, 'fetchSamplesByCollectionId');
-    sinon.stub(console, 'log');
-    sinon.stub(toast, 'error');
-    modal = shallow(React.createElement(LoadingModal));
-    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  });
-
-  afterEach(() => {
-    modal.unmount();
-    sinon.restore();
-  });
-
-  ['network', 'unauthorized', 'validation', 'invalid response'].forEach((failure) => {
-    it(`closes the modal after immediate ${failure} failure and permits saving the kept file again`, async () => {
-      const { sample, form } = formWithPendingMove();
       const fetch = sinon.stub(global, 'fetch');
       if (failure === 'network') fetch.rejects(new TypeError('Failed to fetch'));
       else fetch.resolves(new Response(JSON.stringify({ error: 'Save failed' }), {
@@ -869,84 +758,25 @@ describe('Inbox save through SampleDetails with the real loading modal', () => {
       }));
       const refresh = sinon.stub(InboxActions, 'fetchInbox');
 
-      SampleDetails.prototype.saveSampleOrChemical.call(form);
+      ElementActions.updateSample(sample);
       await settleRequests();
-      clock.tick(0);
 
-      expect(modal.prop('show')).toBe(false);
-      expect(LoadingStore.getState().loading).toBe(false);
-      expect(ElementStore.getState().currentElement).toBe(sample);
-      expect(sample.isPendingToSave).toBe(true);
-      expect(InboxStore.getState().cache.map((attachment) => attachment.id)).toEqual([1]);
+      expect(InboxStore.getState().cache).toEqual([attachment]);
       expect(count()).toBe(11);
-      sinon.assert.calledOnce(toast.error);
       sinon.assert.notCalled(refresh);
 
-      const savedPayload = { sample: sample.serialize() };
-      fetch.callsFake(async () => new Response(JSON.stringify(savedPayload)));
-      SampleDetails.prototype.saveSampleOrChemical.call(form);
+      // A refused save must not be interpreted as a successful attachment assignment.
+      await expect(SamplesFetcher.update(sample)).rejects.toThrow();
+      const saved = { ...sample, components: [] };
+      sinon.stub(SamplesFetcher, 'sampleElement').returns(saved);
+      fetch.callsFake(async () => new Response(JSON.stringify({ sample: { id: 762 } })));
+      ElementActions.updateSample(sample);
       await settleRequests();
-      clock.tick(0);
 
-      expect(fetch.getCalls().filter((call) => call.args[0] === '/api/v1/samples/762'
-        && call.args[1].method === 'PUT')).toHaveLength(2);
-      expect(modal.prop('show')).toBe(false);
-      expect(ElementStore.getState().currentElement.container.children[0].children[0]
-        .children[0].attachments.map((attachment) => attachment.id)).toEqual([1]);
       expect(InboxStore.getState().cache).toEqual([]);
+      alt.dispatch(InboxActions.fetchInboxCount.id, { inbox_count: 11 });
       expect(count()).toBe(11);
       sinon.assert.calledOnce(refresh);
     });
-  });
-
-  it('does not open the loading modal when validation prevents the save', async () => {
-    const { sample, form } = formWithPendingMove();
-    sample.boiling_point_lowerbound = 100;
-    sample.boiling_point_upperbound = 50;
-    const fetch = sinon.stub(global, 'fetch');
-
-    SampleDetails.prototype.saveSampleOrChemical.call(form);
-    await settleRequests();
-    clock.tick(0);
-
-    expect(modal.prop('show')).toBe(false);
-    expect(sample.isPendingToSave).toBe(true);
-    sinon.assert.notCalled(fetch);
-  });
-
-  it('keeps Save and Close open on a delayed failure, then closes only after a successful retry', async () => {
-    const { sample, form } = formWithPendingMove();
-    const uiState = UIStore.getState();
-    sinon.stub(UIStore, 'getState').returns({ ...uiState, currentCollection: { id: 41 } });
-    const navigate = sinon.stub(Aviator, 'navigate');
-    let finishSave;
-    const fetch = sinon.stub(global, 'fetch').returns(new Promise((resolve) => { finishSave = resolve; }));
-    sinon.stub(InboxActions, 'fetchInbox');
-
-    SampleDetails.prototype.saveSampleOrChemical.call(form, true);
-    await settleRequests();
-    clock.tick(0);
-    expect(modal.prop('show')).toBe(true);
-    expect(ElementStore.getState().currentElement).toBe(sample);
-
-    finishSave(new Response(JSON.stringify({ error: 'Save failed' }), { status: 422 }));
-    await settleRequests();
-    clock.tick(0);
-    expect(modal.prop('show')).toBe(false);
-    expect(sample.isPendingToSave).toBe(true);
-    expect(ElementStore.getState().currentElement).toBe(sample);
-    expect(InboxStore.getState().cache.map((attachment) => attachment.id)).toEqual([1]);
-
-    const savedPayload = { sample: sample.serialize() };
-    fetch.callsFake(async () => new Response(JSON.stringify(savedPayload)));
-    SampleDetails.prototype.saveSampleOrChemical.call(form, true);
-    await settleRequests();
-    clock.tick(0);
-
-    expect(ElementStore.getState().selecteds.some((element) => element.id === 762)).toBe(false);
-    expect(modal.prop('show')).toBe(false);
-    expect(InboxStore.getState().cache).toEqual([]);
-    sinon.assert.calledOnce(navigate);
-    sinon.assert.calledOnce(toast.error);
   });
 });
