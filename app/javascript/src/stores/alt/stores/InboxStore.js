@@ -24,7 +24,6 @@ class InboxStore {
       itemsPerPage: 20,
       currentContainerPage: 1,
       currentUnsortedBoxPage: 1,
-      currentDeviceBoxPage: 1,
       dataItemsPerPage: 35,
       totalPages: null,
       activeDeviceBoxId: null,
