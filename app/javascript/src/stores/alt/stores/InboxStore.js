@@ -22,7 +22,6 @@ class InboxStore {
       inboxVisible: false,
       currentPage: 1,
       itemsPerPage: 20,
-      currentContainerPage: 1,
       currentUnsortedBoxPage: 1,
       dataItemsPerPage: 35,
       totalPages: null,
@@ -92,13 +91,10 @@ class InboxStore {
 
   handleFetchInbox(payload) {
     const {
-      itemsPerPage, currentContainerPage: previousContainerPage, activeDeviceBoxId: previousDeviceBoxId,
-      inbox: previousInbox, dataItemsPerPage,
+      itemsPerPage, activeDeviceBoxId: previousDeviceBoxId, inbox: previousInbox, dataItemsPerPage,
     } = this.state;
-    const {
-      inbox, activeDeviceBoxId = previousDeviceBoxId, currentContainerPage = previousContainerPage,
-    } = payload;
-    this.state.inbox = inbox;
+    const { inbox, activeDeviceBoxId = previousDeviceBoxId } = payload;
+    this.state.inbox = { ...inbox };
     this.state.totalPages = Math.ceil(this.state.inbox.count / itemsPerPage);
     // Background refreshes omit the selection; keep the current folder if it is still on this page.
     const deviceBoxExists = inbox.children.some((deviceBox) => deviceBox.id === activeDeviceBoxId);
@@ -107,14 +103,19 @@ class InboxStore {
     if (this.state.activeDeviceBoxId > 0) {
       const deviceBox = inbox.children.find((box) => box.id === activeDeviceBoxId);
       const lastPage = Math.max(1, Math.ceil(deviceBox.children_count / dataItemsPerPage));
-      const containerPage = Math.min(activeDeviceBoxId === previousDeviceBoxId ? currentContainerPage : 1, lastPage);
       const previousBox = (previousInbox.children || []).find((box) => box.id === activeDeviceBoxId);
-      if (previousBox?.datasetPage === containerPage) {
-        // Keep the displayed page until its refreshed contents arrive.
-        deviceBox.children = previousBox.children;
-        deviceBox.datasetPage = previousBox.datasetPage;
-      }
-      this.state.currentContainerPage = containerPage;
+      const requestedPage = payload.currentContainerPage ?? (previousBox?.datasetPage || 1);
+      const containerPage = Math.min(requestedPage, lastPage);
+      const preserveClampedPage = payload.currentContainerPage === undefined
+        && activeDeviceBoxId === previousDeviceBoxId && previousBox?.datasetPage > lastPage;
+      const preserveCachedRows = deviceBox.children_count > 0 && previousBox
+        && (previousBox.datasetPage === containerPage || preserveClampedPage);
+      // Record the requested page even when there are no cached rows to retain.
+      this.state.inbox.children = inbox.children.map((box) => (
+        box.id === activeDeviceBoxId
+          ? { ...box, children: preserveCachedRows ? previousBox.children : box.children, datasetPage: containerPage }
+          : box
+      ));
       if (this.state.inboxVisible && this.state.inboxModalVisible) {
         InboxActions.fetchInboxContainer(this.state.activeDeviceBoxId, containerPage);
       }
@@ -184,8 +185,6 @@ class InboxStore {
         inbox_count: payload.isLatestContainerRequest ? payload.inbox.inbox_count : prevState.inbox.inbox_count,
         children: updatedChildren,
       },
-      currentContainerPage: payload.containerId === prevState.activeDeviceBoxId
-        ? payload.currentContainerPage : prevState.currentContainerPage,
     }));
 
     this.sync();
@@ -254,6 +253,25 @@ class InboxStore {
     this.countAttachments();
   }
 
+  removeDeletedAttachmentsFromInbox(attachmentIds) {
+    const deletedIds = attachmentIds.filter(Boolean);
+    if (deletedIds.length === 0) return;
+
+    const { inbox } = this.state;
+    this.setState({
+      inbox: {
+        ...inbox,
+        children: (inbox.children || []).map((deviceBox) => ({
+          ...deviceBox,
+          children: (deviceBox.children || []).map((dataset) => ({
+            ...dataset,
+            attachments: dataset.attachments.filter((attachment) => !deletedIds.includes(attachment.id)),
+          })),
+        })),
+      },
+    });
+  }
+
   handleDeleteAttachment(payload) {
     if (payload?.fromUnsorted) {
       const { inbox } = this.state;
@@ -270,9 +288,12 @@ class InboxStore {
       });
       this.countAttachments();
     } else {
-      const { activeDeviceBoxId, currentContainerPage } = this.state;
-
-      InboxActions.fetchInboxContainer(activeDeviceBoxId, currentContainerPage);
+      this.removeDeletedAttachmentsFromInbox([payload?.result?.id]);
+      const { inbox, activeDeviceBoxId } = this.state;
+      const deviceBox = (inbox.children || []).find((box) => box.id === activeDeviceBoxId);
+      if (deviceBox) {
+        InboxActions.fetchInboxContainer(deviceBox.id, deviceBox.datasetPage || 1);
+      }
     }
   }
 
@@ -293,9 +314,13 @@ class InboxStore {
       });
       this.countAttachments();
     } else {
-      const { activeDeviceBoxId, currentContainerPage } = this.state;
-
-      InboxActions.fetchInboxContainer(activeDeviceBoxId, currentContainerPage);
+      const deletedIds = (payload?.result?.deleted_attachments || []).map((attachment) => attachment.id);
+      this.removeDeletedAttachmentsFromInbox(deletedIds);
+      const { inbox, activeDeviceBoxId } = this.state;
+      const deviceBox = (inbox.children || []).find((box) => box.id === activeDeviceBoxId);
+      if (deviceBox) {
+        InboxActions.fetchInboxContainer(deviceBox.id, deviceBox.datasetPage || 1);
+      }
     }
   }
 
@@ -305,7 +330,7 @@ class InboxStore {
   }
 
   handleDeleteContainer(result) {
-    const { inbox, activeDeviceBoxId, currentContainerPage } = this.state;
+    const { inbox, activeDeviceBoxId } = this.state;
 
     const parentIndex = inbox.children.findIndex((inboxItem) => inboxItem.id === result.id);
 
@@ -315,7 +340,6 @@ class InboxStore {
       this.setState({
         inbox: newInbox,
         activeDeviceBoxId: result.id === activeDeviceBoxId ? null : activeDeviceBoxId,
-        currentContainerPage: result.id === activeDeviceBoxId ? 1 : currentContainerPage,
       });
     } else {
       const updatedChildren = inbox.children.map((parent) => {
@@ -415,8 +439,6 @@ class InboxStore {
 
   setActiveDeviceBoxId(deviceBoxId) {
     this.state.activeDeviceBoxId = deviceBoxId;
-    const deviceBox = (this.state.inbox.children || []).find((box) => box.id === deviceBoxId);
-    this.state.currentContainerPage = deviceBox?.datasetPage || 1;
   }
 
   sync() {

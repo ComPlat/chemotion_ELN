@@ -9,6 +9,8 @@ import InboxActions from 'src/stores/alt/actions/InboxActions';
 import InboxStore from 'src/stores/alt/stores/InboxStore';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 
+const getDatasetPage = (deviceBox) => deviceBox.datasetPage || 1;
+
 export default class DeviceBox extends React.Component {
   constructor(props) {
     super(props);
@@ -32,7 +34,7 @@ export default class DeviceBox extends React.Component {
 
   componentDidMount() {
     const { device_box, deviceBoxVisible } = this.props;
-    const currentDeviceBoxPage = device_box.datasetPage || 1;
+    const currentDeviceBoxPage = getDatasetPage(device_box);
     if (deviceBoxVisible) {
       LoadingActions.start();
       InboxActions.fetchInboxContainer(device_box.id, currentDeviceBoxPage);
@@ -55,7 +57,7 @@ export default class DeviceBox extends React.Component {
 
   handleDeviceBoxClick(deviceBox) {
     const { visible } = this.state;
-    const currentDeviceBoxPage = deviceBox.datasetPage || 1;
+    const currentDeviceBoxPage = getDatasetPage(deviceBox);
 
     if (!visible) {
       InboxActions.setActiveDeviceBoxId(deviceBox.id);
@@ -125,7 +127,7 @@ export default class DeviceBox extends React.Component {
   }
 
   handlePrevClick = (deviceBox) => {
-    const currentDeviceBoxPage = deviceBox.datasetPage || 1;
+    const currentDeviceBoxPage = getDatasetPage(deviceBox);
     const updatedPage = currentDeviceBoxPage - 1;
     const params = {
       checkedDeviceIds: [],
@@ -137,7 +139,7 @@ export default class DeviceBox extends React.Component {
   };
 
   handleNextClick = (deviceBox) => {
-    const currentDeviceBoxPage = deviceBox.datasetPage || 1;
+    const currentDeviceBoxPage = getDatasetPage(deviceBox);
     const updatedPage = currentDeviceBoxPage + 1;
     const params = {
       checkedDeviceIds: [],
@@ -217,7 +219,7 @@ export default class DeviceBox extends React.Component {
     const {
       visible, checkedDeviceAll, checkedDeviceIds, checkedIds, dataItemsPerPage, deletingTooltip
     } = this.state;
-    const currentDeviceBoxPage = device_box.datasetPage || 1;
+    const currentDeviceBoxPage = getDatasetPage(device_box);
     const cache = InboxStore.getState().cache;
 
 
