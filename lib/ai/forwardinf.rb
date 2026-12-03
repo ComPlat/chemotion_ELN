@@ -1,293 +1,142 @@
-require 'uri'
+# frozen_string_literal: true
 
-module Ai::Forwardinf
+module Ai
+  # Client for the reaction prediction service (forward, retrosynthesis,
+  # impurity and template lookups) configured in +Rails.configuration.inference+.
+  #
+  # Public methods return the parsed JSON body of the service, decorated with
+  # structure drawings where the UI needs them. On a transport or parse failure
+  # they return +{ 'error' => ERROR_MESSAGE }+ instead of raising.
+  module Forwardinf
+    ERROR_MESSAGE = 'Prediction server not available. Please try again later.'
+    ID_PATTERN = /\A[\w-]+\z/.freeze
+    RETRO_TIMEOUT = 500
 
-  def self.addSvg(obj_arr)
-    return unless obj_arr.is_a?(Array)
+    RETRO_DEFAULTS = {
+      max_depth: 4, max_branching: 25, expansion_time: 60, max_ppg: 10, template_count: 100,
+      max_cum_prob: 0.995, filter_threshold: 0.25, return_first: 'true',
+      chemical_property_logic: 'none', max_chemprop_c: 0, max_chemprop_n: 0, max_chemprop_o: 0, max_chemprop_h: 0,
+      chemical_popularity_logic: 'none', min_chempop_reactants: 5, min_chempop_products: 5
+    }.freeze
 
-    obj_arr.each do |mol|
-      mol['svg'] = png(mol['prd_smiles'])
-    # Recursively process the children nodes
-    end
-  end
+    class InvalidIdError < ArgumentError; end
 
-  def self.addSvgData(nodes)
-    return unless nodes.is_a?(Array)
+    module_function
 
-    nodes.each do |node|
-      node['svg'] = png(node['smiles'])
-      node['buyables'] = fetchBuyables(node['smiles'])
-      node['is_buyable'] = !node['buyables']['result'].empty?
-    # Recursively process the children nodes
-      addSvgData(node['children'])
-    end
-  end
-
-  def self.fetchTask(task_id)
-    url = Rails.configuration.inference.url
-    options = { verify: false }
-    task_url = "https://#{url}/api/v2/celery/task/#{task_id}"
-    task_rsp = HTTParty.get(task_url, options)
-    json = JSON.parse(task_rsp.body)
-    if json['message'] == 'Task complete!'
-      addSvg(json['output']['predict_expand'])
-    end
-    json
-  end
-
-  def self.png(smiles)
-    url = Rails.configuration.inference.url
-    options = { verify: false }
-    encoded_smiles = URI::encode(smiles, '[]/()+-.@#=\\')
-    svg_url = "https://#{url}/api/v2/draw/?smiles=#{encoded_smiles}&transparent=True"
-    svg_rsp = HTTParty.get(svg_url, options)
-    encoded_svg = Base64.strict_encode64(svg_rsp.body) # Encode SVG data using Base64
-    encoded_svg
-  end
-
-  def self.fetchBuyables(smiles)
-    url = Rails.configuration.inference.url
-    options = { verify: false }
-    encoded_smiles = URI::encode(smiles, '[]/()+-.@#=\\')
-    buy_url = "https://#{url}/api/v2/buyables/?q=#{encoded_smiles}"
-    buyables = HTTParty.get(buy_url, options)
-    buyables
-  end
-
-  def self.fetchTemplate(template_id)
-    url = Rails.configuration.inference.url
-    options = { verify: false }
-    template_url = "https://#{url}/api/v2/template/#{template_id}"
-    template_resp = HTTParty.get(template_url, options)
-    encoded_smiles = URI.encode_www_form_component(template_resp['template']['reaction_smarts'])
-
-    
-    template_resp['template']['svg'] = png(encoded_smiles)  
-    template_resp
-  end
-
-
-  def self.products(reactant, reagent, solvent, num_res, products, flag)
-    url = Rails.configuration.inference.url
-    options = { :verify => false}
-    reac = URI.encode_www_form_component(reactant)
-    reag = reagent
-    sol = URI.encode_www_form_component(solvent)
-    numr = num_res
-    begin
-      url = "https://#{url}/api/forward/?reactants=#{reac}&reagents=#{reag}&solvent=#{sol}&num_results=#{numr}"
-      rsp = HTTParty.get(url, options)
-      json = JSON.parse(rsp.body)   
-      if flag
-        puts products
-        if json['outcomes'].any? { |obj| obj['smiles'] == products }
-            json['match'] = true
-        else
-            json['match'] = false
-        end
-      else 
-        json['outcomes'].each do |node|
-          puts node
+    # Forward prediction of the products of a reaction.
+    #
+    # @param params [Hash] symbol keys:
+    #   +:reactant+ reactant SMILES (dot-separated), +:reagent+ and +:solvent+ SMILES (may be blank),
+    #   +:num_res+ number of outcomes, +:products+ expected product SMILES,
+    #   +:flag+ when true only report whether +:products+ is among the outcomes
+    # @return [Hash] service response; with +:flag+ it carries +'match'+, otherwise
+    #   each outcome carries +'png'+, +'buyables'+ and +'is_buyable'+
+    def products(params)
+      query = { reactants: params[:reactant], reagents: params[:reagent], solvent: params[:solvent],
+                num_results: params[:num_res] }
+      json = InferenceClient.get_json('/api/forward/', query: query)
+      outcomes = Array(json['outcomes'])
+      if params[:flag]
+        json['match'] = outcomes.any? { |outcome| outcome['smiles'] == params[:products] }
+      else
+        outcomes.each do |node|
           node['png'] = png(node['smiles'])
-          node['buyables'] = fetchBuyables(node['smiles'])
-          node['is_buyable'] = !node['buyables']['result'].empty?
+          add_buyables(node)
         end
-      end     
-
+      end
       json
     rescue StandardError => e
-      err_body = { 'error' => "Prediction Server not found. Please try again later. Error: #{e.message}" }
-      puts e.backtrace.join("\n") # Print the error stack trace to the console
-      err_body
+      error_body(e)
     end
-  end
 
-
-  def self.retro22(smis)
-    url = Rails.configuration.inference.url
-    options = { :verify => false, :timeout => 500}
-    encoded_smiles = URI::encode(smis, '[]/()+-.@#=\\')
-
-    begin
-      url = "https://#{url}/api/treebuilder/?smiles=#{encoded_smiles}" #&filter_threshold=0.6
-      rsp = HTTParty.get(url, options)
-      json = JSON.parse(rsp.body)
-
-        # Recursively update each node with SVG data
-      addSvgData(json['trees'])
-
-      json['request']['svg'] = png(json['request']['smiles'][0])
-
-        # Return the updated JSON response
+    # Retrosynthesis tree for a target molecule.
+    #
+    # @param smiles [String] target SMILES
+    # @return [Hash] tree-builder response; every tree node carries +'svg'+ and buyables
+    def retro(smiles)
+      json = InferenceClient.get_json(
+        '/api/treebuilder/', query: RETRO_DEFAULTS.merge(smiles: smiles), timeout: RETRO_TIMEOUT
+      )
+      add_tree_drawings(json['trees'])
+      target = json['request']
+      target['svg'] = png(Array(target['smiles']).first) if target.is_a?(Hash)
       json
-      
-
     rescue StandardError => e
-      err_body = { 'error' => "Prediction Server not found. Please try again later. Error: #{e.message}" }
-      puts e.backtrace.join("\n") # Print the error stack trace to the console
-      err_body
+      error_body(e)
     end
-  end
 
-  def self.impurity(params)
-    url = Rails.configuration.inference.url
+    # Starts an impurity prediction task.
+    #
+    # @param params [Hash] +reactants+, +reagents+, +products+, +solvent+ SMILES
+    # @return [Hash] service response, including the +'task_id'+ to poll with {.fetch_task}
+    def impurity(params)
+      JSON.parse(InferenceClient.request(:post, '/api/v2/impurity/', body: params.to_h).body)
+    rescue StandardError => e
+      error_body(e)
+    end
 
-    options = {
-      body: params,
-      verify: false
-
-    }
-
-    begin
-      url = "https://#{url}/api/v2/impurity/"
-      rsp = HTTParty.post(url, options)
-      json = JSON.parse(rsp.body)
-
+    # Reaction template details.
+    #
+    # @param template_id [String] template identifier
+    # @return [Hash] template response; +'template'+ carries an +'svg'+ drawing of its SMARTS
+    def fetch_template(template_id)
+      json = InferenceClient.get_json("/api/v2/template/#{safe_id(template_id)}")
+      template = json['template']
+      template['svg'] = png(template['reaction_smarts']) if template.is_a?(Hash)
       json
-
     rescue StandardError => e
-      err_body = { 'error' => "Prediction Server not found. Please try again later. Error: #{e.message}" }
-      puts e.backtrace.join("\n") # Print the error stack trace to the console
-      err_body
+      error_body(e)
     end
-  end
 
-
-  def self.retrov2(params)
-    url = Rails.configuration.inference.url
-
-    # // body = {
-    #   //   smiles: params.smis,
-    #   //   version: params.version,
-    #   //   max_depth: params.max_depth,
-    #   //   max_branching: params.max_branching,
-    #   //   expansion_time: params.expansion_time,
-    #   //   template_count: params.template_count,
-    #   //   max_cum_prob: params.max_cum_prob,
-    #   //   buyable_logic: params.buyable_logic,
-    #   //   max_ppg_logic: params.max_ppg_logic,
-    #   //   max_ppg: params.max_ppg,
-    #   //   max_scscore_logic: params.max_scscore_logic,
-    #   //   max_scscore: params.max_scscore,
-    #   //   chemical_property_logic: params.chemical_property_logic,
-    #   //   max_chemprop_c: params.max_chemprop_c,
-    #   //   max_chemprop_n: params.max_chemprop_n,
-    #   //   max_chemprop_o: params.max_chemprop_o,
-    #   //   max_chemprop_h: params.max_chemprop_h,
-    #   //   chemical_popularity_logic: params.chemical_popularity_logic,
-    #   //   min_chempop_reactants: params.min_chempop_reactants,
-    #   //   min_chempop_products: params.min_chempop_products,
-    #   //   filter_threshold: params.filter_threshold,
-    #   //   template_set: params.template_set,
-    #   //   template_prioritizer_version: params.template_prioritizer_version,
-    #   //   buyables_source: params.buyables_source,
-    #   //   return_first: params.return_first,
-    #   //   max_trees: params.max_trees,
-    #   //   score_trees: params.score_trees,
-    #   //   cluster_trees: params.cluster_trees,
-    #   //   cluster_method: params.cluster_method,
-    #   //   cluster_min_samples: params.cluster_min_samples,
-    #   //   cluster_min_size: params.cluster_min_size,
-    #   //   json_format: params.json_format,
-    #   //   store_results: params.store_results,
-    #   //   description: params.description,
-    #   //   banned_reactions: params.banned_reactions,
-    #   //   banned_chemicals: params.banned_chemicals,
-    #   //   priority: params.priority
-    #   // }
-    
-
-    options = {
-      body: params,
-      verify: false
-
-    }
-
-
-    begin
-      url = "https://#{url}/api/v2/tree-builder/"
-      rsp = HTTParty.post(url, options)
-      json = JSON.parse(rsp.body)
-
-        # Recursively update each node with SVG data
-      # addSvgData(json['trees'])
-
-      # json['request']['svg'] = png(json['request']['smiles'][0])
-
-        # Return the updated JSON response
+    # Status of an asynchronous (celery) task.
+    #
+    # @param task_id [String] task identifier returned by {.impurity}
+    # @return [Hash] task status; once complete, each +predict_expand+ entry carries +'svg'+
+    def fetch_task(task_id)
+      json = InferenceClient.get_json("/api/v2/celery/task/#{safe_id(task_id)}")
+      if json['message'] == 'Task complete!'
+        Array(json.dig('output', 'predict_expand')).each { |mol| mol['svg'] = png(mol['prd_smiles']) }
+      end
       json
-      
-
     rescue StandardError => e
-      err_body = { 'error' => "Prediction Server not found. Please try again later. Error: #{e.message}" }
-      puts e.backtrace.join("\n") # Print the error stack trace to the console
-      err_body
+      error_body(e)
+    end
+
+    # Structure drawing of a SMILES or reaction SMARTS.
+    #
+    # @param smiles [String]
+    # @return [String] Base64-encoded SVG
+    # @raise [StandardError] on transport failure; callers rescue
+    def png(smiles)
+      response = InferenceClient.request(:get, '/api/v2/draw/', query: { smiles: smiles, transparent: 'True' })
+      Base64.strict_encode64(response.body.to_s)
+    end
+
+    # @param exception [Exception] logged server-side only
+    # @return [Hash] generic error body for the client
+    def error_body(exception)
+      Rails.logger.error("[Ai::Forwardinf] #{exception.class}: #{exception.message}")
+      { 'error' => ERROR_MESSAGE }
+    end
+
+    def add_tree_drawings(nodes)
+      Array(nodes).each do |node|
+        node['svg'] = png(node['smiles'])
+        add_buyables(node)
+        add_tree_drawings(node['children'])
+      end
+    end
+
+    def add_buyables(node)
+      buyables = InferenceClient.get_json('/api/v2/buyables/', query: { q: node['smiles'] })
+      node['buyables'] = buyables
+      node['is_buyable'] = Array(buyables['result']).any?
+    end
+
+    def safe_id(id)
+      raise InvalidIdError, 'invalid id' unless ID_PATTERN.match?(id.to_s)
+
+      id
     end
   end
-
-  def self.retro(smis)
-
-        # Define the base URL
-        url = Rails.configuration.inference.url
-        options = { :verify => false, :timeout => 500}
-        encoded_smiles = URI::encode(smis, '[]/()+-.@#=\\') # Replace with the actual host URL
-
-        # Build the query parameters
-        params = {
-        'smiles' => smis,
-        'max_depth' => 4,
-        'max_branching' => 25,
-        'expansion_time' => 60,
-        'max_ppg' => 10,
-        'template_count' => 100,
-        'max_cum_prob' => 0.995,
-        'chemical_property_logic' => 'none',
-        'max_chemprop_c' => 0,
-        'max_chemprop_n' => 0,
-        'max_chemprop_o' => 0,
-        'max_chemprop_h' => 0,
-        'chemical_popularity_logic' => 'none',
-        'min_chempop_reactants' => 5,
-        'min_chempop_products' => 5,
-        'filter_threshold' => 0.25,
-        'return_first' => 'true'
-        }
-
-        begin
-          rsp = HTTParty.get("https://#{url}/api/treebuilder/", query: params, verify: false)
-          json = JSON.parse(rsp.body)
-    
-            # Recursively update each node with SVG data
-          addSvgData(json['trees'])
-    
-          json['request']['svg'] = png(json['request']['smiles'][0])
-    
-            # Return the updated JSON response
-          json
-          
-    
-        rescue StandardError => e
-          err_body = { 'error' => "Prediction Server not found. Please try again later. Error: #{e.message}" }
-          puts e.backtrace.join("\n") # Print the error stack trace to the console
-          err_body
-        end        
-  end
-
-
-  def self.svgapi(smis, inp_type)
-    url = Rails.configuration.inference.url
-    options = { :verify => false}
-
-    begin
-      url = "https://#{url}/api/v2/draw/smiles=#{smis}&input_type=#{inp_type}&transparent=True"
-      rsp = HTTParty.get(url, options)
-      json = JSON.parse(rsp.body)
-      
-
-    rescue StandardError => e
-      err_body = { 'error' => 'SVG API failure' }
-      err_body
-    end
-  end
-
 end

@@ -2,16 +2,20 @@
 
 module Chemotion
   class PredictionAPI < Grape::API
-    # before do
-      # return 401 unless current_user.matrix_check_by_name("reactionPrediction")
-    # end
-
     # Molecules and reactions saved from the prediction UI all go to this
     # collection, created for the user on their first save.
-    ML_COLLECTION_LABEL = 'MLGenerated'.freeze
+    ML_COLLECTION_LABEL = 'MLGenerated'
+
+    # Disabled unless the Reaction Prediction UI component is turned on in
+    # config/ui_components.yml (kept in sync with the frontend); respond with a
+    # generic 404 like a route that does not exist. When enabled, a user also
+    # needs the reactionPrediction matrice.
+    before do
+      error!('404 Not Found', 404) unless UiComponents.enabled?(:reaction_prediction)
+      error!('401 Unauthorized', 401) unless current_user.matrix_check_by_name('reactionPrediction')
+    end
 
     resource :prediction do
-
       resource :ml_collection do
         desc 'Find or create the collection that prediction saves go to'
         post do
@@ -36,102 +40,69 @@ module Chemotion
           requires :reactant, type: String
           requires :reagent, type: String
           requires :solvent, type: String
-          requires :num_res, type: String
+          requires :num_res, type: Integer, values: 1..100
           optional :products, type: String
           requires :flag, type: Boolean
-
         end
         post do
-          reactant = params[:reactant]
-          reagent = params[:reagent]
-          solvent = params[:solvent]
-          num_res = params[:num_res]
-          products = params[:products]
-          flag = params[:flag]
-          Ai::Forwardinf.products(reactant, reagent, solvent, num_res, products, flag)
+          Ai::Forwardinf.products(declared(params).to_h.symbolize_keys)
         end
       end
 
       resource :retro do
-        desc 'Retro reaction prediction'
+        desc 'Retrosynthesis prediction'
         params do
-          optional :smis, type: String
+          requires :smis, type: String
         end
         post do
-          smis = params[:smis]
-          Ai::Forwardinf.retro(smis)
-        end
-      end
-
-      resource :retrov2 do
-        desc 'Retro reaction prediction'
-        params do
-          optional :smis, type: String
-        end
-        post do
-          smis = params[:smis]
-          Ai::Forwardinf.retrov2(smis)
+          Ai::Forwardinf.retro(params[:smis])
         end
       end
 
       resource :impurity do
-        desc 'Impurity Prediction'
+        desc 'Impurity prediction'
         params do
           optional :reactants, type: String
           optional :reagents, type: String
-          optional :product, type: String
+          optional :products, type: String
           optional :solvent, type: String
         end
         post do
-          Ai::Forwardinf.impurity(params)
+          Ai::Forwardinf.impurity(declared(params, include_missing: false).to_h)
         end
       end
 
       resource :template do
-        desc 'Template info'
+        desc 'Reaction template details'
         params do
-          optional :template_id, type: String
+          requires :template_id, type: String, regexp: Ai::Forwardinf::ID_PATTERN
         end
         post do
-          templateid = params[:template_id]
-          Ai::Forwardinf.fetchTemplate(templateid)
+          Ai::Forwardinf.fetch_template(params[:template_id])
         end
       end
 
       resource :png do
-        desc 'Png file'
+        desc 'Structure drawing (Base64 SVG) of a SMILES'
         params do
-          optional :smiles, type: String
+          requires :smiles, type: String
         end
         post do
-          smis = params[:smiles]
-          Ai::Forwardinf.png(smis) 
+          Ai::Forwardinf.png(params[:smiles])
+        rescue StandardError => e
+          Ai::Forwardinf.error_body(e)
         end
       end
 
       resource :celery do
         desc 'Fetch celery task status by id'
         params do
-          requires :task_id, type: String
+          requires :task_id, type: String, regexp: Ai::Forwardinf::ID_PATTERN
         end
         post do
-          task_id = params[:task_id]
-          Ai::Forwardinf.fetchTask(task_id)
+          Ai::Forwardinf.fetch_task(params[:task_id])
         end
       end
-
-      # resource :svgfetcher do
-      #   desc 'Fetch celery task status by id'
-      #   params do
-      #     requires :obj_arr, type: Array
-      #   end
-      #   post do
-      #     obj_arr = params[:obj_arr]
-      #     Ai::Forwardinf.addSvg(obj_arr)
-      #   end
-      # end
-
-      
     end
   end
 end
