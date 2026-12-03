@@ -52,6 +52,17 @@ RSpec.describe 'History revert round trips' do # rubocop:disable RSpec/DescribeC
     expect(sample.boiling_point).to eq 1.0..2.0
   end
 
+  # The real amount is the amount obtained of a product; nil is a product with no yield recorded yet.
+  [0.1, nil].each do |previous|
+    it "shows a sample real amount and reverts it to the stored #{previous.inspect}" do
+      sample = create(:sample, real_amount_value: previous, real_amount_unit: 'g')
+      round_trip(sample, Versioning::Serializers::SampleSerializer, Versioning::Reverters::SampleReverter,
+                 'real_amount_value', real_amount_value: 0.412)
+
+      expect([sample.real_amount_value, sample.real_amount_unit]).to eq [previous, 'g']
+    end
+  end
+
   it 'reverts boiling and melting points back to not set' do
     sample = create(:sample) # stores "not set" as the unbounded range
     not_set = sample.reload.boiling_point
