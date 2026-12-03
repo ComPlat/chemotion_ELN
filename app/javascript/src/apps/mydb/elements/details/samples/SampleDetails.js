@@ -425,6 +425,7 @@ export default class SampleDetails extends React.Component {
 
   handleSubmit(closeView = false) {
     const { currentCollection } = UIStore.getState();
+    LoadingActions.start.defer();
     const { sample, validCas } = this.state;
     if (this.matchSelectedCollection(currentCollection) && sample.inventory_label !== undefined) {
       sample.collection_id = currentCollection.id;
@@ -437,7 +438,6 @@ export default class SampleDetails extends React.Component {
     if (!rangeCheck('boiling_point', sample, this.context.notifications)) return;
     if (!rangeCheck('melting_point', sample, this.context.notifications)) return;
 
-    LoadingActions.start();
     // Prepare mixture samples for saving using Sample.js method
     sample.prepareMixtureForSave();
 
@@ -460,9 +460,10 @@ export default class SampleDetails extends React.Component {
       ElementActions.updateSample(new Sample(sample), closeView);
     }
 
-    if (sample.is_new) {
+    if (sample.is_new || closeView) {
       DetailActions.close(sample, true);
     }
+    sample.updateChecksum();
     this.setState({ validCas: true, trackMolfile: sample.molfile });
   }
 
@@ -559,7 +560,7 @@ export default class SampleDetails extends React.Component {
     );
   }
 
-  saveSampleOrChemical(closeView = false) {
+  saveSampleOrChemical() {
     const { sample, isChemicalEdited } = this.state;
     const needChemicalSave = isChemicalEdited && !sample.isNew;
     const needChemicalCreate = isChemicalEdited && sample.isNew;
@@ -574,13 +575,11 @@ export default class SampleDetails extends React.Component {
 
       // When chemical also needs saving on an existing sample, don't close on
       // the sample save so ChemicalTab stays mounted to receive saveInventoryAction.
-      this.handleSubmit(needChemicalSave ? false : closeView);
+      this.handleSubmit(needChemicalSave ? false : undefined);
     }
 
     if (needChemicalSave) {
-      this.setState({ saveInventoryAction: true, closeAfterInventorySave: closeView });
-    } else if (closeView && !sample.isPendingToSave) {
-      DetailActions.close(sample, true);
+      this.setState({ saveInventoryAction: true });
     }
   }
 
@@ -1600,7 +1599,6 @@ export default class SampleDetails extends React.Component {
         titleAppendixLeading={sampleTitleAppendixLeading(sample)}
         titleAppendix={sampleTitleAppendix(sample, this.handleFastInput)}
         onSave={() => this.saveSampleOrChemical()}
-        onSaveClose={() => this.saveSampleOrChemical(true)}
         saveDisabled={saveDisabled}
         showPrintCode
         showCalendar
