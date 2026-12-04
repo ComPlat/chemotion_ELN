@@ -346,7 +346,7 @@ export default class WellplateDetails extends Component {
           {
             !wellplate.isNew && <CommentSection section="wellplate_designer" element={wellplate} />
           }
-          <Card className="overflow-scroll">
+          <Card className="overflow-scroll wellplate-designer-card">
             <Card.Body>
               <Wellplate
                 wellplate={wellplate}
