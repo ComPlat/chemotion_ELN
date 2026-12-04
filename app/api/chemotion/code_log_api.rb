@@ -76,7 +76,8 @@ module Chemotion
         get do
           # TODO: vide supra
           ids = params[:ids][0]&.split(',')&.map(&:to_i)
-          elements = params[:element_type].classify.constantize.where(id: ids)
+          # one label per id, in the order requested (where(id:) has no defined order)
+          elements = params[:element_type].classify.constantize.where(id: ids).sort_by { |e| ids.index(e.id) }
 
           content_type('application/pdf')
           header 'Content-Disposition',
