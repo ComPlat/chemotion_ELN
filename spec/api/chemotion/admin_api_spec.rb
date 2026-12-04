@@ -125,15 +125,73 @@ RSpec.describe Chemotion::AdminAPI do
 
   describe 'POST /api/v1/admin/olsEnableDisable' do
     before do
-      # Isolate the public-file writes; we only assert the HTTP contract here.
+      # Keep ontology exports in memory during these requests.
       allow(OlsTerm).to receive(:write_public_file)
-      post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'chebi' }
     end
 
     # The fetcher (AdminFetcher.olsTermDisableEnable) treats success as status 204;
     # this pins that contract so a status change can't silently break the admin UI.
     it 'returns 204 No Content on success' do
+      post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'chebi' }
       expect(response).to have_http_status(:no_content)
+    end
+
+    context 'without an imported BAO ontology' do
+      before do
+        OlsTerm.create!(owl_name: 'chmo', term_id: 'CHMO:0000001', label: 'other ontology')
+      end
+
+      %i[enableIds disableIds].each do |action|
+        it "rejects #{action} without overwriting ontology exports" do
+          post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'bao', action => ['BAO:0002753'] }
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(parsed_json_response['error']).to eq('Import the BAO ontology before changing term visibility.')
+          expect(OlsTerm).not_to have_received(:write_public_file)
+        end
+      end
+    end
+
+    context 'with child-before-parent terms' do
+      let(:exports) { {} }
+
+      before do
+        OlsTerm.import_and_create_ols_from_file_path(
+          'bao',
+          Rails.root.join('spec/fixtures/ontologies/bao_child_before_parent.owl'),
+        )
+        allow(OlsTerm).to receive(:write_public_file) do |owl_name, owl|
+          exports[owl_name] = JSON.parse(owl.to_json).fetch('ols_terms')
+        end
+      end
+
+      it 'exports the child under the root when its intermediate parent is disabled' do
+        post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'bao', disableIds: ['BAO:0000001'] }
+
+        expect(response).to have_http_status(:no_content)
+        root = exports.fetch('bao.edited').find { |term| term['term_id'] == 'BAO:0002753' }
+        expect(root.fetch('children').map { |term| term['term_id'] }).to eq(['BAO:0000002'])
+      end
+
+      it 'exports the child under its intermediate parent when that parent is re-enabled' do
+        post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'bao', disableIds: ['BAO:0000001'] }
+        post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'bao', enableIds: ['BAO:0000001'] }
+
+        expect(response).to have_http_status(:no_content)
+        root = exports.fetch('bao.edited').find { |term| term['term_id'] == 'BAO:0002753' }
+        expect(root.fetch('children').map { |term| term['term_id'] }).to eq(['BAO:0000001'])
+        parent = root.fetch('children').first
+        expect(parent.fetch('children').map { |term| term['term_id'] }).to eq(['BAO:0000002'])
+      end
+
+      it 'allows re-enabling terms when every imported BAO term is disabled' do
+        OlsTerm.where(owl_name: 'bao').find_each { |term| term.update!(is_enabled: false) }
+
+        post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'bao', enableIds: ['BAO:0000002'] }
+
+        expect(response).to have_http_status(:no_content)
+        expect(OlsTerm.find_by!(owl_name: 'bao', term_id: 'BAO:0000002').is_enabled).to be(true)
+      end
     end
   end
 

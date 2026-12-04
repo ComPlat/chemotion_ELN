@@ -72,23 +72,31 @@ class OlsTerm < ApplicationRecord
     def import_and_create_ols_from_file_path(owl_name, file_path)
       xml_doc = Nokogiri::XML(File.open(file_path)).to_xml
       json_doc = Hash.from_xml(xml_doc).as_json
-      all_terms = json_doc['RDF']['Class']
+      all_terms = Array.wrap(json_doc['RDF']['Class'])
       version_info = json_doc['RDF']['Ontology']
+      seen_term_ids = {}
       all_terms.each_slice(100) do |nodes|
-        create_from_owl_nodes(nodes, owl_name, version_info: version_info)
+        create_from_owl_nodes(nodes, owl_name, version_info: version_info, seen_term_ids: seen_term_ids)
       end
       rebuilt_ancestry_by_owl_name(owl_name)
     end
 
     # bulk insert from a slice of owl nodes
-    def create_from_owl_nodes(nodes, owl_name, version_info: {})
+    def create_from_owl_nodes(nodes, owl_name, version_info: {}, seen_term_ids: {})
       values = []
       created_at = Time.now
 
       # compile sanitized values
-      nodes.select{|node| node['id'].present? && node['deprecated'] != 'true' }.each do |node|
+      nodes.each do |node|
+        term_id = node['id'].presence
+        term_id ||= term_id_from_iri(node['rdf:about']) if owl_name == 'bao'
+        next if term_id.blank? || node['label'].blank? || node['deprecated'] == 'true'
+        next if seen_term_ids[term_id]
+
+        seen_term_ids[term_id] = true
         subClassTermId = extract_subclass_term_id_from_node(node)
 
+        synonym = synonyms = nil
         if (synonyms = node['hasExactSynonym'].presence)
           if synonyms.is_a?(String)
             synonym = synonyms
@@ -101,7 +109,7 @@ class OlsTerm < ApplicationRecord
         # to correspond in order to SQL_BULK_INSERT listed columns
         value = [
           owl_name,
-          node['id'],
+          term_id,
           subClassTermId,
           node['label'].is_a?(String)? node['label'] : node['label'].join(' - '), #[0],
           synonym,
@@ -125,7 +133,7 @@ class OlsTerm < ApplicationRecord
         OlsTerm.where(owl_name: owl_name).find_each do |o|
           next if (root = o.root) == o
           next if root.root == root
-          new_a = root.ancestry + o.ancestry
+          new_a = root.ancestry + o.ancestry[1..]
           o.update_columns(ancestry: new_a)
           count += 1
         end
@@ -177,18 +185,28 @@ class OlsTerm < ApplicationRecord
     end
 
     def extract_subclass_term_id_from_node(node)
-      return nil unless node['subClassOf'].present?
-      if (node['subClassOf'].length > 1)
-        subClass = node['subClassOf'][0]["rdf:resource"]
-      else
-        subClass = node['subClassOf']["rdf:resource"]
-      end
+      parents = Array.wrap(node['subClassOf']).grep(Hash)
+      parent_iri = parents.find { |parent| parent['rdf:resource'].present? }&.fetch('rdf:resource')
+      parent_iri ||= equivalent_class_parent_iri(node)
 
-      ## special case: RXNO:0000024
-      if subClass.nil? && (sc = node.dig('equivalentClass', 'Class', 'intersectionOf', 'Description', 'rdf:about'))
-        subClass = sc
+      term_id_from_iri(parent_iri)
+    end
+
+    # RXNO:0000024 encodes its parent in an equivalent-class intersection.
+    def equivalent_class_parent_iri(node)
+      entries = [node]
+      %w[equivalentClass Class intersectionOf Description].each do |element|
+        entries = entries.grep(Hash).flat_map { |entry| Array.wrap(entry[element]) }
       end
-      subClass.split('/').last.gsub('_',':') unless subClass.nil?
+      description = entries.grep(Hash).find do |entry|
+        iri = entry['rdf:about']
+        iri.is_a?(String) && iri.present?
+      end
+      description&.fetch('rdf:about')
+    end
+
+    def term_id_from_iri(iri)
+      iri.to_s.split(/[\/#]/).last&.tr('_', ':')
     end
   end
 end
