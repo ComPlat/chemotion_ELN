@@ -38,6 +38,15 @@ export default class ResearchPlanDetailsFieldKetcher extends Component {
   handleStructureEditorSave(sdf_file, svg_file, config = null) {
     const { field, onChange } = this.state;
 
+    // An editor that gives neither a picture nor a molfile could not save the drawing: keep the field as it is.
+    // Without a picture only, the server draws it from the molfile (it always does for a drawing with shapes).
+    const noPicture = !svg_file || !svg_file.trim();
+    if (noPicture && !(sdf_file && sdf_file.trim())) {
+      this.setState({ loadingMolecule: false });
+      this.hideStructureEditor();
+      return;
+    }
+
     field.value = {
       sdf_file,
       svg_file
@@ -49,7 +58,7 @@ export default class ResearchPlanDetailsFieldKetcher extends Component {
 
     const isChemdraw = !!smiles;
 
-    ResearchPlansFetcher.updateSVGFile(svg_file, isChemdraw).then((json) => {
+    ResearchPlansFetcher.updateSVGFile(noPicture ? '' : svg_file, isChemdraw, sdf_file).then((json) => {
       field.value.svg_file = json.svg_path;
       this.setState({
         field,

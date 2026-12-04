@@ -363,6 +363,15 @@ describe Chemotion::MoleculeAPI do
         end
       end
 
+      it 'returns a molecule that has no picture', :aggregate_failures do
+        post '/api/v1/molecules/smiles', params: { smiles: 'CCO' }
+        molecule = Molecule.find(JSON.parse(response.body)['id'])
+        molecule.update_columns(molecule_svg_file: nil) # rubocop:disable Rails/SkipsModelValidations
+        post '/api/v1/molecules/smiles', params: { smiles: 'CCO' }
+        expect(response).to have_http_status(:success)
+        expect(JSON.parse(response.body)['id']).to eq(molecule.id)
+      end
+
       context 'when a molecule with a corrupt molfile is already present', skip: 'present for reproducibility' do
         it 'cannot creates the correct molecule if one with corrupt molfile is there' do
           wrong_molecule_id = wrong_molecule.id
@@ -428,6 +437,27 @@ describe Chemotion::MoleculeAPI do
         post '/api/v1/molecules', params: { molfile: polymer_molfile }
         expect(response).to have_http_status(:success)
         expect(Molecule).to have_received(:svg_reprocess)
+      end
+
+      it 'ignores the picture of an editor when the molfile has shapes', :aggregate_failures do
+        post '/api/v1/molecules', params: { molfile: polymer_molfile, svg_file: epam_svg }
+        expect(Molecule).to have_received(:svg_reprocess).with(nil, polymer_molfile, any_args)
+        expect(KetcherService::SVGProcessor).not_to have_received(:clean_and_trim_svg)
+      end
+
+      it 'still returns the molecule, with an empty temp_svg, when a drawing with shapes has no picture',
+         :aggregate_failures do
+        allow(Molecule).to receive(:svg_reprocess).and_return(nil)
+        post '/api/v1/molecules', params: { molfile: polymer_molfile, svg_file: epam_svg }
+        expect(response).to have_http_status(:success)
+        expect(JSON.parse(response.body)).to include('id' => Integer, 'temp_svg' => '')
+        expect(SVG::Processor).not_to have_received(:new)
+      end
+
+      it 'still returns an error when a drawing without shapes has no picture' do
+        allow(Molecule).to receive(:svg_reprocess).and_return(nil)
+        post '/api/v1/molecules', params: { molfile: plain_molfile }
+        expect(response).to have_http_status(:unprocessable_entity)
       end
 
       it 'does NOT call svg_reprocess when frontend svg contains epam-ketcher-ssc marker' do

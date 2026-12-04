@@ -119,8 +119,8 @@ module Chemotion
             svg_process = SVG::Processor.new.structure_svg(params[:editor], svg, svg_digest)
           else
             svg_process = SVG::Processor.new.generate_svg_info('samples', svg_digest)
-            svg_file_src = Rails.public_path.join('images', 'molecules', molecule.molecule_svg_file)
-            if File.exist?(svg_file_src)
+            svg_file_src = molecule.current_svg_full_path
+            if svg_file_src
               if svg.nil? || svg&.include?('Open Babel')
                 svg = Molecule.svg_reprocess(svg, molecule.molfile)
                 if svg
@@ -250,16 +250,18 @@ module Chemotion
         ob = molecule&.ob_log
         svg_digest = "#{molecule.inchikey}#{Time.zone.now}"
 
-        if svg.present? && svg.include?('epam-ketcher-ssc')
+        # A drawing with shapes is always drawn here, so that the picture is the same whichever editor sent it.
+        # Without a reliable picture, the empty temp_svg tells the client to remove the old one. Saving the
+        # sample tries again.
+        if Chemotion::MolfilePolymerSupport.has_polymer_content?(molfile)
+          svg = Molecule.svg_reprocess(nil, molfile, service: 'indigo')
+          svg_process = { svg_file_name: '' }
+          svg_process = SVG::Processor.new.structure_svg('ketcher', svg, svg_digest, true) if svg.present?
+        elsif svg.present? && svg.include?('epam-ketcher-ssc')
           svg = KetcherService::SVGProcessor.clean_and_trim_svg(svg) || svg
           svg_process = SVG::Processor.new.structure_svg('ketcher_epam', svg, svg_digest, true)
         else
-          # Molfile has an actual PolymersList payload -> use Indigo first; else Ketcher first; fallback to OpenBabel.
-          # NB: has_polymer_content? (not has_polymers_list_tag?) -- Ketcher also emits an empty
-          # "> <PolymersList>" tag for ordinary, non-polymer structures, which must not be forced
-          # through Indigo with polymer-specific rendering options.
-          svg_service = Chemotion::MolfilePolymerSupport.has_polymer_content?(molfile) ? 'indigo' : 'ketcher'
-          svg = Molecule.svg_reprocess(nil, molfile, service: svg_service)
+          svg = Molecule.svg_reprocess(nil, molfile, service: 'ketcher')
           return error!('Failed to generate SVG from molfile', 422) if svg.blank?
 
           svg_process = SVG::Processor.new.structure_svg('ketcher', svg, svg_digest, true)
