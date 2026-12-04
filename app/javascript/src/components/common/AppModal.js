@@ -20,6 +20,7 @@ function AppModal({
   primaryActionLabel,
   onPrimaryAction,
   primaryActionDisabled,
+  dismissDisabled,
   closeLabel,
   className,
   bodyClassName,
@@ -32,6 +33,7 @@ function AppModal({
   ...rest
 }) {
   const handleRequestClose = (event, source) => {
+    if (dismissDisabled) return;
     if (onRequestClose) {
       onRequestClose(event, source);
       return;
@@ -57,7 +59,7 @@ function AppModal({
       dialogClassName={dialogClassName}
       className={`app-modal${className ? ` ${className}` : ''}`}
       show={show}
-      onHide={onHide}
+      onHide={dismissDisabled ? undefined : onHide}
       {...rest}
     >
       <Modal.Header
@@ -92,6 +94,7 @@ function AppModal({
           type="button"
           className="btn-close"
           aria-label="Close"
+          disabled={dismissDisabled}
           onClick={(event) => handleRequestClose(event, 'header')}
         />
       </Modal.Header>
@@ -100,7 +103,7 @@ function AppModal({
       </Modal.Body>
       {shouldShowFooter && (
         <Modal.Footer>
-          <Button variant="ghost" onClick={(event) => handleRequestClose(event, 'footer')}>
+          <Button variant="ghost" disabled={dismissDisabled} onClick={(event) => handleRequestClose(event, 'footer')}>
             {closeLabel}
           </Button>
           {extendedFooter}
@@ -144,6 +147,7 @@ AppModal.propTypes = {
   onPrimaryAction: PropTypes.func,
   /** Disabled state for the standardized primary action button */
   primaryActionDisabled: PropTypes.bool,
+  dismissDisabled: PropTypes.bool,
   /** Label for the built-in close button */
   closeLabel: PropTypes.string,
   /** Extra CSS class added to the root Modal element alongside app-modal */
@@ -169,6 +173,7 @@ AppModal.defaultProps = {
   primaryActionLabel: undefined,
   onPrimaryAction: undefined,
   primaryActionDisabled: false,
+  dismissDisabled: false,
   closeLabel: 'Cancel',
   className: undefined,
   bodyClassName: undefined,
