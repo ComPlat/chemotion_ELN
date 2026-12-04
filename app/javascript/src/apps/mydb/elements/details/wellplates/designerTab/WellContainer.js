@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
+import { Overlay, Popover } from 'react-bootstrap';
 import { DragSource, DropTarget } from 'react-dnd';
 import { DragDropItemTypes } from 'src/utilities/DndConst';
 import Well from 'src/apps/mydb/elements/details/wellplates/designerTab/Well';
@@ -55,6 +56,7 @@ class WellContainer extends Component {
   constructor(props) {
     super(props);
     this.state = { hovered: false };
+    this.wellRef = React.createRef();
   }
 
   render() {
@@ -74,6 +76,7 @@ class WellContainer extends Component {
     return (
       connectDragSource(connectDropTarget(
         <div
+          ref={this.wellRef}
           className={`${classes.join(' ')} position-relative`}
           style={{ ...styleOverrides }}
           onMouseEnter={() => this.setState({ hovered: true })}
@@ -96,6 +99,21 @@ class WellContainer extends Component {
               <i className="fa fa-minus-circle text-danger" />
             </button>
           )}
+          <Overlay
+            target={this.wellRef.current}
+            show={hovered && !!well.sample && !forPrint && !isDragging}
+            placement="right"
+            flip
+          >
+            <Popover>
+              <Popover.Header>{well.sample?.short_label}</Popover.Header>
+              {well.sample?.svgPath && (
+                <Popover.Body>
+                  <img src={well.sample.svgPath} alt={well.sample.name} width={250} height={250} />
+                </Popover.Body>
+              )}
+            </Popover>
+          </Overlay>
         </div>
       ))
     );
