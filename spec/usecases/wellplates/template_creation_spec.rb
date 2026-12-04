@@ -26,6 +26,11 @@ RSpec.describe Usecases::Wellplates::TemplateCreation do
       it 'first column of data has correct labels' do
         expect(first_data_column).to eq %w[A01 A02 B01 B02 C01 C02]
       end
+
+      it 'writes names without leading zeros when the switch is off' do
+        wellplate.update!(leading_zeros: false)
+        expect(first_data_column).to eq %w[A1 A2 B1 B2 C1 C2]
+      end
     end
 
     context 'when wellplate has size 12x8' do

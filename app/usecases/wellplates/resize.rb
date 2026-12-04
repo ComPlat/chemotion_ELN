@@ -124,7 +124,7 @@ module Usecases
       # @param blocking [Array<Well>]
       # @return [String]
       def blocking_message(blocking)
-        positions = blocking.first(POSITIONS_IN_ERROR).map(&:alphanumeric_position)
+        positions = blocking.first(POSITIONS_IN_ERROR).map(&:position_label)
         positions << "and #{blocking.size - POSITIONS_IN_ERROR} more" if blocking.size > POSITIONS_IN_ERROR
 
         "Cannot resize to #{width}x#{height}: #{blocking.size} " \

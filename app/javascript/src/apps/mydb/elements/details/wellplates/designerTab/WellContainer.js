@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
+import { Overlay, Popover } from 'react-bootstrap';
 import { DragSource, DropTarget } from 'react-dnd';
 import { DragDropItemTypes } from 'src/utilities/DndConst';
 import Well from 'src/apps/mydb/elements/details/wellplates/designerTab/Well';
@@ -52,8 +53,17 @@ const collectSource = (connect, monitor) => ({
 });
 
 class WellContainer extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hovered: false };
+    this.wellRef = React.createRef();
+  }
+
   render() {
-    const { isDragging, connectDragSource, connectDropTarget, well, isOver, canDrop, active } = this.props;
+    const {
+      isDragging, connectDragSource, connectDropTarget, well, isOver, canDrop, active, readOnly, onClear, forPrint
+    } = this.props;
+    const { hovered } = this.state;
     const styleOverrides = {
       backgroundColor: well.color_code || 'white',
     };
@@ -65,12 +75,47 @@ class WellContainer extends Component {
 
     return (
       connectDragSource(connectDropTarget(
-        <div className={classes.join(' ')} style={{ ...styleOverrides }}>
+        <div
+          ref={this.wellRef}
+          className={`${classes.join(' ')} position-relative`}
+          style={{ ...styleOverrides }}
+          onMouseEnter={() => this.setState({ hovered: true })}
+          onMouseLeave={() => this.setState({ hovered: false })}
+        >
           <Well
             active={active}
             label={well.label}
             sample={well.sample}
+            forPrint={forPrint}
           />
+          {hovered && well.sample && !readOnly && (
+            <button
+              type="button"
+              aria-label="Clear well"
+              title="Clear well"
+              className="btn btn-link p-0 border-0 lh-1 position-absolute top-0 end-0"
+              onClick={(event) => { event.stopPropagation(); onClear(well); }}
+            >
+              <i className="fa fa-minus-circle text-danger" />
+            </button>
+          )}
+          <Overlay
+            target={this.wellRef.current}
+            show={hovered && !!well.sample && !forPrint && !isDragging}
+            placement="right"
+            flip
+          >
+            <Popover>
+              <Popover.Header>{well.sample?.short_label}</Popover.Header>
+              <Popover.Body className="text-center">
+                {well.sample?.svgPath && (
+                  <img src={well.sample.svgPath} alt={well.sample.name} width={250} height={250} />
+                )}
+                <div>{[well.sample?.name, well.sample?.external_label].filter(Boolean).join(' ')}</div>
+                <div>{well.sample?.molecule?.iupac_name}</div>
+              </Popover.Body>
+            </Popover>
+          </Overlay>
         </div>
       ))
     );
@@ -89,8 +134,11 @@ WellContainer.propTypes = {
   dropSample: PropTypes.func.isRequired,
   well: PropTypes.object,
   readOnly: PropTypes.bool,
+  onClear: PropTypes.func.isRequired,
+  forPrint: PropTypes.bool,
 };
 
 WellContainer.defaultProps = {
   readOnly: false,
+  forPrint: false,
 };

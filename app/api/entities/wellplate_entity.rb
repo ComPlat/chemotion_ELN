@@ -12,6 +12,7 @@ module Entities
       expose! :is_restricted
       expose! :height
       expose! :width
+      expose! :leading_zeros
       expose! :type
       expose! :wells,                                using: 'Entities::WellEntity'
       expose! :comment_count

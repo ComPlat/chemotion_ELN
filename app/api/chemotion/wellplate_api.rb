@@ -155,6 +155,7 @@ module Chemotion
         optional :wells, type: Array
         optional :user_labels, type: Array
         optional :readout_titles, type: Array
+        optional :leading_zeros, type: Boolean
         requires :container, type: Hash
         # width/height are deliberately absent: the grid is resized only through
         # PUT /api/v1/wellplates/resize/:id, which reconciles the well rows and
@@ -196,6 +197,7 @@ module Chemotion
         optional :description, type: Hash
         requires :wells, type: Array
         optional :readout_titles, type: Array
+        optional :leading_zeros, type: Boolean
         requires :collection_id, type: Integer
         requires :container, type: Hash
         optional :height, type: Integer, default: 8, values: 0..Usecases::Wellplates::Dimensions::MAX_DIMENSION

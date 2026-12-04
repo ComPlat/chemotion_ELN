@@ -2,7 +2,7 @@ import React, { Component } from 'react';
 import html2pdf from 'html2pdf.js/src';
 import PropTypes from 'prop-types';
 import {
-  Card, ListGroup, ListGroupItem, Tabs, Tab
+  Button, Card, ListGroup, ListGroupItem, Table, Tabs, Tab
 } from 'react-bootstrap';
 import { findIndex } from 'lodash';
 import { List } from 'immutable';
@@ -52,6 +52,8 @@ export default class WellplateDetails extends Component {
       wellplate,
       activeTab: UIStore.getState().wellplate.activeTab,
       showWellplate: true,
+      printing: false,
+      printCopy: false,
       visible: List(),
       currentUser: (UserStore.getState() && UserStore.getState().currentUser) || {},
     };
@@ -123,12 +125,91 @@ export default class WellplateDetails extends Component {
     this.setState({ wellplate });
   }
 
+  printDetails() {
+    const { wellplate } = this.state;
+    const readoutTitles = wellplate.readout_titles || [];
+    const description = (wellplate.description?.ops || [])
+      .map((op) => (typeof op.insert === 'string' ? op.insert : '')).join('').trim();
+    const filledWells = wellplate.wells
+      .filter((well) => well.sample)
+      .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
+
+    return (
+      <>
+        <p className="mt-3 mb-1">
+          {`${wellplate.short_label || ''} · ${wellplate.width} × ${wellplate.height} wells`}
+        </p>
+        {description && <p>{description}</p>}
+        <Table bordered size="sm" className="mt-3">
+          <thead>
+            <tr>
+              <th>Well</th>
+              <th>Sample</th>
+              <th>Name</th>
+              <th>Sum formula</th>
+              <th>Molarity (M)</th>
+              {readoutTitles.map((title, index) => <th key={`readout-${index}`}>{title}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {filledWells.map((well) => (
+              <tr key={well.id || `${well.position.x}:${well.position.y}`}>
+                <td>{well.positionLabel(wellplate.leading_zeros)}</td>
+                <td>{well.sample.short_label}</td>
+                <td>{[well.sample.name, well.sample.external_label].filter(Boolean).join(' ')}</td>
+                <td>{well.sample.molecule_formula}</td>
+                <td>{well.sample.molarity_value ? parseFloat(Number(well.sample.molarity_value).toFixed(4)) : ''}</td>
+                {readoutTitles.map((title, index) => (
+                  <td key={`readout-${index}`}>
+                    {[well.readouts?.[index]?.value, well.readouts?.[index]?.unit].filter(Boolean).join(' ')}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </>
+    );
+  }
+
   handlePrint() {
-    const element = document.getElementById('wellplate-designer');
-    if (element) {
-      const opt = { filename: `${this.state.wellplate.name}-wells.pdf` };
-      html2pdf(element, opt);
-    }
+    if (this.state.printing) { return; }
+
+    this.setState({ printing: true }, () => setTimeout(() => this.setState({ printCopy: true }, () => {
+      const done = () => this.setState({ printing: false, printCopy: false });
+      const element = document.getElementById('wellplate-print');
+      const margin = 10;
+      const pageWidth = 297;
+      const pageFor = (width, height) => {
+        const pageHeight = Math.ceil(((pageWidth - 2 * margin) * height) / width) + 2 * margin;
+        return {
+          unit: 'mm',
+          format: [pageWidth, pageHeight],
+          orientation: pageWidth > pageHeight ? 'landscape' : 'portrait',
+        };
+      };
+      const worker = html2pdf()
+        .set({
+          filename: `${this.state.wellplate.name}-wells.pdf`,
+          margin,
+          html2canvas: {
+            scale: 2,
+            width: element.scrollWidth,
+            windowWidth: window.innerWidth,
+            ignoreElements: (node) => {
+              const overlay = document.querySelector('.html2pdf__overlay');
+              return !(node.closest('head') || node.closest('.html2pdf__overlay') || node.contains(overlay));
+            },
+          },
+          jsPDF: pageFor(element.scrollWidth, element.scrollHeight),
+        })
+        .from(element)
+        .toCanvas();
+      worker
+        .get('canvas')
+        .then((canvas) => worker.set({ jsPDF: pageFor(canvas.width, canvas.height) }).save())
+        .then(done, done);
+    }), 50));
   }
 
   handleWellsChange(wells) {
@@ -168,6 +249,7 @@ export default class WellplateDetails extends Component {
     if (type === 'name') wellplate.name = value === '' ? 'New Wellplate' : value;
     if (type === 'description') wellplate.description = value;
     if (type === 'readoutTitles') wellplate.readout_titles = value;
+    if (type === 'leadingZeros') wellplate.leading_zeros = value;
     if (type === 'size') {
       this.handleSizeChange(value.width, value.height);
       return;
@@ -282,19 +364,26 @@ export default class WellplateDetails extends Component {
   }
 
   wellplateFooter() {
-    const { wellplate } = this.state;
+    const { wellplate, printing } = this.state;
     return (
       <>
         {wellplate && !wellplate.isNew && (
           <ExportSamplesButton type="wellplate" id={wellplate.id} />
         )}
-        <DetailCardButton
-          label="Print Wells"
-          iconClass="fa fa-print"
-          header={false}
-          onClick={() => this.handlePrint()}
-          disabled={wellplate.width > 12 || wellplate.size === 0}
-        />
+        {printing ? (
+          <Button variant="secondary" disabled>
+            Printing…
+            <i className="fa fa-spinner fa-spin ms-1" />
+          </Button>
+        ) : (
+          <DetailCardButton
+            label="Print Wells"
+            iconClass="fa fa-print"
+            header={false}
+            onClick={() => this.handlePrint()}
+            disabled={wellplate.size === 0}
+          />
+        )}
       </>
     );
   }
@@ -308,7 +397,7 @@ export default class WellplateDetails extends Component {
           {
             !wellplate.isNew && <CommentSection section="wellplate_designer" element={wellplate} />
           }
-          <Card id="wellplate-designer" className="overflow-scroll">
+          <Card className="overflow-scroll wellplate-designer-card">
             <Card.Body>
               <Wellplate
                 wellplate={wellplate}
@@ -328,6 +417,8 @@ export default class WellplateDetails extends Component {
             <WellplateList
               wells={wellplate.wells}
               readoutTitles={readoutTitles}
+              leadingZeros={wellplate.leading_zeros}
+              handleLeadingZerosChange={(value) => this.handleChangeProperties({ type: 'leadingZeros', value })}
               handleWellsChange={(w) => this.handleWellsChange(w)}
               readOnly={wellplate.isReadOnly}
             />
@@ -446,6 +537,15 @@ export default class WellplateDetails extends Component {
             {tabContents}
           </Tabs>
           <CommentModal element={wellplate} />
+          {this.state.printCopy && (
+            <div style={{ position: 'fixed', left: '-10000px', top: 0 }}>
+              <div id="wellplate-print" className="p-3 bg-white" style={{ width: 'max-content' }}>
+                <h5>{wellplate.name}</h5>
+                <Wellplate wellplate={wellplate} handleWellsChange={() => {}} readOnly forPrint />
+                {this.printDetails()}
+              </div>
+            </div>
+          )}
         </div>
       </ElementDetailCard>
     );

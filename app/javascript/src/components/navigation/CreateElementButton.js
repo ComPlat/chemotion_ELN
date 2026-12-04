@@ -11,6 +11,7 @@ import UserStore from 'src/stores/alt/stores/UserStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import ClipboardActions from 'src/stores/alt/actions/ClipboardActions';
 import SamplesFetcher from 'src/fetchers/SamplesFetcher';
+import { rootStore } from 'src/stores/mobx/RootStore';
 import AppModal from 'src/components/common/AppModal';
 import ElementIcon from 'src/components/common/ElementIcon';
 
@@ -159,6 +160,10 @@ export default class CreateElementButton extends React.Component {
     SamplesFetcher.fetchSamplesByUIStateAndLimit(params).then((result) => {
       const samples = result;
       const sampleCount = samples.length;
+      if (sampleCount === 0) {
+        rootStore.notificationsStore.add({ message: 'Please select samples first.', level: 'warning' });
+        return;
+      }
       if (sampleCount <= 96) {
         ClipboardActions.fetchSamplesByUIStateAndLimit(params, 'template_wellplate');
       } else {
@@ -203,7 +208,7 @@ export default class CreateElementButton extends React.Component {
         onPrimaryAction={() => this.bulkCreateWellplates()}
       >
         <div>
-          You have selected
+          {'You have selected '}
           {modalProps.sampleCount}
           {' samples. Please fill in the number of wellplates you would like to create.'}
           <Form.Group controlId="wellplateInput">

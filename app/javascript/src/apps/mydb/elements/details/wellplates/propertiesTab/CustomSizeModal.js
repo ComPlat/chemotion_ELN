@@ -44,7 +44,7 @@ const errorMessage = (label) => (
   </div>
 );
 
-const blockedMessage = (blockedWells) => (
+const blockedMessage = (blockedWells, leadingZeros) => (
   <div className="invalid-wellplate-size-text">
     {blockedWells.length}
     {' '}
@@ -55,7 +55,7 @@ const blockedMessage = (blockedWells) => (
     {blockedWells.length === 1 ? ' holds' : ' hold'}
     {' '}
     data (
-    {blockedWells.slice(0, POSITIONS_IN_MESSAGE).map((well) => well.alphanumericPosition).join(', ')}
+    {blockedWells.slice(0, POSITIONS_IN_MESSAGE).map((well) => well.positionLabel(leadingZeros)).join(', ')}
     {blockedWells.length > POSITIONS_IN_MESSAGE ? ', ...' : ''}
     ). Empty them and save before resizing.
   </div>
@@ -146,7 +146,7 @@ const CustomSizeModal = ({ show, wellplate, updateWellplate, handleClose }) => {
       </Row>
       {blockedWells.length > 0 && (
         <Row>
-          <Col xs={12}>{blockedMessage(blockedWells)}</Col>
+          <Col xs={12}>{blockedMessage(blockedWells, wellplate.leading_zeros)}</Col>
         </Row>
       )}
     </AppModal>
