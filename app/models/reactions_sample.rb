@@ -23,6 +23,7 @@
 #
 # Indexes
 #
+#  index_reactions_samples_on_live_sample_id  (sample_id) UNIQUE WHERE (deleted_at IS NULL)
 #  index_reactions_samples_on_reaction_id     (reaction_id)
 #  index_reactions_samples_on_sample_id       (sample_id)
 #  index_reactions_samples_on_sample_id_type  (sample_id,type)
@@ -38,7 +39,7 @@ class ReactionsSample < ApplicationRecord
 
   include ReactionSampleCollections
 
-  enum gas_type: { off: 0, feedstock: 1, catalyst: 2, gas: 3 }
+  enum :gas_type, { off: 0, feedstock: 1, catalyst: 2, gas: 3 }
 
   def self.get_samples(reaction_ids)
     where(reaction_id: reaction_ids).pluck(:sample_id).compact.uniq
