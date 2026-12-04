@@ -308,7 +308,8 @@ RSpec.describe Report, type: :report do
   end
 
   describe '.docx_file_name' do
-    before { travel_to Time.zone.local(2024, 5, 6, 7, 8, 9) }
+    # docx_file_name stamps Time.now in the system time zone, not Time.zone
+    before { travel_to Time.new(2024, 5, 6, 7, 8, 9) } # rubocop:disable Rails/TimeZone
 
     it 'names supporting information reports' do
       expect(described_class.docx_file_name('supporting_information'))
