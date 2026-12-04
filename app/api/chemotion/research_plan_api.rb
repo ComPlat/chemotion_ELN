@@ -253,15 +253,21 @@ module Chemotion
         optional :sdf_file, type: String, desc: 'Molfile of the drawing'
       end
       post :svg do
-        # A drawing with shapes gets the server's picture, as samples do. It is already final.
         sdf = params[:sdf_file]
-        svg = Chemotion::SurfaceSvgComposer.render(sdf) if Chemotion::MolfilePolymerSupport.has_polymer_content?(sdf)
-
-        if svg.nil?
-          svg = params[:svg_file]
+        if Chemotion::MolfilePolymerSupport.has_polymer_content?(sdf)
+          # A drawing with shapes only gets the server's picture, as samples do. It is already final.
+          # When the server cannot draw it, the field gets no picture rather than the editor's one.
+          svg = Chemotion::SurfaceSvgComposer.render(sdf)
+        elsif params[:svg_file].strip.empty?
           # An empty picture would be stored as an empty file and replace the field's picture.
-          error!('422 Unprocessable Entity: empty SVG', 422) if svg.strip.empty?
+          error!('422 Unprocessable Entity: empty SVG', 422) if sdf.blank?
 
+          # An editor may give no picture (Ketcher, for a drawing it can only write as V3000). It is drawn from
+          # the molfile, as for samples, so that the field never shows the picture of a previous drawing.
+          svg = Chemotion::SvgRenderer.render_svg_from_molfile(sdf, service: 'ketcher')
+          svg = KetcherService::SVGProcessor.new(svg).centered_and_scaled_svg if svg.present?
+        else
+          svg = params[:svg_file]
           processor = if params[:is_chemdraw]
                         Chemotion::ChemdrawSvgProcessor.new(svg)
                       else
@@ -269,16 +275,21 @@ module Chemotion
                       end
           svg = processor.centered_and_scaled_svg
         end
-        digest = Digest::SHA256.hexdigest svg
-        digest = Digest::SHA256.hexdigest digest
-        svg_file_name = "#{digest}.svg"
-        svg_file_path = "public/images/research_plans/#{svg_file_name}"
 
-        svg_file = File.new(svg_file_path, 'w+')
-        svg_file.write(svg)
-        svg_file.close
+        if svg.blank?
+          { svg_path: nil }
+        else
+          digest = Digest::SHA256.hexdigest svg
+          digest = Digest::SHA256.hexdigest digest
+          svg_file_name = "#{digest}.svg"
+          svg_file_path = "public/images/research_plans/#{svg_file_name}"
 
-        { svg_path: svg_file_name }
+          svg_file = File.new(svg_file_path, 'w+')
+          svg_file.write(svg)
+          svg_file.close
+
+          { svg_path: svg_file_name }
+        end
       end
 
       desc 'Save image file to filesystem'

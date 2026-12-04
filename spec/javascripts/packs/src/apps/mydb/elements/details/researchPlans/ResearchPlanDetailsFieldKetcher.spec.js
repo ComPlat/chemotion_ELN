@@ -35,18 +35,55 @@ describe('ResearchPlanDetailsFieldKetcher', () => {
     });
 
     [['an empty picture', ''], ['a blank picture', '  \n'], ['no picture', null]].forEach(([label, svg]) => {
-      it(`keeps the previous picture and sends nothing for ${label}`, async () => {
+      it(`asks the server to draw ${label} from the molfile`, async () => {
         const wrapper = render();
         wrapper.setState({ showStructureEditor: true });
 
         wrapper.instance().handleStructureEditorSave('new molfile', svg);
         await settle();
 
-        expect(updateSVGFile.called).toBe(false);
-        expect(onChange.calledOnce).toBe(true);
-        expect(onChange.firstCall.args).toEqual([{ sdf_file: 'new molfile', svg_file: 'previous.svg' }, 'f1']);
+        expect(updateSVGFile.calledOnceWith('', false, 'new molfile')).toBe(true);
+        expect(onChange.firstCall.args).toEqual([{ sdf_file: 'new molfile', svg_file: 'new.svg' }, 'f1']);
         expect(wrapper.state('loadingMolecule')).toBe(false);
         expect(wrapper.state('showStructureEditor')).toBe(false);
+      });
+
+      it(`keeps the field as it is for ${label} and no molfile`, async () => {
+        const wrapper = render();
+        wrapper.setState({ showStructureEditor: true });
+
+        wrapper.instance().handleStructureEditorSave('', svg);
+        await settle();
+
+        expect(updateSVGFile.called).toBe(false);
+        expect(onChange.called).toBe(false);
+        expect(field.value).toEqual({ sdf_file: 'old molfile', svg_file: 'previous.svg' });
+        expect(wrapper.state('showStructureEditor')).toBe(false);
+      });
+    });
+
+    describe('for a drawing with shapes', () => {
+      const shapes = 'molfile\nM  END\n> <PolymersList>\n0/95/1.00-1.00\n$$$$\n';
+
+      it('asks the server for the picture even when the editor gives none', async () => {
+        const wrapper = render();
+
+        wrapper.instance().handleStructureEditorSave(shapes, null);
+        await settle();
+
+        expect(updateSVGFile.calledOnceWith('', false, shapes)).toBe(true);
+        expect(onChange.firstCall.args).toEqual([{ sdf_file: shapes, svg_file: 'new.svg' }, 'f1']);
+      });
+
+      it('shows no picture when the server cannot draw it', async () => {
+        updateSVGFile.returns(Promise.resolve({ svg_path: null }));
+        const wrapper = render();
+
+        wrapper.instance().handleStructureEditorSave(shapes, '<svg></svg>');
+        await settle();
+
+        expect(onChange.firstCall.args).toEqual([{ sdf_file: shapes, svg_file: null }, 'f1']);
+        expect(wrapper.state('loadingMolecule')).toBe(false);
       });
     });
 

@@ -774,12 +774,37 @@ describe Chemotion::ResearchPlanAPI do
       after { FileUtils.rm_f(pictures.call - existing_pictures) }
 
       ['', "  \n"].each do |empty|
-        it "refuses #{empty.inspect} and writes no file" do
+        it "refuses #{empty.inspect} without a molfile and writes no file" do
           before_files = pictures.call
 
           post '/api/v1/research_plans/svg', params: { svg_file: empty, is_chemdraw: false }, as: :json
 
           expect(response).to have_http_status(:unprocessable_entity)
+          expect(pictures.call).to match_array(before_files)
+        end
+      end
+
+      context 'without a picture but with a plain molfile' do
+        let(:plain) { build(:molfile, type: :cubane) }
+
+        it 'draws the picture from the molfile', :aggregate_failures do
+          allow(Chemotion::SvgRenderer).to receive(:render_svg_from_molfile).and_return(svg)
+
+          post '/api/v1/research_plans/svg', params: { svg_file: '', is_chemdraw: false, sdf_file: plain }, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(Chemotion::SvgRenderer).to have_received(:render_svg_from_molfile).with(plain, service: 'ketcher')
+          expect(picture_dir.join(JSON.parse(response.body)['svg_path']).read).to include('M 10 10 L 90 90')
+        end
+
+        it 'stores no picture when the server cannot draw it', :aggregate_failures do
+          allow(Chemotion::SvgRenderer).to receive(:render_svg_from_molfile).and_return(nil)
+          before_files = pictures.call
+
+          post '/api/v1/research_plans/svg', params: { svg_file: '', is_chemdraw: false, sdf_file: plain }, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(JSON.parse(response.body)['svg_path']).to be_nil
           expect(pictures.call).to match_array(before_files)
         end
       end
@@ -809,13 +834,22 @@ describe Chemotion::ResearchPlanAPI do
           expect(Chemotion::SurfaceSvgComposer).to have_received(:render).with(shapes)
         end
 
-        it 'stores the editor picture when the server cannot draw the shapes', :aggregate_failures do
+        it 'stores no picture when the server cannot draw the shapes', :aggregate_failures do
           allow(Chemotion::SurfaceSvgComposer).to receive(:render).and_return(nil)
+          before_files = pictures.call
 
           post '/api/v1/research_plans/svg', params: { svg_file: svg, is_chemdraw: false, sdf_file: shapes }, as: :json
 
           expect(response).to have_http_status(:created)
-          expect(stored.call).to include('M 10 10 L 90 90')
+          expect(JSON.parse(response.body)['svg_path']).to be_nil
+          expect(pictures.call).to match_array(before_files)
+        end
+
+        it 'draws a drawing with shapes even when the editor sends no picture', :aggregate_failures do
+          post '/api/v1/research_plans/svg', params: { svg_file: '', is_chemdraw: false, sdf_file: shapes }, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(stored.call).to eq(composed)
         end
 
         it 'keeps the editor picture for a drawing without shapes', :aggregate_failures do
