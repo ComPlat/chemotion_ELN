@@ -504,31 +504,55 @@ describe('ReactionDetailsScheme - Gas Phase Reaction Tests', () => {
       }
     });
 
+    // Grouped input ('1,000.5', '1.000,5') is only interpreted on paste; keystroke and blur refuse it.
     ['updateVesselSize', 'updateVesselSizeOnBlur'].forEach((handler) => {
       ['1,000.5', '1.000,5'].forEach((raw) => {
-        it(`${handler} stores ${raw} as 1000.5 ml and uses 1.0005 L for gas calculations`, () => {
-          const storeStub = sinon.stub(GasPhaseReactionStore, 'getState').returns({
-            catalystReferenceMolValue: reaction.reactants[1].amount_mol,
-            reactionVesselSizeValue: 10,
-          });
-          const wrapper = createWrapper(reaction, onReactionChangeSpy, (type, value) => (
-            setReactionByType(reaction, type, value)
-          ));
+        it(`${handler} refuses grouped input ${raw} without changing the vessel size`, () => {
+          const wrapper = createWrapper(reaction, onReactionChangeSpy, onInputChangeSpy);
 
           try {
             wrapper.instance()[handler]({ target: { value: raw } });
 
-            expect(reaction.serialize().vessel_size).toEqual({ amount: '1000.5', unit: 'ml' });
-            expect(reaction.findReactionVesselSizeCatalystMaterialValues().vesselSize).toBe(1.0005);
-            const updatedProduct = onReactionChangeSpy.lastCall.args[0].products[0];
-            // 10000 ppm at 298 K in a 1.0005 L vessel, calculated independently of the input helper.
-            const expectedMoles = (10000 * 1.0005) / (0.0821 * 298 * 1000000);
-            expect(updatedProduct.amount_mol).toBeCloseTo(expectedMoles, 12);
+            expect(onInputChangeSpy.called).toBe(false);
+            expect(onReactionChangeSpy.called).toBe(false);
+            expect(reaction.vessel_size).toEqual({ amount: 10000, unit: 'ml' });
           } finally {
             wrapper.unmount();
-            storeStub.restore();
           }
         });
+      });
+    });
+
+    ['1,000.5', '1.000,5'].forEach((raw) => {
+      it(`updateVesselSizeOnPaste stores ${raw} as 1000.5 ml and uses 1.0005 L for gas calculations`, () => {
+        const storeStub = sinon.stub(GasPhaseReactionStore, 'getState').returns({
+          catalystReferenceMolValue: reaction.reactants[1].amount_mol,
+          reactionVesselSizeValue: 10,
+        });
+        const wrapper = createWrapper(reaction, onReactionChangeSpy, (type, value) => (
+          setReactionByType(reaction, type, value)
+        ));
+        const preventDefault = sinon.spy();
+
+        try {
+          // Paste replaces the whole field content.
+          wrapper.instance().updateVesselSizeOnPaste({
+            target: { value: '10000', selectionStart: 0, selectionEnd: 5 },
+            clipboardData: { getData: () => raw },
+            preventDefault,
+          });
+
+          expect(preventDefault.calledOnce).toBe(true);
+          expect(reaction.serialize().vessel_size).toEqual({ amount: '1000.5', unit: 'ml' });
+          expect(reaction.findReactionVesselSizeCatalystMaterialValues().vesselSize).toBe(1.0005);
+          const updatedProduct = onReactionChangeSpy.lastCall.args[0].products[0];
+          // 10000 ppm at 298 K in a 1.0005 L vessel, calculated independently of the input helper.
+          const expectedMoles = (10000 * 1.0005) / (0.0821 * 298 * 1000000);
+          expect(updatedProduct.amount_mol).toBeCloseTo(expectedMoles, 12);
+        } finally {
+          wrapper.unmount();
+          storeStub.restore();
+        }
       });
     });
 
