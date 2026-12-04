@@ -385,10 +385,15 @@ const getTemplateType = (polymerValue) => {
   return { type: binaryTemplates, size: templateSplits[1] || '1-1' };
 };
 
-// Parse polymer entry as atomIndex/templateId/size when present (e.g. "2/10/1.00-1.00").
+// Parse polymer entry as atomIndex/templateId/size when present (e.g. "2/10/1.00-1.00"), or as
+// atomIndex + "s" + /size for the surface (e.g. "1s/1.00-2.00", as a Ketcher save writes it).
 // Returns { atomIndex, type, size } or null when format is legacy (e.g. "0", "0s", "3/95/1.00-1.00" without leading index).
 const parsePolymerEntryByAtomIndex = (polymerValue) => {
   const trimmed = (polymerValue || '').trim();
+  const surface = /^(\d+)s\/(\S+)$/.exec(trimmed);
+  if (surface) {
+    return { atomIndex: parseInt(surface[1], 10), type: String(KET_TAGS.templateSurface), size: surface[2] };
+  }
   if (!trimmed || trimmed.includes('s')) return null;
   const parts = trimmed.split('/');
   if (parts.length < 3) return null;
