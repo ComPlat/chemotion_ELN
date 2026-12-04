@@ -107,11 +107,13 @@ class WellContainer extends Component {
           >
             <Popover>
               <Popover.Header>{well.sample?.short_label}</Popover.Header>
-              {well.sample?.svgPath && (
-                <Popover.Body>
+              <Popover.Body className="text-center">
+                {well.sample?.svgPath && (
                   <img src={well.sample.svgPath} alt={well.sample.name} width={250} height={250} />
-                </Popover.Body>
-              )}
+                )}
+                <div>{[well.sample?.name, well.sample?.external_label].filter(Boolean).join(' ')}</div>
+                <div>{well.sample?.molecule?.iupac_name}</div>
+              </Popover.Body>
             </Popover>
           </Overlay>
         </div>
