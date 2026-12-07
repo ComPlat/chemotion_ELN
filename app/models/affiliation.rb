@@ -26,8 +26,6 @@ class Affiliation < ApplicationRecord
   has_many :users, through: :user_affiliations
 
   # Case/accent-insensitive key for matching near-duplicate free-text values.
-  # Falls back to the downcased original for non-Latin scripts, which the
-  # a-z0-9 filter would otherwise collapse to an empty (all-equal) key.
   def self.normalize_key(value)
     return '' if value.blank?
 
@@ -35,7 +33,7 @@ class Affiliation < ApplicationRecord
                .unicode_normalize(:nfkd)
                .gsub(/\p{Mn}/, '')
                .downcase
-               .gsub(/[^a-z0-9]+/, ' ')
+               .gsub(/[^\p{L}\p{N}]+/, ' ')
                .strip
     key.presence || value.to_s.downcase.strip
   end

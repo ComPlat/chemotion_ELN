@@ -42,6 +42,11 @@ RSpec.describe Affiliation do
         .to eq(described_class.normalize_key('jane doe'))
     end
 
+    it 'keeps non-Latin letters so different mixed-script names stay apart' do
+      expect(described_class.normalize_key('北京大学 Chemistry'))
+        .not_to eq(described_class.normalize_key('清华大学 Chemistry'))
+    end
+
     it 'does not merge genuinely different values' do
       expect(described_class.normalize_key('Organic Chemistry'))
         .not_to eq(described_class.normalize_key('Inorganic Chemistry'))
