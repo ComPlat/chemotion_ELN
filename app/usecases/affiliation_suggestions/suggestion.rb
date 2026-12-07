@@ -83,8 +83,10 @@ module Usecases
       # ror_id first so approval reuses that row instead of minting a duplicate.
       def registry_row_for(suggestion)
         organization = Affiliation.canonical(:organization, suggestion.organization)
-        department = Affiliation.canonical(:department, suggestion.department)
-        group = Affiliation.canonical(:group, suggestion.group)
+        own_rows = Affiliation.where(organization: organization)
+        own_rows = own_rows.or(Affiliation.where(ror_id: suggestion.ror_id)) if suggestion.ror_id.present?
+        department = own_rows.canonical(:department, suggestion.department)
+        group = own_rows.canonical(:group, suggestion.group)
         if suggestion.ror_id.present?
           existing = Affiliation.find_by(ror_id: suggestion.ror_id, department: department, group: group)
           return existing if existing

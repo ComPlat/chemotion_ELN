@@ -146,6 +146,19 @@ RSpec.describe Chemotion::AdminAffiliationAPI do
       expect(Affiliation.find(sugg.reload.affiliation_id).organization).to eq('Zewail City')
     end
 
+    it "matches the department only within the suggestion's organization", :aggregate_failures do
+      registry = { 'Org A' => 'chemistry', 'Org B' => 'Chemistry' }
+      registry.each { |org, dept| Affiliation.create!(organization: org, department: dept, country: 'Germany') }
+      suggestions = registry.map do |org, dept|
+        create(:affiliation_suggestion, user: user, organization: org, department: dept.upcase, group: 'New',
+                                        country: 'Germany')
+      end
+      suggestions.each { |sugg| put "/api/v1/admin/affiliation_suggestions/#{sugg.id}/approve" }
+
+      expect(Affiliation.where(organization: 'Org A').distinct.pluck(:department)).to eq(['chemistry'])
+      expect(Affiliation.where(organization: 'Org B').distinct.pluck(:department)).to eq(['Chemistry'])
+    end
+
     it 'carries the suggestion from/to dates onto the created user affiliation', :aggregate_failures do
       dated = create(:affiliation_suggestion,
                      user: user, organization: 'KIT', department: 'IPC',
