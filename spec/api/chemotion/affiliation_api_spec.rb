@@ -41,7 +41,9 @@ RSpec.describe Chemotion::AffiliationAPI do
     end
   end
 
-  describe 'GET /api/v1/public/affiliations/ror_search' do
+  describe 'GET /api/v1/affiliations/ror_search' do
+    let(:warden_instance) { instance_double(WardenAuthentication) }
+
     let(:ror_payload) do
       {
         items: [
@@ -57,11 +59,24 @@ RSpec.describe Chemotion::AffiliationAPI do
       }.to_json
     end
 
+    before do
+      allow(WardenAuthentication).to receive(:new).and_return(warden_instance)
+      allow(warden_instance).to receive(:current_user).and_return(create(:person))
+    end
+
+    it 'requires a logged-in user' do
+      allow(warden_instance).to receive(:current_user).and_return(nil)
+
+      get '/api/v1/affiliations/ror_search', params: { q: 'Karlsruhe' }
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
     it 'maps ROR v2 items to ror_id, display name and country', :aggregate_failures do
       ror_response = instance_double(HTTParty::Response, success?: true, body: ror_payload)
       allow(HTTParty).to receive(:get).and_return(ror_response)
 
-      get '/api/v1/public/affiliations/ror_search', params: { q: 'Karlsruhe' }
+      get '/api/v1/affiliations/ror_search', params: { q: 'Karlsruhe' }
 
       expect(response).to have_http_status(:ok)
       result = parsed_json_response.first
@@ -73,7 +88,7 @@ RSpec.describe Chemotion::AffiliationAPI do
     it 'returns an empty list when the ROR API fails' do
       allow(HTTParty).to receive(:get).and_raise(Net::OpenTimeout)
 
-      get '/api/v1/public/affiliations/ror_search', params: { q: 'Karlsruhe' }
+      get '/api/v1/affiliations/ror_search', params: { q: 'Karlsruhe' }
 
       expect(parsed_json_response).to eq([])
     end

@@ -3,7 +3,7 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 export default class UserSettingsFetcher {
   static searchRorOrganizations(query, country = '') {
     const countryParam = country ? `&country=${encodeURIComponent(country)}` : '';
-    return ApiClient.getJson(`/api/v1/public/affiliations/ror_search?q=${encodeURIComponent(query)}${countryParam}`)
+    return ApiClient.getJson(`/api/v1/affiliations/ror_search?q=${encodeURIComponent(query)}${countryParam}`)
       .then((data) => (data || []).map((item) => ({
         value: item.ror_id,
         label: item.name,

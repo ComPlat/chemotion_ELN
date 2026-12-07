@@ -1,4 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, {
+  useState, useEffect, useMemo, useCallback,
+} from 'react';
+import { debounce } from 'lodash';
 import PropTypes from 'prop-types';
 import { AsyncSelect } from 'src/components/common/Select';
 import UserSettingsFetcher from 'src/fetchers/UserSettingsFetcher';
@@ -12,7 +15,7 @@ function OrganizationSelect({
     UserSettingsFetcher.getLocalOrganizations().then((orgs) => setLocalOrgs(orgs));
   }, []);
 
-  const loadOptions = (inputValue) => {
+  const searchOrganizations = useCallback((inputValue) => {
     if (!inputValue || inputValue.length < 2) return Promise.resolve([]);
 
     return UserSettingsFetcher.searchRorOrganizations(inputValue, country).then((results) => {
@@ -28,7 +31,14 @@ function OrganizationSelect({
       if (localMatches.length > 0) groups.push({ label: 'From registry', options: localMatches });
       return groups.length > 0 ? groups : [];
     });
-  };
+  }, [localOrgs, country]);
+
+  const loadOptions = useMemo(
+    () => debounce((inputValue, callback) => { searchOrganizations(inputValue).then(callback); }, 300),
+    [searchOrganizations],
+  );
+
+  useEffect(() => () => loadOptions.cancel(), [loadOptions]);
 
   return (
     <>

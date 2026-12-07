@@ -40,15 +40,6 @@ module Chemotion
           ISO3166::Country.all_translated.compact.sort
         end
 
-        desc 'Search organizations via ROR API'
-        params do
-          requires :q, type: String, desc: 'search term'
-          optional :country, type: String, desc: 'country name to filter by'
-        end
-        get 'ror_search' do
-          Chemotion::RorService.search(params[:q], country: params[:country])
-        end
-
         desc 'Return all current organizations'
         get 'organizations' do
           Affiliation.pluck('DISTINCT organization')
@@ -83,6 +74,15 @@ module Chemotion
       before do
         @affiliations = current_user.user_affiliations.includes(:affiliation)
       end
+      desc 'Search organizations via ROR API'
+      params do
+        requires :q, type: String, desc: 'search term'
+        optional :country, type: String, desc: 'country name to filter by'
+      end
+      get 'ror_search' do
+        Chemotion::RorService.search(params[:q], country: params[:country])
+      end
+
       desc 'get user affiliations'
       get  do
         @affiliations.order(to: :desc, from: :desc, created_at: :desc)
