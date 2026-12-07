@@ -11,6 +11,15 @@ class ElementPolicy
   # whenever the record is shared with the user at all.
   WITHOUT_DETAIL_LEVEL = %w[Vessel].freeze
 
+  # Element types whose copy also carries elements of another type, as the client received them:
+  # a reaction copy rebuilds its materials from the reaction payload, where each sample is redacted
+  # at the sample detail level. Maps the detail-level column to the association that holds the
+  # nested elements; a column only counts when the record actually has such elements. SBMM
+  # reactants are not listed: their entity redacts nothing, so they always arrive in full.
+  NESTED_COPY_DETAIL_LEVELS = {
+    'Reaction' => { 'sample_detail_level' => :samples },
+  }.freeze
+
   attr_reader :user, :record
 
   def initialize(user, record)
@@ -37,7 +46,7 @@ class ElementPolicy
   # write path (declared attributes, nested materials via UpdateMaterials, variations) has no
   # way to tell an echoed placeholder from a genuine edit — saving would overwrite the owner's
   # real data with those placeholders. Gating the whole write on full detail closes every such
-  # path at once, mirroring how #copy? already combines the permission and detail-level axes.
+  # path at once.
   # This is the only real gate against that: frontend heuristics like Element#isMethodDisabled
   # / Element#serialize's '***' filter (app/javascript/src/models/Element.js) are best-effort
   # UI hints that can't reliably detect Hash/Array-shaped placeholders, not a security boundary.
@@ -57,11 +66,24 @@ class ElementPolicy
       (record_shared_with_at_least?(:edit_elements) && record_shared_with_minimum_detail_level?(10))
   end
 
+  # Copying creates a new element owned by the user and leaves the original's data untouched, so it
+  # needs read access, not edit permission: any share level qualifies. (A reaction copy does split
+  # its materials from the original's samples, so those gain a descendant owned by the copier, as a
+  # split always does.) What copying needs is the full detail level on everything the copy takes
+  # from the client. Below it the client holds the redaction placeholders ('***', [], {}) for the
+  # hidden fields, and a copy would persist them into the new element. That covers the record type's
+  # own column and, for types listed in {NESTED_COPY_DETAIL_LEVELS}, the columns of the nested
+  # elements it has. Each column is checked across all the user's shares of the record's
+  # collections, the way {ElementDetailLevelCalculator} resolves the levels the entities redact
+  # with. Copied attachments are checked again, file by file, in {Usecases::Attachments::Copy}; the
+  # target collection is checked by the create endpoints (+writable_by+).
+  #
+  # Memoized: entities nested in a reaction share its policy and ask once per material.
   def copy?
-    return false unless user_and_record_present?
+    return @copy if defined?(@copy)
 
-    record_is_in_own_collection? ||
-      (record_shared_with_at_least?(:edit_elements) && record_shared_with_minimum_detail_level?(1))
+    @copy = user_and_record_present? &&
+            (record_is_in_own_collection? || shared_copy_at_full_detail?)
   end
 
   # "Propagate this element onward" — the right to carry it into another collection. Bundled with
@@ -146,12 +168,33 @@ class ElementPolicy
     "#{element_name}_detail_level"
   end
 
-  def record_shared_with_minimum_detail_level?(detail_level)
+  # Whether any of the user's shares of the record's collections grants +field+ at least
+  # +detail_level+.
+  #
+  # @param detail_level [Integer] the minimum level required
+  # @param field [String] the collection_shares column to check; defaults to the record type's own
+  # @return [Boolean]
+  def record_shared_with_minimum_detail_level?(detail_level, field: detail_level_field)
     return record_shared_with_at_least?(:read_elements) if WITHOUT_DETAIL_LEVEL.include?(record.class.name)
 
     record
       .collections
-      .shared_with_minimum_detail_level(user, detail_level_field, detail_level)
+      .shared_with_minimum_detail_level(user, field, detail_level)
       .any?
+  end
+
+  # Full detail on the record type's own column and on the nested columns a copy carries.
+  def shared_copy_at_full_detail?
+    ([detail_level_field] + nested_copy_detail_fields).all? do |field|
+      record_shared_with_minimum_detail_level?(Collection::OWNER_LEVEL, field: field)
+    end
+  end
+
+  # The detail-level columns of the nested elements a copy of the record carries, limited to the
+  # nested types the record actually has.
+  def nested_copy_detail_fields
+    NESTED_COPY_DETAIL_LEVELS.fetch(record.class.name, {}).filter_map do |field, association|
+      field if record.public_send(association).exists?
+    end
   end
 end
