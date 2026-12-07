@@ -226,6 +226,42 @@ RSpec.describe OlsTerm do
         .to contain_exactly('BFO:0000001', 'BFO:0000002', 'BFO:0000003', 'CHMO:0000953')
       expect(term('CHMO:0000001').is_enabled).to be true
     end
+
+    context 'when the import fails' do
+      let!(:existing) { create_term('CHMO:0000001') }
+
+      def import_text(text)
+        Tempfile.create(['chmo', '.owl']) do |file|
+          file.write(text)
+          file.flush
+          described_class.import_owl(owl_name, file.path)
+        end
+      end
+
+      it 'rejects a file that is not RDF/XML and keeps the terms' do
+        expect { import_text("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n") }
+          .to raise_error(described_class::InvalidOwlError)
+        expect(existing.reload).to be_present
+      end
+
+      it 'rejects a truncated file and keeps the terms' do
+        expect { import_text(File.read(owl.path)[0, 600]) }.to raise_error(described_class::InvalidOwlError)
+        expect(existing.reload).to be_present
+      end
+
+      it 'rejects an RDF/XML file without classes and keeps the terms' do
+        expect { import_text('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>') }
+          .to raise_error(described_class::InvalidOwlError)
+        expect(existing.reload).to be_present
+      end
+
+      it 'keeps the terms when the insert fails' do
+        allow(described_class).to receive(:create_from_owl_nodes).and_raise(ActiveRecord::StatementInvalid)
+
+        expect { described_class.import_owl(owl_name, owl.path) }.to raise_error(ActiveRecord::StatementInvalid)
+        expect(described_class.where(owl_name: owl_name).pluck(:id)).to eq [existing.id]
+      end
+    end
   end
 
   describe '.disable_branch_by' do

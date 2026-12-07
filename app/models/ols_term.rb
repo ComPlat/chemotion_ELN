@@ -25,6 +25,9 @@
 class OlsTerm < ApplicationRecord
   has_ancestry
 
+  # Raised by {.import_owl} for a file it cannot import.
+  class InvalidOwlError < StandardError; end
+
   NODE_RECENTLY_SELECTED = {
     title: '-- Recently selected --', selectable: false, children: [], value: 'recently selected'
   }.freeze
@@ -102,29 +105,53 @@ class OlsTerm < ApplicationRecord
     #   on their own, so the term pickers start at their subclasses (e.g. process);
     # - the CHMO quick-pick terms get their short synonyms ({CHMO_SYNONYMS}).
     #
+    # The file is parsed before anything is deleted, and the replacement runs in one
+    # transaction: a file that cannot be read, or a failed insert, leaves the current terms
+    # in place.
+    #
     # @param owl_name [String] ontology name, e.g. +chmo+
     # @param file_path [String] path to the OWL (RDF/XML) file
+    # @raise [InvalidOwlError] if the file is not RDF/XML or has no OWL classes
     # @return [void]
     def import_owl(owl_name, file_path)
-      delete_owl_by_name(owl_name)
-      import_and_create_ols_from_file_path(owl_name, file_path)
+      nodes, version_info = parse_owl(file_path)
+      transaction do
+        delete_owl_by_name(owl_name)
+        create_from_owl(owl_name, nodes, version_info)
+        apply_import_defaults(owl_name)
+      end
+    end
+
+    # @param file_path [String] path to an OWL (RDF/XML) file
+    # @raise [InvalidOwlError] if the file is not well-formed XML or has no +owl:Class+
+    # @return [Array(Array<Hash>, Hash)] the unique +owl:Class+ elements and the
+    #   +owl:Ontology+ element, parsed with +Hash.from_xml+
+    def parse_owl(file_path)
+      xml = File.open(file_path) { |file| Nokogiri::XML(file, &:strict) }
+      rdf = Hash.from_xml(xml.to_xml).as_json['RDF'] if xml.root
+      raise InvalidOwlError, 'not an OWL file in RDF/XML format' unless rdf.is_a?(Hash)
+      raise InvalidOwlError, 'the OWL file has no classes' if rdf['Class'].blank?
+
+      [unique_term_nodes(Array.wrap(rdf['Class'])), rdf['Ontology']]
+    rescue Nokogiri::XML::SyntaxError => e
+      raise InvalidOwlError, "not an OWL file in RDF/XML format (#{e.message})"
+    end
+
+    # Inserts the terms of parsed +owl:Class+ elements and builds their ancestry.
+    def create_from_owl(owl_name, nodes, version_info)
+      replacements = obsolete_replacements(nodes)
+      nodes.each_slice(100) do |slice|
+        create_from_owl_nodes(slice, owl_name, version_info: version_info, replacements: replacements)
+      end
+      rebuilt_ancestry_by_owl_name(owl_name)
+    end
+
+    def apply_import_defaults(owl_name)
       disable_branch_by(owl_name: owl_name, term_id: 'BFO:0000002')
       disable_by_ids(where(owl_name: owl_name, term_id: %w[BFO:0000001 BFO:0000003]).pluck(:id))
       return unless owl_name == 'chmo'
 
       CHMO_SYNONYMS.each { |term_id, synonym| find_by(owl_name: owl_name, term_id: term_id)&.update!(synonym: synonym) }
-    end
-
-    def import_and_create_ols_from_file_path(owl_name, file_path)
-      xml_doc = Nokogiri::XML(File.open(file_path)).to_xml
-      json_doc = Hash.from_xml(xml_doc).as_json
-      all_terms = unique_term_nodes(Array.wrap(json_doc['RDF']['Class']))
-      version_info = json_doc['RDF']['Ontology']
-      replacements = obsolete_replacements(all_terms)
-      all_terms.each_slice(100) do |nodes|
-        create_from_owl_nodes(nodes, owl_name, version_info: version_info, replacements: replacements)
-      end
-      rebuilt_ancestry_by_owl_name(owl_name)
     end
 
     # bulk insert from a slice of owl nodes

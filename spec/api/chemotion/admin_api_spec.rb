@@ -146,22 +146,58 @@ RSpec.describe Chemotion::AdminAPI do
   end
 
   describe 'POST /api/v1/admin/importOlsTerms' do
-    let(:file) { Rack::Test::UploadedFile.new(Tempfile.new(['chmo', '.owl']).path, 'application/rdf+xml') }
+    let(:owl) { Tempfile.new(['chmo', '.owl']) }
+    let(:file) { Rack::Test::UploadedFile.new(owl.path, 'application/rdf+xml', original_filename: 'chmo.owl') }
+    let!(:existing) { OlsTerm.create!(owl_name: 'chmo', term_id: 'CHMO:1', label: 'existing') }
 
     before do
-      allow(OlsTerm).to receive(:import_and_create_ols_from_file_path)
       allow(OlsTerms::PublicFiles).to receive(:write)
-      allow(OlsTerm).to receive(:disable_branch_by)
-      post '/api/v1/admin/importOlsTerms/', params: { file: file }
+      allow(OlsTerm).to receive(:disable_branch_by).and_call_original
     end
 
-    it 'disables the BFO:0000002 branch of the imported ontology only' do
-      expect(OlsTerm).to have_received(:disable_branch_by).with(owl_name: a_string_starting_with('chmo'),
-                                                                term_id: 'BFO:0000002')
+    after { owl.close! }
+
+    context 'with an OWL file in RDF/XML' do
+      before do
+        owl.write(<<~XML)
+          <?xml version="1.0"?>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                   xmlns:owl="http://www.w3.org/2002/07/owl#"
+                   xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+            <owl:Class rdf:about="http://purl.obolibrary.org/obo/CHMO_0000001">
+              <rdfs:label>colorimetry</rdfs:label>
+            </owl:Class>
+          </rdf:RDF>
+        XML
+        owl.flush
+        post '/api/v1/admin/importOlsTerms/', params: { file: file }
+      end
+
+      it 'replaces the terms of the ontology named by the file' do
+        expect(OlsTerm.where(owl_name: 'chmo').pluck(:term_id)).to eq ['CHMO:0000001']
+      end
+
+      it 'disables the BFO:0000002 branch of the imported ontology only' do
+        expect(OlsTerm).to have_received(:disable_branch_by).with(owl_name: 'chmo', term_id: 'BFO:0000002')
+      end
+
+      it 'rewrites the public files of the imported ontology' do
+        expect(OlsTerms::PublicFiles).to have_received(:write).with('chmo')
+      end
     end
 
-    it 'rewrites the public files of the imported ontology' do
-      expect(OlsTerms::PublicFiles).to have_received(:write).with(a_string_starting_with('chmo'))
+    context 'with a file that is not RDF/XML' do
+      before do
+        owl.write("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n")
+        owl.flush
+        post '/api/v1/admin/importOlsTerms/', params: { file: file }
+      end
+
+      it 'returns 422 and keeps the terms and the files' do
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(existing.reload).to be_present
+        expect(OlsTerms::PublicFiles).not_to have_received(:write)
+      end
     end
   end
 

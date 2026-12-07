@@ -191,7 +191,11 @@ module Chemotion
           if /\.(owl?|xml)/i.match?(extname)
             owl_name = File.basename(params[:file][:filename], '.*')
             file_path = params[:file][:tempfile].path
-            OlsTerm.import_owl(owl_name, file_path)
+            begin
+              OlsTerm.import_owl(owl_name, file_path)
+            rescue OlsTerm::InvalidOwlError => e
+              error!(e.message, 422)
+            end
             OlsTerms::PublicFiles.write(owl_name)
             status 204
           end
