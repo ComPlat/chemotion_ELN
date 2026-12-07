@@ -46,6 +46,14 @@ RSpec.describe OlsTerms::PublicFiles do
       expect(read('chmo.edited.json').drop(1).pluck('value')).to eq ['CHMO:2 | middle']
     end
 
+    it 'fills term_id and synonyms in both trees' do
+      root.update!(synonym: 'r', synonyms: %w[r rt])
+      described_class.write('chmo', dir: dir)
+
+      expect(read('chmo.json').first).to include('term_id' => 'CHMO:1', 'synonyms' => %w[r rt])
+      expect(read('chmo.edited.json').second).to include('term_id' => 'CHMO:1', 'synonyms' => %w[r rt])
+    end
+
     it 'keeps the term ids by default and drops them on request' do
       described_class.write('chmo', dir: dir)
       expect(read('chmo.json').first['id']).to eq root.id
