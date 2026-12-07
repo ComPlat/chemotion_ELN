@@ -29,6 +29,11 @@ function Affiliations() {
   const suggestionTriggerRefs = { organization: orgTriggerRef, department: deptTriggerRef, group: groupTriggerRef };
 
   const savedEntries = affiliations.filter((entry) => entry.id);
+  const serverRowsRef = useRef([]);
+
+  const lockWithServerValues = (rows) => rows
+    .filter((r) => r.id)
+    .map((r) => ({ ...r, ...serverRowsRef.current.find((s) => s.id === r.id), disabled: true }));
 
   // Display dates in the browser's locale (built from parts to avoid a timezone shift).
   const displayDate = (v) => {
@@ -66,6 +71,7 @@ function Affiliations() {
   const getAllAffiliations = () => {
     UserSettingsFetcher.getAllAffiliations()
       .then((data) => {
+        serverRowsRef.current = data;
         setAffiliations(data.map((item) => ({
           ...item,
           disabled: true,
@@ -641,7 +647,7 @@ function Affiliations() {
           onClick={() => {
             // Only one row is editable at a time: lock all existing rows, open the new one.
             setAffiliations((prev) => [
-              ...prev.map((r) => ({ ...r, disabled: true })),
+              ...lockWithServerValues(prev),
               {
                 country: '',
                 organization: '',
@@ -802,7 +808,9 @@ function Affiliations() {
                           className="ms-auto"
                           onClick={() => {
                             // Single-row editing: open this row, lock every other one.
-                            setAffiliations((prev) => prev.map((r, i) => ({ ...r, disabled: i !== index })));
+                            setAffiliations((prev) => lockWithServerValues(prev)
+                              .map((r, i) => (i === index ? { ...r, disabled: false } : r)));
+                            setInputError({});
                             // Editing doesn't fire the org onChange, so load the
                             // org-scoped department/group options for this row.
                             loadRowDeptOptions(index, item.organization, item.ror_id);
