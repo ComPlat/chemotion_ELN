@@ -145,6 +145,18 @@ RSpec.describe Chemotion::AdminAPI do
     end
   end
 
+  describe 'POST /api/v1/admin/olsEnableDisable for an ontology without terms' do
+    before do
+      allow(OlsTerms::PublicFiles).to receive(:write)
+      post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'chmo', disableIds: ['CHMO:2 | middle'] }
+    end
+
+    it 'returns 422 and leaves the served files alone' do
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(OlsTerms::PublicFiles).not_to have_received(:write)
+    end
+  end
+
   describe 'POST /api/v1/admin/importOlsTerms' do
     let(:owl) { Tempfile.new(['chmo', '.owl']) }
     let(:file) { Rack::Test::UploadedFile.new(owl.path, 'application/rdf+xml', original_filename: 'chmo.owl') }

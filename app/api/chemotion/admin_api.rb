@@ -168,6 +168,12 @@ module Chemotion
           optional :disableIds, type: Array, desc: 'disable term_ids'
         end
         post do
+          # Without terms the files would hold an empty tree, which the API would then
+          # serve instead of the default files.
+          unless OlsTerm.exists?(owl_name: params[:owl_name])
+            error!("No terms for #{params[:owl_name]}: import its OWL file first", 422)
+          end
+
           %i[enableIds disableIds].each do |cat|
             next if params[cat].blank?
 
