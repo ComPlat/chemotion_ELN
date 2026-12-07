@@ -3,9 +3,9 @@
 # Signs and verifies the application's JSON web tokens.
 #
 # Every token carries a `purpose` claim, and decoding requires the caller to
-# name the purpose it expects. Tokens are signed with the same secret no matter
-# what they are for, so without this check a token issued for e.g. the
-# OnlyOffice callback or a 2FA mail link would also be accepted as a login.
+# name the purpose it expects: a token is accepted only for the purpose it was
+# issued for (e.g. an OnlyOffice callback or 2FA mail link token is not a login),
+# although all tokens are signed with the same secret.
 class JsonWebToken
   PURPOSES = %w[login editor two_factor_auth third_party_app].freeze
 
