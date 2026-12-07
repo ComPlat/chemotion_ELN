@@ -309,6 +309,20 @@ RSpec.describe Chemotion::AffiliationAPI do
       expect(parsed_json_response['error']).to include('suggest it instead')
     end
 
+    it 'saves departments stored under either spelling of the organization', :aggregate_failures do
+      Affiliation.create!(organization: 'kit', department: 'Physics', country: 'Germany')
+      %w[IOC Physics].each do |department|
+        row = Affiliation.find_by(department: department)
+        ua = UserAffiliation.create!(user: user, affiliation: row)
+
+        put '/api/v1/affiliations', params: { id: ua.id, organization: 'KIT', department: department,
+                                              group: row.group, country: 'Germany', to: '2026-06-30' }
+
+        expect(response).to have_http_status(:ok)
+        expect(ua.reload).to have_attributes(affiliation_id: row.id, to: Date.new(2026, 6, 30))
+      end
+    end
+
     it 'refuses an unknown department of a known organization' do
       post '/api/v1/affiliations', params: { organization: 'KIT', department: 'Typo Dept' }
       expect(response).to have_http_status(422)

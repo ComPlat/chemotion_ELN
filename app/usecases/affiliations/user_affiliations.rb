@@ -47,7 +47,9 @@ module Usecases
       def registry_attributes(params)
         attributes = affiliation_attributes(params)
         rows = attributes[:ror_id] ? rows_for_ror!(attributes) : rows_for_name!(attributes)
-        %i[country department group].each { |field| rows = narrow!(rows, attributes, field) }
+        fields = %i[country department group]
+        fields << :organization unless attributes[:ror_id]
+        fields.each { |field| rows = narrow!(rows, attributes, field) }
         attributes[:ror_id] = registry_ror_id(rows, attributes[:ror_id])
         attributes
       end
@@ -58,9 +60,12 @@ module Usecases
         ror_ids.empty? || ror_ids.include?(requested) ? requested : ror_ids.first
       end
 
+      # Legacy data holds one organization under several spellings; search them all.
       def rows_for_name!(attributes)
-        rows = Affiliation.where(organization: attributes[:organization])
-        rows.exists? ? rows : not_in_registry!(attributes[:organization])
+        key = Affiliation.normalize_key(attributes[:organization])
+        names = Affiliation.distinct.pluck(:organization).compact
+                           .select { |name| Affiliation.normalize_key(name) == key }
+        names.any? ? Affiliation.where(organization: names) : not_in_registry!(attributes[:organization])
       end
 
       def rows_for_ror!(attributes)
