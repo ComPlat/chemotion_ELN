@@ -1,0 +1,61 @@
+# frozen_string_literal: true
+
+module Usecases
+  module Reactions
+    module Variations
+      # Builds the reaction-variations JSON handed to a third-party app.
+      class ThirdPartyAppExport
+        MATERIAL_TYPES = %i[startingMaterials reactants products solvents].freeze
+
+        def initialize(reaction, variation_uuids)
+          @reaction = reaction
+          @variation_uuids = variation_uuids
+        end
+
+        # Segment values are reaction-wide (one set per reaction), so they are exposed
+        # once under `segment` instead of being repeated on every variation row.
+        def variations
+          Entities::ReactionVariationEntity.represent(selected_rows, serializable: true)
+                                           .map { |variation| variation.tap { |v| v.delete(:segments) } }
+        end
+
+        # Labimotion decides which segments/layers go into it and how their fields
+        # are reduced; gem versions that predate Labimotion::ExportTpaSegments
+        # contribute nothing.
+        def segment
+          return {} unless defined?(Labimotion::ExportTpaSegments)
+
+          Labimotion::ExportTpaSegments.call(@reaction)
+        end
+
+        private
+
+        def selected_rows
+          labels = sample_labels
+          @reaction.variations
+                   .select { |row| @variation_uuids.include?(row['uuid']) }
+                   .map { |row| annotate_material_names!(row.deep_symbolize_keys, labels) }
+        end
+
+        def sample_labels
+          @reaction.samples.to_h do |sample|
+            [sample.id, { name: sample.preferred_label.presence || sample.short_label, shortLabel: sample.short_label }]
+          end
+        end
+
+        def annotate_material_names!(row, labels)
+          MATERIAL_TYPES.each do |material_type|
+            row[material_type]&.each do |sample_id, material|
+              label = labels[sample_id.to_s.to_i]
+              next unless material[:aux] && label
+
+              material[:aux][:name] = label[:name]
+              material[:aux][:shortLabel] = label[:shortLabel]
+            end
+          end
+          row
+        end
+      end
+    end
+  end
+end

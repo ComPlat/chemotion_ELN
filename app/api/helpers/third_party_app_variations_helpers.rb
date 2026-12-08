@@ -1,0 +1,122 @@
+# frozen_string_literal: true
+
+# Reaction-variations flow, parallel to the attachment flow in ThirdPartyAppHelpers
+# (whose cache/token helpers it relies on).
+module ThirdPartyAppVariationsHelpers
+  extend Grape::API::Helpers
+
+  # desc: prepare the token payload for the reaction-variations flow.
+  # `columnOrder` carries the grid's visible columns in display order (their
+  # colIds); it lives only in the browser, so the frontend must hand it to us
+  # here to reach the TPA.
+  def prepare_variations_payload
+    @payload = {
+      'appID' => params[:appID],
+      'userID' => current_user.id,
+      'reactionID' => params[:reactionID],
+      'variationUuids' => params[:variationUuids] || [],
+      'columnOrder' => params[:columnOrder] || [],
+      'requestID' => SecureRandom.uuid,
+    }
+  end
+
+  # desc: find records from a variations payload and set @cache_key to a
+  # reaction-namespaced key (so reaction ids can't collide with attachment ids).
+  def parse_variations_payload(payload = @payload)
+    @user = User.find(payload['userID'].to_i)
+    @app = find_third_party_app(payload['appID'])
+    @reaction = Reaction.find(payload['reactionID'].to_i)
+    @variation_uuids = Array(payload['variationUuids'])
+    @column_order = Array(payload['columnOrder'])
+    @request_id = payload['requestID']
+    @cache_key = "reaction/#{@reaction.id}/#{@user.id}/#{@app.id}/#{@request_id}"
+
+    error!('No read access to reaction', 403) unless ElementPolicy.new(@user, @reaction).read?
+  rescue ActiveRecord::RecordNotFound
+    error!('Record not found', 404)
+  end
+
+  # desc: return reaction variations JSON for download to third-party app.
+  def download_variations_to_third_party_app
+    update_cache(:download)
+    return error!('No read access to reaction', 403) unless ElementPolicy.new(@user, @reaction).read?
+
+    export = Usecases::Reactions::Variations::ThirdPartyAppExport.new(@reaction, @variation_uuids)
+    content_type 'application/json'
+    {
+      id: @reaction.id.to_s,
+      request_id: @request_id,
+      columnOrder: @column_order,
+      segment: export.segment,
+      variations: export.variations,
+    }
+  end
+
+  # desc: store the statistics result POSTed back by the third-party app.
+  def upload_variations_result_from_third_party_app
+    update_cache(:upload)
+    verify_variations_result_envelope!
+    return error!('No write access to reaction', 403) unless ElementPolicy.new(@user, @reaction).update?
+
+    ensure_reaction_container!
+
+    dataset = @reaction.container.analyses_container.create_analysis_with_dataset!(name: 'Statistical Analysis')
+    store_variations_result_files(dataset, params[:file])
+
+    {
+      message: 'Statistical analysis stored successfully',
+      analysis_id: dataset.parent.id,
+      request_id: @request_id,
+    }
+  end
+
+  # desc: integrity check on the echoed envelope.
+  def verify_variations_result_envelope!
+    if params[:request_id].present? && params[:request_id] != @request_id
+      error!('request_id does not match the token', 422)
+    end
+    return if params[:id].blank? || params[:id].to_s == @reaction.id.to_s
+
+    error!('id does not match the token', 422)
+  end
+
+  # desc: a reaction created through the API always carries a container, but be
+  # defensive — build the root (+ analyses child) tree if one is somehow missing,
+  # so the upload can't 500 on a container-less reaction.
+  def ensure_reaction_container!
+    return if @reaction.container
+
+    @reaction.container = Container.create_root_container
+    @reaction.save!
+  end
+
+  def store_variations_result_files(dataset, file)
+    return error!('No result file uploaded', 422) if file.blank?
+
+    excel = Usecases::Reactions::Variations::StoreStatisticsResult.new(dataset, file[:tempfile].path, @user).call
+    notify_variations_result_uploaded(excel) if excel
+  rescue Zip::Error
+    error!('Uploaded result file is not a valid zip', 422)
+  end
+
+  # desc: reuse the existing TPA attachment-arrival notification.
+  def notify_variations_result_uploaded(attachment)
+    Message.create_msg_notification(
+      channel_subject: Channel::SEND_TPA_ATTACHMENT_NOTIFICATION,
+      message_from: @user.id,
+      attachment: Entities::NotificationAttachmentEntity.represent(attachment).as_json,
+      data_args: { app: @app.name },
+    )
+  end
+
+  # Build the url for the public reaction-variations endpoint.
+  def variations_token_uri
+    url = URI.parse Rails.application.config.root_url
+    url.path = Pathname.new(url.path)
+                       .join('/', API.prefix.to_s, API.version,
+                             'public/third_party_app_variations', @token)
+                       .to_s
+
+    url
+  end
+end

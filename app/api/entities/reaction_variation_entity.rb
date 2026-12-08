@@ -107,7 +107,7 @@ module Entities
       :materialType,
       :density,
       # Human-readable identifiers injected server-side at TPA download time
-      # (see ThirdPartyAppHelpers#annotate_material_names!). nil when the
+      # (see Usecases::Reactions::Variations::ThirdPartyAppExport). nil when the
       # underlying sample no longer exists.
       :name,
       :shortLabel,

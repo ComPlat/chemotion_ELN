@@ -444,7 +444,7 @@ describe Chemotion::ThirdPartyAppAPI do
         solvents: [create(:valid_sample)],
       ).reload
     end
-    let(:variation_uuids) { reaction.variations.map { |variation| variation['uuid'] } }
+    let(:variation_uuids) { reaction.variations.pluck('uuid') }
     let(:cache) { ActiveSupport::Cache::FileStore.new('tmp/ThirdPartyApp', expires_in: 1.hour) }
 
     # The token endpoint returns a JSON-encoded URL "<app.url>?url=<escaped>&method=...".
@@ -563,9 +563,8 @@ describe Chemotion::ThirdPartyAppAPI do
           { 'Mol interactions' => { 'bind_partners' => { 'molecule_stoich' => { 'value' => '2' } } } }
         end
         # A string reference, since gem versions that predate the class must still load this spec.
-        # rubocop:disable RSpec/VerifiedDoubleReference
-        let(:segment_export) { class_double('Labimotion::ExportTpaSegments', call: segment_payload) }
-        # rubocop:enable RSpec/VerifiedDoubleReference
+        let(:segment_class_name) { 'Labimotion::ExportTpaSegments' }
+        let(:segment_export) { class_double(segment_class_name, call: segment_payload) }
 
         before do
           stub_const('Labimotion::ExportTpaSegments', segment_export)
@@ -628,7 +627,7 @@ describe Chemotion::ThirdPartyAppAPI do
           'requestID' => request_id,
         }
       end
-      let(:secret) { Rails.application.secrets.secret_key_base }
+      let(:secret) { Rails.application.secret_key_base }
       let(:token) { JWT.encode(payload, secret, 'HS256') }
       let(:cache_key) { "reaction/#{reaction.id}/#{admin1.id}/#{tpa.id}/#{request_id}" }
       let(:upload_counter) { 10 }
