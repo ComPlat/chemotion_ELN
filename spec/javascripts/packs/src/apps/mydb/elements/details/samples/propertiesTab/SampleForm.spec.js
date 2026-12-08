@@ -219,6 +219,7 @@ describe('SampleForm MOF analysis', () => {
   it('preserves user-entered fields on a new CIF analysis and replaces derived fields', () => {
     const userFields = {
       name: 'My framework', substrate: 'Glass', coating: 'Gold', dimensions: '2 x 3 mm',
+      surface_coated: true,
       format_comments: 'Comment', defects: [{ defect_type: 'Vacancy', description: 'Missing linker' }],
     };
     sample.sample_details = { unrelated: true, mof: { ...userFields, mofkey: 'old', svg: 'unused.svg' } };
@@ -232,6 +233,18 @@ describe('SampleForm MOF analysis', () => {
     expect(sample.sample_details.mof.svg).toEqual(undefined);
     expect(sample.sample_details.unrelated).toEqual(true);
     sinon.assert.notCalled(fetchMolecule);
+  });
+
+  it('preserves an unchecked surface setting and hidden values when analyzing another CIF', () => {
+    const surface = { surface_coated: false, substrate: 'Glass', coating: 'Gold', dimensions: '2 x 3 mm' };
+    sample.sample_details.mof = { ...sample.sample_details.mof, ...surface };
+    sinon.stub(instance, 'resolveMofFragments');
+    sinon.stub(instance, 'attachMofMolecule');
+
+    instance.handleMofResult({ result: { mofid: 'C MOFid-v1.pcu.cat0', smiles_nodes: 'C' } });
+
+    expect(sample.sample_details.mof).toMatchObject(surface);
+    expect(sample.serialize().sample_details.mof).toMatchObject(surface);
   });
 
   it('keeps the uploaded CIF outside the analyses and removes the unsaved CIF on Clear', () => {

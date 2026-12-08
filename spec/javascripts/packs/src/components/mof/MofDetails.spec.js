@@ -30,9 +30,64 @@ describe('MofDetails', () => {
     sinon.restore();
   });
 
-  it('displays the full returned MOFid', () => {
-    expect(wrapper.find('FormControl').filterWhere((node) => node.prop('readOnly')).prop('value'))
-      .toEqual(mof.mofid);
+  it('does not duplicate the identifiers displayed in the sample identifiers section', () => {
+    const labels = wrapper.find('FormLabel').map((label) => label.text());
+    expect(labels).not.toContain('MOF identifier');
+    expect(labels).not.toContain('MOF key');
+  });
+
+  it('hides the surface fields by default and shows them when checked', () => {
+    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(false);
+    expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(false);
+    expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(false);
+    expect(wrapper.find('FormLabel').someWhere((label) => label.text() === 'dimensions')).toEqual(false);
+
+    wrapper.find('[name="mofSurfaceCoated"]').simulate('change', { target: { checked: true } });
+    wrapper.setProps({ mof: onChange.firstCall.args[0] });
+
+    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(true);
+    expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(true);
+    expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(true);
+    expect(wrapper.find('FormLabel').someWhere((label) => label.text() === 'dimensions')).toEqual(true);
+    expect(onChange.firstCall.args[0].mofid).toEqual(mof.mofid);
+  });
+
+  it('retains the surface values when unchecked and restores them when checked again', () => {
+    const surface = { substrate: 'Glass', coating: 'Gold', dimensions: '2 x 3 mm' };
+    wrapper.setProps({ mof: { ...mof, ...surface, surface_coated: true } });
+    wrapper.find('[name="mofSurfaceCoated"]').simulate('change', { target: { checked: false } });
+    const unchecked = onChange.firstCall.args[0];
+    expect(unchecked).toMatchObject({ ...surface, surface_coated: false, mofid: mof.mofid });
+    wrapper.setProps({ mof: unchecked });
+    expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(false);
+    expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(false);
+
+    wrapper.find('[name="mofSurfaceCoated"]').simulate('change', { target: { checked: true } });
+    wrapper.setProps({ mof: onChange.secondCall.args[0] });
+    expect(wrapper.find('[name="mofSubstrate"]').prop('value').value).toEqual(surface.substrate);
+    expect(wrapper.find('[name="mofCoating"]').prop('value').value).toEqual(surface.coating);
+    expect(onChange.secondCall.args[0].dimensions).toEqual(surface.dimensions);
+  });
+
+  ['substrate', 'coating', 'dimensions'].forEach((field) => {
+    it(`shows existing ${field} data when the saved MOF has no checkbox setting`, () => {
+      wrapper.setProps({ mof: { ...mof, [field]: 'Existing value' } });
+      expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(true);
+      expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(true);
+    });
+  });
+
+  it('honors an explicitly unchecked setting even when surface values are stored', () => {
+    wrapper.setProps({ mof: { ...mof, substrate: 'Glass', surface_coated: false } });
+    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(false);
+    expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(false);
+  });
+
+  it('disables the checkbox and surface inputs for a read-only sample', () => {
+    wrapper.setProps({ disabled: true, mof: { ...mof, surface_coated: true } });
+    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('disabled')).toEqual(true);
+    expect(wrapper.find('[name="mofSubstrate"]').prop('isDisabled')).toEqual(true);
+    expect(wrapper.find('[name="mofCoating"]').prop('isDisabled')).toEqual(true);
   });
 
   it('shows unknown ratios as empty and preserves zero', () => {

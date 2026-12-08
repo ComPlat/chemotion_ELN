@@ -47,7 +47,13 @@ describe('MofGenerator request lifecycle', () => {
     const pending = dropFile(wrapper);
     await Promise.resolve();
     wrapper.update();
-    wrapper.find('button').filterWhere((button) => button.text().includes(cifFile.name)).simulate('click');
+    expect(wrapper.find(Dropzone).length).toBe(0);
+    expect(wrapper.find('[role="status"]').text()).toBe('Analyzing CIF');
+    expect(wrapper.text()).not.toContain('Upload a CIF to generate a MOFid and MOFkey.');
+    const fileButton = wrapper.find('button').filterWhere((button) => button.text().includes(cifFile.name));
+    const cancelButton = wrapper.find('button[aria-label="Cancel CIF analysis"]');
+    expect(fileButton.getDOMNode().parentElement.nextElementSibling).toBe(cancelButton.getDOMNode());
+    fileButton.simulate('click');
 
     sinon.assert.calledWith(createUrl, cifFile);
     sinon.assert.calledWith(download, { contents: 'blob:framework', name: cifFile.name });
@@ -62,7 +68,7 @@ describe('MofGenerator request lifecycle', () => {
     const pending = dropFile(wrapper);
     await Promise.resolve();
     wrapper.update();
-    wrapper.find('button[aria-label="Remove CIF"]').simulate('click');
+    wrapper.find('button[aria-label="Cancel CIF analysis"]').simulate('click');
     finish({ mofid: 'removed identifier' });
     await pending;
 
@@ -70,6 +76,9 @@ describe('MofGenerator request lifecycle', () => {
     sinon.assert.calledWith(onResult, { result: null, file: null, removeCif: true });
     wrapper.update();
     sinon.assert.match(wrapper.find('button[aria-label="Remove CIF"]').length, 0);
+    expect(wrapper.find(Dropzone).length).toBe(1);
+    expect(wrapper.find('[aria-label="CIF file"]').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
   });
 
   it('keeps an unsaved CIF downloadable when its panel is reopened', () => {
@@ -78,6 +87,7 @@ describe('MofGenerator request lifecycle', () => {
     wrapper.unmount();
     const file = new File(['data_test'], cifFile.name);
     wrapper = mount(<MofGenerator initialFile={file} initialResult={{ filename: file.name }} />);
+    expect(wrapper.find(Dropzone).length).toBe(0);
     wrapper.find('button').filterWhere((button) => button.text().includes(file.name)).simulate('click');
 
     sinon.assert.calledWith(download, { contents: 'blob:reopened', name: file.name });
@@ -93,6 +103,13 @@ describe('MofGenerator request lifecycle', () => {
       result: { mofid: 'generated identifier', filename: 'framework.cif' },
       file: cifFile,
     });
+    wrapper.update();
+    expect(wrapper.find(Dropzone).length).toBe(0);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Analysis complete');
+    expect(wrapper.text()).not.toContain('Review the MOF configuration below.');
+    expect(wrapper.find('button[aria-label="Cancel CIF analysis"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(true);
   });
 
   it('ignores a conversion that finishes after the panel unmounts', async () => {
@@ -111,6 +128,9 @@ describe('MofGenerator request lifecycle', () => {
       return reader;
     });
     const pending = dropFile(wrapper);
+    wrapper.update();
+    expect(wrapper.find('[role="status"]').text()).toContain('Analyzing CIF');
+    expect(wrapper.find(Dropzone).exists()).toBe(false);
     wrapper.unmount();
     reader.onload();
     await pending;
@@ -132,19 +152,76 @@ describe('MofGenerator request lifecycle', () => {
     sinon.assert.notCalled(onResult);
   });
 
-  it('shows the stored CIF again after a failed analysis, so Remove does not target the failed file', async () => {
+  it('hides the upload field for a saved CIF and shows it again when the CIF is removed', () => {
     wrapper.unmount();
     const stored = <button type="button">stored.cif</button>;
-    wrapper = mount(<MofGenerator onResult={onResult} initialResult={{ mofid: 'saved', filename: 'stored.cif' }} storedCif={stored} />);
+    wrapper = mount(<MofGenerator
+      onResult={onResult}
+      initialResult={{ mofid: 'saved', filename: 'stored.cif' }}
+      storedCif={stored}
+    />);
+    expect(wrapper.find(Dropzone).length).toBe(0);
+    expect(wrapper.text()).toContain('stored.cif');
+    const fileButton = wrapper.find('button').filterWhere((button) => button.text() === 'stored.cif');
+    const removeButton = wrapper.find('button[aria-label="Remove CIF"]');
+    expect(fileButton.getDOMNode().parentElement.nextElementSibling).toBe(removeButton.getDOMNode());
+
+    wrapper.find('button[aria-label="Remove CIF"]').simulate('click');
+    wrapper.setProps({ initialResult: null, storedCif: null });
+
+    expect(wrapper.find(Dropzone).length).toBe(1);
+    expect(wrapper.text()).toContain('Upload a CIF to generate a MOFid and MOFkey.');
+    expect(wrapper.text()).not.toContain('stored.cif');
+    sinon.assert.calledWith(onResult, { result: null, file: null, removeCif: true });
+    sinon.assert.notCalled(fetchMof);
+  });
+
+  it('restores the upload field after a failed analysis', async () => {
     const pending = dropFile(wrapper);
     finish({ error: 'Failed to analyze CIF' });
     await pending;
     wrapper.update();
 
-    expect(wrapper.text()).toContain('stored.cif');
+    expect(wrapper.find(Dropzone).length).toBe(1);
     expect(wrapper.text()).not.toContain(cifFile.name);
     expect(wrapper.text()).toContain('Failed to analyze CIF');
+    expect(wrapper.find('[aria-label="CIF file"]').exists()).toBe(false);
     sinon.assert.notCalled(onResult);
+  });
+
+  it('keeps the upload field available for manually entered MOF data without a CIF', () => {
+    wrapper.setProps({ initialResult: { mofid: 'manual identifier' } });
+    expect(wrapper.find(Dropzone).length).toBe(1);
+    expect(wrapper.find('[aria-label="CIF file"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
+  });
+
+  it('shows a stored CIF even when its MOF data has no filename', () => {
+    wrapper.unmount();
+    wrapper = mount(<MofGenerator
+      initialResult={{ mofid: 'saved' }}
+      storedCif={<button type="button">stored.cif</button>}
+    />);
+
+    expect(wrapper.find('[aria-label="CIF file"]').text()).toContain('stored.cif');
+    expect(wrapper.find(Dropzone).exists()).toBe(false);
+    sinon.assert.notCalled(fetchMof);
+  });
+
+  it('keeps the saved download available without a remove button for a read-only sample', () => {
+    wrapper.unmount();
+    wrapper = mount(<MofGenerator
+      disabled
+      initialResult={{ mofid: 'saved', filename: 'stored.cif' }}
+      storedCif={<button type="button">stored.cif</button>}
+    />);
+
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('stored.cif');
+    expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Cancel CIF analysis"]').exists()).toBe(false);
+    expect(wrapper.find(Dropzone).exists()).toBe(false);
+    sinon.assert.notCalled(fetchMof);
   });
 
   it('starts only one analysis when two drops arrive before the handler updates', async () => {

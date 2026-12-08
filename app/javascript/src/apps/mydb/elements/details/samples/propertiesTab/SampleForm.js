@@ -242,6 +242,7 @@ export default class SampleForm extends React.Component {
         ...mofResultFromAnalysis(result),
         // keep configuration the user set that the CIF cannot provide
         name: prev.name || '',
+        surface_coated: prev.surface_coated,
         substrate: prev.substrate || '',
         coating: prev.coating || '',
         dimensions: prev.dimensions || '',
@@ -343,6 +344,26 @@ export default class SampleForm extends React.Component {
    * (no molecule structure editor).
    */
   simplifiedIdentityFields(sample) {
+    if (sample.isMof()) {
+      return (
+        <>
+          <Row className="align-items-end mb-4">
+            <Col md={6}>{this.mofNameInput()}</Col>
+            <Col md={6}>{this.textInput(sample, 'name', 'Name')}</Col>
+          </Row>
+          <Row className="align-items-end mb-4">
+            <Col md={3}>{this.textInput(sample, 'short_label', 'Short label', true)}</Col>
+            <Col md={3}>{this.textInput(sample, 'external_label', 'External label')}</Col>
+            <Col md={3} className="d-flex align-items-end">
+              {this.inventoryLabelSection(sample)}
+              {this.nextInventoryLabel(sample)}
+            </Col>
+            <Col md={3}>{this.textInput(sample, 'location', 'Location')}</Col>
+          </Row>
+        </>
+      );
+    }
+
     return (
       <>
         <Row className="align-items-end mb-4">
@@ -1536,11 +1557,6 @@ export default class SampleForm extends React.Component {
         <Row className="align-items-end mb-4">
           {this.sampleTypeInput()}
         </Row>
-        {isMof && (
-          <Row className="align-items-end mb-4">
-            <Col>{this.mofNameInput()}</Col>
-          </Row>
-        )}
         {
           isMicromolecule ? (
             <>

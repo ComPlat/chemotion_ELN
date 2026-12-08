@@ -41,6 +41,7 @@ const emptyDefect = () => ({
  */
 const MofDetails = ({ mof, onChange, disabled }) => {
   const data = mof || {};
+  const surfaceCoated = data.surface_coated ?? Boolean(data.substrate || data.coating || data.dimensions);
   const fragments = useMemo(() => (mof?.fragments || []), [mof]);
   const defects = useMemo(() => (mof?.defects || []), [mof]);
   // Optional fragment columns, revealed on demand via the toolbar toggle buttons.
@@ -142,11 +143,22 @@ const MofDetails = ({ mof, onChange, disabled }) => {
 
   return (
     <div className="mof-details">
-      <h5 className="mb-3">(SUR)MOF configuration</h5>
+      <div className="d-flex align-items-center justify-content-between gap-3 mb-3">
+        <h5 className="mb-0">MOF configuration</h5>
+        <Form.Check
+          type="checkbox"
+          id="mof-surface-coated"
+          name="mofSurfaceCoated"
+          label="surface-coated MOF"
+          checked={surfaceCoated}
+          disabled={disabled}
+          onChange={(e) => update({ surface_coated: e.target.checked })}
+        />
+      </div>
 
       <Accordion defaultActiveKey="mof-fragments" className="mof-fragments-section mb-4">
         <Accordion.Item eventKey="mof-fragments">
-          <Accordion.Header>(ionic) (SUR)MOF fragments</Accordion.Header>
+          <Accordion.Header>(ionic) MOF fragments</Accordion.Header>
             <Accordion.Body>
               <div className="d-flex justify-content-end align-items-center gap-2 mb-2">
                 <Button
@@ -356,68 +368,47 @@ const MofDetails = ({ mof, onChange, disabled }) => {
         </Col>
       </Row>
 
-      <Row className="mb-4">
-        <Col md={4}>
-          <Form.Group>
-            <Form.Label>substrate</Form.Label>
-            <Select
-              name="mofSubstrate"
-              isClearable
-              isDisabled={disabled}
-              value={toOption(data.substrate)}
-              options={SUBSTRATE_OPTIONS}
-              onChange={(opt) => update({ substrate: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={4}>
-          <Form.Group>
-            <Form.Label>coating</Form.Label>
-            <Select
-              name="mofCoating"
-              isClearable
-              isDisabled={disabled}
-              value={toOption(data.coating)}
-              options={COATING_OPTIONS}
-              onChange={(opt) => update({ coating: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={4}>
-          <Form.Group>
-            <Form.Label>dimensions</Form.Label>
-            <Form.Control
-              type="text"
-              value={data.dimensions || ''}
-              disabled={disabled}
-              onChange={(e) => update({ dimensions: e.target.value })}
-            />
-          </Form.Group>
-        </Col>
-      </Row>
-
-      <Form.Group className="mb-3">
-        <Form.Label>MOF identifier</Form.Label>
-        <Form.Control
-          as="textarea"
-          rows={2}
-          readOnly
-          value={data.mofid || ''}
-          placeholder="Generated from the CIF or entered building blocks"
-        />
-      </Form.Group>
-
-      <Form.Group className="mb-0">
-        <Form.Label>MOF key</Form.Label>
-        <Form.Control
-          as="textarea"
-          rows={2}
-          value={data.mofkey || ''}
-          disabled={disabled}
-          placeholder="Retrieved from the CIF, or enter manually"
-          onChange={(e) => update({ mofkey: e.target.value })}
-        />
-      </Form.Group>
+      {surfaceCoated && (
+        <Row className="mb-4">
+          <Col md={4}>
+            <Form.Group>
+              <Form.Label>substrate</Form.Label>
+              <Select
+                name="mofSubstrate"
+                isClearable
+                isDisabled={disabled}
+                value={toOption(data.substrate)}
+                options={SUBSTRATE_OPTIONS}
+                onChange={(opt) => update({ substrate: opt?.value || '' })}
+              />
+            </Form.Group>
+          </Col>
+          <Col md={4}>
+            <Form.Group>
+              <Form.Label>coating</Form.Label>
+              <Select
+                name="mofCoating"
+                isClearable
+                isDisabled={disabled}
+                value={toOption(data.coating)}
+                options={COATING_OPTIONS}
+                onChange={(opt) => update({ coating: opt?.value || '' })}
+              />
+            </Form.Group>
+          </Col>
+          <Col md={4}>
+            <Form.Group>
+              <Form.Label>dimensions</Form.Label>
+              <Form.Control
+                type="text"
+                value={data.dimensions || ''}
+                disabled={disabled}
+                onChange={(e) => update({ dimensions: e.target.value })}
+              />
+            </Form.Group>
+          </Col>
+        </Row>
+      )}
 
       <Accordion defaultActiveKey="mof-defects" className="mof-defects-section mt-4">
         <Accordion.Item eventKey="mof-defects">
@@ -485,6 +476,7 @@ MofDetails.propTypes = {
     topology: PropTypes.string,
     cat: PropTypes.string,
     ccdc_no: PropTypes.string,
+    surface_coated: PropTypes.bool,
     substrate: PropTypes.string,
     coating: PropTypes.string,
     dimensions: PropTypes.string,

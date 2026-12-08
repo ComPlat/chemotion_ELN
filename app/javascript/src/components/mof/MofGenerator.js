@@ -77,10 +77,10 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
     const request = {};
     activeRequest.current = request;
 
+    setSubmitting(true);
     setSelectedFile(file);
     setError(null);
     setResult(null);
-    setSubmitting(true);
 
     try {
       const cif = await readFileText(file);
@@ -122,24 +122,27 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
 
   const dropDisabled = disabled || !hasMof;
   const filename = selectedFile?.name || result?.filename;
-  const savedDownload = !submitting && result && storedCif;
+  const hasCif = !!(selectedFile || result?.filename || storedCif);
+  const savedDownload = !submitting && storedCif;
 
   return (
     <div className="mof-generator position-relative">
-      <div className="text-muted small mb-3 pe-5 d-flex align-items-center gap-1">
-        <span>Upload a CIF to generate a MOFid and MOFkey.</span>
-        <OverlayTrigger
-          placement="top"
-          overlay={(
-            <Tooltip id="mof-upload-hint">
-              Building-block SMILES and topology are included. Structures should be 3D
-              frameworks without disorder; remove non-framework solvent when possible.
-            </Tooltip>
-          )}
-        >
-          <i className="fa fa-info-circle" role="button" tabIndex={0} aria-label="MOF upload guidance" />
-        </OverlayTrigger>
-      </div>
+      {!hasCif && !submitting && (
+        <div className="text-muted small mb-3 pe-5 d-flex align-items-center gap-1">
+          <span>Upload a CIF to generate a MOFid and MOFkey.</span>
+          <OverlayTrigger
+            placement="top"
+            overlay={(
+              <Tooltip id="mof-upload-hint">
+                Building-block SMILES and topology are included. Structures should be 3D
+                frameworks without disorder; remove non-framework solvent when possible.
+              </Tooltip>
+            )}
+          >
+            <i className="fa fa-info-circle" role="button" tabIndex={0} aria-label="MOF upload guidance" />
+          </OverlayTrigger>
+        </div>
+      )}
 
       {!hasMof && (
         <Alert variant="warning" className="py-2">
@@ -147,48 +150,54 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
         </Alert>
       )}
 
-      {!dropDisabled && (
+      {!dropDisabled && !hasCif && !submitting && (
         <Dropzone
           multiple={false}
           accept={CIF_ACCEPT}
           onDropAccepted={onDropAccepted}
           onDropRejected={onDropRejected}
-          className="attachment-dropzone mb-3"
+          className="attachment-dropzone rounded mb-3"
         >
-          {submitting ? (
-            <span>
-              <Spinner animation="border" size="sm" className="me-2" />
-              Processing…
-            </span>
-          ) : (
-            <span>
-              Drop a .cif file here, or click to upload
-            </span>
-          )}
+          <span>
+            Drop a .cif file here, or click to upload
+          </span>
         </Dropzone>
       )}
 
-      {(selectedFile || result) && (
-        <div className="d-flex align-items-center justify-content-between gap-2 p-2 mb-3">
-          <div className="text-break">
-            {savedDownload || (selectedFile && (
-              <Button variant="link" className="p-0 text-start text-break" onClick={downloadSelectedFile}>
-                <i className="fa fa-download me-1" aria-hidden="true" />
-                {filename}
-              </Button>
-            ))}
-          </div>
-          {!disabled && (
-            <Button
-              variant="danger"
-              size="sm"
-              className="flex-shrink-0"
-              onClick={handleRemove}
-              aria-label="Remove CIF"
-              title="Remove CIF"
-            >
-              <i className="fa fa-trash-o" aria-hidden="true" />
-            </Button>
+      {(submitting || hasCif) && (
+        <div className="border rounded p-3 mb-3 surface-lighten4" role="group" aria-label="CIF file">
+          {submitting && (
+            <div role="status" aria-live="polite">
+              <div className="d-flex align-items-center gap-2">
+                <Spinner animation="border" size="sm" className="text-primary" aria-hidden="true" />
+                <span className="fw-semibold">Analyzing CIF</span>
+              </div>
+            </div>
+          )}
+          {hasCif && (
+            <div className={`d-flex align-items-center gap-2${submitting ? ' mt-3' : ''}`}>
+              <div className="min-w-0 text-break">
+                {savedDownload || (selectedFile && (
+                  <Button variant="link" className="p-0 text-start text-break text-wrap" onClick={downloadSelectedFile}>
+                    <i className="fa fa-download me-1" aria-hidden="true" />
+                    {filename}
+                  </Button>
+                ))}
+              </div>
+              {!disabled && (
+                <Button
+                  variant={submitting ? 'outline-secondary' : 'outline-danger'}
+                  size="sm"
+                  className="flex-shrink-0"
+                  onClick={handleRemove}
+                  aria-label={submitting ? 'Cancel CIF analysis' : 'Remove CIF'}
+                  title={submitting ? 'Cancel analysis and remove CIF' : 'Remove CIF'}
+                >
+                  <i className={`fa ${submitting ? 'fa-times' : 'fa-trash-o'}`} aria-hidden="true" />
+                  {submitting && <span className="ms-1">Cancel</span>}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}

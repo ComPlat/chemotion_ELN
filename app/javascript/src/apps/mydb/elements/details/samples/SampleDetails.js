@@ -172,9 +172,8 @@ export default class SampleDetails extends React.Component {
       molfileInput: null,
       decoupledByFailedSave: false,
       molfile: props.sample.molfile || '',
-      inchiString: props.sample.molecule_inchistring || '',
       quickCreator: false,
-      showInchikey: false,
+      identifierIndex: 0,
       pageMessage: null,
       visible: List(),
       startExport: false,
@@ -204,7 +203,7 @@ export default class SampleDetails extends React.Component {
     this.handleAmountChanged = this.handleAmountChanged.bind(this);
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleSelect = this.handleSelect.bind(this);
-    this.toggleInchi = this.toggleInchi.bind(this);
+    this.toggleIdentifier = this.toggleIdentifier.bind(this);
     this.fetchQcWhenNeeded = this.fetchQcWhenNeeded.bind(this);
     this.customizableField = this.customizableField.bind(this);
     this.decoupleMolecule = this.decoupleMolecule.bind(this);
@@ -350,7 +349,6 @@ export default class SampleDetails extends React.Component {
           sample.xref = { ...sample.xref, cas };
           this.setState({
             molfile: result.molfile,
-            inchiString: result.inchistring,
             quickCreator: true,
             sample,
             smileReadonly: true,
@@ -1259,7 +1257,6 @@ export default class SampleDetails extends React.Component {
   }
 
   sampleInfo(sample) {
-    const isMof = sample.isMof();
     const hideMoleculeMeta = !sample.hasMoleculeStructure();
     let pubchemLcss = (sample.pubchem_tag && sample.pubchem_tag.pubchem_lcss
       && sample.pubchem_tag.pubchem_lcss.Record) || null;
@@ -1288,13 +1285,6 @@ export default class SampleDetails extends React.Component {
                 <h5>{this.sampleExactMW(sample)}</h5>
               </>
             )}
-            {isMof && sample.sample_details?.mof?.mofkey && (
-              <h6>
-                MOFkey:
-                {' '}
-                <code className="user-select-all">{sample.sample_details.mof.mofkey}</code>
-              </h6>
-            )}
             {sample.isNew || hideMoleculeMeta ? null : <h6>{this.moleculeCas()}</h6>}
             {lcssSign}
           </Col>
@@ -1306,32 +1296,44 @@ export default class SampleDetails extends React.Component {
     );
   }
 
-  moleculeInchi(sample) {
-    const inchiLabel = this.state.showInchikey ? 'InChIKey' : 'InChI';
-    const inchiTooltip = <Tooltip id="inchi_tooltip">toggle InChI/InChIKey</Tooltip>;
+  chemicalIdentifierInput(sample) {
+    const mof = sample.sample_details?.mof || {};
+    const identifiers = [
+      ...(sample.isMof() ? [
+        { label: 'MOF identifier', value: mof.mofid },
+        { label: 'MOF Key', value: mof.mofkey },
+      ] : []),
+      { label: 'InChI', value: sample.molecule_inchistring },
+      { label: 'InChIKey', value: sample.molecule_inchikey },
+    ];
+    const identifier = identifiers[this.state.identifierIndex % identifiers.length];
+    const tooltip = (
+      <Tooltip id="identifier_tooltip">{`toggle ${identifiers.map((item) => item.label).join('/')}`}</Tooltip>
+    );
 
     return (
       <InputGroup className="mb-3">
-        <OverlayTrigger placement="top" overlay={inchiTooltip}>
+        <OverlayTrigger placement="top" overlay={tooltip}>
           <Button
             variant="light"
-            onClick={this.toggleInchi}
+            onClick={this.toggleIdentifier}
           >
-            {inchiLabel}
+            {identifier.label}
           </Button>
         </OverlayTrigger>
         <Form.Control
           type="text"
           key={sample.id}
-          value={(this.state.showInchikey ? sample.molecule_inchikey : this.state.inchiString) || ''}
+          aria-label={identifier.label}
+          value={identifier.value || ''}
           disabled
           readOnly
         />
         <CopyButton
-          text={(this.state.showInchikey ? sample.molecule_inchikey : this.state.inchiString) || ' '}
+          text={identifier.value || ' '}
           placement="bottom"
           variant="light"
-          tooltipId="copy_inchi"
+          tooltipId="copy_identifier"
         />
       </InputGroup>
     );
@@ -1589,9 +1591,10 @@ export default class SampleDetails extends React.Component {
     }
   }
 
-  toggleInchi() {
-    const { showInchikey } = this.state;
-    this.setState({ showInchikey: !showInchikey });
+  toggleIdentifier() {
+    this.setState(({ identifierIndex, sample }) => ({
+      identifierIndex: (identifierIndex + 1) % (sample.isMof() ? 4 : 2),
+    }));
   }
 
   decoupleMolecule() {
