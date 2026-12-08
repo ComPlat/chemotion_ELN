@@ -35,7 +35,9 @@ module ThirdPartyAppVariationsHelpers
     @request_id = payload['requestID']
     @cache_key = "reaction/#{@reaction.id}/#{@user.id}/#{@app.id}/#{@request_id}"
 
-    error!('No read access to reaction', 403) unless ElementPolicy.new(@user, @reaction).read?
+    # update? rather than read?: the result is written back to the reaction, and for a
+    # shared reaction it also demands the reaction detail level at which variations show.
+    error!('No write access to reaction', 403) unless ElementPolicy.new(@user, @reaction).update?
   rescue ActiveRecord::RecordNotFound
     error!('Record not found', 404)
   end
@@ -43,9 +45,11 @@ module ThirdPartyAppVariationsHelpers
   # desc: return reaction variations JSON for download to third-party app.
   def download_variations_to_third_party_app
     update_cache(:download)
-    return error!('No read access to reaction', 403) unless ElementPolicy.new(@user, @reaction).read?
 
-    export = Usecases::Reactions::Variations::ThirdPartyAppExport.new(@reaction, @variation_uuids)
+    sample_detail_level = ElementDetailLevelCalculator.new(user: @user, element: @reaction).detail_levels[Sample]
+    export = Usecases::Reactions::Variations::ThirdPartyAppExport.new(
+      @reaction, @variation_uuids, sample_detail_level: sample_detail_level
+    )
     content_type 'application/json'
     {
       id: @reaction.id.to_s,

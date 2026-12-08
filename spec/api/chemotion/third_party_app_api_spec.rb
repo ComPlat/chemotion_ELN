@@ -430,7 +430,15 @@ describe Chemotion::ThirdPartyAppAPI do
   end
 
   describe 'reaction-variations TPA flow' do
-    let(:collection) { create(:collection, user: admin1) }
+    # nil: admin1 owns the collection; otherwise it is someone else's, shared with admin1 on these terms.
+    let(:share_attributes) { nil }
+    let(:collection) do
+      next create(:collection, user: admin1) unless share_attributes
+
+      create(:collection, user: create(:person)).tap do |shared|
+        create(:collection_share, collection: shared, shared_with: admin1, **share_attributes)
+      end
+    end
     let(:tpa) { create(:third_party_app, name: 'OpenStats') }
     let(:starting_material) { create(:valid_sample) }
     let(:reaction) do
@@ -492,9 +500,7 @@ describe Chemotion::ThirdPartyAppAPI do
         end
       end
 
-      context 'when the user may not read the reaction' do
-        let(:collection) { create(:collection, user: create(:person)) }
-
+      shared_examples 'a refused variations token' do
         before do
           get '/api/v1/third_party_apps/variations_token',
               params: { reactionID: reaction.id, appID: tpa.id, variationUuids: variation_uuids }
@@ -502,6 +508,39 @@ describe Chemotion::ThirdPartyAppAPI do
 
         it 'status code is 403' do
           expect(response).to have_http_status(:forbidden)
+        end
+      end
+
+      context 'when the user may not read the reaction' do
+        let(:collection) { create(:collection, user: create(:person)) }
+
+        it_behaves_like 'a refused variations token'
+      end
+
+      context 'when the reaction is shared read-only' do
+        let(:share_attributes) { { permission_level: CollectionShare.permission_level(:read_elements) } }
+
+        it_behaves_like 'a refused variations token'
+      end
+
+      context 'when the reaction is shared for editing below reaction detail level 10' do
+        let(:share_attributes) do
+          { permission_level: CollectionShare.permission_level(:edit_elements), reaction_detail_level: 0 }
+        end
+
+        it_behaves_like 'a refused variations token'
+      end
+
+      context 'when the reaction is shared for editing at full detail' do
+        let(:share_attributes) { { permission_level: CollectionShare.permission_level(:edit_elements) } }
+
+        before do
+          get '/api/v1/third_party_apps/variations_token',
+              params: { reactionID: reaction.id, appID: tpa.id, variationUuids: variation_uuids }
+        end
+
+        it 'status of get request 200?' do
+          expect(response).to have_http_status(:ok)
         end
       end
     end
@@ -548,6 +587,56 @@ describe Chemotion::ThirdPartyAppAPI do
 
         it 'decrements the download counter' do
           expect(cache.read(cache_key)[:download]).to eq 2
+        end
+      end
+
+      context 'when the share is reduced below reaction detail level 10 after the token was minted' do
+        let(:share_attributes) { { permission_level: CollectionShare.permission_level(:edit_elements) } }
+
+        before do
+          CollectionShare.find_by(collection: collection, shared_with: admin1).update!(reaction_detail_level: 0)
+          get "/api/v1/public/third_party_app_variations/#{token}"
+        end
+
+        it 'status code is 403' do
+          expect(response).to have_http_status(:forbidden)
+        end
+      end
+
+      context 'when samples are shared at detail level 0' do
+        let(:share_attributes) do
+          { permission_level: CollectionShare.permission_level(:edit_elements), sample_detail_level: 0 }
+        end
+        let(:starting_material) { create(:valid_sample, external_label: 'EXT-1') }
+        let(:aux) { body['variations'].first['startingMaterials'][starting_material.id.to_s]['aux'] }
+
+        before { get "/api/v1/public/third_party_app_variations/#{token}" }
+
+        it 'withholds the short label' do
+          expect(aux['shortLabel']).to be_nil
+        end
+
+        it 'names the sample by its external label' do
+          expect(aux['name']).to eq 'EXT-1'
+        end
+      end
+
+      context 'when samples are shared at detail level 1' do
+        let(:share_attributes) do
+          { permission_level: CollectionShare.permission_level(:edit_elements), sample_detail_level: 1 }
+        end
+        let(:aux) { body['variations'].first['startingMaterials'][starting_material.id.to_s]['aux'] }
+
+        before { get "/api/v1/public/third_party_app_variations/#{token}" }
+
+        it 'withholds the short label' do
+          expect(aux['shortLabel']).to be_nil
+        end
+
+        it 'names the sample by its molecule' do
+          expect(aux['name']).to be_present
+          expect(aux['name']).to eq(starting_material.molecule_name_hash[:label].presence ||
+                                    starting_material.molecule.iupac_name)
         end
       end
 
