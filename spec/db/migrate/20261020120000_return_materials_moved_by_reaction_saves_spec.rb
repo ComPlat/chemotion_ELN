@@ -50,6 +50,14 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     ReactionsSample.where(reaction_id: reaction.id)
   end
 
+  # A new material of the solvent's molecule added to +reaction+ at +at+.
+  def readd(reaction, at:)
+    travel_to(at) do
+      sample = create(:sample, creator: user, collections: [collection], molecule: solvent.molecule)
+      ReactionsPurificationSolventSample.create!(reaction: reaction, sample: sample, position: 0)
+    end
+  end
+
   context 'when a reaction copy took a purification solvent' do
     let!(:link) { link_to(original, solvent, position: 2) }
     let(:copy_link) { links_of(copy).first }
@@ -188,6 +196,49 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
       expect(links_of(original).count).to eq(1)
       expect(link.reload.reaction_id).to eq(copy.id)
       expect(links_of(second_copy).count).to eq(1)
+    end
+  end
+
+  context 'when the material the original reaction got again cannot be returned' do
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      readded = readd(original, at: moved_at + 1.hour)
+      move(readded, to: second_copy, at: moved_at + 2.hours)
+      # a later change of its sample makes that link unrepairable (skipped as sample_changed)
+      other = old_sample(name: 'other', molecule: solvent.molecule)
+      as_request(user, moved_at + 3.hours) { readded.update!(sample: other) }
+      migration.up
+    end
+
+    it 'returns the older link instead, so the original reaction keeps the material' do
+      expect(links_of(second_copy).count).to eq(1)
+      expect(link.reload.reaction_id).to eq(original.id)
+      expect(links_of(original).count).to eq(1)
+    end
+  end
+
+  context 'when the material the original reaction got again was deleted with the copy that took it' do
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      readded = readd(original, at: moved_at + 1.hour)
+      move(readded, to: second_copy, at: moved_at + 2.hours)
+      travel_to(moved_at + 3.hours) do
+        readded.update!(deleted_at: Time.current)
+        second_copy.update!(deleted_at: Time.current)
+      end
+      migration.up
+    end
+
+    it 'revives only that one, and the older link stays with its copy' do
+      expect(link.reload.reaction_id).to eq(copy.id)
+      expect(links_of(original).count).to eq(1)
+      expect(links_of(original).first.sample_id).not_to eq(solvent.id)
     end
   end
 

@@ -87,7 +87,9 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
 
   private
 
-  # Links whose history names another reaction first, live or soft-deleted.
+  # Links whose history names another reaction first, live or soft-deleted, newest first: a material
+  # re-added to a reaction after an older link left it is then repaired before that older link, so
+  # {#readded?} sees where it ended up.
   def moved_links
     select_all(<<~SQL.squish).to_a
       SELECT rs.id, rs.reaction_id, rs.sample_id, rs.type, rs.log_data, s.molecule_id,
@@ -99,7 +101,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
       WHERE rs.log_data IS NOT NULL
         AND (rs.log_data #>> '{h,0,c,reaction_id}') IS NOT NULL
         AND (rs.log_data #>> '{h,0,c,reaction_id}')::integer IS DISTINCT FROM rs.reaction_id
-      ORDER BY rs.id
+      ORDER BY rs.created_at DESC, rs.id DESC
     SQL
   end
 
@@ -453,17 +455,17 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     select_value("SELECT 1 FROM reactions WHERE id = #{connection.quote(id)} AND deleted_at IS NULL").present?
   end
 
-  # Whether the reaction got a material of the link's molecule in that role after +since_ts+: a live
-  # link created in that reaction then (not by this migration), so neither a material it always had nor
-  # a link this run returned to it. The link counts wherever it is now: a re-added material that a later
-  # save moved on is returned to the reaction by this run too, whichever of the two links comes first.
+  # Whether the reaction holds a material of the link's molecule in that role that it got after
+  # +since_ts+: a live link in that reaction created then (not by this migration), so neither a material
+  # it always had nor a new sample of this run. A re-added material that a later save moved on counts
+  # only once it is back: {#moved_links} repairs the newer link first, and if that fails or is skipped,
+  # the older link is returned instead.
   def readded?(reaction_id, type, link, since_ts)
     return false if link['molecule_id'].nil? || type.nil?
 
     select_value(<<~SQL.squish).present?
       SELECT 1 FROM reactions_samples rs JOIN samples s ON s.id = rs.sample_id AND s.deleted_at IS NULL
-      WHERE coalesce((rs.log_data #>> '{h,0,c,reaction_id}')::integer, rs.reaction_id)
-              = #{connection.quote(reaction_id)}
+      WHERE rs.reaction_id = #{connection.quote(reaction_id)}
         AND rs.type = #{connection.quote(type)}
         AND rs.deleted_at IS NULL AND rs.id <> #{connection.quote(link['id'])}
         AND s.molecule_id = #{connection.quote(link['molecule_id'])}
