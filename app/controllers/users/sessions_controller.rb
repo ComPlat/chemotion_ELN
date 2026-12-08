@@ -2,6 +2,8 @@
 
 module Users
   class SessionsController < Devise::SessionsController
+    include Users::SessionSwitch
+
     def new
       @username = params[:login]
       @invalid = params[:invalid]
@@ -24,21 +26,32 @@ module Users
 
       respond_to do |format|
         format.json do
-          # always run warden.authenticate to count failed_attempts and lock user if too many attempts
-          self.resource = warden.authenticate(:two_factor_authenticatable, auth_options)
+          # The submitted credentials are checked even when this browser has a session
+          # (warden.authenticate would answer with the session's user). The strategy counts
+          # failed attempts and locks the account after too many of them.
+          strategy = authenticate_submitted_credentials
+          self.resource = strategy.user if strategy&.successful?
           # by_user instead of execute!: the strategy above has already checked
           # password and OTP (and counted a failed attempt); execute! would
           # check the password again and count every failure twice.
           token = Usecases::Authentication::BuildToken.by_user(resource)
 
-          if resource.present? && token.present?
-            # devise code
-            sign_in(resource_name, resource)
+          if resource.present? && !resource.active_for_authentication?
+            # an account that cannot sign in leaves the session of this browser alone
+            render json: { message: sign_in_error_message(resource.inactive_message) }, status: :bad_request
+          elsif resource.present? && token.present?
+            # another user signed in on this browser is signed out and the session reset,
+            # now that the new credentials are valid
+            reset_session_for(resource)
+            # event: :authentication, as warden.authenticate would set it: it runs Devise's
+            # after_authentication hooks, such as the CSRF token reset and the reset of
+            # failed attempts; force: also when this user is already signed in here
+            sign_in(resource_name, resource, event: :authentication, force: true)
 
             # custom chemotion code
             headers['Authorization'] = "Bearer #{token}"
 
-            render json: { token: token, role: requested_user.type }, status: :ok
+            render json: { token: token, role: resource.type }, status: :ok
           elsif requested_user&.otp_required_for_login
             # Got here with an otp_attempt present (otherwise the guard above
             # would have caught it) that the strategy just rejected - render
@@ -46,7 +59,7 @@ module Users
             # otp_attempt being present.
             render_otp_required
           else
-            render json: { message: sign_in_error_message }, status: :bad_request
+            render json: { message: sign_in_error_message(strategy&.message) }, status: :bad_request
           end
         end
       end
@@ -78,14 +91,26 @@ module Users
       render json: response, status: :unauthorized
     end
 
-    def sign_in_error_message
+    # Runs the two-factor sign in strategy on the submitted credentials, without warden's
+    # shortcut that answers with the user of an existing session.
+    #
+    # @return [Warden::Strategies::Base] the strategy after its run, with #user and #message
+    # @return [nil] when the request carries no credentials the strategy can check
+    def authenticate_submitted_credentials
+      strategy = Warden::Strategies[:two_factor_authenticatable].new(request.env, resource_name)
+      return unless strategy.valid?
+
+      strategy._run!
+    end
+
+    def sign_in_error_message(message = warden.message)
       auth_keys = resource_class.authentication_keys
       auth_keys = auth_keys.keys if auth_keys.respond_to?(:keys)
       authentication_keys = auth_keys.map { |key| resource_class.human_attribute_name(key) }
                                      .join(I18n.t(:'support.array.words_connector'))
 
       I18n.t(
-        warden.message || :unauthenticated,
+        message || :unauthenticated,
         scope: 'devise.failure',
         resource_name: resource_name,
         authentication_keys: authentication_keys,
