@@ -59,13 +59,15 @@ class InboxStore {
         ElementActions.createSample,
         ElementActions.updateSample,
         ElementActions.createReaction,
-      ],
-      handleUpdateCreateElement: [
         ElementActions.updateReaction,
         ElementActions.createWellplate,
         ElementActions.updateWellplate,
         ElementActions.createScreen,
         ElementActions.updateScreen,
+        ElementActions.createResearchPlan,
+        ElementActions.updateResearchPlan,
+        ElementActions.createGenericEl,
+        ElementActions.updateGenericEl,
       ],
       handleUpdateContainer: ContainerActions.updateContainerWithFiles,
       handleClose: DetailActions.close,
@@ -384,7 +386,8 @@ class InboxStore {
     this.state.cache = _.differenceBy(this.state.cache, attachments, 'id')
   }
 
-  handleUpdateCreateElementDict({ element, closeView }) {
+  handleUpdateCreateElementDict(payload) {
+    const element = payload?.element ?? payload;
     this.handleUpdateContainer(element?.container);
   }
 

@@ -1,4 +1,5 @@
 import expect from 'expect';
+import Alt from 'alt';
 import React from 'react';
 import { configure, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
@@ -8,6 +9,7 @@ import alt from 'src/stores/alt/alt';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
 import InboxStore from 'src/stores/alt/stores/InboxStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
+import DetailActions from 'src/stores/alt/actions/DetailActions';
 import ContainerActions from 'src/stores/alt/actions/ContainerActions';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import ContainerFetcher from 'src/fetchers/ContainerFetcher';
@@ -331,6 +333,190 @@ describe('InboxStore attachment assignment count', () => {
     alt.dispatch(fetchInboxActionId, { inbox });
     expect(count()).toBe(11);
     expect(InboxStore.getState().cache).toEqual([]);
+  });
+});
+
+describe('Move-to-analysis assignment results', () => {
+  const settleRequests = () => new Promise((resolve) => setImmediate(resolve));
+
+  afterEach(() => sinon.restore());
+
+  ['sample', 'reaction'].forEach((elementType) => {
+    [DragDropItemTypes.DATA, DragDropItemTypes.UNLINKED_DATA].forEach((sourceType) => {
+      describe(`${elementType} assignment from ${sourceType}`, () => {
+        let attachment;
+        let button;
+        let fetch;
+        const sourceAttachments = () => (sourceType === DragDropItemTypes.DATA
+          ? firstDataset().attachments : InboxStore.getState().inbox.unlinked_attachments);
+
+        beforeEach(() => {
+          alt.recycle(InboxStore);
+          loadInbox();
+          [attachment] = sourceAttachments();
+          button = new MoveToAnalysisButton({ attachment, sourceType, elementType });
+          sinon.stub(button, 'toggleTooltip');
+          sinon.spy(button, 'removeAttachment');
+          sinon.stub(console, 'log');
+          fetch = sinon.stub(global, 'fetch');
+        });
+
+        it('sends the correct IDs and removes the file once, only after confirmed success', async () => {
+          let completeAssignment;
+          fetch.returns(new Promise((resolve) => { completeAssignment = resolve; }));
+
+          button.moveToAnalysis(762, attachment.id, 2);
+          await settleRequests();
+
+          sinon.assert.calledOnce(fetch);
+          const [url, options] = fetch.firstCall.args;
+          expect(url).toBe(`/api/v1/inbox/${elementType}s/762`);
+          expect(options.method).toBe('POST');
+          expect(JSON.parse(options.body)).toEqual(elementType === 'sample'
+            ? { attachment_id: attachment.id } : { attachment_id: attachment.id, variation: 2 });
+          expect(count()).toBe(12);
+          expect(sourceAttachments().some((item) => item.id === attachment.id)).toBe(true);
+          sinon.assert.notCalled(button.removeAttachment);
+
+          completeAssignment(new Response(JSON.stringify({ container: { id: 901 } })));
+          await settleRequests();
+
+          sinon.assert.calledOnce(button.removeAttachment);
+          expect(sourceAttachments().some((item) => item.id === attachment.id)).toBe(false);
+          expect(count()).toBe(11);
+          expect(InboxStore.getState().cache).toEqual([]);
+          alt.dispatch(InboxActions.fetchInboxCount.id, { inbox_count: 11 });
+          expect(count()).toBe(11);
+        });
+
+        [
+          ['network'],
+          ['unauthorized', 401, { error: 'Refused' }],
+          ['validation', 422, { error: 'Refused' }],
+          ['server error', 500, { error: 'Refused' }],
+          ['error payload', 200, { error: 'Refused', container: { id: 901 } }],
+          ['missing container', 200, {}],
+          ['missing container ID', 200, { container: {} }],
+          ['empty response', 204],
+        ].forEach(([failure, status, body]) => {
+          it(`keeps the file and count on ${failure}, then permits a successful retry`, async () => {
+            if (failure === 'network') fetch.rejects(new TypeError('Failed to fetch'));
+            else fetch.resolves(new Response(status === 204 ? null : JSON.stringify(body), { status }));
+
+            button.moveToAnalysis(762, attachment.id, 2);
+            await settleRequests();
+
+            sinon.assert.notCalled(button.removeAttachment);
+            expect(sourceAttachments().some((item) => item.id === attachment.id)).toBe(true);
+            expect(count()).toBe(12);
+            expect(InboxStore.getState().cache).toEqual([]);
+
+            fetch.resolves(new Response(JSON.stringify({ container: { id: 901 } })));
+            button.moveToAnalysis(762, attachment.id, 2);
+            await settleRequests();
+
+            sinon.assert.calledOnce(button.removeAttachment);
+            expect(sourceAttachments().some((item) => item.id === attachment.id)).toBe(false);
+            expect(count()).toBe(11);
+            expect(InboxStore.getState().cache).toEqual([]);
+          });
+        });
+      });
+    });
+  });
+});
+
+describe('InboxStore cache cleanup after element saves', () => {
+  const fetchContainerActionId = InboxActions.fetchInboxContainer.id;
+  let inboxAlt;
+  let inboxStore;
+
+  beforeEach(() => {
+    // Exercise the real bindings without invoking other stores' navigation handlers.
+    inboxAlt = new Alt();
+    inboxStore = inboxAlt.createStore(InboxStore.StoreModel, 'InboxStore');
+    inboxAlt.dispatch(fetchInboxActionId, { inbox: inboxPayload() });
+    sinon.stub(InboxActions, 'fetchInbox');
+    sinon.stub(InboxActions, 'fetchInboxContainer');
+  });
+
+  afterEach(() => sinon.restore());
+
+  [
+    ['createSample', true],
+    ['updateSample', true],
+    ['createReaction', false],
+    ['updateReaction', true],
+    ['createWellplate', false],
+    ['updateWellplate', false],
+    ['createScreen', false],
+    ['updateScreen', false],
+    ['createResearchPlan', false],
+    ['updateResearchPlan', false],
+    ['createGenericEl', false],
+    ['updateGenericEl', true],
+  ].forEach(([actionName, wrapped]) => {
+    it(`clears only persisted assignments after ${actionName} and keeps counts correct across refreshes`, () => {
+      const inbox = inboxPayload();
+      const savedAttachments = inbox.children[0].children[0].attachments;
+      const pendingAttachment = inbox.children[0].children[1].attachments[0];
+      const pendingUnlinked = inbox.unlinked_attachments[0];
+      [...savedAttachments, pendingAttachment].forEach((attachment) => {
+        inboxAlt.dispatch(InboxActions.removeAttachmentFromList.id, { attachment, persisted: false });
+      });
+      inboxAlt.dispatch(InboxActions.removeUnlinkedAttachmentFromList.id, {
+        attachment: pendingUnlinked, persisted: false,
+      });
+      expect(inboxStore.getState().numberOfAttachments).toBe(8);
+      inboxAlt.dispatch(InboxActions.setInboxPagination.id, { currentPage: 3 });
+      inboxAlt.dispatch(fetchContainerActionId, {
+        inbox: { id: 100, inbox_count: 10, children_count: 40, children: [] },
+        currentContainerPage: 2,
+        containerId: 100,
+      });
+      const element = {
+        isEdited: false,
+        container: {
+          children: [{ attachments: [], children: [{ attachments: savedAttachments, children: [] }] }],
+        },
+      };
+
+      inboxAlt.dispatch(ElementActions[actionName].id, wrapped ? { element, closeView: true } : element);
+
+      expect(inboxStore.getState().cache.map((attachment) => attachment.id)).toEqual([3, 4]);
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInbox, {
+        currentPage: 3, itemsPerPage: 20, activeDeviceBoxId: 100,
+      });
+      inboxAlt.dispatch(InboxActions.fetchInboxCount.id, { inbox_count: 10 });
+      expect(inboxStore.getState().numberOfAttachments).toBe(8);
+
+      inbox.inbox_count = 8;
+      inbox.children[0].children[0].attachments = [];
+      inboxAlt.dispatch(fetchInboxActionId, { inbox, activeDeviceBoxId: 100 });
+
+      expect(inboxStore.getState().numberOfAttachments).toBe(8);
+      expect(inboxStore.getState().cache.map((attachment) => attachment.id)).toEqual([3, 4]);
+      expect(inboxStore.getState().currentPage).toBe(3);
+      expect(inboxStore.getState().currentContainerPage).toBe(2);
+      sinon.assert.calledOnceWithExactly(InboxActions.fetchInboxContainer, 100, 2);
+    });
+  });
+
+  [false, true].forEach((isEdited) => {
+    it(`preserves the existing discard cleanup condition when isEdited is ${isEdited}`, () => {
+      const attachment = inboxStore.getState().inbox.children[0].children[0].attachments[0];
+      inboxAlt.dispatch(InboxActions.removeAttachmentFromList.id, { attachment, persisted: false });
+      const element = {
+        isEdited,
+        container: { children: [{ attachments: [attachment], children: [] }] },
+      };
+
+      inboxAlt.dispatch(DetailActions.close.id, { deleteEl: element, force: false });
+      inboxAlt.dispatch(DetailActions.confirmDelete.id, true);
+
+      expect(inboxStore.getState().cache).toEqual(isEdited ? [] : [attachment]);
+      expect(InboxActions.fetchInbox.callCount).toBe(isEdited ? 1 : 0);
+    });
   });
 });
 

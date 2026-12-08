@@ -85,7 +85,7 @@ export default class MoveToAnalysisButton extends React.Component {
     if (elementType === 'sample') {
       InboxFetcher.assignToSampleAnalysis(elementId, attachmentId)
         .then((result) => {
-          if (result?.container) {
+          if (!result?.error && result?.container?.id) {
             this.removeAttachment();
           } else {
             this.setState({ loading: false });
@@ -98,7 +98,7 @@ export default class MoveToAnalysisButton extends React.Component {
     if (elementType === 'reaction') {
       InboxFetcher.assignToReactionAnalysis(elementId, attachmentId, variation)
         .then((result) => {
-          if (result?.container) {
+          if (!result?.error && result?.container?.id) {
             this.removeAttachment();
           } else {
             this.setState({ loading: false });
