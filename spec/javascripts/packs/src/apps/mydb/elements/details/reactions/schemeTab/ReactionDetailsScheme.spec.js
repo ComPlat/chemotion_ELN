@@ -7,6 +7,38 @@ import Reaction from 'src/models/Reaction';
 import Sample from 'src/models/Sample';
 import GasPhaseReactionStore from 'src/stores/alt/stores/GasPhaseReactionStore';
 
+describe('ReactionDetailsScheme initial yield display', () => {
+  it('defaults to yield with no products and does not update state during render', () => {
+    const instance = new ReactionDetailsScheme({
+      reaction: Reaction.buildEmpty(1),
+      environmentConditionsOpen: false,
+      onInputChange: sinon.spy(),
+      onReactionChange: sinon.spy(),
+    });
+    const setState = sinon.spy(instance, 'setState');
+
+    expect(instance.state.displayYieldField).toBe(true);
+    instance.render();
+    expect(setState.called).toBe(false);
+  });
+
+  it('initially displays yield when product conversion rates are empty or zero', () => {
+    const reaction = Reaction.buildEmpty(1);
+    reaction.products = [{}, { conversion_rate: null }, { conversion_rate: 0 }];
+    const instance = new ReactionDetailsScheme({ reaction });
+
+    expect(instance.state.displayYieldField).toBe(true);
+  });
+
+  it('initially displays conversion when any product has a nonzero conversion rate', () => {
+    const reaction = Reaction.buildEmpty(1);
+    reaction.products = [{ conversion_rate: 0 }, { conversion_rate: 50 }];
+    const instance = new ReactionDetailsScheme({ reaction });
+
+    expect(instance.state.displayYieldField).toBe(false);
+  });
+});
+
 describe('ReactionDetailsScheme#onChangeRole', () => {
   it("forwards '' (not null) to onInputChange when the dropdown is cleared", () => {
     const onInputChange = sinon.spy();
@@ -1156,6 +1188,86 @@ describe('ReactionDetailsScheme#checkMassPolymer — zero amount_g guard', () =>
   });
 });
 
+// The default residue of a product ('external' without a value) must not block the
+// mass-difference loading; a loading the user chose must still be kept.
+describe('ReactionDetailsScheme#checkMassPolymer — loading_type of the product residue', () => {
+  // 0.025 mmol on 50 mg of resin; a 51 mg product of MW 150 gives equivalent 0.8
+  const makeRef = () => ({
+    amount_mol: 0.000025,
+    amount_g: 0.05,
+    coefficient: 1,
+    contains_residues: true,
+    loading: 0.5,
+    residues: [{ custom_info: { loading: 0.5 } }],
+    molecule: { molecular_weight: 100 },
+  });
+
+  const defaultProductResidue = () => {
+    const sample = new Sample({ reaction_product: true });
+    sample.setDefaultResidue();
+    return sample.residues[0];
+  };
+
+  const runCheck = (residue) => {
+    const product = {
+      id: 'prod-1',
+      amount_g: 0.051,
+      amount_mol: 0,
+      equivalent: 0,
+      contains_residues: true,
+      molecule: { molecular_weight: 150 },
+      residues: [residue],
+    };
+    const ctx = { context: { notifications: { add: sinon.spy() } } };
+    ctx.calculateEquivalent = ReactionDetailsScheme.prototype.calculateEquivalent.bind(ctx);
+    ReactionDetailsScheme.prototype.checkMassPolymer.call(ctx, makeRef(), product, {});
+    return product;
+  };
+
+  it('calculates the loading for the default residue of a new product', () => {
+    const product = runCheck(defaultProductResidue());
+    const { loading, loading_type: loadingType } = product.residues[0].custom_info;
+
+    expect(product.equivalent).toBeCloseTo(0.8, 6);
+    expect(loading).toBeCloseTo(0.3922, 4);
+    expect(loadingType).toEqual('mass_diff');
+  });
+
+  it('calculates the loading when external_loading is the hstore string "0.0"', () => {
+    const residue = defaultProductResidue();
+    residue.custom_info.external_loading = '0.0';
+    const product = runCheck(residue);
+
+    expect(product.residues[0].custom_info.loading).toBeCloseTo(0.3922, 4);
+  });
+
+  it('keeps a loading the user entered as external estimation', () => {
+    const residue = defaultProductResidue();
+    Object.assign(residue.custom_info, { external_loading: '1.2', loading: '1.2' });
+    const product = runCheck(residue);
+
+    expect(product.residues[0].custom_info.loading).toEqual('1.2');
+    expect(product.residues[0].custom_info.loading_type).toEqual('external');
+  });
+
+  it('keeps an elemental-analysis loading', () => {
+    const residue = defaultProductResidue();
+    Object.assign(residue.custom_info, { loading_type: 'found', loading: 0.7 });
+    const product = runCheck(residue);
+
+    expect(product.residues[0].custom_info.loading).toEqual(0.7);
+    expect(product.residues[0].custom_info.loading_type).toEqual('found');
+  });
+
+  it('recalculates a residue already on mass_diff', () => {
+    const residue = defaultProductResidue();
+    Object.assign(residue.custom_info, { loading_type: 'mass_diff', loading: 0.1 });
+    const product = runCheck(residue);
+
+    expect(product.residues[0].custom_info.loading).toBeCloseTo(0.3922, 4);
+  });
+});
+
 // B4 regression: yield clamp must not push to 100% when reference has no amount
 describe('ReactionDetailsScheme#updatedSamplesForAmountChange — yield clamp with no reference amount', () => {
   let gasStoreStub;
@@ -1307,6 +1419,94 @@ describe('ReactionDetailsScheme#resolveReactionVolumeForConcentrationOrWarn', ()
 
     expect(result).toBe(0.01);
     expect(instance.showReactionVolumeRequiredWarning.called).toBe(false);
+  });
+});
+
+describe('ReactionDetailsScheme vessel-size input', () => {
+  ['updateVesselSize', 'updateVesselSizeOnBlur', 'updateVesselSizeOnPaste'].forEach((handler) => {
+    const isPaste = handler === 'updateVesselSizeOnPaste';
+    const inputEvent = (raw) => (isPaste ? {
+      target: { value: '', selectionStart: 0, selectionEnd: 0 },
+      clipboardData: { getData: () => raw },
+      preventDefault: sinon.spy(),
+    } : { target: { value: raw } });
+
+    ['l', 'ml'].forEach((unit) => {
+      const grouped = [
+        ['1,000.5', '1000.5'],
+        ['1.000,5', '1000.5'],
+        ['12,345,678.90', '12345678.90'],
+        ['12.345.678,90', '12345678.90'],
+        ['1,000.50000000000000001', '1000.50000000000000001'],
+      ];
+      [
+        ...(isPaste ? grouped : []),
+        ['12,5', '12.5'],
+        ['0', '0'],
+        ['.5', '.5'],
+        ['5.', '5.'],
+        ['.', '.'],
+        ['', ''],
+      ].forEach(([raw, normalized]) => {
+        it(`${handler} preserves ${JSON.stringify(raw)} as ${JSON.stringify(normalized)} in ${unit}`, () => {
+          const onInputChange = sinon.spy();
+          const reaction = Reaction.buildEmpty(1);
+          reaction.vessel_size = { unit };
+          const instance = new ReactionDetailsScheme({ reaction, onInputChange });
+          const handleMaterialsChange = sinon.stub(instance, 'handleMaterialsChange');
+
+          instance[handler](inputEvent(raw));
+
+          expect(onInputChange.calledOnceWithExactly('vesselSizeAmount', normalized)).toBe(true);
+          if (handler === 'updateVesselSizeOnBlur' && normalized === '') {
+            expect(handleMaterialsChange.called).toBe(false);
+          } else {
+            const numericValue = parseFloat(normalized) || 0;
+            expect(handleMaterialsChange.calledOnceWithExactly({
+              type: 'VesselSizeChanged',
+              vesselSizeInLiters: unit === 'l' ? numericValue : numericValue * 0.001,
+            })).toBe(true);
+          }
+        });
+      });
+
+      const rejected = ['1.2.5', '12.3.45', '1,,25', '12,5 ml', '500abc.2xyz', '1.013e5', '1,00.5', '-5', '−5'];
+      if (!isPaste) { rejected.push('0.250,', '21.500,', ...grouped.map(([raw]) => raw)); }
+      rejected.forEach((raw) => {
+        it(`${handler} rejects ${JSON.stringify(raw)} and keeps the previous vessel size in ${unit}`, () => {
+          const onInputChange = sinon.spy();
+          const reaction = Reaction.buildEmpty(1);
+          reaction.vessel_size = { amount: '42', unit };
+          const instance = new ReactionDetailsScheme({ reaction, onInputChange });
+          const handleMaterialsChange = sinon.stub(instance, 'handleMaterialsChange');
+
+          instance[handler](inputEvent(raw));
+
+          expect(onInputChange.called).toBe(false);
+          expect(handleMaterialsChange.called).toBe(false);
+          expect(reaction.vessel_size).toEqual({ amount: '42', unit });
+        });
+      });
+    });
+  });
+
+  it('keeps a typed 0.250 L vessel and gas amounts unchanged when a stray comma is added', () => {
+    const reaction = Reaction.buildEmpty(1);
+    reaction.vessel_size = { amount: '', unit: 'l' };
+    const onInputChange = sinon.spy((field, value) => { reaction.vessel_size.amount = value; });
+    const instance = new ReactionDetailsScheme({ reaction, onInputChange });
+    const handleMaterialsChange = sinon.stub(instance, 'handleMaterialsChange');
+    ['0', '0.', '0.2', '0.25', '0.250'].forEach((value) => instance.updateVesselSize({ target: { value } }));
+    onInputChange.resetHistory();
+    handleMaterialsChange.resetHistory();
+
+    instance.updateVesselSize({ target: { value: '0.250,' } });
+    instance.updateVesselSizeOnBlur({ target: { value: reaction.vessel_size.amount } });
+
+    expect(reaction.vessel_size.amount).toBe('0.250');
+    expect(handleMaterialsChange.calledOnceWithExactly({
+      type: 'VesselSizeChanged', vesselSizeInLiters: 0.25,
+    })).toBe(true);
   });
 });
 

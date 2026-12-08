@@ -172,7 +172,6 @@ export default class SampleDetails extends React.Component {
     };
 
     this.enableComputedProps = MatrixCheck(currentUser.matrix, 'computedProp');
-    this.enableSampleDecoupled = MatrixCheck(currentUser.matrix, 'sampleDecoupled');
     this.enableNmrSim = MatrixCheck(currentUser.matrix, 'nmrSim');
 
     this.onUIStoreChange = this.onUIStoreChange.bind(this);
@@ -220,7 +219,16 @@ export default class SampleDetails extends React.Component {
       const snapshot = _pendingChemicalCreate;
       _pendingChemicalCreate = null;
       ChemicalFetcher.create({ sample_id: sample.id, ...snapshot })
-        .then(() => {
+        .then((result) => {
+          if (result?.error) {
+            this.context.notifications.add({
+              title: 'Inventory data not saved',
+              message: `The server refused the inventory data of the new sample (${result.error}).`,
+              level: 'error',
+              position: 'tc',
+            });
+            return;
+          }
           // Re-fetch chemical so ChemicalTab renders the newly-created record
           // without requiring a page refresh.
           this.chemicalTabRef.current?.fetchChemical(sample);
@@ -912,7 +920,6 @@ export default class SampleDetails extends React.Component {
           handleSampleChanged={this.handleSampleChanged}
           showStructureEditor={this.showStructureEditor}
           customizableField={this.customizableField}
-          enableSampleDecoupled={this.enableSampleDecoupled}
           decoupleMolecule={this.decoupleMolecule}
           onDecoupleChanged={this.decoupleChanged}
           setComponentDeletionLoading={this.setComponentDeletionLoading}
@@ -1065,7 +1072,7 @@ export default class SampleDetails extends React.Component {
       />
     );
 
-    const decoupleCb = sample.can_update && this.enableSampleDecoupled ? (
+    const decoupleCb = sample.can_update ? (
       <Form.Check
         type="checkbox"
         id="sample-header-decouple"

@@ -5,6 +5,7 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import expect from 'expect';
 import sinon from 'sinon';
 import CollectionSubtreeFunctions from 'src/apps/mydb/collections/CollectionSubtreeFunctions';
+import RenameCollectionModal from 'src/apps/mydb/collections/RenameCollectionModal';
 import { PermissionConst } from 'src/utilities/PermissionConst';
 
 configure({ adapter: new Adapter() });
@@ -39,6 +40,7 @@ describe('CollectionSubtreeFunctions permission gating', () => {
     expect(texts).toContain('Reference Report');
     expect(texts).toContain('Import samples to collection');
     expect(texts).toContain('Add share');
+    expect(texts).toContain('Rename collection');
     expect(texts).toContain('Edit collection metadata');
     expect(texts).toContain('Publish via RADAR');
   });
@@ -98,6 +100,7 @@ describe('CollectionSubtreeFunctions permission gating', () => {
     expect(texts).toContain('Add share');
     expect(texts).toContain('Manage shares');
     expect(texts).not.toContain('Import samples to collection');
+    expect(texts).not.toContain('Rename collection');
     expect(texts).not.toContain('Edit collection metadata');
     expect(texts).not.toContain('Publish via RADAR');
   });
@@ -159,6 +162,7 @@ describe('CollectionSubtreeFunctions permission gating', () => {
       />
     );
     const texts = itemTexts(wrapper);
+    expect(texts).not.toContain('Rename collection');
     expect(texts).not.toContain('Edit collection metadata');
     expect(texts).not.toContain('Publish via RADAR');
   });
@@ -219,5 +223,20 @@ describe('CollectionSubtreeFunctions callbacks', () => {
       .filterWhere((n) => n.text().includes('Manage shares'));
     manageItem.simulate('click', { stopPropagation: () => {} });
     expect(onManageShares.calledOnce).toBe(true);
+  });
+
+  it('opens the rename modal when Rename collection clicked', () => {
+    const wrapper = shallow(
+      <CollectionSubtreeFunctions collection={ownCollection} hasRadar />
+    );
+    expect(wrapper.find(RenameCollectionModal).exists()).toBe(false);
+
+    wrapper.find(Dropdown.Item)
+      .filterWhere((n) => n.text().includes('Rename collection'))
+      .simulate('click', { stopPropagation: () => {} });
+
+    const modal = wrapper.find(RenameCollectionModal);
+    expect(modal.exists()).toBe(true);
+    expect(modal.prop('collection')).toBe(ownCollection);
   });
 });

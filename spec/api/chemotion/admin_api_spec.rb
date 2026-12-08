@@ -30,6 +30,22 @@ RSpec.describe Chemotion::AdminAPI do
     end
   end
 
+  describe 'GET /api/v1/admin/jobs/queue_task' do
+    it 'queues a known task' do
+      allow(AdminJob).to receive(:perform_later)
+      get '/api/v1/admin/jobs/queue_task', params: { task: 'rerender_reactions' }
+      expect(response).to have_http_status(:no_content)
+      expect(AdminJob).to have_received(:perform_later).with('rerender_reactions')
+    end
+
+    it 'rejects an unknown task' do
+      allow(AdminJob).to receive(:perform_later)
+      get '/api/v1/admin/jobs/queue_task', params: { task: 'install_ketcher2' }
+      expect(response).to have_http_status(:bad_request)
+      expect(AdminJob).not_to have_received(:perform_later)
+    end
+  end
+
   describe 'GET /api/v1/admin/listLocalCollector/all' do
     before do
       get '/api/v1/admin/listLocalCollector/all'
@@ -108,16 +124,108 @@ RSpec.describe Chemotion::AdminAPI do
   end
 
   describe 'POST /api/v1/admin/olsEnableDisable' do
+    let(:dir) { Pathname.new(Dir.mktmpdir) }
+    let!(:root) { OlsTerm.create!(owl_name: 'chmo', term_id: 'CHMO:1', label: 'root') }
+    let!(:middle) { OlsTerm.create!(owl_name: 'chmo', term_id: 'CHMO:2', label: 'middle', parent: root) }
+    let!(:same_id_elsewhere) { OlsTerm.create!(owl_name: 'rxno', term_id: 'CHMO:2', label: 'other') }
+
     before do
-      # Isolate the public-file writes; we only assert the HTTP contract here.
-      allow(OlsTerm).to receive(:write_public_file)
-      post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'chebi' }
+      OlsTerm.create!(owl_name: 'chmo', term_id: 'CHMO:3', label: 'leaf', parent: middle)
+      allow(OlsTerms::PublicFiles).to receive(:default_dir).and_return(dir)
+      post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'chmo', disableIds: ['CHMO:2 | middle'] }
     end
+
+    after { FileUtils.remove_entry(dir) }
 
     # The fetcher (AdminFetcher.olsTermDisableEnable) treats success as status 204;
     # this pins that contract so a status change can't silently break the admin UI.
     it 'returns 204 No Content on success' do
       expect(response).to have_http_status(:no_content)
+    end
+
+    it 'switches the term in the given ontology only' do
+      expect(middle.reload.is_enabled).to be false
+      expect(same_id_elsewhere.reload.is_enabled).to be true
+    end
+
+    it 'writes the full tree with the switched term disabled' do
+      tree = JSON.parse(dir.join('chmo.json').read)['ols_terms']
+      expect(tree.dig(0, 'children', 0)).to include('value' => 'CHMO:2 | middle', 'is_enabled' => false)
+    end
+
+    it 'writes the picker tree with the enabled leaf under its nearest enabled ancestor' do
+      tree = JSON.parse(dir.join('chmo.edited.json').read)['ols_terms']
+      expect(tree.first['title']).to eq OlsTerm::NODE_RECENTLY_SELECTED[:title]
+      expect(tree.dig(1, 'value')).to eq 'CHMO:1 | root'
+      expect(tree.dig(1, 'children').pluck('value')).to eq ['CHMO:3 | leaf']
+    end
+  end
+
+  describe 'POST /api/v1/admin/olsEnableDisable for an ontology without terms' do
+    before do
+      allow(OlsTerms::PublicFiles).to receive(:write)
+      post '/api/v1/admin/olsEnableDisable/', params: { owl_name: 'chmo', disableIds: ['CHMO:2 | middle'] }
+    end
+
+    it 'returns 422 and leaves the served files alone' do
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(OlsTerms::PublicFiles).not_to have_received(:write)
+    end
+  end
+
+  describe 'POST /api/v1/admin/importOlsTerms' do
+    let(:owl) { Tempfile.new(['chmo', '.owl']) }
+    let(:file) { Rack::Test::UploadedFile.new(owl.path, 'application/rdf+xml', original_filename: 'chmo.owl') }
+    let!(:existing) { OlsTerm.create!(owl_name: 'chmo', term_id: 'CHMO:1', label: 'existing') }
+
+    before do
+      allow(OlsTerms::PublicFiles).to receive(:write)
+      allow(OlsTerm).to receive(:disable_branch_by).and_call_original
+    end
+
+    after { owl.close! }
+
+    context 'with an OWL file in RDF/XML' do
+      before do
+        owl.write(<<~XML)
+          <?xml version="1.0"?>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                   xmlns:owl="http://www.w3.org/2002/07/owl#"
+                   xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+            <owl:Class rdf:about="http://purl.obolibrary.org/obo/CHMO_0000001">
+              <rdfs:label>colorimetry</rdfs:label>
+            </owl:Class>
+          </rdf:RDF>
+        XML
+        owl.flush
+        post '/api/v1/admin/importOlsTerms/', params: { file: file }
+      end
+
+      it 'replaces the terms of the ontology named by the file' do
+        expect(OlsTerm.where(owl_name: 'chmo').pluck(:term_id)).to eq ['CHMO:0000001']
+      end
+
+      it 'disables the BFO:0000002 branch of the imported ontology only' do
+        expect(OlsTerm).to have_received(:disable_branch_by).with(owl_name: 'chmo', term_id: 'BFO:0000002')
+      end
+
+      it 'rewrites the public files of the imported ontology' do
+        expect(OlsTerms::PublicFiles).to have_received(:write).with('chmo')
+      end
+    end
+
+    context 'with a file that is not RDF/XML' do
+      before do
+        owl.write("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n")
+        owl.flush
+        post '/api/v1/admin/importOlsTerms/', params: { file: file }
+      end
+
+      it 'returns 422 and keeps the terms and the files' do
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(existing.reload).to be_present
+        expect(OlsTerms::PublicFiles).not_to have_received(:write)
+      end
     end
   end
 
