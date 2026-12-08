@@ -51,7 +51,7 @@ import {
   fetchSurfaceChemistryImageData,
   placeAtomOnImage,
   placeImageOnAtoms,
-} from 'src/utilities/ketcherSurfaceChemistry/Ketcher2SurfaceChemistryUtils';
+} from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 import { findTemplateIdCategoryFromTemplates } from 'src/utilities/ketcherSurfaceChemistry/iconBaseProvider';
 
 // function when a canvas is saved using main "SAVE" button
