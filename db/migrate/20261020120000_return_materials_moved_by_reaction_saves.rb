@@ -73,13 +73,17 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   def up
     # the clock that stamps created_at of the links this run creates (see #readded?)
     @started_at = Time.current
+    # when the material of a link this run wrote entered its reaction (see #readded?)
+    @entered = {}
     outcomes = Hash.new { |hash, key| hash[key] = [] }
     notes = Hash.new { |hash, key| hash[key] = [] }
     moved_links.each do |link|
       link_notes = Hash.new { |hash, key| hash[key] = [] }
+      @link_entered = {}
       outcome = ActiveRecord::Base.transaction(requires_new: true) { repair(link, link_notes) }
       outcomes[outcome] << link['id']
       link_notes.each { |key, ids| notes[key].concat(ids) }
+      @entered.merge!(@link_entered)
     rescue StandardError => e
       outcomes[:failed] << "#{link['id']} (#{e.class}: #{e.message.to_s.lines.first&.strip&.slice(0, 120)})"
     end
@@ -97,6 +101,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   def moved_links
     select_all(<<~SQL.squish).to_a
       SELECT rs.id, rs.reaction_id, rs.sample_id, rs.type, rs.log_data, s.molecule_id,
+             (extract(epoch FROM rs.created_at) * 1000)::bigint AS created_ms,
              (rs.deleted_at IS NULL AND r.id IS NOT NULL AND r.deleted_at IS NULL) AS live,
              (s.id IS NOT NULL AND s.deleted_at IS NULL) AS sample_live
       FROM reactions_samples rs
@@ -126,12 +131,16 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     new_sample_ids = give_takers_samples(link, sample, history, stretches, sample_history)
     snapshot = origin_snapshot(history, stretches)
     restored = restore_link(link['id'], origin_id, snapshot)
+    @link_entered[link['id']] = origin_entered_ms(link, history, stretches)
     add_to_reaction_collections(sample.id, origin_id)
     refresh_tags([sample.id, *new_sample_ids])
     refresh_collection_labels(sample.id)
-    kept = restore_sample(sample, history, stretches, sample_history, notes)
+    restore_sample(sample, history, stretches, sample_history, notes)
+    # after the sample's amounts are back: the link's equivalent was last computed in the taker (or
+    # against an older reference amount of the original); with a single flag kept, every link's
+    # equivalent follows its sample again
     recompute_after_flags(origin_id, link['id'], snapshot, restored)
-    recompute_equivalents(origin_id, link['id']) if (kept & AMOUNT_COLUMNS).any?
+    recompute_equivalents(origin_id, link['id'])
     note_leftovers(link, sample, history, stretches, notes)
     link['live'] ? :returned : :revived
   end
@@ -149,6 +158,13 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     return :origin_has_it if readded?(origin_id, origin_type, link, history[stretches[1][:first]]['ts'])
 
     :sample_elsewhere if !link['live'] && other_live_link?(link)
+  end
+
+  # When the link's material entered the original reaction for the stretch {#origin_snapshot} restores:
+  # the move back for a later stretch there, else the link's creation.
+  def origin_entered_ms(link, history, stretches)
+    index = stretches.rindex { |stretch| stretch[:reaction_id] == stretches.first[:reaction_id] }
+    index.zero? ? link['created_ms'] : history[stretches[index][:first]]['ts']
   end
 
   # The link as it was at the end of its last stretch in the original reaction (a chain can pass
@@ -186,7 +202,10 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     origin_id = stretches.first[:reaction_id]
     holder_id = link['live'] ? link['reaction_id'] : nil
     new_ids = []
-    new_ids << give_sample(holder_id, sample, current_link_values(link['id']), nil, link['id']) if holder_id
+    if holder_id
+      entered = history[stretches.last[:first]]['ts']
+      new_ids << give_sample(holder_id, sample, current_link_values(link['id']), nil, link['id'], entered)
+    end
     stretches.each_with_index.drop(1).reverse_each.uniq { |stretch, _| stretch[:reaction_id] }.each do |stretch, index|
       reaction_id = stretch[:reaction_id]
       next if [origin_id, holder_id].include?(reaction_id) || index == stretches.size - 1
@@ -198,7 +217,8 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
       left_at = history[stretches[index + 1][:first]]
       next if readded?(reaction_id, values['type'], link, left_at['ts'])
 
-      new_ids << give_sample(reaction_id, sample, values, sample_before(sample_history, left_at), link['id'])
+      new_ids << give_sample(reaction_id, sample, values, sample_before(sample_history, left_at), link['id'],
+                             history[stretch[:first]]['ts'])
     end
     new_ids
   end
@@ -209,14 +229,16 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   # @param columns [Hash, nil] sample columns of the time the material left that reaction; nil keeps the
   #   sample's current columns
   # @param moved_id [Integer] the moved link, ignored when checking the reaction's single flags
+  # @param entered_ms [Integer] when the material entered that reaction (the move of the moved link)
   # @return [Integer] the id of the new sample
-  def give_sample(reaction_id, sample, values, columns, moved_id)
+  def give_sample(reaction_id, sample, values, columns, moved_id, entered_ms) # rubocop:disable Metrics/ParameterLists
     reaction = Reaction.find(reaction_id)
     new_sample = new_sample_for(reaction, sample, values['type'])
     taken = columns&.slice(*SPLIT_COLUMNS)
     new_sample.update_columns(taken) if taken.present? # rubocop:disable Rails/SkipsModelValidations
     guarded = guard_single_flags(reaction_id, values.slice(*LINK_COLUMNS), moved_id)
     new_link = create_link(reaction_id, new_sample.id, guarded)
+    @link_entered[new_link.id] = entered_ms
     recompute_after_flags(reaction_id, new_link.id, values, guarded)
     rekey_variations(reaction, values['type'], sample.id, new_sample.id)
     new_sample.id
@@ -498,22 +520,42 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   end
 
   # Whether the reaction holds a material of the link's molecule in that role that it got after
-  # +since_ts+: a live link in that reaction created then (not by this migration), so neither a material
-  # it always had nor a new sample of this run. A re-added material that a later save moved on counts
-  # only once it is back: {#moved_links} repairs the newer link first, and if that fails or is skipped,
-  # the older link is returned instead.
+  # +since_ts+ (ms). Each live link there is dated by when its material entered the reaction: the last
+  # move of the link into it, else its creation; a link this run wrote by the entry of the material it
+  # carries (a returned link by its stretch in the original, a new sample by the move it replaces). A
+  # material the reaction always had thus never counts, wherever its link was created. A re-added
+  # material that a later save moved on counts only once it is back: {#moved_links} repairs the newer
+  # link first, and if that fails or is skipped, the older link is returned instead.
   def readded?(reaction_id, type, link, since_ts)
     return false if link['molecule_id'].nil? || type.nil?
 
-    select_value(<<~SQL.squish).present?
-      SELECT 1 FROM reactions_samples rs JOIN samples s ON s.id = rs.sample_id AND s.deleted_at IS NULL
+    candidates = select_all(<<~SQL.squish).to_a
+      SELECT rs.id, (extract(epoch FROM rs.created_at) * 1000)::bigint AS created_ms,
+             rs.created_at >= #{connection.quote(@started_at)} AS this_run,
+             (SELECT max((v.value ->> 'ts')::bigint)
+              FROM jsonb_array_elements(rs.log_data -> 'h') WITH ORDINALITY AS v(value, n)
+              WHERE v.n > 1 AND v.value -> 'c' ? 'reaction_id') AS moved_ms
+      FROM reactions_samples rs JOIN samples s ON s.id = rs.sample_id AND s.deleted_at IS NULL
       WHERE rs.reaction_id = #{connection.quote(reaction_id)}
         AND rs.type = #{connection.quote(type)}
         AND rs.deleted_at IS NULL AND rs.id <> #{connection.quote(link['id'])}
         AND s.molecule_id = #{connection.quote(link['molecule_id'])}
-        AND rs.created_at > to_timestamp(#{connection.quote(since_ts)} / 1000.0)
-        AND rs.created_at < #{connection.quote(@started_at)}
     SQL
+    candidates.any? do |row|
+      entered = entered_ms(row)
+      entered.present? && entered > since_ts
+    end
+  end
+
+  # When the material of a live link entered its reaction (ms), nil when unknown.
+  def entered_ms(row)
+    id = row['id'].to_i
+    return @entered[id] if @entered.key?(id)
+    return @link_entered[id] if @link_entered.key?(id)
+    # written this run by code that did not record it (none expected): not a material it got earlier
+    return if row['this_run']
+
+    row['moved_ms'] || row['created_ms']
   end
 
   def other_live_link?(link)
