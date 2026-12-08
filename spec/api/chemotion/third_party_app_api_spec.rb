@@ -677,6 +677,31 @@ describe Chemotion::ThirdPartyAppAPI do
         end
       end
 
+      context 'when a reactant is a sequence-based macromolecule sample' do
+        let(:sbmm_sample) do
+          SequenceBasedMacromoleculeSample.create!(
+            name: 'Lysozyme', short_label: 'SBMM-1', external_label: '',
+            sequence_based_macromolecule: create(:uniprot_sbmm), user: admin1, collections: [collection]
+          )
+        end
+        let(:sbmm_key) { ReactionVariationMaterialKeys.sbmm_key(sbmm_sample.id) }
+        let(:aux) { body['variations'].first['reactants'][sbmm_key]['aux'] }
+
+        before do
+          ReactionsReactantSbmmSample.create!(reaction: reaction, sequence_based_macromolecule_sample: sbmm_sample,
+                                              position: 0)
+          variations = reaction.variations.map do |variation|
+            variation.deep_merge('reactants' => { sbmm_key => { 'aux' => { 'materialType' => 'reactants' } } })
+          end
+          reaction.update_column(:variations, variations) # rubocop:disable Rails/SkipsModelValidations
+          get "/api/v1/public/third_party_app_variations/#{token}"
+        end
+
+        it 'labels it by its name and short label' do
+          expect(aux).to include('name' => 'Lysozyme', 'shortLabel' => 'SBMM-1')
+        end
+      end
+
       context 'when only a subset of variations is requested' do
         let(:sent_uuids) { [variation_uuids.first] }
 

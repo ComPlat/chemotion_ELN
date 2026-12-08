@@ -42,8 +42,19 @@ module Usecases
                    .map(&:deep_symbolize_keys)
         end
 
+        # @return [Hash{String => Hash}] variations material key => labels
         def sample_labels
-          @reaction.samples.to_h { |sample| [sample.id, sample_label(sample)] }
+          labels = @reaction.samples.to_h { |sample| [sample.id.to_s, sample_label(sample)] }
+          @reaction.reactant_sbmm_samples.each do |sbmm_sample|
+            labels[ReactionVariationMaterialKeys.sbmm_key(sbmm_sample.id)] = sbmm_sample_label(sbmm_sample)
+          end
+          labels
+        end
+
+        # SequenceBasedMacromoleculeSampleEntity shows these fields at every detail level.
+        def sbmm_sample_label(sbmm_sample)
+          name = sbmm_sample.external_label.presence || sbmm_sample.name.presence
+          { name: name || sbmm_sample.short_label, shortLabel: sbmm_sample.short_label }
         end
 
         # Sample#preferred_label, gated field by field like Entities::SampleEntity:
@@ -59,8 +70,8 @@ module Usecases
 
         def annotate_material_names!(row, labels)
           MATERIAL_TYPES.each do |material_type|
-            row[material_type]&.each do |sample_id, material|
-              label = labels[sample_id.to_s.to_i]
+            row[material_type]&.each do |material_key, material|
+              label = labels[material_key.to_s]
               next unless material[:aux] && label
 
               material[:aux][:name] = label[:name]
