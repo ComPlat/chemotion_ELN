@@ -10,6 +10,7 @@
   * The cache format changes: clear the Rails cache when deploying.
   * Set up new instances with `db:create db:migrate`, not `db:schema:load`.
   * Attachment previews are generated for images and PDF files only; office, video and 3D files and pcx, dng, tga and ai images no longer get a thumbnail.
+* API clients: when the request carries a browser session, the session decides the user, not a login token or API token sent with it; a token of another user than the session's is answered with 401 and `session_mismatch: true`. Authenticated API responses carry the user's id in the `X-Chemotion-User-Id` header.
 
 # [v4.0.2]
 > (2026-11-20)

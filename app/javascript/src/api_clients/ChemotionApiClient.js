@@ -25,6 +25,48 @@ const updateCsrfToken = (response) => {
   if (token && meta) { meta.setAttribute('content', token); }
 };
 
+const AUTH_TOKEN_KEY = 'chemotion-auth-token';
+
+// The page reload after a session mismatch; an object so that specs can stub it.
+export const sessionMismatch = {
+  reload: () => window.location.reload(),
+};
+
+// The id of the user this page has loaded, or null before that and for guests. The user
+// store sets the getter (the store imports this client, not the other way round).
+export const loadedUser = {
+  id: () => null,
+};
+
+// The one place a session mismatch is handled, so every store and screen starts over as
+// the user of the session:
+// - the API answered for another user than the page has loaded: the page reloads;
+// - the server refused the login token sent with the request because this browser's
+//   session belongs to another user: that token is dropped from the storage that holds
+//   it (another stored token is kept) and the page reloads.
+const handleSessionMismatch = (response, sentToken) => {
+  // The API names the user it answered for. Another user than the page has loaded means
+  // a sign in elsewhere on this browser (another tab, a shared stored token): start over.
+  const answeredUserId = typeof response?.headers?.get === 'function'
+    ? response.headers.get('X-Chemotion-User-Id') : null;
+  const loadedUserId = loadedUser.id();
+  if (answeredUserId && loadedUserId != null && answeredUserId !== String(loadedUserId)) {
+    sessionMismatch.reload();
+    return;
+  }
+
+  if (response?.status !== 401 || typeof response.clone !== 'function') { return; }
+
+  response.clone().json().then((body) => {
+    if (!body?.session_mismatch) { return; }
+
+    [sessionStorage, localStorage].forEach((storage) => {
+      if (sentToken && storage.getItem(AUTH_TOKEN_KEY) === sentToken) { storage.removeItem(AUTH_TOKEN_KEY); }
+    });
+    sessionMismatch.reload();
+  }).catch(() => {});
+};
+
 const buildHeaders = (headers, apiEndpoint) => {
   const returnHeaders = new Headers();
   // for formData submission, content type header must not be set, so the browser can set it properly
@@ -38,8 +80,9 @@ const buildHeaders = (headers, apiEndpoint) => {
       }
     });
   }
-  const authToken = localStorage.getItem('chemotion-auth-token');
-  if (authToken) { returnHeaders.set('Authorization', authToken); }
+  // the login token goes to this application only, never to a foreign host
+  const authToken = sessionStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(AUTH_TOKEN_KEY);
+  if (authToken && isSameOrigin(apiEndpoint)) { returnHeaders.set('Authorization', `Bearer ${authToken}`); }
   // never hand the CSRF token to a foreign host
   const token = isSameOrigin(apiEndpoint) && csrfToken();
   if (token) { returnHeaders.set('X-CSRF-Token', token); }
@@ -85,7 +128,10 @@ const apiRequest = (apiEndpoint, options) => {
 
   return fetch(apiEndpoint, options)
     .then((response) => {
-      if (isSameOrigin(apiEndpoint)) { updateCsrfToken(response); }
+      if (isSameOrigin(apiEndpoint)) {
+        updateCsrfToken(response);
+        handleSessionMismatch(response, headers.get('Authorization')?.replace(/^Bearer /, ''));
+      }
       return handleResponseSuccess(response);
     })
     .catch(handleResponseError);

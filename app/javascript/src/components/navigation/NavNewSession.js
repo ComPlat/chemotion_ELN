@@ -38,8 +38,8 @@ const handleLoginSubmit = async ({ form, url }) => {
   };
 };
 
-const applyLoginResult = (loginResult, userStore) => {
-  userStore.setAuthToken(loginResult.token);
+const applyLoginResult = (loginResult, userStore, rememberMe) => {
+  userStore.setAuthToken(loginResult.token, { persist: !!rememberMe });
   userStore.setRole(loginResult.role);
   userStore.setLoginStatus('');
   userStore.setDeviseErrorMessages('');
@@ -100,7 +100,7 @@ const ExtendedSignInForm = observer(() => {
     setForm('otp_attempt', '');
     const loginResult = await handleLoginSubmit({ form, url });
     if (loginResult.status === 200) {
-      applyLoginResult(loginResult, userStore);
+      applyLoginResult(loginResult, userStore, form.remember_me);
     } else if (loginResult.status === 400) {
       // handle bad username/password combination
       userStore.setLoginStatus('failed');
@@ -193,7 +193,7 @@ const SignInForm = () => {
     setForm('otp_attempt', '');
     const loginResult = await handleLoginSubmit({ form, url });
     if (loginResult.status === 200) {
-      applyLoginResult(loginResult, userStore);
+      applyLoginResult(loginResult, userStore, form.remember_me);
     } else if (loginResult.status === 400) {
       // handle bad username/password combination
       userStore.setLoginStatus('failed');

@@ -5,7 +5,7 @@ import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import GenericDSsFetcher from 'src/fetchers/GenericDSsFetcher';
 import GenericSgsFetcher from 'src/fetchers/GenericSgsFetcher';
 import UserLabelsFetcher from 'src/fetchers/UserLabelsFetcher';
-import ApiClient from 'src/api_clients/ChemotionApiClient';
+import ApiClient, { loadedUser } from 'src/api_clients/ChemotionApiClient';
 import MatrixCheck from 'src/components/common/MatrixCheck';
 
 const defaultDeviseMappings = {
@@ -247,10 +247,30 @@ const ExtraRule = types.model(
   }
 );
 
+const AUTH_TOKEN_KEY = 'chemotion-auth-token';
+
+export const storedAuthToken = () => (
+  sessionStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(AUTH_TOKEN_KEY)
+);
+
+// user_id from the payload of a login token, or null when it cannot be read
+export const tokenUserId = (token) => {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const userId = JSON.parse(atob(payload)).user_id;
+    return Number.isInteger(userId) ? userId : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+// the getter each store hands to the API client (see afterCreate)
+const loadedUserGetters = new WeakMap();
+
 const UserStore = types.model(
   'UserStore',
   {
-    authToken: types.maybeNull(types.string, localStorage.getItem('chemotion-auth-token')),
+    authToken: types.optional(types.maybeNull(types.string), () => storedAuthToken()),
     role: types.optional(types.string, () => localStorage.getItem('chemotion-role') || 'Guest'),
     currentUser: types.maybeNull(User),
     currentRoute: types.optional(types.string, location.pathname || '/home'),
@@ -278,13 +298,33 @@ const UserStore = types.model(
     sessionChecked: types.optional(types.boolean, false),
   }
 ).actions((self) => ({
+  // the API client compares the user an answer was given for with this one
+  afterCreate() {
+    const getter = () => self.currentUser?.id ?? null;
+    loadedUserGetters.set(self, getter);
+    loadedUser.id = getter;
+  },
+  // only this store's own getter is reset; another store may have set its own since
+  beforeDestroy() {
+    if (loadedUser.id === loadedUserGetters.get(self)) { loadedUser.id = () => null; }
+  },
   // The role in localStorage is only written by the JSON sign in/up forms. A login
   // that ends in a browser redirect (OmniAuth, an existing session or remember-me
   // cookie) never writes it, and an expired session leaves a stale one behind.
   // So on page load the server decides which role the frontend renders.
   syncSession: flow(function* syncSession() {
     const result = yield UsersFetcher.fetchCurrentUser();
+    // the API client handles a session mismatch: it drops the token and reloads the page
+    if (result?.session_mismatch) { return; }
+
     if (result?.user) {
+      // a token left behind by another user (e.g. a different sign in on this browser) is
+      // removed from the storage that holds it; a token of this user is kept
+      [sessionStorage, localStorage].forEach((storage) => {
+        const userId = tokenUserId(storage.getItem(AUTH_TOKEN_KEY));
+        if (userId !== null && userId !== result.user.id) { storage.removeItem(AUTH_TOKEN_KEY); }
+      });
+      self.authToken = storedAuthToken();
       self.currentUser = User.create(result.user);
       self.setRole(result.user.type);
     } else if (result) {
@@ -419,12 +459,15 @@ const UserStore = types.model(
       self.deviseMappings = result.devise_mappings;
     }
   }),
-  setAuthToken: (authToken) => {
+  // A login token is kept in this tab only (sessionStorage: gone when the tab is closed,
+  // and not shared with other tabs, which use the session cookie), unless the user asked
+  // to be remembered; then it is kept in localStorage and survives closing the browser.
+  setAuthToken: (authToken, { persist = false } = {}) => {
     self.authToken = authToken;
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    sessionStorage.removeItem(AUTH_TOKEN_KEY);
     if (authToken) {
-      localStorage.setItem('chemotion-auth-token', authToken);
-    } else {
-      localStorage.removeItem('chemotion-auth-token');
+      (persist ? localStorage : sessionStorage).setItem(AUTH_TOKEN_KEY, authToken);
     }
   },
   setRole: (role) => {
