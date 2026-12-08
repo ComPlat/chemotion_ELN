@@ -190,15 +190,16 @@ module Chemotion
     end
 
     resource :devices do
+      desc 'Remote display settings of the devices accessible to the current user'
       params do
-        optional :id, type: String, regexp: /\d+/, default: '0'
+        optional :id, type: Integer, default: 0, desc: 'device id; 0 lists all devices that have a remote display'
       end
 
       get :novnc do
-        devices = if params[:id] == '0'
-                    Device.by_user_ids(user_ids).where.not(novnc_target: nil).group('devices.id').order('devices.name')
+        devices = if params[:id].zero?
+                    Device.by_user_ids(user_ids).where.not(novnc_target: nil).distinct.order('devices.name')
                   else
-                    Device.by_user_ids(user_ids).where(id: params[:id]).group('devices.id')
+                    Device.by_user_ids(user_ids).where(id: params[:id]).where.not(novnc_target: nil).distinct
                   end
         present devices, with: Entities::DeviceNovncEntity, root: 'devices'
       end
