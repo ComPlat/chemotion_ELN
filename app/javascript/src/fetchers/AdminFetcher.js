@@ -66,12 +66,18 @@ export default class AdminFetcher {
    * is read from the HTTP status.
    *
    * @param {object} params - { owl_name, enableIds, disableIds }
-   * @returns {Promise<boolean>} true on success (see ChemotionApiClient.apiRequest)
+   * @returns {Promise<boolean>} true on success; rejects with the server message on failure
    */
   static olsTermDisableEnable(params) {
     return ApiClient.postJson('/api/v1/admin/olsEnableDisable/', {
       body: params,
-      handleResponseSuccess: (response) => response.ok,
+      handleResponseSuccess: async (response) => {
+        if (response.ok) return true;
+
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || 'Unable to update ontology terms.');
+      },
+      handleResponseError: (error) => { throw error; },
     });
   }
 

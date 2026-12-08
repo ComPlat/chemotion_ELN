@@ -48,6 +48,11 @@ class OlsTerm < ApplicationRecord
   # otherwise show up as top-level analysis kinds.
   CHMO_PICKER_BRANCH = 'BFO:0000015'.freeze # process
 
+  # The BAO branch the term pickers offer, the one the bundled default shows: every BAO term
+  # outside it is disabled on import. A merged BAO file also declares the classes of the
+  # ontologies BAO imports (DOID, CHEBI, GO, CLO, ...), most of them without a parent.
+  BAO_PICKER_BRANCH = 'BAO:0002753'.freeze # assay method component
+
   # BFO upper-level terms disabled on their own on import, so the term pickers start at their
   # subclasses: entity, occurrent, and the BFO subclasses of process (history, process profile).
   UPPER_LEVEL_TERMS = %w[BFO:0000001 BFO:0000003 BFO:0000182 BFO:0000144].freeze
@@ -127,6 +132,7 @@ class OlsTerm < ApplicationRecord
     #   pickers start at their subclasses (e.g. process);
     # - CHMO keeps only its process branch and a few earlier top-level terms enabled
     #   ({CHMO_PICKER_BRANCH}, {CHMO_PICKER_EXTRA_TERMS});
+    # - BAO keeps only its assay method component branch ({BAO_PICKER_BRANCH});
     # - the CHMO quick-pick terms get their short synonyms ({CHMO_SYNONYMS}).
     #
     # The file is parsed before anything is deleted, and the replacement runs in one
@@ -135,7 +141,7 @@ class OlsTerm < ApplicationRecord
     #
     # @param owl_name [String] ontology name, e.g. +chmo+
     # @param file_path [String] path to the OWL (RDF/XML) file
-    # @raise [InvalidOwlError] if the file is not RDF/XML or has no OWL classes
+    # @raise [InvalidOwlError] if the file is not RDF/XML or has no labelled OWL class
     # @return [void]
     def import_owl(owl_name, file_path)
       nodes, version_info = parse_owl(file_path)
@@ -147,7 +153,9 @@ class OlsTerm < ApplicationRecord
     end
 
     # @param file_path [String] path to an OWL (RDF/XML) file
-    # @raise [InvalidOwlError] if the file is not well-formed XML or has no +owl:Class+
+    # @raise [InvalidOwlError] if the file is not well-formed XML or has no labelled,
+    #   non-deprecated +owl:Class+ with a term id (e.g. +bao_complete.owl+, whose classes are
+    #   unlabelled stubs: the labels are in the modules it imports)
     # @return [Array(Array<Hash>, Hash)] the unique +owl:Class+ elements and the
     #   +owl:Ontology+ element, parsed with +Hash.from_xml+
     def parse_owl(file_path)
@@ -156,7 +164,12 @@ class OlsTerm < ApplicationRecord
       raise InvalidOwlError, 'not an OWL file in RDF/XML format' unless rdf.is_a?(Hash)
       raise InvalidOwlError, 'the OWL file has no classes' if rdf['Class'].blank?
 
-      [unique_term_nodes(Array.wrap(rdf['Class'])), rdf['Ontology']]
+      nodes = unique_term_nodes(Array.wrap(rdf['Class']))
+      unless nodes.any? { |node| OlsTerms::OwlNode.term_id(node) && OlsTerms::OwlNode.importable?(node) }
+        raise InvalidOwlError, 'the OWL file has no labelled classes; upload a merged file that includes its imports'
+      end
+
+      [nodes, rdf['Ontology']]
     rescue Nokogiri::XML::SyntaxError => e
       raise InvalidOwlError, "not an OWL file in RDF/XML format (#{e.message})"
     end
@@ -173,10 +186,15 @@ class OlsTerm < ApplicationRecord
     def apply_import_defaults(owl_name)
       disable_branch_by(owl_name: owl_name, term_id: 'BFO:0000002')
       disable_by_ids(where(owl_name: owl_name, term_id: UPPER_LEVEL_TERMS).pluck(:id))
-      return unless owl_name == 'chmo'
-
-      restrict_to_branch(owl_name, CHMO_PICKER_BRANCH, keep: CHMO_PICKER_EXTRA_TERMS)
-      CHMO_SYNONYMS.each { |term_id, synonym| find_by(owl_name: owl_name, term_id: term_id)&.update!(synonym: synonym) }
+      case owl_name
+      when 'chmo'
+        restrict_to_branch(owl_name, CHMO_PICKER_BRANCH, keep: CHMO_PICKER_EXTRA_TERMS)
+        CHMO_SYNONYMS.each do |term_id, synonym|
+          find_by(owl_name: owl_name, term_id: term_id)&.update!(synonym: synonym)
+        end
+      when 'bao'
+        restrict_to_branch(owl_name, BAO_PICKER_BRANCH)
+      end
     end
 
     # Disables every term of +owl_name+ outside the subtree of +term_id+, and enables the
@@ -212,9 +230,9 @@ class OlsTerm < ApplicationRecord
 
       # compile sanitized values
       nodes.each do |node|
-        next if (term_id = node_term_id(node)).nil? || node['deprecated'] == 'true' || node['label'].blank?
+        next if (term_id = OlsTerms::OwlNode.term_id(node)).nil? || !OlsTerms::OwlNode.importable?(node)
 
-        subClassTermId = replaced_term_id(extract_subclass_term_id_from_node(node), replacements)
+        parent_term_id = replaced_term_id(OlsTerms::OwlNode.parent_term_id(node), replacements)
 
         if (synonyms = node['hasExactSynonym'].presence)
           if synonyms.is_a?(String)
@@ -229,7 +247,7 @@ class OlsTerm < ApplicationRecord
         value = [
           owl_name,
           term_id,
-          subClassTermId,
+          parent_term_id,
           node['label'].is_a?(String)? node['label'] : node['label'].join(' - '), #[0],
           synonym,
           synonyms.nil? ? nil : synonyms.to_json,
@@ -281,22 +299,6 @@ class OlsTerm < ApplicationRecord
 
     private
 
-    # The term id of an OWL class: the id encoded in its OBO class IRI
-    # (+http://purl.obolibrary.org/obo/BFO_0000002+ gives +BFO:0000002+), the same mapping
-    # {#extract_subclass_term_id_from_node} applies to parent links; for other IRIs, its
-    # +oboInOwl:id+. The IRI wins because it is the class identifier: classes imported from
-    # other ontologies (BFO, OBI, IAO, ...) often carry no +oboInOwl:id+, and an annotation
-    # can be wrong.
-    #
-    # @param node [Hash] an +owl:Class+ element parsed with +Hash.from_xml+
-    # @return [String, nil] +nil+ for a class without either
-    def node_term_id(node)
-      iri = node['rdf:about'].to_s
-      return iri.split('/').last.tr('_', ':') if iri.match?(%r{/obo/[A-Za-z]+_\w+\z})
-
-      node['id'].presence
-    end
-
     # Maps each deprecated class that names its successor ("term replaced by",
     # +IAO:0100001+) to that successor. Deprecated classes are not imported, so without
     # this their subclasses would become roots.
@@ -305,11 +307,11 @@ class OlsTerm < ApplicationRecord
     # @return [Hash{String => String}] obsolete term id => replacing term id
     def obsolete_replacements(nodes)
       nodes.each_with_object({}) do |node, map|
-        next unless node['deprecated'] == 'true' && (term_id = node_term_id(node))
+        next unless node['deprecated'] == 'true' && (term_id = OlsTerms::OwlNode.term_id(node))
 
         successor = node['IAO_0100001']
         successor = successor['rdf:resource'] if successor.is_a?(Hash)
-        map[term_id] = successor.split('/').last.tr('_', ':') if successor.is_a?(String)
+        map[term_id] = OlsTerms::OwlNode.term_id_from_iri(successor) if successor.is_a?(String)
       end
     end
 
@@ -320,30 +322,15 @@ class OlsTerm < ApplicationRecord
       term_id
     end
 
-    # Keeps the first class of each term id, so an OWL file that declares an id twice
-    # still imports.
+    # Keeps one class per term id ({OlsTerms::OwlNode.preferred}), so an OWL file that
+    # declares an id twice still imports.
     def unique_term_nodes(nodes)
-      nodes.group_by { |node| node_term_id(node) }.flat_map do |term_id, same|
-        next same if term_id.nil?
+      nodes.group_by { |node| OlsTerms::OwlNode.term_id(node) }.flat_map do |term_id, same|
+        next same if term_id.nil? || same.one?
 
-        Rails.logger.warn("OLS import: #{term_id} declared #{same.size} times, keeping the first") if same.size > 1
-        same.first
+        Rails.logger.warn("OLS import: #{term_id} declared #{same.size} times, keeping one")
+        OlsTerms::OwlNode.preferred(same)
       end
-    end
-
-    def extract_subclass_term_id_from_node(node)
-      return nil unless node['subClassOf'].present?
-      if (node['subClassOf'].length > 1)
-        subClass = node['subClassOf'][0]["rdf:resource"]
-      else
-        subClass = node['subClassOf']["rdf:resource"]
-      end
-
-      ## special case: RXNO:0000024
-      if subClass.nil? && (sc = node.dig('equivalentClass', 'Class', 'intersectionOf', 'Description', 'rdf:about'))
-        subClass = sc
-      end
-      subClass.split('/').last.gsub('_',':') unless subClass.nil?
     end
   end
 end

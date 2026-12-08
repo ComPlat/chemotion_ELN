@@ -32,6 +32,10 @@ RSpec.describe OlsTerm do
     described_class.create!(owl_name: owl_name, term_id: term_id, ancestry_term_id: parent)
   end
 
+  def fixture(name)
+    Rails.root.join("spec/fixtures/ontologies/#{name}.owl").to_s
+  end
+
   def term(term_id)
     described_class.find_by(owl_name: owl_name, term_id: term_id)
   end
@@ -390,6 +394,171 @@ RSpec.describe OlsTerm do
 
     it 'requires the ontology name' do
       expect { described_class.disable_branch_by(term_id: 'BFO:0000002') }.to raise_error(ArgumentError)
+    end
+  end
+
+  describe '.import_owl with hash-namespace IRIs (BAO)' do
+    let(:owl_name) { 'bao' }
+
+    def import_xml(classes)
+      Tempfile.create(['bao', '.owl']) do |file|
+        file.write(<<~XML)
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                   xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+                   xmlns:owl="http://www.w3.org/2002/07/owl#">
+            <owl:Ontology rdf:about="http://www.bioassayontology.org/bao/bao_complete.owl"/>
+            #{classes.join}
+          </rdf:RDF>
+        XML
+        file.flush
+        described_class.import_owl('bao', file.path)
+      end
+    end
+
+    context 'with the BAO fixture' do
+      before { described_class.import_owl('bao', fixture('bao')) }
+
+      it 'imports labelled, non-deprecated classes under the id of their IRI fragment' do
+        expect(described_class.where(owl_name: 'bao').pluck(:term_id))
+          .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002', 'DOID:4')
+      end
+
+      it 'enables only the assay method component branch' do
+        expect(described_class.where(owl_name: 'bao', is_enabled: true).pluck(:term_id))
+          .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+        expect(term('DOID:4').is_enabled).to be(false)
+      end
+
+      it 'keeps definitions, synonyms and version metadata' do
+        expect(term('BAO:0002753')).to have_attributes(desc: 'A method component of an assay.',
+                                                       synonyms: ['method component'])
+        expect(term('BAO:0002753').metadata.dig('version', 'versionInfo')).to eq('test fixture')
+      end
+
+      it 'builds the hierarchy through named parents, skipping OWL restrictions' do
+        expect(term('BAO:0000002').ancestors.pluck(:term_id)).to eq(%w[BAO:0002753 BAO:0000001])
+        expect(term('BAO:0000002').synonyms).to be_nil
+      end
+    end
+
+    it 'builds the ancestry when a child is declared before its parent and grandparent' do
+      described_class.import_owl('bao', fixture('bao_child_before_parent'))
+
+      expect(term('BAO:0000002').ancestry).to eq("/#{term('BAO:0002753').id}/#{term('BAO:0000001').id}/")
+      expect(term('BAO:0000001').descendants.pluck(:term_id)).to eq(['BAO:0000002'])
+    end
+
+    it 'keeps the first declaration when a duplicate is in a later batch' do
+      first = <<~XML
+        <owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000001">
+          <rdfs:label>first declaration</rdfs:label>
+        </owl:Class>
+      XML
+      import_xml([first] + Array.new(99, '<owl:Class rdf:about="http://example.org/unused"/>') +
+                 [first.sub('first declaration', 'later declaration')])
+
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id, :label))
+        .to eq([['BAO:0000001', 'first declaration']])
+    end
+
+    it 'prefers a later declaration that names a parent over a labelled stub' do
+      iri = 'http://www.bioassayontology.org/bao#BAO_0000001'
+      classes = [
+        %(<owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0002753"><rdfs:label>root</rdfs:label></owl:Class>),
+        %(<owl:Class rdf:about="#{iri}"><rdfs:label>stub</rdfs:label></owl:Class>),
+        %(<owl:Class rdf:about="#{iri}"><rdfs:label>full declaration</rdfs:label>
+            <rdfs:subClassOf rdf:resource="http://www.bioassayontology.org/bao#BAO_0002753"/></owl:Class>),
+      ]
+      import_xml(classes)
+
+      expect(term('BAO:0000001')).to have_attributes(label: 'full declaration', ancestry_term_id: 'BAO:0002753')
+      expect(term('BAO:0000001').parent.term_id).to eq('BAO:0002753')
+    end
+
+    it 'rejects a file without labelled classes and keeps the current terms' do
+      described_class.import_owl('bao', fixture('bao'))
+      stubs = [
+        '<owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000001"/>',
+        '<owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000003"/>',
+      ]
+
+      expect { import_xml(stubs) }.to raise_error(described_class::InvalidOwlError, /no labelled classes/)
+      expect(described_class.where(owl_name: 'bao').count).to eq(4)
+    end
+
+    it 'does not let unlabelled or deprecated declarations displace an eligible one' do
+      iri = 'http://www.bioassayontology.org/bao#BAO_0000001'
+      deprecated = '<rdfs:label>deprecated declaration</rdfs:label><owl:deprecated>true</owl:deprecated>'
+      classes = [
+        %(<owl:Class rdf:about="#{iri}"/>),
+        %(<owl:Class rdf:about="#{iri}">#{deprecated}</owl:Class>),
+        %(<owl:Class rdf:about="#{iri}"><rdfs:label>eligible declaration</rdfs:label></owl:Class>),
+      ]
+      import_xml(classes)
+
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id, :label))
+        .to eq([['BAO:0000001', 'eligible declaration']])
+    end
+  end
+
+  describe '.import_owl with equivalent-class parents' do
+    let(:owl_name) { 'rxno' }
+
+    before { described_class.import_owl('rxno', fixture('rxno_equivalent_classes')) }
+
+    {
+      'RXNO:0000024' => 'a single equivalent class',
+      'RXNO:0000025' => 'repeated equivalent classes',
+      'RXNO:0000026' => 'repeated descriptions',
+      'RXNO:0000027' => 'mixed and repeated elements at every level',
+    }.each do |term_id, structure|
+      it "selects the first named parent from #{structure}" do
+        expect(term(term_id).ancestry_term_id).to eq('RXNO:0000001')
+        expect(term(term_id).parent.term_id).to eq('RXNO:0000001')
+      end
+    end
+
+    it 'prefers a direct named parent over equivalent-class parents' do
+      expect(term('RXNO:0000028').parent.term_id).to eq('RXNO:0000002')
+    end
+
+    it 'does not select IRIs nested inside OWL restrictions as parents' do
+      expect(term('RXNO:0000029').ancestry_term_id).to be_nil
+      expect(term('RXNO:0000029')).to be_root
+    end
+
+    it 'imports classes without parent elements as roots' do
+      expect(term('RXNO:0000030').ancestry_term_id).to be_nil
+      expect(term('RXNO:0000030')).to be_root
+    end
+  end
+
+  describe '.create_from_owl_nodes' do
+    it 'takes BAO ids from the IRI fragment, and the explicit id only when the IRI has none' do
+      nodes = [
+        { 'id' => 'BAO:0000001', 'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000009',
+          'label' => 'IRI and disagreeing explicit id' },
+        { 'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000002', 'label' => 'IRI-identified term' },
+        { 'id' => 'BAO:0000003', 'rdf:about' => 'http://www.bioassayontology.org/bao', 'label' => 'id only' },
+      ]
+
+      described_class.create_from_owl_nodes(nodes, 'bao')
+
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id))
+        .to contain_exactly('BAO:0000009', 'BAO:0000002', 'BAO:0000003')
+    end
+
+    it 'reads CHMO identifiers and OBO parent IRIs' do
+      nodes = [
+        { 'id' => 'CHMO:0000001', 'label' => 'parent', 'hasExactSynonym' => 'synonym' },
+        { 'id' => 'CHMO:0000002', 'label' => 'child',
+          'subClassOf' => { 'rdf:resource' => 'http://purl.obolibrary.org/obo/CHMO_0000001' } },
+      ]
+      described_class.create_from_owl_nodes(nodes, 'chmo')
+      described_class.rebuilt_ancestry_by_owl_name('chmo')
+
+      expect(term('CHMO:0000002').parent.term_id).to eq('CHMO:0000001')
+      expect(term('CHMO:0000002').synonyms).to be_nil
     end
   end
 end

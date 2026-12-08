@@ -74,7 +74,9 @@ class User < ApplicationRecord
          authentication_keys: [:login],
          otp_secret_encryption_key: Rails.application.config.otp_secret_encryption_key
 
-  has_one :profile, dependent: :destroy
+  # Older installations may have duplicate profiles from concurrent first requests.
+  # Always read and update the same record, even after its data changes.
+  has_one :profile, -> { order(:id) }, dependent: :destroy, inverse_of: :user
   has_one :container, as: :containable
 
   has_many :collections
@@ -324,7 +326,12 @@ class User < ApplicationRecord
   end
 
   def profile
-    super || create_profile
+    super || self.class.transaction do
+      # Serialize lazy creation and recheck misses cached before another request
+      # created the profile. Lock a separate instance to preserve unsaved user changes.
+      self.class.lock.find(id)
+      reload_profile || create_profile
+    end
   end
 
   has_many :users_groups, dependent: :destroy

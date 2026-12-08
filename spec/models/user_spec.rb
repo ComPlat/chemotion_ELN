@@ -63,6 +63,38 @@ RSpec.describe User do
   it { is_expected.to have_many(:vessels).through(:collections) }
   it { is_expected.to have_many(:created_vessels).class_name('Vessel').inverse_of(:creator).dependent(nil) }
 
+  describe '#profile' do
+    let(:user) { create(:person) }
+
+    it 'keeps reading the original profile when legacy duplicates exist' do
+      original = user.profile
+      Profile.create!(user: user)
+      original.update!(data: original.data.merge('bao' => [{ 'term_id' => 'BAO:0002094' }]))
+
+      expect(described_class.find(user.id).profile.id).to eq(original.id)
+      expect(described_class.find(user.id).profile.data.fetch('bao').first['term_id']).to eq('BAO:0002094')
+    end
+
+    it 'preserves unsaved user changes while creating a missing profile' do
+      user.profile.destroy!
+      user.reload
+      user.first_name = 'Pending change'
+
+      expect(user.profile).to be_persisted
+      expect(user.first_name).to eq('Pending change')
+      expect(user).to be_changed
+    end
+
+    it 'rechecks a cached missing profile before creating one' do
+      user.profile.destroy!
+      user.reload_profile
+      existing = described_class.find(user.id).profile
+
+      expect(user.profile.id).to eq(existing.id)
+      expect(Profile.where(user_id: user.id).count).to eq(1)
+    end
+  end
+
   describe 'creation' do
     let(:user) { build(:user) }
     let(:person) { build(:person) }
