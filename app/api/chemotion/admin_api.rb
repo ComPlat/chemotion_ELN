@@ -168,8 +168,10 @@ module Chemotion
           optional :disableIds, type: Array, desc: 'disable term_ids'
         end
         post do
-          if params[:owl_name] == 'bao' && !OlsTerm.exists?(owl_name: 'bao')
-            error!('Import the BAO ontology before changing term visibility.', 422)
+          # Without terms the files would hold an empty tree, which the API would then
+          # serve instead of the default files.
+          unless OlsTerm.exists?(owl_name: params[:owl_name])
+            error!("No terms for #{params[:owl_name]}: import its OWL file first", 422)
           end
 
           %i[enableIds disableIds].each do |cat|
@@ -180,27 +182,7 @@ module Chemotion
             OlsTerm.switch_by_ids(ids, cat == :enableIds)
           end
 
-          result_all = Entities::OlsTermEntity.represent(
-            OlsTerm.where(owl_name: params[:owl_name]).arrange_serializable(order: :label),
-            serializable: true,
-          )
-          OlsTerm.write_public_file(params[:owl_name], ols_terms: result_all)
-
-          # rewrite edited json file
-          result = Entities::OlsTermEntity.represent(
-            OlsTerm.where(owl_name: params[:owl_name], is_enabled: true).select(
-              <<~SQL.squish,
-                id, owl_name, term_id, label, synonym, synonyms, 'desc' as desc,
-                coalesce('/' || nullif((select array_to_string(array(
-                    select id from ols_terms sub join unnest(string_to_array(trim(both '/' from ols_terms.ancestry), '/')::int[])
-                    with ordinality t(id,ord) using(id) where is_enabled order by t.ord
-                  ),'/')), '') || '/', '/') as ancestry
-              SQL
-            ).arrange_serializable(order: :label),
-            serializable: true,
-          ).unshift(**OlsTerm::NODE_RECENTLY_SELECTED)
-
-          OlsTerm.write_public_file("#{params[:owl_name]}.edited", ols_terms: result)
+          OlsTerms::PublicFiles.write(params[:owl_name])
           status 204
         end
       end
@@ -216,29 +198,12 @@ module Chemotion
             owl_name = File.basename(params[:file][:filename], '.*')
             owl_name = 'bao' if %w[bao_complete bao_complete_merged].include?(owl_name)
             file_path = params[:file][:tempfile].path
-            OlsTerm.transaction do
-              OlsTerm.delete_owl_by_name(owl_name)
-              OlsTerm.import_and_create_ols_from_file_path(owl_name, file_path)
-              OlsTerm.disable_branch_by(owl_name: owl_name, term_id: 'BFO:0000002')
+            begin
+              OlsTerm.import_owl(owl_name, file_path)
+            rescue OlsTerm::InvalidOwlError => e
+              error!(e.message, 422)
             end
-            # discrete settings
-            nmr_13c = OlsTerm.find_by(owl_name: owl_name, term_id: 'CHMO:0000595') if owl_name == 'chmo'
-            nmr_13c&.update!(synonym: '13C NMR')
-
-            # write original owl
-            result = Entities::OlsTermEntity.represent(
-              OlsTerm.where(owl_name: owl_name).arrange_serializable(order: :label),
-              serializable: true,
-            )
-            OlsTerm.write_public_file(owl_name, ols_terms: result)
-
-            # write edited owl
-            result = Entities::OlsTermEntity.represent(
-              OlsTerm.where(owl_name: owl_name, is_enabled: true).arrange_serializable(order: :label),
-              serializable: true,
-            ).unshift(**OlsTerm::NODE_RECENTLY_SELECTED)
-
-            OlsTerm.write_public_file("#{owl_name}.edited", ols_terms: result)
+            OlsTerms::PublicFiles.write(owl_name)
             status 204
           end
         end

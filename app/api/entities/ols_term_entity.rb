@@ -1,12 +1,8 @@
 module Entities
   class OlsTermEntity < Grape::Entity
-    expose :term_id do |obj|
-      obj['term_id']
-    end
-
-    expose :synonyms do |obj|
-      obj['synonyms']
-    end
+    # The represented terms are hashes with string keys (from +arrange_serializable+).
+    expose(:term_id) { |obj| obj['term_id'] }
+    expose(:synonyms) { |obj| obj['synonyms'] }
     expose :search do |obj|
       if obj['owl_name'] == 'rxno' || obj['synonym'].nil?
         obj['term_id'] + ' | ' + obj['label']

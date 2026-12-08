@@ -24,7 +24,7 @@ class CodePdf < Prawn::Document
   TEXT_POSITION_TYPES = %w[below right].freeze
   ELEMENTS_TYPES = %w[sample reaction].freeze
 
-  attr_reader :elements, # list of elements to be displayed
+  attr_reader :elements, # list of elements to be displayed, one label (page) each
               :code_type, # type of code to be displayed, one of CODE_TYPES
               :code_image_size, # size of the code image
               :width, # Float: width of the page in mm
@@ -37,12 +37,14 @@ class CodePdf < Prawn::Document
               :code_log, # Boolean: display the code log value of the element
               :text_position, # position of the text one of "below" or "right" TEXT_POSITION_TYPES
               :code_image_size_ratio, # ratio of the code image size
-              :image_data # image data of the element
+              :image_data # image data of the element currently being rendered
 
-  # Initializes a new CodePdf object.
+  # Initializes a new CodePdf object with one label page per element.
+  #
+  # @param elements [Array<Element>] the elements to label, rendered in the given order
   # @return [CodePdf] a new CodePdf object
   def initialize(elements, **options)
-    @elements = elements
+    @elements = elements.to_a
     @code_type = determine_code_type(options)
     @code_image_size = options.fetch(:code_image_size, 0)
     @width = options.fetch(:width, 0)
@@ -77,15 +79,28 @@ class CodePdf < Prawn::Document
     @text_position = 'below' if @code_image_size_ratio > CODE_IMAGE_SIZE_LIMIT_RIGHT || code_type == BAR_CODE
   end
 
-  # Iterates through each element and formats it on the page.
+  # Renders one label per element, each on its own page.
+  #
+  # The page height depends on the element's structure image when +display_sample+
+  # is set, so the image data is reloaded and the page sized per element.
   # @return [void]
   def iterate
-    element = elements.first
+    elements.each_with_index do |element, index|
+      @image_data = image_data_getter(element) if display_sample
+      start_new_page(size: page_size, margin: [0, 0, 0, 0]) unless index.zero?
+      render_label(element)
+    end
+  end
+
+  # Draws the label of a single element on the current page.
+  # @param element [Object] the element to draw
+  # @return [void]
+  def render_label(element)
     format_text(element)
     move_down MARGIN * ratio
     display_code(element)
     handle_text(element)
-    print_sample if display_sample && type == ELEMENTS_TYPES.first
+    print_sample(element) if display_sample && type == ELEMENTS_TYPES.first
     # Draw the bounds of the current page
     stroke_bounds
   end
@@ -173,21 +188,21 @@ class CodePdf < Prawn::Document
   end
 
   # Prints the sample image on the page if necessary.
+  # @param element [Object] the element whose structure image is drawn
   # @return [void]
-  def print_sample
+  def print_sample(element)
     return unless display_sample
 
     # Draw the sample if necessary
-    svg(File.read(image_data_getter.last), sample_option)
+    svg(File.read(image_data_getter(element).last), sample_option)
     move_down SAMPLE_SVG_OFFSET.mm
   end
 
-  # Returns the width, height and URL of the SVG image associated with the first element.
-  # @param elements [Array] The elements to get the data from.
+  # Returns the width, height and URL of the SVG image associated with an element.
+  # @param element [Object] the element to get the data from; defaults to the first one
   # @return [Array<String, String, [String, Pathname]>] An array containing the width, height and URL of the SVG image.
   # @note returns a dummy image if the SVG file does not exist or if an error occurs.
-  def image_data_getter
-    element = elements.first
+  def image_data_getter(element = elements.first)
     full_svg_path = element.respond_to?(:full_svg_path, true) ? element.send(:full_svg_path) : nil
     return dummy_image if full_svg_path.nil? || !File.exist?(full_svg_path)
 

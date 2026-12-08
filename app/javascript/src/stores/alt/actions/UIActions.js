@@ -102,6 +102,10 @@ class UIActions {
     return collection;
   }
 
+  updateCurrentCollectionLabel({ id, label }) {
+    return { id, label };
+  }
+
   clearSearchSelection() {
     return null;
   }
