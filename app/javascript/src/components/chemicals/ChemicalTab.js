@@ -1776,24 +1776,27 @@ export default class ChemicalTab extends React.Component {
   extractedPropertiesFor(sheetPath) {
     if (!sheetPath) return undefined;
 
-    return this.allExtractedProperties()[sheetPath] ?? this.legacyPropertiesFor(sheetPath);
+    const own = this.allExtractedProperties()[sheetPath];
+    if (own && Object.keys(own).length > 0) return own;
+
+    return this.legacyPropertiesFor(sheetPath) ?? own;
   }
 
   // Chemicals saved by the vendor-page lookup keep them in <vendor>ProductInfo.properties,
-  // matched to the sheet by its product number.
+  // matched to the sheet by its vendor folder and product number.
   legacyPropertiesFor(sheetPath) {
     const { chemical } = this.state;
     const info = chemical?._chemical_data?.[0] ?? {};
-    const { productNumber } = parseSavedSheetPath(sheetPath);
-    if (!productNumber) return undefined;
+    const { vendor, productNumber } = parseSavedSheetPath(sheetPath);
+    if (!vendor || !productNumber) return undefined;
 
-    const product = Object.keys(info)
-      .filter((key) => key.endsWith('ProductInfo'))
-      .map((key) => info[key])
-      .find((entry) => String(entry?.productNumber ?? '') === productNumber
-        && entry.properties && typeof entry.properties === 'object' && !Array.isArray(entry.properties)
-        && Object.keys(entry.properties).length > 0);
-    return product?.properties;
+    // Sheet folders are lowercased, cf. ChemicalsService.save_vendor_sheet.
+    const folder = vendor.toLowerCase();
+    const entry = info[folder === 'thermofisher' ? 'alfaProductInfo' : `${folder}ProductInfo`];
+    const properties = String(entry?.productNumber ?? '') === productNumber ? entry.properties : undefined;
+    if (!properties || typeof properties !== 'object' || Array.isArray(properties)) return undefined;
+
+    return Object.keys(properties).length > 0 ? properties : undefined;
   }
 
   // Reads the saved PDF itself, so it works for a manually attached sheet as much as a

@@ -2,7 +2,7 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 import Chemical from 'src/models/Chemical';
 
 const SDS_POLL_INTERVAL_MS = 2000;
-const SDS_POLL_ATTEMPTS = 60;
+const SDS_POLL_TIMEOUT_MS = 120000;
 export const SDS_STILL_QUEUED = 'the sheet is still waiting to be read in the background; try again in a minute';
 
 export default class ChemicalFetcher {
@@ -81,10 +81,11 @@ export default class ChemicalFetcher {
   // Rejects on a failed request so the caller can tell it from a sheet that yielded nothing.
   // The server answers 202 while SdsExtractionJob reads the sheet, so this polls until the stored
   // result arrives; a busy text service (503 with Retry-After) is asked again after that delay.
-  // Polling stops, resolving undefined, once `cancelled` returns true.
+  // Polling stops, resolving undefined, once `cancelled` returns true; it gives up after `timeout` ms.
   static extractFromSds(sheetPath, {
-    interval = SDS_POLL_INTERVAL_MS, attempts = SDS_POLL_ATTEMPTS, cancelled = () => false,
+    interval = SDS_POLL_INTERVAL_MS, timeout = SDS_POLL_TIMEOUT_MS, cancelled = () => false,
   } = {}) {
+    const deadline = Date.now() + timeout;
     const url = `/api/v1/chemicals/extract_sds?${new URLSearchParams({ path: sheetPath })}`;
     const request = () => ApiClient.getJson(url, {
       handleResponseSuccess: (response) => {
@@ -99,12 +100,12 @@ export default class ChemicalFetcher {
       },
       handleResponseError: (error) => { throw error; },
     });
-    const poll = (left) => (cancelled() ? Promise.resolve(undefined) : request().then(({ result, retryIn, error }) => {
+    const poll = () => (cancelled() ? Promise.resolve(undefined) : request().then(({ result, retryIn, error }) => {
       if (retryIn === undefined) return result;
-      if (left <= 1) throw error || new Error(SDS_STILL_QUEUED);
-      return new Promise((resolve) => { setTimeout(resolve, retryIn); }).then(() => poll(left - 1));
+      if (Date.now() + retryIn > deadline) throw error || new Error(SDS_STILL_QUEUED);
+      return new Promise((resolve) => { setTimeout(resolve, retryIn); }).then(poll);
     }));
 
-    return poll(attempts);
+    return poll();
   }
 }

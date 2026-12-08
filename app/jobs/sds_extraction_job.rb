@@ -15,7 +15,7 @@ class SdsExtractionJob < ApplicationJob
   # The key is in the handler, so a pending run for the same sheet is found by it.
   # @param key [String] Chemotion::SdsExtractionCache.key of the sheet
   def self.pending?(key)
-    Delayed::Job.where(failed_at: nil)
+    Delayed::Job.where(queue: queue_name, failed_at: nil)
                 .where('locked_at IS NULL OR locked_at > ?', STALE_LOCK.ago)
                 .exists?(['handler LIKE ?', "%#{key}%"])
   end
@@ -31,10 +31,17 @@ class SdsExtractionJob < ApplicationJob
   rescue StandardError => e
     # Answered rather than re-raised, so the poll ends instead of waiting out delayed_job's retries.
     Rails.logger.error("SdsExtractionJob failed: #{e.class}: #{e.message}")
-    Chemotion::SdsExtractionCache.write(key, failure(UNREADABLE))
+    store_failure(key)
   end
 
   private
+
+  # Never raises: delayed_job would retry for days (Rails 6.1's wrapper ignores max_attempts) and the poll would hang.
+  def store_failure(key)
+    Chemotion::SdsExtractionCache.write(key, failure(UNREADABLE))
+  rescue StandardError => e
+    Rails.logger.error("SdsExtractionJob could not store its failure: #{e.class}: #{e.message}")
+  end
 
   def failure(message)
     { 'safetyPhrases' => {}, 'properties' => {}, 'diagnostics' => { 'notes' => [], 'errors' => [message] } }

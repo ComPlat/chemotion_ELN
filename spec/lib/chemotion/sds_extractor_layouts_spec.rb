@@ -180,6 +180,7 @@ RSpec.describe Chemotion::SdsExtractor do
       expect(result['safetyPhrases']['h_statements'].keys).to eq(%w[H225])
       expect(result['diagnostics']['phrases']['source']).to eq('wording')
       expect(result['diagnostics']['notes'].join).to include('no printed code is a known one (H999)')
+      expect(result['diagnostics']['phrases']['unknown_codes']).to include('H999')
     end
   end
 

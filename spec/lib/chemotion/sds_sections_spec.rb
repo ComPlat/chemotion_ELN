@@ -59,5 +59,34 @@ RSpec.describe Chemotion::SdsSections do
       lines = ['1. Identification', '2. Hazards', 'h', *headings, '1. Call', '2. Rinse']
       expect(described_class.new(lines, :fisher).lines_of(2)).to eq(['h'])
     end
+
+    it 'reads a sheet whose last section holds a long numbered reference list', :aggregate_failures do
+      titles = ['Identification', 'Hazard(s) identification', 'Composition', 'First-aid measures',
+                'Fire-fighting measures', 'Accidental release measures', 'Handling and storage',
+                'Exposure controls', 'Physical and chemical properties', 'Stability and reactivity',
+                'Toxicological information', 'Ecological information', 'Disposal considerations',
+                'Transport information', 'Regulatory information', 'Other information']
+      headings = titles.each_with_index.flat_map { |title, index| ["#{index + 1}. #{title}", 'text'] }
+      references = (1..8).map { |number| "#{number}. Smith J. et al., Journal #{number}" }
+      sections = described_class.new(headings + references, :fisher)
+      expect(sections.ambiguous?(2)).to be false
+      expect(sections.lines_of(2)).to eq(['text'])
+    end
+
+    it 'takes the heading that reads like one over a numbered list item in the section before', :aggregate_failures do
+      lines = ['1. Identification', '2. Hazards identification', '1. foo', '2. bar', '3. baz',
+               '2.2 Label elements', 'H225 Highly flammable', '3. Composition/information on ingredients',
+               '4. First-aid measures']
+      sections = described_class.new(lines, :fisher)
+      expect(sections.lines_of(2)).to include('H225 Highly flammable')
+      expect(sections.title(3)).to eq('Composition/information on ingredients')
+    end
+
+    it 'refuses a section whose end no title decides', :aggregate_failures do
+      lines = ['1. Identification', '2. Hazards identification', '3. baz', 'H225', '3. qux', '4. First-aid measures']
+      sections = described_class.new(lines, :fisher)
+      expect(sections.ambiguous?(2)).to be true
+      expect(sections.lines_of(2)).to be_nil
+    end
   end
 end

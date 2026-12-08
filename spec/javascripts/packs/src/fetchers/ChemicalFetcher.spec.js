@@ -279,8 +279,26 @@ describe('ChemicalFetcher methods', () => {
         { status: 503, headers: { 'Retry-After': '1' } },
       )));
 
-      await expect(ChemicalFetcher.extractFromSds(sheetPath, { attempts: 1 }))
+      await expect(ChemicalFetcher.extractFromSds(sheetPath, { timeout: 500 }))
         .rejects.toThrow('the PDF text service is busy, try again shortly');
+      sinon.assert.calledOnce(fetchStub);
+    });
+
+    it('keeps a busy service within the time limit, however long its Retry-After', async () => {
+      const clock = sinon.useFakeTimers();
+      fetchStub.callsFake(() => Promise.resolve(new Response(
+        JSON.stringify({ error: 'the PDF text service is busy, try again shortly' }),
+        { status: 503, headers: { 'Retry-After': '60' } },
+      )));
+
+      try {
+        const pending = ChemicalFetcher.extractFromSds(sheetPath).catch((error) => error);
+        await clock.tickAsync(120000);
+        expect((await pending).message).toEqual('the PDF text service is busy, try again shortly');
+        sinon.assert.calledThrice(fetchStub);
+      } finally {
+        clock.restore();
+      }
     });
 
     it('rejects a service outage without Retry-After at once', async () => {
@@ -304,11 +322,17 @@ describe('ChemicalFetcher methods', () => {
     });
 
     it('gives up when the run stays queued', async () => {
+      const clock = sinon.useFakeTimers();
       fetchStub.callsFake(() => Promise.resolve(new Response('{"status":"pending"}', { status: 202 })));
 
-      await expect(ChemicalFetcher.extractFromSds(sheetPath, { interval: 0, attempts: 3 }))
-        .rejects.toThrow(SDS_STILL_QUEUED);
-      sinon.assert.calledThrice(fetchStub);
+      try {
+        const pending = ChemicalFetcher.extractFromSds(sheetPath, { interval: 10, timeout: 25 }).catch((error) => error);
+        await clock.tickAsync(100);
+        expect((await pending).message).toEqual(SDS_STILL_QUEUED);
+        sinon.assert.calledThrice(fetchStub);
+      } finally {
+        clock.restore();
+      }
     });
   });
 });

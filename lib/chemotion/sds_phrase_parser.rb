@@ -8,12 +8,12 @@ module Chemotion
     # "H225Highly flammable" glued by the text layer still yields H225.
     SUFFIX = '(?:FD|Fd|Df|fd|[ADFdfi])?(?![a-z])'
 
-    # Three digits exactly, so a formula such as H2O cannot pose as a code.
+    # Three digits exactly, so neither a formula such as H2O nor a longer number such as H2251 poses as a code.
     # @param lines [Array<String>, String]
     # @param prefix [String] 'H' or 'P'
     # @return [Array<String>] codes in order of appearance, "+" combinations kept whole
     def self.codes(lines, prefix)
-      atom = /(?:EU)?#{prefix}\d{3}#{SUFFIX}/
+      atom = /(?:EU)?#{prefix}\d{3}(?!\d)#{SUFFIX}/
       text = Array(lines).join("\n")
       text.scan(/(?<![A-Za-z])#{atom}(?:\s*\+\s*#{atom})*/).map { |code| code.gsub(/\s+/, '') }.uniq
     end

@@ -26,5 +26,16 @@ RSpec.describe Chemotion::SdsPhraseParser do
       expect(described_class.codes('H2O', 'H')).to be_empty
       expect(described_class.codes('NH300', 'H')).to be_empty
     end
+
+    it 'ignores a longer number but reads a code after a category number', :aggregate_failures do
+      expect(described_class.codes('H2251 P2101234', 'H')).to be_empty
+      expect(described_class.codes('H2251 P2101234', 'P')).to be_empty
+      expect(described_class.codes('2H225', 'H')).to eq(%w[H225])
+    end
+
+    it 'reads combined and ranged codes', :aggregate_failures do
+      expect(described_class.codes('P301+P310', 'P')).to eq(%w[P301+P310])
+      expect(described_class.codes('H225-H319', 'H')).to eq(%w[H225 H319])
+    end
   end
 end

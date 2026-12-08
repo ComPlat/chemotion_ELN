@@ -123,7 +123,9 @@ module Chemotion
       else
         note('the sheet prints no codes, so these were matched from the statement wording')
       end
+      printed_unknown = @diagnostics.dig('phrases', 'unknown_codes') || []
       phrases = statements(h_codes, p_codes, 'wording')
+      @diagnostics['phrases']['unknown_codes'] |= printed_unknown
       @diagnostics['phrases'].merge!('matched' => found[:matched], 'unmatched_statements' => found[:unmatched],
                                      'ambiguous_statements' => found[:ambiguous])
       phrases
