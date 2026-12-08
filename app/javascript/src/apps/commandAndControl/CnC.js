@@ -254,7 +254,18 @@ class CnC extends React.Component {
     this.disconnect();
     const { selected, isForcedScreenResizing } = this.state;
     const { id, target, password } = selected;
-    if (!this.canvasRef.current || !id || !target) { return; }
+    if (!this.canvasRef.current || !id || !target) {
+      // The previous connection is closed and its disconnect event is ignored: reset the state here
+      this.setState({
+        connected: false,
+        isNotFocused: true,
+        showDeviceList: true,
+        using: 0,
+        watching: 0,
+      });
+      if (id && !target) { this.showMessage('warning', `${selected.name} has no remote display configured.`); }
+      return;
+    }
 
     const rfb = new RFB(
       this.canvasRef.current,

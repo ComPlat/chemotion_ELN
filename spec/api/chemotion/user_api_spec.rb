@@ -277,6 +277,11 @@ describe Chemotion::UserAPI do
       expect(parsed_json_response['devices']).to eq([])
     end
 
+    it 'returns no device for an accessible device without a novnc target' do
+      get '/api/v1/devices/novnc', params: { id: device_without_target.id }
+      expect(parsed_json_response['devices']).to eq([])
+    end
+
     it 'only accepts an integer id' do
       get '/api/v1/devices/novnc', params: { id: "#{novnc_device.id}x" }
       expect(response).to have_http_status(:bad_request)

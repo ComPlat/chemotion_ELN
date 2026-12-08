@@ -199,7 +199,7 @@ module Chemotion
         devices = if params[:id].zero?
                     Device.by_user_ids(user_ids).where.not(novnc_target: nil).distinct.order('devices.name')
                   else
-                    Device.by_user_ids(user_ids).where(id: params[:id]).distinct
+                    Device.by_user_ids(user_ids).where(id: params[:id]).where.not(novnc_target: nil).distinct
                   end
         present devices, with: Entities::DeviceNovncEntity, root: 'devices'
       end
