@@ -14,9 +14,14 @@ module Usecases
 
         # Segment values are reaction-wide (one set per reaction), so they are exposed
         # once under `segment` instead of being repeated on every variation row.
+        # Labels are added after `represent` so the shared aux entity, which every
+        # reaction response uses, does not grow name/shortLabel keys.
         def variations
-          Entities::ReactionVariationEntity.represent(selected_rows, serializable: true)
-                                           .map { |variation| variation.tap { |v| v.delete(:segments) } }
+          labels = sample_labels
+          Entities::ReactionVariationEntity.represent(selected_rows, serializable: true).map do |variation|
+            variation.delete(:segments)
+            annotate_material_names!(variation, labels)
+          end
         end
 
         # Labimotion decides which segments/layers go into it and how their fields
@@ -31,10 +36,9 @@ module Usecases
         private
 
         def selected_rows
-          labels = sample_labels
           @reaction.variations
                    .select { |row| @variation_uuids.include?(row['uuid']) }
-                   .map { |row| annotate_material_names!(row.deep_symbolize_keys, labels) }
+                   .map(&:deep_symbolize_keys)
         end
 
         def sample_labels

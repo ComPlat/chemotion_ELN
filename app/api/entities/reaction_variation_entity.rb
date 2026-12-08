@@ -106,11 +106,6 @@ module Entities
       :vesselVolume,
       :materialType,
       :density,
-      # Human-readable identifiers injected server-side at TPA download time
-      # (see Usecases::Reactions::Variations::ThirdPartyAppExport). nil when the
-      # underlying sample no longer exists.
-      :name,
-      :shortLabel,
     )
   end
 
