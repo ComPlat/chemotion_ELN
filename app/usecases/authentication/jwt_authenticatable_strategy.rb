@@ -24,7 +24,11 @@ module Usecases
         payload = JsonWebToken.decode(token, purpose: :login)
         resource = User.find_by(id: payload[:user_id])
 
-        success!(resource) if validate(resource) { true }
+        return unless validate(resource) { true }
+        # only an account that can sign in (active, confirmed): validate covers the lock
+        return fail!(resource.inactive_message) unless resource.active_for_authentication?
+
+        success!(resource)
       rescue Errors::ExpiredSignature, Errors::DecodeError, JWT::DecodeError
         fail(:invalid_token) # rubocop:disable Style/SignalException
       end

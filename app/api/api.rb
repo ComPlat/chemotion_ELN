@@ -28,13 +28,57 @@ class API < Grape::API
       @current_user ||= detect_current_user
     end
 
-    # To make the FE/BE split easier, first check for JWT before going into the warden session
+    # The browser session decides who is signed in; a login token or API token only
+    # counts for requests without one (API clients, a separate frontend). A token issued
+    # for another user than the session's is answered with session_mismatch, whether or
+    # not it is still accepted, so the client can drop it and read the session again.
     def detect_current_user
-      detect_current_user_from_jwt || detect_current_user_from_api_token || detect_current_user_from_session
+      session_user = detect_current_user_from_session
+      # a session whose account was just turned away does not fall back to a token
+      return if @session_user_refused
+      return detect_current_user_from_jwt || detect_current_user_from_api_token if session_user.nil?
+
+      presented_user_id = presented_token_user_id
+      if presented_user_id && presented_user_id != session_user.id
+        error!({ error: 'This browser is signed in as another user.', session_mismatch: true }, 401)
+      end
+
+      session_user
     end
 
+    # The user a token in the Authorization header was issued for: for a login token, whether
+    # or not it has expired; for an API token, while it is active (not revoked).
+    #
+    # @return [Integer] the user id of a login token (valid signature) or of an active API token
+    # @return [nil] without a token, or for a token that cannot be verified
+    def presented_token_user_id
+      return unless token_in_header?
+      return ApiToken.authenticate(current_token)&.user_id if current_token.start_with?('chemtoken_')
+
+      payload, = JWT.decode(current_token, Rails.application.secret_key_base, true,
+                            algorithm: 'HS256', verify_expiration: false)
+      payload['user_id']&.to_i if payload['purpose'] == 'login'
+    rescue StandardError
+      nil
+    end
+
+    # The user of this browser's session, when the account can sign in (Devise's checks:
+    # active, confirmed, not locked).
+    #
+    # @return [User] the user of the session, when the account can be used
+    # @return [nil] without a session, or for an account that cannot sign in, whose session
+    #   is then signed out
     def detect_current_user_from_session
-      ::WardenAuthentication.new(env).current_user
+      user = ::WardenAuthentication.new(env).current_user
+      return user if user.nil? || account_can_sign_in?(user)
+
+      @session_user_refused = true
+      # the user is signed out and the user's own session data dropped, so it does not
+      # come back with a reactivation; the rest of the session (its CSRF token) stays for
+      # the next sign in, which starts from a fresh session.
+      env['warden'].logout(:user)
+      USER_SESSION_KEYS.each { |key| env['rack.session']&.delete(key) }
+      nil
     end
 
     def detect_current_user_from_jwt
@@ -43,7 +87,8 @@ class API < Grape::API
       decoded_token = JsonWebToken.decode(current_token, purpose: :login)
       user_id = decoded_token[:user_id]
 
-      User.find(user_id)
+      user = User.find(user_id)
+      user if account_can_sign_in?(user)
     rescue StandardError => e
       Rails.logger.debug('Ran into an exception')
       Rails.logger.debug(e.message)
@@ -57,9 +102,18 @@ class API < Grape::API
       token = ApiToken.authenticate(current_token)
       return nil unless token
 
-      token.user
+      token.user if account_can_sign_in?(token.user)
     rescue StandardError
       nil
+    end
+
+    # The account checks of a sign in (Devise: active, confirmed, not locked), applied to
+    # every way a request is signed in: session, login token and API token.
+    #
+    # @param user [User] the user a session or token resolved to
+    # @return [Boolean] true when the account can sign in
+    def account_can_sign_in?(user)
+      user.active_for_authentication? && !user.access_locked?
     end
 
     def current_token
@@ -135,7 +189,11 @@ class API < Grape::API
   end
 
   before do
-    authenticate! unless public_request?
+    unless public_request?
+      authenticate!
+      # the client compares it with the user it has loaded, and reloads on a difference
+      header 'X-Chemotion-User-Id', current_user.id.to_s
+    end
   end
 
   # Invalid, expired or wrong-purpose tokens (OnlyOffice key, third party app link, ...)
@@ -143,6 +201,9 @@ class API < Grape::API
   rescue_from Errors::DecodeError, Errors::ExpiredSignature do
     error!('401 Unauthorized', 401)
   end
+
+  # session data that belongs to the signed-in user (RADAR export)
+  USER_SESSION_KEYS = %w[radar_collection_id radar_oauth2_state radar_access_token radar_workspaces].freeze
 
   # desc: whitelisted tables and columns for advanced_search
   WL_TABLES = {

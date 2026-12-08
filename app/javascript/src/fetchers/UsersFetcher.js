@@ -1,5 +1,6 @@
 /* eslint-disable arrow-parens */
 import ApiClient from 'src/api_clients/ChemotionApiClient';
+import { broadcastSignOut } from 'src/utilities/signOutBroadcast';
 
 class ResponseError extends Error {
   constructor(response) {
@@ -46,6 +47,12 @@ export default class UsersFetcher {
 
   static fetchCurrentUser() {
     return ApiClient.getJson('/api/v1/users/current');
+  }
+
+  // The user of the browser session alone, without the stored login token: a token left in
+  // the browser after the session ended does not sign the page in.
+  static fetchSessionUser() {
+    return ApiClient.getJson('/api/v1/users/current', { headers: { Authorization: null } });
   }
 
   static fetchProfile() {
@@ -147,8 +154,13 @@ export default class UsersFetcher {
   }
 
   // The CSRF token is sent by ChemotionApiClient as X-CSRF-Token header.
+  // Signs out, and tells the other tabs of this browser to drop their sign in too.
   static logoutUser() {
-    return ApiClient.deleteRequest('/users/sign_out', { headers: {} });
+    return ApiClient.deleteRequest('/users/sign_out', { headers: {} })
+      .then((result) => {
+        broadcastSignOut();
+        return result;
+      });
   }
 
   static submitAsForm(url, method, body) {

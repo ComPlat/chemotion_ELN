@@ -2,6 +2,8 @@
 
 module Users
   class PasswordsController < Devise::PasswordsController
+    include Users::SessionSwitch
+
     # The frontend talks JSON only. Reject other formats before any mail is sent
     # or any password is changed.
     prepend_before_action :ensure_json_request, only: %i[create update]
@@ -33,11 +35,17 @@ module Users
         message_key = :updated_not_active
         token = nil
 
-        if sign_in_after_reset_password?
-          message_key = resource.active_for_authentication? ? :updated : :updated_not_active
+        # A user with two-factor sign in signs in afterwards with the one-time code;
+        # the reset itself neither signs in nor issues a token.
+        # An account that cannot sign in (locked, inactive, unconfirmed) only gets the new
+        # password.
+        if sign_in_after_reset_password? && !resource.otp_required_for_login &&
+           resource.active_for_authentication?
+          message_key = :updated
           resource.after_database_authentication
+          reset_session_for(resource)
           sign_in(resource_name, resource)
-          token = Usecases::Authentication::BuildToken.by_user(resource) if message_key == :updated
+          token = Usecases::Authentication::BuildToken.by_user(resource)
         end
 
         default_message =

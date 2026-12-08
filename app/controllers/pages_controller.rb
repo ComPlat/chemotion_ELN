@@ -18,7 +18,7 @@ class PagesController < ApplicationController
       # After successfully obtaining and storing the SciFinder-n token,
       # redirect the user to close the popup window
       render "oauth/token_registration_success"
-    rescue StandardError
+    rescue StandardError => e
       Rails.logger.error("SciFinder-n token registration failed: #{e.class}: #{e.message}")
       redirect_to '/500.html'
     end

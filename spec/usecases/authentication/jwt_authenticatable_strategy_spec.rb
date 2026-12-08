@@ -70,6 +70,17 @@ RSpec.describe Usecases::Authentication::JwtAuthenticatableStrategy do
       expect(strategy.result).to eq(:failure)
     end
 
+    it 'fails when the account is deactivated' do
+      user.update!(account_active: false)
+      strategy = build_strategy("Bearer #{token}")
+
+      strategy.authenticate!
+
+      expect(strategy).not_to be_successful
+      expect(strategy.result).to eq(:failure)
+      expect(strategy.message).to eq(:inactive)
+    end
+
     it 'fails with :invalid_token when the token is expired' do
       expired_token = JsonWebToken.encode({ user_id: user.id }, 1.second.ago, purpose: :login)
       strategy = build_strategy("Bearer #{expired_token}")
