@@ -93,7 +93,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
 
   # Links whose history names another reaction first, live or soft-deleted, newest first: a material
   # re-added to a reaction after an older link left it is then repaired before that older link, so
-  # {#readded?} sees where it ended up.
+  # {#readded?} sees where it ended up. Links from before the timestamps columns come last.
   def moved_links
     select_all(<<~SQL.squish).to_a
       SELECT rs.id, rs.reaction_id, rs.sample_id, rs.type, rs.log_data, s.molecule_id,
@@ -105,7 +105,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
       WHERE rs.log_data IS NOT NULL
         AND (rs.log_data #>> '{h,0,c,reaction_id}') IS NOT NULL
         AND (rs.log_data #>> '{h,0,c,reaction_id}')::integer IS DISTINCT FROM rs.reaction_id
-      ORDER BY rs.created_at DESC, rs.id DESC
+      ORDER BY rs.created_at DESC NULLS LAST, rs.id DESC
     SQL
   end
 
@@ -124,12 +124,14 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     sample_history = sample_versions(sample.id)
     origin_id = stretches.first[:reaction_id]
     new_sample_ids = give_takers_samples(link, sample, history, stretches, sample_history)
-    restore_link(link['id'], origin_id, origin_snapshot(history, stretches))
+    snapshot = origin_snapshot(history, stretches)
+    restored = restore_link(link['id'], origin_id, snapshot)
     add_to_reaction_collections(sample.id, origin_id)
     refresh_tags([sample.id, *new_sample_ids])
     refresh_collection_labels(sample.id)
     kept = restore_sample(sample, history, stretches, sample_history, notes)
-    recompute_equivalents(link['id'], origin_id) if (kept & AMOUNT_COLUMNS).any?
+    recompute_after_flags(origin_id, link['id'], snapshot, restored)
+    recompute_equivalents(origin_id, link['id']) if (kept & AMOUNT_COLUMNS).any?
     note_leftovers(link, sample, history, stretches, notes)
     link['live'] ? :returned : :revived
   end
@@ -213,7 +215,9 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     new_sample = new_sample_for(reaction, sample, values['type'])
     taken = columns&.slice(*SPLIT_COLUMNS)
     new_sample.update_columns(taken) if taken.present? # rubocop:disable Rails/SkipsModelValidations
-    create_link(reaction_id, new_sample.id, guard_single_flags(reaction_id, values.slice(*LINK_COLUMNS), moved_id))
+    guarded = guard_single_flags(reaction_id, values.slice(*LINK_COLUMNS), moved_id)
+    new_link = create_link(reaction_id, new_sample.id, guarded)
+    recompute_after_flags(reaction_id, new_link.id, values, guarded)
     rekey_variations(reaction, values['type'], sample.id, new_sample.id)
     new_sample.id
   end
@@ -256,6 +260,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     assignments = values.map { |column, value| "#{connection.quote_column_name(column)} = #{quote_value(value)}" }
     assignments << "reaction_id = #{connection.quote(origin_id)}" << 'deleted_at = NULL' << 'updated_at = now()'
     execute("UPDATE reactions_samples SET #{assignments.join(', ')} WHERE id = #{connection.quote(id)}")
+    values
   end
 
   # Puts the sample into every live collection of the reaction, reviving a soft-deleted membership (the
@@ -284,7 +289,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   # live link of the reaction holds (other than the moved link) is set to false.
   def guard_single_flags(reaction_id, values, moved_id)
     SINGLE_FLAGS.each_with_object(values.dup) do |flag, guarded|
-      next unless ActiveModel::Type::Boolean.new.cast(guarded[flag])
+      next unless flag?(guarded[flag])
 
       taken = select_value(<<~SQL.squish).present?
         SELECT 1 FROM reactions_samples
@@ -339,15 +344,30 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     kept
   end
 
-  # Recomputes the returned link's equivalent from the sample's current amounts, as a sample save does:
-  # the link got its equivalent back from the history, but someone kept another amount since. When the
-  # link is the reaction's reference, the other links' equivalents depend on it too.
-  def recompute_equivalents(link_id, reaction_id)
-    link = ReactionsSample.find(link_id)
-    return unless EQUIVALENT_TYPES.include?(link.type)
+  # Recomputes equivalents (and yields) from the samples' current amounts, as a sample save does.
+  #
+  # @param link_id [Integer, nil] only this link; nil for every link of the reaction
+  def recompute_equivalents(reaction_id, link_id = nil)
+    links = ReactionsSample.where(reaction_id: reaction_id, type: EQUIVALENT_TYPES)
+    links = links.where(id: link_id) if link_id
+    links.find_each(&:update_equivalent)
+  end
 
-    links = link.reference ? ReactionsSample.where(reaction_id: reaction_id, type: EQUIVALENT_TYPES) : [link]
-    links.each(&:update_equivalent)
+  # After a link that held a single flag is written: when it keeps a flag, the reaction's equivalents
+  # follow its sample again (the save that moved it recomputed them from the taker's amounts); when the
+  # guard dropped the flag, the link's own equivalent was computed as the reference's.
+  #
+  # @param values [Hash] the link values before {#guard_single_flags}
+  # @param guarded [Hash] the values written
+  def recompute_after_flags(reaction_id, link_id, values, guarded)
+    held = SINGLE_FLAGS.select { |flag| flag?(values[flag]) }
+    return if held.empty?
+
+    recompute_equivalents(reaction_id, held.any? { |flag| flag?(guarded[flag]) } ? nil : link_id)
+  end
+
+  def flag?(value)
+    ActiveModel::Type::Boolean.new.cast(value) == true
   end
 
   # Refreshes the collection labels in the sample's element tag (raw collection inserts skip its callbacks).

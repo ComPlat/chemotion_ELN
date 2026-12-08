@@ -218,6 +218,24 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when the older link predates the timestamps columns' do
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      Logidze.without_logging { link.update_column(:created_at, nil) } # rubocop:disable Rails/SkipsModelValidations
+      move(link, to: copy)
+      readded = readd(original, at: moved_at + 1.hour)
+      move(readded, to: second_copy, at: moved_at + 2.hours)
+      migration.up
+    end
+
+    it 'still returns only the material the original reaction got again' do
+      expect(links_of(original).count).to eq(1)
+      expect(link.reload.reaction_id).to eq(copy.id)
+    end
+  end
+
   context 'when the material the original reaction got again cannot be returned' do
     let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
     let!(:link) { link_to(original, solvent) }
@@ -348,20 +366,49 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
-  context 'when the original reaction has a new reference material since' do
-    let(:sample) { old_sample }
-    let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, reference: true) }
+  context 'when the original reaction has a new reference material since' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:sample) { old_sample(target_amount_value: 20, target_amount_unit: 'g') }
+    let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, reference: true, equivalent: 1) }
+    # another molecule, so the original did not get the moved material again
+    let(:reference) { create(:sample, creator: user, target_amount_value: 10, target_amount_unit: 'g') }
 
     before do
-      move(link, to: copy)
-      ReactionsStartingMaterialSample.create!(reaction: original, sample: create(:sample, creator: user),
-                                              reference: true, position: 1)
+      move(link, to: copy, amount: 20)
+      ReactionsStartingMaterialSample.create!(reaction: original, sample: reference, reference: true, position: 1)
       migration.up
     end
 
     it 'returns the link without a second reference, and the copy keeps its own' do
       expect(link.reload).to have_attributes(reaction_id: original.id, reference: false)
       expect(links_of(copy).first.reference).to be(true)
+    end
+
+    it 'computes the equivalent of the returned link against the new reference' do
+      expected = sample.reload.amount_mmol(:target) / reference.reload.amount_mmol(:target)
+      expect(expected).not_to be_within(1e-6).of(1)
+      expect(link.reload.equivalent).to be_within(1e-6).of(expected)
+    end
+  end
+
+  context "when the original reaction's reference material was moved" do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:reference) { old_sample(target_amount_value: 10, target_amount_unit: 'g') }
+    let(:other) { old_sample(target_amount_value: 20, target_amount_unit: 'g', molecule: reference.molecule) }
+    let!(:link) { link_to(original, reference, klass: ReactionsStartingMaterialSample, reference: true, equivalent: 1) }
+    let!(:other_link) do
+      link_to(original, other, klass: ReactionsStartingMaterialSample, equivalent: 2, position: 1)
+    end
+
+    before do
+      # the copy's save writes its amount to the reference while it is still the original's, which
+      # recomputes the original's other equivalents from it
+      move(link, to: copy, amount: 4)
+      migration.up
+    end
+
+    it "recomputes the original's equivalents from the restored reference" do
+      expect(link.reload).to have_attributes(reaction_id: original.id, reference: true)
+      expect(reference.reload.target_amount_value).to eq(10)
+      expect(other_link.reload.equivalent).to be_within(1e-6).of(2)
     end
   end
 
