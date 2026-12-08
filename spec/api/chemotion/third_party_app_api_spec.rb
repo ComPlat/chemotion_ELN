@@ -546,6 +546,23 @@ describe Chemotion::ThirdPartyAppAPI do
         end
       end
 
+      context 'when a sample has no structure, external label or molecule name' do
+        before do
+          # Sample callbacks would re-derive a molecule; the raw row state is what OpenStats can hit.
+          starting_material.update_columns(molecule_id: nil, molecule_name_id: nil, external_label: '') # rubocop:disable Rails/SkipsModelValidations
+          get "/api/v1/public/third_party_app_variations/#{token}"
+        end
+
+        it 'status of get request 200?' do
+          expect(response).to have_http_status(:ok)
+        end
+
+        it 'falls back to the short label as name' do
+          aux = body['variations'].first['startingMaterials'][starting_material.id.to_s]['aux']
+          expect(aux['name']).to eq starting_material.short_label
+        end
+      end
+
       context 'when only a subset of variations is requested' do
         let(:sent_uuids) { [variation_uuids.first] }
 
