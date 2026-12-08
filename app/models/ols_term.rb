@@ -42,6 +42,23 @@ class OlsTerm < ApplicationRecord
     'CHMO:0000156' => 'XRD',
   }.freeze
 
+  # The CHMO branch the term pickers offer: every CHMO term outside it is disabled on import,
+  # except {CHMO_PICKER_EXTRA_TERMS}. CHMO also declares CHEBI, UBERON and COB classes
+  # without a parent (molecular entity, anatomical entity, characteristic, ...), which would
+  # otherwise show up as top-level analysis kinds.
+  CHMO_PICKER_BRANCH = 'BFO:0000015'.freeze # process
+
+  # CHMO electrochemistry terms kept enabled on their own, outside {CHMO_PICKER_BRANCH}.
+  # Earlier default files offered them at the top level of the picker (assay output,
+  # continuant fiat boundary, electrochemical cell, electrode), and each enabled term is
+  # listed under its nearest enabled ancestor, so they keep that place.
+  CHMO_PICKER_EXTRA_TERMS = %w[
+    CHMO:0000793 CHMO:0002934
+    BFO:0000140 CHMO:0002349 CHMO:0002350
+    CHMO:0002351 CHMO:0002929 CHMO:0002930
+    CHMO:0002344 CHMO:0002931 CHMO:0002932
+  ].freeze
+
   class << self
     # rubocop:disable Lint/PercentStringArray
     # NB: quoted "desc" to avoid conflict reserved word in SQL
@@ -103,6 +120,8 @@ class OlsTerm < ApplicationRecord
     # - the BFO:0000002 (continuant) branch is disabled;
     # - the upper-level terms BFO:0000001 (entity) and BFO:0000003 (occurrent) are disabled
     #   on their own, so the term pickers start at their subclasses (e.g. process);
+    # - CHMO keeps only its process branch and a few electrochemistry terms enabled
+    #   ({CHMO_PICKER_BRANCH}, {CHMO_PICKER_EXTRA_TERMS});
     # - the CHMO quick-pick terms get their short synonyms ({CHMO_SYNONYMS}).
     #
     # The file is parsed before anything is deleted, and the replacement runs in one
@@ -151,7 +170,26 @@ class OlsTerm < ApplicationRecord
       disable_by_ids(where(owl_name: owl_name, term_id: %w[BFO:0000001 BFO:0000003]).pluck(:id))
       return unless owl_name == 'chmo'
 
+      restrict_to_branch(owl_name, CHMO_PICKER_BRANCH, keep: CHMO_PICKER_EXTRA_TERMS)
       CHMO_SYNONYMS.each { |term_id, synonym| find_by(owl_name: owl_name, term_id: term_id)&.update!(synonym: synonym) }
+    end
+
+    # Disables every term of +owl_name+ outside the subtree of +term_id+, and enables the
+    # terms listed in +keep+ on their own. Terms inside the subtree keep their state. Does
+    # nothing if the ontology has no +term_id+, so an unexpected release is not emptied.
+    #
+    # @param owl_name [String] ontology name, e.g. +chmo+
+    # @param term_id [String] root of the branch to keep, e.g. +BFO:0000015+
+    # @param keep [Array<String>] term ids outside the branch to enable
+    # @return [void]
+    def restrict_to_branch(owl_name, term_id, keep: [])
+      root = find_by(owl_name: owl_name, term_id: term_id)
+      return unless root
+
+      terms = where(owl_name: owl_name)
+      keep_ids = terms.where(term_id: keep).pluck(:id)
+      disable_by_ids(terms.where.not(id: [root.id] + root.descendant_ids + keep_ids).pluck(:id))
+      enable_by_ids(keep_ids)
     end
 
     # bulk insert from a slice of owl nodes

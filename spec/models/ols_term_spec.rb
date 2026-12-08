@@ -227,6 +227,53 @@ RSpec.describe OlsTerm do
       expect(term('CHMO:0000001').is_enabled).to be true
     end
 
+    context 'with a process branch and classes outside it' do
+      let(:owl) do
+        # id, parent ('-' for none), label
+        classes = <<~TXT.lines.map { |line| line.chomp.split(' ', 3) }.map do |id, parent, label|
+          BFO_0000001 - entity
+          BFO_0000002 BFO_0000001 continuant
+          BFO_0000003 BFO_0000001 occurrent
+          BFO_0000015 BFO_0000003 process
+          BFO_0000008 BFO_0000003 temporal region
+          CHMO_0000001 BFO_0000015 colorimetry
+          CHEBI_23367 - molecular entity
+          CHEBI_35255 CHEBI_23367 chloroform
+          CHMO_0002344 BFO_0000002 electrode
+          CHMO_0002931 CHMO_0002344 anode
+          CHMO_0002592 CHMO_0002344 carbon electrode
+        TXT
+          sub = parent == '-' ? '' : %(<rdfs:subClassOf rdf:resource="http://purl.obolibrary.org/obo/#{parent}"/>)
+          %(<owl:Class rdf:about="http://purl.obolibrary.org/obo/#{id}">#{sub}<rdfs:label>#{label}</rdfs:label></owl:Class>)
+        end
+        Tempfile.new(['chmo', '.owl']).tap do |file|
+          file.write(<<~XML)
+            <?xml version="1.0"?>
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                     xmlns:owl="http://www.w3.org/2002/07/owl#"
+                     xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+              #{classes.join("\n")}
+            </rdf:RDF>
+          XML
+          file.flush
+        end
+      end
+
+      it 'keeps only the process branch and the listed electrochemistry terms enabled in CHMO' do
+        described_class.import_owl(owl_name, owl.path)
+
+        expect(described_class.where(is_enabled: true).pluck(:term_id))
+          .to contain_exactly('BFO:0000015', 'CHMO:0000001', 'CHMO:0002344', 'CHMO:0002931')
+      end
+
+      it 'leaves other ontologies to the generic defaults' do
+        described_class.import_owl('rxno', owl.path)
+
+        expect(described_class.where(owl_name: 'rxno', is_enabled: true).pluck(:term_id))
+          .to include('CHEBI:23367', 'BFO:0000008')
+      end
+    end
+
     context 'when the import fails' do
       let!(:existing) { create_term('CHMO:0000001') }
 
@@ -261,6 +308,44 @@ RSpec.describe OlsTerm do
         expect { described_class.import_owl(owl_name, owl.path) }.to raise_error(ActiveRecord::StatementInvalid)
         expect(described_class.where(owl_name: owl_name).pluck(:id)).to eq [existing.id]
       end
+    end
+  end
+
+  describe '.restrict_to_branch' do
+    before do
+      create_term('ROOT:1')
+      create_term('KEEP:1', parent: 'ROOT:1')
+      create_term('KEEP:2', parent: 'KEEP:1')
+      create_term('OUT:1', parent: 'ROOT:1')
+      create_term('OUT:2')
+      create_term('EXTRA:1', parent: 'OUT:2').update!(is_enabled: false)
+      described_class.rebuilt_ancestry_by_owl_name(owl_name)
+    end
+
+    it 'disables everything outside the branch and enables the extra terms' do
+      described_class.restrict_to_branch(owl_name, 'KEEP:1', keep: %w[EXTRA:1])
+
+      expect(described_class.where(is_enabled: true).pluck(:term_id)).to contain_exactly('KEEP:1', 'KEEP:2', 'EXTRA:1')
+    end
+
+    it 'keeps the state of the terms inside the branch' do
+      term('KEEP:2').update!(is_enabled: false)
+      described_class.restrict_to_branch(owl_name, 'KEEP:1')
+
+      expect(described_class.where(is_enabled: true).pluck(:term_id)).to eq ['KEEP:1']
+    end
+
+    it 'changes nothing when the branch is missing' do
+      described_class.restrict_to_branch(owl_name, 'NONE:1', keep: %w[EXTRA:1])
+
+      expect(described_class.where(is_enabled: false).pluck(:term_id)).to eq ['EXTRA:1']
+    end
+
+    it 'leaves other ontologies alone' do
+      other = described_class.create!(owl_name: 'rxno', term_id: 'OUT:3')
+      described_class.restrict_to_branch(owl_name, 'KEEP:1')
+
+      expect(other.reload.is_enabled).to be true
     end
   end
 
