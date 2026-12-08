@@ -41,6 +41,10 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     target_amount_value target_amount_unit real_amount_value real_amount_unit metrics
     name short_label external_label solvent dry_solvent
   ].freeze
+  # sample columns a link's equivalent is computed from
+  AMOUNT_COLUMNS = %w[target_amount_value target_amount_unit real_amount_value real_amount_unit].freeze
+  # link types with an equivalent (Sample#update_equivalent_for_reactions)
+  EQUIVALENT_TYPES = %w[ReactionsStartingMaterialSample ReactionsReactantSample ReactionsProductSample].freeze
   # what a split takes from the sample of the time it left a reaction (it keeps its own label)
   SPLIT_COLUMNS = (SAMPLE_COLUMNS - %w[short_label]).freeze
   # without request metadata, versions written this close to a reaction save belong to that save
@@ -123,7 +127,9 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     restore_link(link['id'], origin_id, origin_snapshot(history, stretches))
     add_to_reaction_collections(sample.id, origin_id)
     refresh_tags([sample.id, *new_sample_ids])
-    restore_sample(sample, history, stretches, sample_history, notes)
+    refresh_collection_labels(sample.id)
+    kept = restore_sample(sample, history, stretches, sample_history, notes)
+    recompute_equivalents(link['id'], origin_id) if (kept & AMOUNT_COLUMNS).any?
     note_leftovers(link, sample, history, stretches, notes)
     link['live'] ? :returned : :revived
   end
@@ -156,7 +162,9 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   def stretch_values(history, stretches, index)
     versions = history[0..stretches[index][:last]]
     leaving = stretches[index + 1] && history[stretches[index + 1][:first]]
-    versions = versions[0...-1] while leaving && versions.size > 1 && same_request?(versions.last, leaving)
+    # the stretch's first version (its move into the reaction) stays, even within the time window
+    keep = stretches[index][:first] + 1
+    versions = versions[0...-1] while leaving && versions.size > keep && same_request?(versions.last, leaving)
     with_later_defaults(History.snapshot(versions))
   end
 
@@ -313,24 +321,38 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
 
   # Sets the sample's columns back to their values when the link last left the original reaction, where
   # every later change of the column came from a save of a reaction that took it.
+  #
+  # @return [Array<String>] the changed columns kept because someone else changed them
   def restore_sample(sample, history, stretches, sample_history, notes)
     origin_id = stretches.first[:reaction_id]
     last_in_origin = stretches.rindex { |stretch| stretch[:reaction_id] == origin_id }
     taker_stretches = stretches.drop(last_in_origin + 1)
     earlier, later = split_at_move(sample_history, history[taker_stretches.first[:first]])
-    return if earlier.empty?
+    return [] if earlier.empty?
 
     before = History.snapshot(earlier)
     changed = SAMPLE_COLUMNS.select { |column| before.key?(column) && later.any? { |v| v['c'].key?(column) } }
-    return if changed.empty?
+    takers = taker_saves(history, taker_stretches) if changed.any?
+    kept, restored = changed.partition { |column| !later.select { |v| v['c'].key?(column) }.all?(&takers) }
+    notes[:kept_columns] << sample.id if kept.any?
+    write_sample(sample.id, restored.index_with { |column| before[column] }, notes)
+    kept
+  end
 
-    takers = taker_saves(history, taker_stretches)
-    restored = changed.each_with_object({}) do |column, values|
-      next notes[:kept_columns] << sample.id unless later.select { |v| v['c'].key?(column) }.all?(&takers)
+  # Recomputes the returned link's equivalent from the sample's current amounts, as a sample save does:
+  # the link got its equivalent back from the history, but someone kept another amount since. When the
+  # link is the reaction's reference, the other links' equivalents depend on it too.
+  def recompute_equivalents(link_id, reaction_id)
+    link = ReactionsSample.find(link_id)
+    return unless EQUIVALENT_TYPES.include?(link.type)
 
-      values[column] = before[column]
-    end
-    write_sample(sample.id, restored, notes)
+    links = link.reference ? ReactionsSample.where(reaction_id: reaction_id, type: EQUIVALENT_TYPES) : [link]
+    links.each(&:update_equivalent)
+  end
+
+  # Refreshes the collection labels in the sample's element tag (raw collection inserts skip its callbacks).
+  def refresh_collection_labels(sample_id)
+    Sample.find(sample_id).update_tag!(collection_tag: true)
   end
 
   def write_sample(sample_id, values, notes)

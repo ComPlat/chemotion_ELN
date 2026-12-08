@@ -126,6 +126,25 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when someone else changed the amount of a moved starting material after the move' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:other_user) { create(:person) }
+    let(:sample) { old_sample(target_amount_value: 10, target_amount_unit: 'g') }
+    let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, equivalent: 2, position: 1) }
+
+    before do
+      link_to(original, old_sample(target_amount_value: 5, target_amount_unit: 'g', molecule: sample.molecule),
+              klass: ReactionsStartingMaterialSample, reference: true)
+      move(link, to: copy)
+      as_request(other_user, moved_at + 1.hour) { Sample.find(sample.id).update!(target_amount_value: 7) }
+      migration.up
+    end
+
+    it 'recomputes the equivalent of the returned link from the amount kept' do
+      expect(link.reload).to have_attributes(reaction_id: original.id)
+      expect(link.equivalent).to be_within(1e-6).of(1.4)
+    end
+  end
+
   context 'when the copy has variations stored by variation uuid' do # rubocop:disable RSpec/MultipleMemoizedHelpers
     let(:sample) { old_sample }
     let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, equivalent: 1) }
@@ -370,6 +389,22 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when a copy of the copy took it within seconds, without request ids' do
+    let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let!(:link) { link_to(original, solvent, position: 2) }
+
+    before do
+      travel_to(moved_at) { link.update!(reaction_id: copy.id, position: 1) }
+      travel_to(moved_at + 2.seconds) { link.update!(reaction_id: third.id) }
+      migration.up
+    end
+
+    it 'gives the first copy the values the link had there' do
+      expect(link.reload).to have_attributes(reaction_id: original.id, position: 2)
+      expect(links_of(copy).first).to have_attributes(position: 1)
+    end
+  end
+
   context 'when the copy was deleted with the moved link' do
     let!(:link) { link_to(original, solvent) }
 
@@ -498,6 +533,10 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
 
     it 'puts it back into them' do
       expect(CollectionsSample.find_by(sample: solvent, collection: collection)).to be_present
+    end
+
+    it 'lists them in its element tag again' do
+      expect(solvent.reload.tag.taggable_data['collection_labels']).to include('id' => collection.id)
     end
   end
 
