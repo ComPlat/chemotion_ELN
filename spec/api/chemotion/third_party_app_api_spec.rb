@@ -462,22 +462,22 @@ describe Chemotion::ThirdPartyAppAPI do
       CGI.unescape(escaped).split('/').last
     end
 
-    describe 'GET /api/v1/third_party_apps/variations_token' do
+    describe 'POST /api/v1/third_party_apps/variations_token' do
       let(:body) { JSON.parse(response.body) }
       let(:token) { token_from(body) }
       let(:payload) { JsonWebToken.decode(token) }
 
       context 'when the user may read the reaction' do
         before do
-          get '/api/v1/third_party_apps/variations_token',
-              params: {
-                reactionID: reaction.id, appID: tpa.id,
-                variationUuids: variation_uuids, columnOrder: %w[a b]
-              }
+          post '/api/v1/third_party_apps/variations_token',
+               params: {
+                 reactionID: reaction.id, appID: tpa.id,
+                 variationUuids: variation_uuids, columnOrder: %w[a b]
+               }
         end
 
-        it 'status of get request 200?' do
-          expect(response).to have_http_status(:ok)
+        it 'status code is 201' do
+          expect(response).to have_http_status(:created)
         end
 
         it 'points at the OpenStats app with the VariationStatistics method' do
@@ -485,13 +485,19 @@ describe Chemotion::ThirdPartyAppAPI do
           expect(body).to end_with('&method=VariationStatistics')
         end
 
-        it 'encodes the request context into the token payload' do
-          expect(payload['reactionID']).to eq reaction.id
-          expect(payload['userID']).to eq admin1.id
-          expect(payload['appID']).to eq tpa.id
-          expect(payload['variationUuids']).to match_array(variation_uuids)
-          expect(payload['columnOrder']).to eq %w[a b]
+        it 'encodes only ids into the token payload' do
+          expect(payload).to include(
+            'reactionID' => reaction.id, 'userID' => admin1.id, 'appID' => tpa.id,
+          )
           expect(payload['requestID']).to be_present
+          expect(payload).not_to have_key('variationUuids')
+          expect(payload).not_to have_key('columnOrder')
+        end
+
+        it 'keeps the row selection and column order in the cache entry' do
+          cached = cache.read("reaction/#{reaction.id}/#{admin1.id}/#{tpa.id}/#{payload['requestID']}")
+          expect(cached[:variation_uuids]).to match_array(variation_uuids)
+          expect(cached[:column_order]).to eq %w[a b]
         end
 
         it 'caches the token for a single result upload' do
@@ -502,8 +508,8 @@ describe Chemotion::ThirdPartyAppAPI do
 
       shared_examples 'a refused variations token' do
         before do
-          get '/api/v1/third_party_apps/variations_token',
-              params: { reactionID: reaction.id, appID: tpa.id, variationUuids: variation_uuids }
+          post '/api/v1/third_party_apps/variations_token',
+               params: { reactionID: reaction.id, appID: tpa.id, variationUuids: variation_uuids }
         end
 
         it 'status code is 403' do
@@ -535,12 +541,12 @@ describe Chemotion::ThirdPartyAppAPI do
         let(:share_attributes) { { permission_level: CollectionShare.permission_level(:edit_elements) } }
 
         before do
-          get '/api/v1/third_party_apps/variations_token',
-              params: { reactionID: reaction.id, appID: tpa.id, variationUuids: variation_uuids }
+          post '/api/v1/third_party_apps/variations_token',
+               params: { reactionID: reaction.id, appID: tpa.id, variationUuids: variation_uuids }
         end
 
-        it 'status of get request 200?' do
-          expect(response).to have_http_status(:ok)
+        it 'status code is 201' do
+          expect(response).to have_http_status(:created)
         end
       end
     end
@@ -553,8 +559,8 @@ describe Chemotion::ThirdPartyAppAPI do
       let(:body) { JSON.parse(response.body) }
 
       before do
-        get '/api/v1/third_party_apps/variations_token',
-            params: { reactionID: reaction.id, appID: tpa.id, variationUuids: sent_uuids, columnOrder: %w[a b] }
+        post '/api/v1/third_party_apps/variations_token',
+             params: { reactionID: reaction.id, appID: tpa.id, variationUuids: sent_uuids, columnOrder: %w[a b] }
       end
 
       context 'when all variations are requested' do
@@ -657,6 +663,20 @@ describe Chemotion::ThirdPartyAppAPI do
         end
       end
 
+      context 'when hundreds of rows are selected' do
+        let(:sent_uuids) { variation_uuids + Array.new(400) { SecureRandom.uuid } }
+
+        before { get "/api/v1/public/third_party_app_variations/#{token}" }
+
+        it 'keeps the callback token short' do
+          expect(token.length).to be < 1024
+        end
+
+        it 'returns the selected rows' do
+          expect(body['variations'].length).to eq variation_uuids.length
+        end
+      end
+
       context 'when only a subset of variations is requested' do
         let(:sent_uuids) { [variation_uuids.first] }
 
@@ -733,8 +753,6 @@ describe Chemotion::ThirdPartyAppAPI do
           'appID' => tpa.id,
           'userID' => admin1.id,
           'reactionID' => reaction.id,
-          'variationUuids' => variation_uuids,
-          'columnOrder' => [],
           'requestID' => request_id,
         }
       end

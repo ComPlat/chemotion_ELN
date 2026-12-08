@@ -108,11 +108,12 @@ module ThirdPartyAppHelpers
     { message: 'File uploaded successfully' }
   end
 
-  def encode_and_cache_token(payload = @payload, upload: 10)
+  # @param extra [Hash] flow-specific data kept server-side next to the counters
+  def encode_and_cache_token(payload = @payload, upload: 10, **extra)
     @token = JsonWebToken.encode(payload, expiry_time)
     cache.write(
       cache_key,
-      { token: @token, download: 3, upload: upload },
+      { token: @token, download: 3, upload: upload, **extra },
       expires_at: expiry_time,
     )
   end

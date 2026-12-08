@@ -35,14 +35,12 @@ export default class ThirdPartyAppFetcher {
     return ApiClient.getJson(url);
   }
 
+  // POST: the row selection can be hundreds of uuids, too long for a query string.
   static fetchVariationsToken(reactionID, appID, variationUuids, columnOrder = []) {
-    const params = new URLSearchParams({ reactionID, appID });
-    variationUuids.forEach((uuid) => params.append('variationUuids[]', uuid));
-    columnOrder.forEach((col) => params.append('columnOrder[]', col));
-    const url = `${TPA_ENDPOINT}/variations_token?${params.toString()}`;
-    return fetch(url, {
-      credentials: 'same-origin'
-    }).then((response) => response.json())
-      .catch((errorMessage) => { console.log(errorMessage); });
+    return ApiClient.postJson(`${TPA_ENDPOINT}/variations_token`, {
+      body: {
+        reactionID, appID, variationUuids, columnOrder
+      }
+    });
   }
 }

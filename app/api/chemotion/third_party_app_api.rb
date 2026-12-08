@@ -142,10 +142,11 @@ module Chemotion
                                desc: 'array of strings describing the order of the columns'
       end
 
-      get 'variations_token' do
+      # POST: the row selection can be hundreds of uuids, too long for a query string.
+      post 'variations_token' do
         prepare_variations_payload
         parse_variations_payload
-        encode_and_cache_token(upload: ThirdPartyAppVariationsHelpers::VARIATIONS_UPLOADS)
+        encode_and_cache_variations_token
         "#{@app.url}?url=#{CGI.escape(variations_token_uri.to_s)}&method=VariationStatistics"
       end
 

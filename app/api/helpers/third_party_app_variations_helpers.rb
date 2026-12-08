@@ -10,18 +10,27 @@ module ThirdPartyAppVariationsHelpers
   VARIATIONS_UPLOADS = 0
 
   # desc: prepare the token payload for the reaction-variations flow.
-  # `columnOrder` carries the grid's visible columns in display order (their
-  # colIds); it lives only in the browser, so the frontend must hand it to us
-  # here to reach the TPA.
+  # The row selection and `columnOrder` (the grid's visible colIds in display order,
+  # known only to the browser) go into the cache entry, not the JWT: the JWT is the
+  # public callback path, and a few hundred uuids would push it past the server's
+  # request-line limit.
   def prepare_variations_payload
+    @variation_uuids = params[:variationUuids] || []
+    @column_order = params[:columnOrder] || []
     @payload = {
       'appID' => params[:appID],
       'userID' => current_user.id,
       'reactionID' => params[:reactionID],
-      'variationUuids' => params[:variationUuids] || [],
-      'columnOrder' => params[:columnOrder] || [],
       'requestID' => SecureRandom.uuid,
     }
+  end
+
+  def encode_and_cache_variations_token
+    encode_and_cache_token(
+      upload: VARIATIONS_UPLOADS,
+      variation_uuids: @variation_uuids,
+      column_order: @column_order,
+    )
   end
 
   # desc: find records from a variations payload and set @cache_key to a
@@ -30,8 +39,6 @@ module ThirdPartyAppVariationsHelpers
     @user = User.find(payload['userID'].to_i)
     @app = find_third_party_app(payload['appID'])
     @reaction = Reaction.find(payload['reactionID'].to_i)
-    @variation_uuids = Array(payload['variationUuids'])
-    @column_order = Array(payload['columnOrder'])
     @request_id = payload['requestID']
     @cache_key = "reaction/#{@reaction.id}/#{@user.id}/#{@app.id}/#{@request_id}"
 
@@ -45,6 +52,8 @@ module ThirdPartyAppVariationsHelpers
   # desc: return reaction variations JSON for download to third-party app.
   def download_variations_to_third_party_app
     update_cache(:download)
+    @variation_uuids = Array(cached_token[:variation_uuids])
+    @column_order = Array(cached_token[:column_order])
 
     sample_detail_level = ElementDetailLevelCalculator.new(user: @user, element: @reaction).detail_levels[Sample]
     export = Usecases::Reactions::Variations::ThirdPartyAppExport.new(

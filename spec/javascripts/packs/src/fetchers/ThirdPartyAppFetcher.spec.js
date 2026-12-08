@@ -17,31 +17,29 @@ describe('ThirdPartyAppFetcher.fetchVariationsToken', () => {
     fetchStub.restore();
   });
 
-  it('builds the request URL with repeated array params and returns the parsed body', async () => {
+  it('POSTs the selection as a JSON body and returns the parsed body', async () => {
     fetchStub.resolves(new Response(JSON.stringify('https://openstats?url=encoded&method=VariationStatistics')));
 
     const result = await ThirdPartyAppFetcher.fetchVariationsToken(7, 3, ['u1', 'u2'], ['colA', 'colB']);
 
     sinon.assert.calledOnce(fetchStub);
     const [calledUrl, calledOpts] = fetchStub.firstCall.args;
-    const parsed = new URL(calledUrl, 'http://localhost');
 
-    expect(parsed.pathname).toEqual('/api/v1/third_party_apps/variations_token');
-    expect(parsed.searchParams.get('reactionID')).toEqual('7');
-    expect(parsed.searchParams.get('appID')).toEqual('3');
-    expect(parsed.searchParams.getAll('variationUuids[]')).toEqual(['u1', 'u2']);
-    expect(parsed.searchParams.getAll('columnOrder[]')).toEqual(['colA', 'colB']);
-    expect(calledOpts).toEqual({ credentials: 'same-origin' });
+    expect(calledUrl).toEqual('/api/v1/third_party_apps/variations_token');
+    expect(calledOpts.method).toEqual('POST');
+    expect(JSON.parse(calledOpts.body)).toEqual({
+      reactionID: 7, appID: 3, variationUuids: ['u1', 'u2'], columnOrder: ['colA', 'colB']
+    });
     expect(result).toEqual('https://openstats?url=encoded&method=VariationStatistics');
   });
 
-  it('omits columnOrder params when none are given', async () => {
+  it('sends an empty columnOrder when none is given', async () => {
     fetchStub.resolves(new Response(JSON.stringify('https://openstats')));
 
     await ThirdPartyAppFetcher.fetchVariationsToken(1, 2, ['only-one']);
 
-    const parsed = new URL(fetchStub.firstCall.args[0], 'http://localhost');
-    expect(parsed.searchParams.getAll('variationUuids[]')).toEqual(['only-one']);
-    expect(parsed.searchParams.getAll('columnOrder[]')).toEqual([]);
+    const body = JSON.parse(fetchStub.firstCall.args[1].body);
+    expect(body.variationUuids).toEqual(['only-one']);
+    expect(body.columnOrder).toEqual([]);
   });
 });
