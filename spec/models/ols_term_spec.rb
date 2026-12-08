@@ -236,7 +236,9 @@ RSpec.describe OlsTerm do
           BFO_0000003 BFO_0000001 occurrent
           BFO_0000015 BFO_0000003 process
           BFO_0000008 BFO_0000003 temporal region
+          BFO_0000182 BFO_0000015 history
           CHMO_0000001 BFO_0000015 colorimetry
+          CHMO_0000630 BFO_0000015 infrared absorption spectroscopy
           CHEBI_23367 - molecular entity
           CHEBI_35255 CHEBI_23367 chloroform
           CHMO_0002344 BFO_0000002 electrode
@@ -259,11 +261,17 @@ RSpec.describe OlsTerm do
         end
       end
 
-      it 'keeps only the process branch and the listed electrochemistry terms enabled in CHMO' do
+      it 'keeps only the process branch and the listed earlier top-level terms enabled in CHMO' do
         described_class.import_owl(owl_name, owl.path)
 
         expect(described_class.where(is_enabled: true).pluck(:term_id))
-          .to contain_exactly('BFO:0000015', 'CHMO:0000001', 'CHMO:0002344', 'CHMO:0002931')
+          .to contain_exactly('BFO:0000015', 'CHMO:0000001', 'CHMO:0000630', 'CHMO:0002344', 'CHMO:0002931')
+      end
+
+      it 'keeps the quick-pick terms enabled with their short synonym' do
+        described_class.import_owl(owl_name, owl.path)
+
+        expect(term('CHMO:0000630')).to have_attributes(is_enabled: true, synonym: 'IR')
       end
 
       it 'leaves other ontologies to the generic defaults' do
@@ -335,10 +343,19 @@ RSpec.describe OlsTerm do
       expect(described_class.where(is_enabled: true).pluck(:term_id)).to eq ['KEEP:1']
     end
 
-    it 'changes nothing when the branch is missing' do
+    it 'does not enable a listed term that lies inside the branch' do
+      term('KEEP:2').update!(is_enabled: false)
+      described_class.restrict_to_branch(owl_name, 'KEEP:1', keep: %w[KEEP:2])
+
+      expect(term('KEEP:2').is_enabled).to be false
+    end
+
+    it 'changes nothing, with a warning, when the branch is missing' do
+      allow(Rails.logger).to receive(:warn)
       described_class.restrict_to_branch(owl_name, 'NONE:1', keep: %w[EXTRA:1])
 
       expect(described_class.where(is_enabled: false).pluck(:term_id)).to eq ['EXTRA:1']
+      expect(Rails.logger).to have_received(:warn).with(/has no NONE:1/)
     end
 
     it 'leaves other ontologies alone' do

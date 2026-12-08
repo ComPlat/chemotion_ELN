@@ -48,10 +48,15 @@ class OlsTerm < ApplicationRecord
   # otherwise show up as top-level analysis kinds.
   CHMO_PICKER_BRANCH = 'BFO:0000015'.freeze # process
 
-  # CHMO electrochemistry terms kept enabled on their own, outside {CHMO_PICKER_BRANCH}.
-  # Earlier default files offered them at the top level of the picker (assay output,
-  # continuant fiat boundary, electrochemical cell, electrode), and each enabled term is
-  # listed under its nearest enabled ancestor, so they keep that place.
+  # BFO upper-level terms disabled on their own on import, so the term pickers start at their
+  # subclasses: entity, occurrent, and the BFO subclasses of process (history, process profile).
+  UPPER_LEVEL_TERMS = %w[BFO:0000001 BFO:0000003 BFO:0000182 BFO:0000144].freeze
+
+  # CHMO terms kept enabled on their own, outside {CHMO_PICKER_BRANCH}: the top-level entries
+  # of earlier default files (assay output, continuant fiat boundary, electrochemical cell,
+  # electrode) with the children those files listed. Each enabled term is listed under its
+  # nearest enabled ancestor, so they keep that place. A snapshot: later subclasses of these
+  # terms stay disabled until an admin enables them.
   CHMO_PICKER_EXTRA_TERMS = %w[
     CHMO:0000793 CHMO:0002934
     BFO:0000140 CHMO:0002349 CHMO:0002350
@@ -118,9 +123,9 @@ class OlsTerm < ApplicationRecord
     # Replaces the terms of +owl_name+ with the classes of an OWL file and applies the
     # post-import defaults:
     # - the BFO:0000002 (continuant) branch is disabled;
-    # - the upper-level terms BFO:0000001 (entity) and BFO:0000003 (occurrent) are disabled
-    #   on their own, so the term pickers start at their subclasses (e.g. process);
-    # - CHMO keeps only its process branch and a few electrochemistry terms enabled
+    # - the upper-level terms ({UPPER_LEVEL_TERMS}) are disabled on their own, so the term
+    #   pickers start at their subclasses (e.g. process);
+    # - CHMO keeps only its process branch and a few earlier top-level terms enabled
     #   ({CHMO_PICKER_BRANCH}, {CHMO_PICKER_EXTRA_TERMS});
     # - the CHMO quick-pick terms get their short synonyms ({CHMO_SYNONYMS}).
     #
@@ -167,7 +172,7 @@ class OlsTerm < ApplicationRecord
 
     def apply_import_defaults(owl_name)
       disable_branch_by(owl_name: owl_name, term_id: 'BFO:0000002')
-      disable_by_ids(where(owl_name: owl_name, term_id: %w[BFO:0000001 BFO:0000003]).pluck(:id))
+      disable_by_ids(where(owl_name: owl_name, term_id: UPPER_LEVEL_TERMS).pluck(:id))
       return unless owl_name == 'chmo'
 
       restrict_to_branch(owl_name, CHMO_PICKER_BRANCH, keep: CHMO_PICKER_EXTRA_TERMS)
@@ -175,8 +180,9 @@ class OlsTerm < ApplicationRecord
     end
 
     # Disables every term of +owl_name+ outside the subtree of +term_id+, and enables the
-    # terms listed in +keep+ on their own. Terms inside the subtree keep their state. Does
-    # nothing if the ontology has no +term_id+, so an unexpected release is not emptied.
+    # terms listed in +keep+ that lie outside it, each on its own. Terms inside the subtree
+    # keep their state. Does nothing (and logs a warning) if the ontology has no +term_id+,
+    # so an unexpected release is not emptied.
     #
     # @param owl_name [String] ontology name, e.g. +chmo+
     # @param term_id [String] root of the branch to keep, e.g. +BFO:0000015+
@@ -184,11 +190,15 @@ class OlsTerm < ApplicationRecord
     # @return [void]
     def restrict_to_branch(owl_name, term_id, keep: [])
       root = find_by(owl_name: owl_name, term_id: term_id)
-      return unless root
+      unless root
+        Rails.logger.warn("OLS import: #{owl_name} has no #{term_id}, all its roots stay enabled")
+        return
+      end
 
       terms = where(owl_name: owl_name)
-      keep_ids = terms.where(term_id: keep).pluck(:id)
-      disable_by_ids(terms.where.not(id: [root.id] + root.descendant_ids + keep_ids).pluck(:id))
+      branch_ids = [root.id] + root.descendant_ids
+      keep_ids = terms.where(term_id: keep).where.not(id: branch_ids).pluck(:id)
+      disable_by_ids(terms.where.not(id: branch_ids + keep_ids).pluck(:id))
       enable_by_ids(keep_ids)
     end
 
