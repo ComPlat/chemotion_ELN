@@ -5,15 +5,18 @@
 module ThirdPartyAppVariationsHelpers
   extend Grape::API::Helpers
 
-  # update_cache lets uploads through until the counter goes negative, so 0 allows
+  # +update_cache+ lets uploads through until the counter goes negative, so 0 allows
   # exactly one: a retried result POST must not create a second analysis.
   VARIATIONS_UPLOADS = 0
 
-  # desc: prepare the token payload for the reaction-variations flow.
-  # The row selection and `columnOrder` (the grid's visible colIds in display order,
+  # Prepares the token payload for the reaction-variations flow.
+  #
+  # The row selection and +columnOrder+ (the grid's visible colIds in display order,
   # known only to the browser) go into the cache entry, not the JWT: the JWT is the
   # public callback path, and a few hundred uuids would push it past the server's
   # request-line limit.
+  #
+  # @return [Hash] the JWT payload, ids only
   def prepare_variations_payload
     @variation_uuids = params[:variationUuids] || []
     @column_order = params[:columnOrder] || []
@@ -25,6 +28,7 @@ module ThirdPartyAppVariationsHelpers
     }
   end
 
+  # Encodes the token and caches it with the row selection and a single upload.
   def encode_and_cache_variations_token
     encode_and_cache_token(
       upload: VARIATIONS_UPLOADS,
@@ -33,8 +37,10 @@ module ThirdPartyAppVariationsHelpers
     )
   end
 
-  # desc: find records from a variations payload and set @cache_key to a
-  # reaction-namespaced key (so reaction ids can't collide with attachment ids).
+  # Loads the records named in a variations payload and checks write access.
+  # +@cache_key+ is reaction-namespaced, so reaction ids can't collide with attachment ids.
+  #
+  # @param payload [Hash] the JWT payload, see {#prepare_variations_payload}
   def parse_variations_payload(payload = @payload)
     @user = User.find(payload['userID'].to_i)
     @app = find_third_party_app(payload['appID'])
@@ -49,7 +55,7 @@ module ThirdPartyAppVariationsHelpers
     error!('Record not found', 404)
   end
 
-  # desc: return reaction variations JSON for download to third-party app.
+  # @return [Hash] the selected variations with the identity envelope, for the third-party app
   def download_variations_to_third_party_app
     update_cache(:download)
     @variation_uuids = Array(cached_token[:variation_uuids])
@@ -69,7 +75,9 @@ module ThirdPartyAppVariationsHelpers
     }
   end
 
-  # desc: store the statistics result POSTed back by the third-party app.
+  # Stores the statistics result POSTed back by the third-party app as a new analysis.
+  #
+  # @return [Hash] the new analysis id and the request id
   def upload_variations_result_from_third_party_app
     update_cache(:upload)
     verify_variations_result_envelope!
@@ -85,7 +93,7 @@ module ThirdPartyAppVariationsHelpers
     }
   end
 
-  # desc: integrity check on the echoed envelope.
+  # The token is authoritative; an echoed +request_id+ / +id+ is only checked when present.
   def verify_variations_result_envelope!
     if params[:request_id].present? && params[:request_id] != @request_id
       error!('request_id does not match the token', 422)
@@ -95,9 +103,9 @@ module ThirdPartyAppVariationsHelpers
     error!('id does not match the token', 422)
   end
 
-  # desc: a reaction created through the API always carries a container, but be
-  # defensive — build the root (+ analyses child) tree if one is somehow missing,
-  # so the upload can't 500 on a container-less reaction.
+  # A reaction created through the API always carries a container, but be defensive:
+  # build the root (and analyses child) tree if one is somehow missing, so the upload
+  # can't 500 on a container-less reaction.
   def ensure_reaction_container!
     return if @reaction.container
 
@@ -105,6 +113,8 @@ module ThirdPartyAppVariationsHelpers
     @reaction.save!
   end
 
+  # @param file [Hash] the uploaded +result.zip+ as Grape passes it
+  # @return [Usecases::Reactions::Variations::StoreStatisticsResult]
   def store_variations_result_files(file)
     return error!('No result file uploaded', 422) if file.blank?
 
@@ -119,7 +129,7 @@ module ThirdPartyAppVariationsHelpers
     error!(e.message, 422)
   end
 
-  # desc: reuse the existing TPA attachment-arrival notification.
+  # Reuses the existing TPA attachment-arrival notification.
   def notify_variations_result_uploaded(attachment)
     Message.create_msg_notification(
       channel_subject: Channel::SEND_TPA_ATTACHMENT_NOTIFICATION,
@@ -129,7 +139,7 @@ module ThirdPartyAppVariationsHelpers
     )
   end
 
-  # Build the url for the public reaction-variations endpoint.
+  # @return [URI] the public reaction-variations endpoint for +@token+
   def variations_token_uri
     url = URI.parse Rails.application.config.root_url
     url.path = Pathname.new(url.path)

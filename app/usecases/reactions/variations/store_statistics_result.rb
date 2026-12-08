@@ -3,10 +3,9 @@
 module Usecases
   module Reactions
     module Variations
-      # Unpacks the result.zip POSTed by a statistics third-party app into a new
+      # Unpacks the +result.zip+ POSTed by a statistics third-party app into a new
       # "Statistical Analysis" analysis. The archive is validated before anything
       # is created, and the analysis is only kept if every file could be attached.
-      # Raises Zip::Error if the file is not a zip, InvalidResult if it is rejected.
       class StoreStatisticsResult
         class InvalidResult < StandardError; end
 
@@ -16,12 +15,18 @@ module Usecases
 
         attr_reader :dataset, :excel
 
+        # @param analyses_container [Container] the reaction's analyses container
+        # @param zip_path [String]
+        # @param user [User] the user the attachments are created by and for
         def initialize(analyses_container, zip_path, user)
           @analyses_container = analyses_container
           @zip_path = zip_path
           @user = user
         end
 
+        # @return [self] with +dataset+ and, if the archive held a workbook, +excel+ set
+        # @raise [Zip::Error] if the file is not a zip
+        # @raise [InvalidResult] if the archive is rejected or a file cannot be attached
         def call
           Zip::File.open(@zip_path) do |zip|
             entries = result_entries(zip)
@@ -42,7 +47,7 @@ module Usecases
           Rails.configuration.shrine_storage.maximum_size * 1024 * 1024
         end
 
-        # The declared sizes are checked up front; rubyzip's validate_entry_sizes
+        # The declared sizes are checked up front; rubyzip's +validate_entry_sizes+
         # raises Zip::EntrySizeError if an entry inflates past its declared size.
         def result_entries(zip)
           files = zip.entries.reject { |entry| entry.ftype == :directory }

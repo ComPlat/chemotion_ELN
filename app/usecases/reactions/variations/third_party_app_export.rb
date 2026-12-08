@@ -7,6 +7,9 @@ module Usecases
       class ThirdPartyAppExport
         MATERIAL_TYPES = %i[startingMaterials reactants products solvents].freeze
 
+        # @param reaction [Reaction]
+        # @param variation_uuids [Array<String>] the rows to export
+        # @param sample_detail_level [Integer] the requesting user's sample detail level
         def initialize(reaction, variation_uuids, sample_detail_level:)
           @reaction = reaction
           @variation_uuids = variation_uuids
@@ -14,9 +17,11 @@ module Usecases
         end
 
         # Segment values are reaction-wide (one set per reaction), so they are exposed
-        # once under `segment` instead of being repeated on every variation row.
-        # Labels are added after `represent` so the shared aux entity, which every
+        # once under +segment+ instead of being repeated on every variation row.
+        # Labels are added after +represent+ so the shared aux entity, which every
         # reaction response uses, does not grow name/shortLabel keys.
+        #
+        # @return [Array<Hash>] the selected rows, each material's aux carrying +name+ and +shortLabel+
         def variations
           labels = sample_labels
           Entities::ReactionVariationEntity.represent(selected_rows, serializable: true).map do |variation|
@@ -28,6 +33,8 @@ module Usecases
         # Labimotion decides which segments/layers go into it and how their fields
         # are reduced; gem versions that predate Labimotion::ExportTpaSegments
         # contribute nothing.
+        #
+        # @return [Hash]
         def segment
           return {} unless defined?(Labimotion::ExportTpaSegments)
 
@@ -58,7 +65,7 @@ module Usecases
         end
 
         # Sample#preferred_label, gated field by field like Entities::SampleEntity:
-        # external_label at any level, molecule names from 1, short_label from 10.
+        # +external_label+ at any level, molecule names from 1, +short_label+ from 10.
         def sample_label(sample)
           short_label = sample.short_label if @sample_detail_level >= 10
           name = sample.external_label.presence
