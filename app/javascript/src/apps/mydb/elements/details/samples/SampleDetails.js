@@ -169,6 +169,7 @@ export default class SampleDetails extends React.Component {
       smilesInput: '',
       // null until the user types or loads a molfile; the stored molfile shows until then
       molfileInput: null,
+      decoupledByFailedSave: false,
       molfile: props.sample.molfile || '',
       inchiString: props.sample.molecule_inchistring || '',
       quickCreator: false,
@@ -285,6 +286,7 @@ export default class SampleDetails extends React.Component {
       smileReadonly,
       molfile: sample.molfile || '',
       molfileInput: null,
+      decoupledByFailedSave: false,
       loadingMolecule: false,
       isCasLoading: false,
       casInputValue: currentCas,
@@ -399,21 +401,25 @@ export default class SampleDetails extends React.Component {
   }
 
   handleMoleculeByMolfile() {
-    const { sample, molfileInput, loadingMolecule } = this.state;
+    const {
+      sample, molfileInput, loadingMolecule, decoupledByFailedSave
+    } = this.state;
     if (loadingMolecule || molfileInput === null || molfileProblem(molfileInput)) { return; }
     const molfile = molfileInput;
-    const wasDecoupled = sample.decoupled;
+    // a flag left by an earlier failed save would make the server skip the corrected molfile
+    const wasDecoupled = sample.decoupled && !decoupledByFailedSave;
     this.setState({ loadingMolecule: true });
-    // sent with the sample's decoupled flag, as the structure editor does
-    MoleculesFetcher.fetchByMolfile(molfile, undefined, undefined, sample.decoupled)
+    MoleculesFetcher.fetchByMolfile(molfile, undefined, undefined, wasDecoupled)
       .then((result) => {
+        sample.decoupled = wasDecoupled;
         applyMolecule(sample, molfile, result);
         this.setState({
           sample,
           molfile,
           molfileInput: null,
           inchiString: result.inchistring,
-          smileReadonly: true,
+          smileReadonly: result.inchikey !== 'DUMMY',
+          decoupledByFailedSave: sample.decoupled && !wasDecoupled,
           showMolfileModal: false,
           pageMessage: result.ob_log,
           loadingMolecule: false
@@ -1600,6 +1606,7 @@ export default class SampleDetails extends React.Component {
     const { sample, previousSurfaceType } = this.state;
     const checked = typeof e === 'boolean' ? e : e.target.checked;
     sample.decoupled = checked;
+    this.setState({ decoupledByFailedSave: false });
     if (!sample.decoupled) {
       sample.sum_formula = '';
       sample.molecular_mass = null;
