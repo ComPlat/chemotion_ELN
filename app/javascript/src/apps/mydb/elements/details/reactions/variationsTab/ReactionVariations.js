@@ -132,6 +132,8 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
   gridVersion and thus re-mounts <AgGridReact> — anything the grid renders dies with it.
   */
   const [pendingAutofill, setPendingAutofill] = useState(null);
+  const [awaitingOpenStatsResult, setAwaitingOpenStatsResult] = useState(false);
+  const handleOpenStatsResultArrived = useCallback(() => setAwaitingOpenStatsResult(false), []);
 
   const {
     reactionVariations,
@@ -733,6 +735,16 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
   };
 
   const sendToOpenStats = () => {
+    // The server exports the saved variations, so unsaved edits would silently be left out.
+    if (reaction.isPendingToSave) {
+      notify({
+        title: 'Unsaved changes',
+        message: 'Save the reaction before sending its variations to OpenStats.',
+        level: 'warning',
+      });
+      return;
+    }
+
     const selectedCols = gridRef.current.api.getColumnState();
 
     const columnOrder = selectedCols.filter(
@@ -762,7 +774,18 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     }
 
     ThirdPartyAppFetcher.fetchVariationsToken(reaction.id, openStats.id, variationUuids, columnOrder)
-      .then((url) => window.open(url, '_blank'));
+      .then((url) => {
+        if (typeof url !== 'string') {
+          throw new Error('OpenStats did not return a link.');
+        }
+        window.open(url, '_blank');
+        setAwaitingOpenStatsResult(true);
+      })
+      .catch((error) => notify({
+        title: 'Could not send to OpenStats',
+        message: error.message,
+        level: 'error',
+      }));
   };
 
   const removeAllRows = () => {
@@ -836,14 +859,19 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
       placement="bottom"
       overlay={(
         <Tooltip>
-          Send data to OpenStats
+          {reaction.isReadOnly
+            ? 'You need write access to store the OpenStats result on this reaction'
+            : 'Send data to OpenStats'}
         </Tooltip>
           )}
     >
-      <Button size="sm" onClick={sendToOpenStats} className="mb-2">
-        <i className="fa fa-external-link me-1" aria-hidden="true" />
-        Send to OpenStats
-      </Button>
+      {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
+      <span className="d-inline-block">
+        <Button size="sm" onClick={sendToOpenStats} className="mb-2" disabled={reaction.isReadOnly}>
+          <i className="fa fa-external-link me-1" aria-hidden="true" />
+          Send to OpenStats
+        </Button>
+      </span>
     </OverlayTrigger>
   );
 
@@ -971,7 +999,11 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
       lives on the reaction's "Statistical Analysis" attachments, which the
       component reads + fetches itself.
       */}
-      <ReactionVariationsSummary reaction={reaction} />
+      <ReactionVariationsSummary
+        reaction={reaction}
+        awaitingResult={awaitingOpenStatsResult}
+        onResultArrived={handleOpenStatsResultArrived}
+      />
       <AutofillVariationSamplesModal
         autofill={pendingAutofill}
         onConfirm={confirmAutofill}

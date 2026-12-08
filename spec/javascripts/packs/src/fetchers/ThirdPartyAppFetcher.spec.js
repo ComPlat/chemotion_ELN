@@ -33,6 +33,19 @@ describe('ThirdPartyAppFetcher.fetchVariationsToken', () => {
     expect(result).toEqual('https://openstats?url=encoded&method=VariationStatistics');
   });
 
+  it('rejects with the server error instead of resolving the error body', async () => {
+    fetchStub.resolves(new Response(JSON.stringify({ error: 'No write access to reaction' }), { status: 403 }));
+
+    await expect(ThirdPartyAppFetcher.fetchVariationsToken(1, 2, ['u1']))
+      .rejects.toThrow('No write access to reaction');
+  });
+
+  it('rejects on a network error', async () => {
+    fetchStub.rejects(new TypeError('Failed to fetch'));
+
+    await expect(ThirdPartyAppFetcher.fetchVariationsToken(1, 2, ['u1'])).rejects.toThrow('Failed to fetch');
+  });
+
   it('sends an empty columnOrder when none is given', async () => {
     fetchStub.resolves(new Response(JSON.stringify('https://openstats')));
 

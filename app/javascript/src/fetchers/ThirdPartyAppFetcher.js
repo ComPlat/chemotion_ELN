@@ -36,11 +36,19 @@ export default class ThirdPartyAppFetcher {
   }
 
   // POST: the row selection can be hundreds of uuids, too long for a query string.
+  // Rejects with the server's error message, so the caller never opens an error body as a URL.
   static fetchVariationsToken(reactionID, appID, variationUuids, columnOrder = []) {
     return ApiClient.postJson(`${TPA_ENDPOINT}/variations_token`, {
       body: {
         reactionID, appID, variationUuids, columnOrder
-      }
+      },
+      handleResponseSuccess: (response) => response.json().then((json) => {
+        if (!response.ok) {
+          throw new Error(json?.error ?? `Request failed with status ${response.status}`);
+        }
+        return json;
+      }),
+      handleResponseError: (error) => { throw error; },
     });
   }
 }
