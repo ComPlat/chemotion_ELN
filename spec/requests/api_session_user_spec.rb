@@ -105,6 +105,76 @@ RSpec.describe 'API user of a request' do
     end
   end
 
+  describe 'accounts that cannot sign in' do
+    def sign_in_session
+      post '/users/sign_in', params: { user: { login: user.name_abbreviation, password: 'testtest' } }, as: :json
+      expect(response).to have_http_status :ok
+      parsed_json_response['token']
+    end
+
+    it 'are refused with the session and their own login token once deactivated' do
+      jwt = sign_in_session
+      user.update!(account_active: false)
+
+      current_user_with(jwt)
+
+      expect(response).to have_http_status :unauthorized
+    end
+
+    it 'are refused with the session and their own login token once locked' do
+      jwt = sign_in_session
+      user.lock_access!(send_instructions: false)
+
+      current_user_with(jwt)
+
+      expect(response).to have_http_status :unauthorized
+    end
+
+    it 'are refused with a login token only once deactivated' do
+      user.update!(account_active: false)
+
+      current_user_with(token)
+
+      expect(response).to have_http_status :unauthorized
+    end
+
+    it 'are refused with a login token only once locked' do
+      user.lock_access!(send_instructions: false)
+
+      current_user_with(token)
+
+      expect(response).to have_http_status :unauthorized
+    end
+
+    it 'are refused with an API token once deactivated' do
+      api_token = user.api_tokens.create!(name: 'CI').plain_token
+      user.update!(account_active: false)
+
+      current_user_with(api_token)
+
+      expect(response).to have_http_status :unauthorized
+    end
+
+    it 'are refused with an API token once locked' do
+      api_token = user.api_tokens.create!(name: 'CI').plain_token
+      user.lock_access!(send_instructions: false)
+
+      current_user_with(api_token)
+
+      expect(response).to have_http_status :unauthorized
+    end
+
+    it 'leave an active account with its login token and API token alone' do
+      api_token = user.api_tokens.create!(name: 'CI').plain_token
+
+      current_user_with(token)
+      expect(parsed_json_response.dig('user', 'id')).to eq(user.id)
+
+      current_user_with(api_token)
+      expect(parsed_json_response.dig('user', 'id')).to eq(user.id)
+    end
+  end
+
   describe 'the user an API answer is for' do
     it 'is named for a login token' do
       current_user_with(token)

@@ -34,6 +34,8 @@ class API < Grape::API
     # not it is still accepted, so the client can drop it and read the session again.
     def detect_current_user
       session_user = detect_current_user_from_session
+      # a session whose account was just turned away does not fall back to a token
+      return if @session_user_refused
       return detect_current_user_from_jwt || detect_current_user_from_api_token if session_user.nil?
 
       presented_user_id = presented_token_user_id
@@ -68,8 +70,9 @@ class API < Grape::API
     #   is then signed out
     def detect_current_user_from_session
       user = ::WardenAuthentication.new(env).current_user
-      return user if user.nil? || user.active_for_authentication?
+      return user if user.nil? || account_can_sign_in?(user)
 
+      @session_user_refused = true
       # the user is signed out and the user's own session data dropped, so it does not
       # come back with a reactivation; the rest of the session (its CSRF token) stays for
       # the next sign in, which starts from a fresh session.
@@ -84,7 +87,8 @@ class API < Grape::API
       decoded_token = JsonWebToken.decode(current_token, purpose: :login)
       user_id = decoded_token[:user_id]
 
-      User.find(user_id)
+      user = User.find(user_id)
+      user if account_can_sign_in?(user)
     rescue StandardError => e
       Rails.logger.debug('Ran into an exception')
       Rails.logger.debug(e.message)
@@ -98,9 +102,18 @@ class API < Grape::API
       token = ApiToken.authenticate(current_token)
       return nil unless token
 
-      token.user
+      token.user if account_can_sign_in?(token.user)
     rescue StandardError
       nil
+    end
+
+    # The account checks of a sign in (Devise: active, confirmed, not locked), applied to
+    # every way a request is signed in: session, login token and API token.
+    #
+    # @param user [User] the user a session or token resolved to
+    # @return [Boolean] true when the account can sign in
+    def account_can_sign_in?(user)
+      user.active_for_authentication? && !user.access_locked?
     end
 
     def current_token

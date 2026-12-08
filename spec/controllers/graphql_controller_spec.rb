@@ -25,6 +25,38 @@ RSpec.describe GraphqlController, type: :controller do
       end
     end
 
+    context 'with a login token' do
+      let(:user) { create(:person) }
+
+      before do
+        allow(ChemotionSchema).to receive(:execute)
+        request.headers['Authorization'] = "Bearer #{Usecases::Authentication::BuildToken.by_user(user)}"
+      end
+
+      def context_user
+        post_execute
+        user_of_context = nil
+        expect(ChemotionSchema).to have_received(:execute) { |*, **kw| user_of_context = kw[:context][:current_user] }
+        user_of_context
+      end
+
+      it 'runs the query as the user of the token' do
+        expect(context_user).to eq(user)
+      end
+
+      it 'runs the query without a user for a deactivated account' do
+        user.update!(account_active: false)
+
+        expect(context_user).to be_nil
+      end
+
+      it 'runs the query without a user for a locked account' do
+        user.lock_access!(send_instructions: false)
+
+        expect(context_user).to be_nil
+      end
+    end
+
     context 'when variables unexpected' do
       let(:variables) { 42 }
 
