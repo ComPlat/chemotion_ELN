@@ -31,7 +31,7 @@ import {
 import {
   prepareImageFromTemplateList,
   findTemplateByPayload
-} from 'src/utilities/ketcherSurfaceChemistry/Ketcher2SurfaceChemistryUtils';
+} from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 
 // Helper to update an atom with K2SC labels and aliases
 const updateAtom = (atomLocation, templateType, imageCounter) => ({
