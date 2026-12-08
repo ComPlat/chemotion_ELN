@@ -53,9 +53,10 @@ export default class UsersFetcher {
     return ApiClient.putJson('/api/v1/profiles', { body: params });
   }
 
+  // Resolves an empty list when the request fails or the answer carries no devices
   static fetchNoVNCDevices(id = 0) {
     return ApiClient.getJson(`/api/v1/devices/novnc?id=${id}`)
-      .then((json) => json.devices);
+      .then((json) => json?.devices ?? []);
   }
 
   static createGroup(params = {}) {

@@ -258,12 +258,28 @@ describe Chemotion::UserAPI do
       novnc_device.people << user
       device_without_target.people << user
       unrelated_novnc_device
-      get '/api/v1/devices/novnc'
     end
 
     it 'returns only accessible devices that have a novnc target' do
+      get '/api/v1/devices/novnc'
       ids = parsed_json_response['devices'].pluck('id')
       expect(ids).to contain_exactly(novnc_device.id)
+    end
+
+    it 'returns the requested device when it is accessible' do
+      get '/api/v1/devices/novnc', params: { id: novnc_device.id }
+      ids = parsed_json_response['devices'].pluck('id')
+      expect(ids).to eq([novnc_device.id])
+    end
+
+    it 'returns no device for an id the user has no relation to' do
+      get '/api/v1/devices/novnc', params: { id: unrelated_novnc_device.id }
+      expect(parsed_json_response['devices']).to eq([])
+    end
+
+    it 'only accepts an integer id' do
+      get '/api/v1/devices/novnc', params: { id: "#{novnc_device.id}x" }
+      expect(response).to have_http_status(:bad_request)
     end
   end
 

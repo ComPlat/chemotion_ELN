@@ -79,7 +79,8 @@ class Device < ApplicationRecord
     validate :datacollector_check_sftp_keyfile_path
   end
 
-  before_save :encrypt_novnc_password
+  # encrypt only a newly assigned password: the stored value is already encrypted
+  before_save :encrypt_novnc_password, if: :will_save_change_to_novnc_password?
   before_save :normalize_email
 
   scope :by_user_ids, ->(ids) { joins(:users_devices).merge(UsersDevice.by_user_ids(ids)) }
