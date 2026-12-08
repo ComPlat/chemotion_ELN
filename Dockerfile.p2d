@@ -76,6 +76,8 @@ ADD https://payload.chemserv.scc.kit.edu/spectra.yml /chemotion/app/config/spect
 ADD https://payload.chemserv.scc.kit.edu/indigo.yml /chemotion/app/config/indigo_service.yml
 ADD https://payload.chemserv.scc.kit.edu/ketcher.yml /chemotion/app/config/ketcher_service.yml
 
+RUN cp config/mof_service.yml.example config/mof_service.yml
+
 # stop check for ketcherails
 RUN sed -i '/# add ketcherails templates if needed/,$d' /embed/scripts/dbcheck.sh
 
