@@ -5,6 +5,10 @@
 module ThirdPartyAppVariationsHelpers
   extend Grape::API::Helpers
 
+  # update_cache lets uploads through until the counter goes negative, so 0 allows
+  # exactly one: a retried result POST must not create a second analysis.
+  VARIATIONS_UPLOADS = 0
+
   # desc: prepare the token payload for the reaction-variations flow.
   # `columnOrder` carries the grid's visible columns in display order (their
   # colIds); it lives only in the browser, so the frontend must hand it to us

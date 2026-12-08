@@ -485,6 +485,11 @@ describe Chemotion::ThirdPartyAppAPI do
           expect(payload['columnOrder']).to eq %w[a b]
           expect(payload['requestID']).to be_present
         end
+
+        it 'caches the token for a single result upload' do
+          cached = cache.read("reaction/#{reaction.id}/#{admin1.id}/#{tpa.id}/#{payload['requestID']}")
+          expect(cached[:upload]).to eq 0
+        end
       end
 
       context 'when the user may not read the reaction' do
@@ -691,6 +696,23 @@ describe Chemotion::ThirdPartyAppAPI do
 
         it 'leaves no Statistical Analysis behind' do
           expect(statistical_analyses).to be_empty
+        end
+      end
+
+      context 'when the third-party app retries a stored result' do
+        let(:upload_counter) { ThirdPartyAppVariationsHelpers::VARIATIONS_UPLOADS }
+
+        before do
+          retry_file = Rack::Test::UploadedFile.new(result_zip.path, 'application/zip')
+          post "/api/v1/public/third_party_app_variations/#{token}", params: { file: retry_file }
+        end
+
+        it 'rejects the retry with 403' do
+          expect(response).to have_http_status(:forbidden)
+        end
+
+        it 'keeps a single Statistical Analysis' do
+          expect(statistical_analyses.count).to eq 1
         end
       end
 

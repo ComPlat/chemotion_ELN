@@ -108,11 +108,11 @@ module ThirdPartyAppHelpers
     { message: 'File uploaded successfully' }
   end
 
-  def encode_and_cache_token(payload = @payload)
+  def encode_and_cache_token(payload = @payload, upload: 10)
     @token = JsonWebToken.encode(payload, expiry_time)
     cache.write(
       cache_key,
-      { token: @token, download: 3, upload: 10 },
+      { token: @token, download: 3, upload: upload },
       expires_at: expiry_time,
     )
   end

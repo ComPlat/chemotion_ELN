@@ -145,7 +145,7 @@ module Chemotion
       get 'variations_token' do
         prepare_variations_payload
         parse_variations_payload
-        encode_and_cache_token
+        encode_and_cache_token(upload: ThirdPartyAppVariationsHelpers::VARIATIONS_UPLOADS)
         "#{@app.url}?url=#{CGI.escape(variations_token_uri.to_s)}&method=VariationStatistics"
       end
 
