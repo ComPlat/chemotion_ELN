@@ -3,50 +3,83 @@
 module Usecases
   module Reactions
     module Variations
-      # Unpacks the result.zip POSTed by a statistics third-party app and attaches
-      # its inner files to a dataset. Raises Zip::Error if the file is not a zip.
+      # Unpacks the result.zip POSTed by a statistics third-party app into a new
+      # "Statistical Analysis" analysis. The archive is validated before anything
+      # is created, and the analysis is only kept if every file could be attached.
+      # Raises Zip::Error if the file is not a zip, InvalidResult if it is rejected.
       class StoreStatisticsResult
-        EXCEL_EXTENSIONS = %w[.xlsx .xls].freeze
+        class InvalidResult < StandardError; end
 
-        def initialize(dataset, zip_path, user)
-          @dataset = dataset
+        ANALYSIS_NAME = 'Statistical Analysis'
+        EXCEL_EXTENSIONS = %w[.xlsx .xls].freeze
+        MAX_ENTRIES = 100
+
+        attr_reader :dataset, :excel
+
+        def initialize(analyses_container, zip_path, user)
+          @analyses_container = analyses_container
           @zip_path = zip_path
           @user = user
-          @plot_index = 0
         end
 
-        # @return [Attachment, nil] the stored workbook, if the zip contained one
         def call
-          excel = nil
           Zip::File.open(@zip_path) do |zip|
-            zip.each do |entry|
-              filename = target_filename(entry)
-              next unless filename
-
-              attachment = attach(entry, filename)
-              excel = attachment if EXCEL_EXTENSIONS.include?(File.extname(filename))
+            entries = result_entries(zip)
+            ActiveRecord::Base.transaction do
+              @dataset = @analyses_container.create_analysis_with_dataset!(name: ANALYSIS_NAME)
+              entries.each do |entry, filename|
+                attachment = attach(entry, filename)
+                @excel = attachment if EXCEL_EXTENSIONS.include?(File.extname(filename))
+              end
             end
           end
-          excel
+          self
         end
 
         private
 
-        def target_filename(entry)
-          return if entry.ftype == :directory
+        def max_bytes
+          Rails.configuration.shrine_storage.maximum_size * 1024 * 1024
+        end
 
+        # The declared sizes are checked up front; rubyzip's validate_entry_sizes
+        # raises Zip::EntrySizeError if an entry inflates past its declared size.
+        def result_entries(zip)
+          files = zip.entries.reject { |entry| entry.ftype == :directory }
+          check_limits!(files)
+          entries = named_entries(files)
+          raise InvalidResult, 'Result archive contains no xlsx, json or png file' if entries.empty?
+
+          entries
+        end
+
+        def check_limits!(files)
+          raise InvalidResult, "Result archive has more than #{MAX_ENTRIES} entries" if files.size > MAX_ENTRIES
+          raise InvalidResult, 'Result archive is larger than allowed' if files.sum(&:size) > max_bytes
+        end
+
+        def named_entries(files)
+          plot_index = 0
+          files.filter_map do |entry|
+            filename = target_filename(entry, plot_index)
+            plot_index += 1 if filename&.end_with?('.png')
+            [entry, filename] if filename
+          end
+        end
+
+        def target_filename(entry, plot_index)
           extension = File.extname(entry.name).downcase
           case extension
           when *EXCEL_EXTENSIONS then "statistical_analysis#{extension}"
           when '.json' then 'variations_summary.json'
-          when '.png' then "variations_plot_#{@plot_index += 1}.png"
+          when '.png' then "variations_plot_#{plot_index + 1}.png"
           end
         end
 
         def attach(entry, filename)
           tempfile = Tempfile.new(['variations_result', File.extname(filename)])
           tempfile.binmode
-          tempfile.write(entry.get_input_stream.read)
+          entry.get_input_stream { |io| IO.copy_stream(io, tempfile) }
           tempfile.flush
           Attachment.create!(
             attachable: @dataset,
@@ -55,6 +88,9 @@ module Usecases
             filename: filename,
             file_path: tempfile.path,
           )
+        # Attachment#attach_file / #check_file_size signal size and quota limits with plain RuntimeErrors.
+        rescue RuntimeError => e
+          raise InvalidResult, e.message
         ensure
           tempfile&.close
           tempfile&.unlink

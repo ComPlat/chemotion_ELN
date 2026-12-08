@@ -60,12 +60,10 @@ module ThirdPartyAppVariationsHelpers
 
     ensure_reaction_container!
 
-    dataset = @reaction.container.analyses_container.create_analysis_with_dataset!(name: 'Statistical Analysis')
-    store_variations_result_files(dataset, params[:file])
-
+    result = store_variations_result_files(params[:file])
     {
       message: 'Statistical analysis stored successfully',
-      analysis_id: dataset.parent.id,
+      analysis_id: result.dataset.parent.id,
       request_id: @request_id,
     }
   end
@@ -90,13 +88,18 @@ module ThirdPartyAppVariationsHelpers
     @reaction.save!
   end
 
-  def store_variations_result_files(dataset, file)
+  def store_variations_result_files(file)
     return error!('No result file uploaded', 422) if file.blank?
 
-    excel = Usecases::Reactions::Variations::StoreStatisticsResult.new(dataset, file[:tempfile].path, @user).call
-    notify_variations_result_uploaded(excel) if excel
+    result = Usecases::Reactions::Variations::StoreStatisticsResult.new(
+      @reaction.container.analyses_container, file[:tempfile].path, @user
+    ).call
+    notify_variations_result_uploaded(result.excel) if result.excel
+    result
   rescue Zip::Error
     error!('Uploaded result file is not a valid zip', 422)
+  rescue Usecases::Reactions::Variations::StoreStatisticsResult::InvalidResult => e
+    error!(e.message, 422)
   end
 
   # desc: reuse the existing TPA attachment-arrival notification.

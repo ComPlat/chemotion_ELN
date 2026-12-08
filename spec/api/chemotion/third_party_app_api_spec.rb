@@ -651,26 +651,78 @@ describe Chemotion::ThirdPartyAppAPI do
 
       # OpenStats bundles the workbook, summary tables and plots into a single
       # result.zip under throwaway R tempfile names.
+      let(:zip_entries) do
+        {
+          'tmp/RtmpAbc/workbook.xlsx' => 'fake-xlsx-bytes',
+          'tmp/RtmpAbc/summary.json' => '{"id":"x","request_id":"y","element_info":[],"Output":[]}',
+          'tmp/RtmpAbc/plot.png' => 'fake-png-bytes',
+        }
+      end
       let(:result_zip) do
         file = Tempfile.new(['tpa_result', '.zip'])
         file.close
         Zip::OutputStream.open(file.path) do |zip|
-          zip.put_next_entry('tmp/RtmpAbc/workbook.xlsx')
-          zip.write('fake-xlsx-bytes')
-          zip.put_next_entry('tmp/RtmpAbc/summary.json')
-          zip.write('{"id":"x","request_id":"y","element_info":[],"Output":[]}')
-          zip.put_next_entry('tmp/RtmpAbc/plot.png')
-          zip.write('fake-png-bytes')
+          zip_entries.each do |name, content|
+            zip.put_next_entry(name)
+            zip.write(content)
+          end
         end
         file
       end
       let(:uploaded_file) { Rack::Test::UploadedFile.new(result_zip.path, 'application/zip') }
       let(:upload_params) { { file: uploaded_file } }
+      # Stubs that must be in place before the POST in the shared before hook.
+      let(:before_upload) { -> {} }
+      let(:statistical_analyses) do
+        reaction.reload.container.analyses_container.children.where(name: 'Statistical Analysis')
+      end
 
       before do
         cache.write(cache_key, { token: token, upload: upload_counter })
         allow(Message).to receive(:create_msg_notification)
+        before_upload.call
         post "/api/v1/public/third_party_app_variations/#{token}", params: upload_params
+      end
+
+      shared_examples 'a rejected result archive' do
+        it 'status code is 422' do
+          expect(response).to have_http_status(:unprocessable_entity)
+        end
+
+        it 'leaves no Statistical Analysis behind' do
+          expect(statistical_analyses).to be_empty
+        end
+      end
+
+      context 'when the zip contains no xlsx, json or png file' do
+        let(:zip_entries) { { 'tmp/RtmpAbc/notes.txt' => 'nothing to attach' } }
+
+        it_behaves_like 'a rejected result archive'
+      end
+
+      context 'when the zip has more entries than allowed' do
+        let(:before_upload) do
+          # Referencing the class autoloads it; stub_const on an unloaded name would define an empty module instead.
+          -> { stub_const("#{Usecases::Reactions::Variations::StoreStatisticsResult}::MAX_ENTRIES", 2) }
+        end
+
+        it_behaves_like 'a rejected result archive'
+      end
+
+      context 'when the zip entries are larger than the attachment size limit' do
+        let(:before_upload) do
+          -> { allow(Rails.configuration.shrine_storage).to receive(:maximum_size).and_return(0) }
+        end
+
+        it_behaves_like 'a rejected result archive'
+      end
+
+      context 'when attaching a file fails, e.g. on the user quota' do
+        let(:before_upload) do
+          -> { allow(Attachment).to receive(:create!).and_raise(RuntimeError, 'User quota exceeded') }
+        end
+
+        it_behaves_like 'a rejected result archive'
       end
 
       context 'when the result is a valid zip and the user may write' do
