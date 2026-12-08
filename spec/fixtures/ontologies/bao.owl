@@ -23,6 +23,9 @@
     </rdfs:subClassOf>
     <rdfs:subClassOf rdf:resource="http://www.bioassayontology.org/bao#BAO_0000001"/>
   </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/DOID_4">
+    <rdfs:label>disease</rdfs:label>
+  </owl:Class>
   <owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_9999999">
     <rdfs:label>obsolete assay</rdfs:label>
     <owl:deprecated>true</owl:deprecated>

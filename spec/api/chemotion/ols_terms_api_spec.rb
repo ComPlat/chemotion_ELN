@@ -141,19 +141,20 @@ RSpec.describe Chemotion::OlsTermsAPI do
       )
       post '/api/v1/admin/importOlsTerms', params: { file: upload }
 
+      branch_term_ids = %w[BAO:0002753 BAO:0000001 BAO:0000002]
       expect(response).to have_http_status(:no_content)
-      expect(OlsTerm.where(owl_name: 'bao').pluck(:term_id))
-        .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+      expect(OlsTerm.where(owl_name: 'bao').pluck(:term_id)).to contain_exactly(*branch_term_ids, 'DOID:4')
       expect(OlsTerm.where.not(owl_name: 'bao').pluck(:id)).to match_array(other_term_ids)
 
+      # The full export lists every term; the picker's edited export only the BAO picker branch.
       edit_modes.each do |edited|
         export_name = edited ? 'bao.edited.json' : 'bao.json'
         expect(Rails.public_path.join('ontologies', export_name)).to exist
 
         get '/api/v1/ols_terms/list', params: { name: 'bao', edited: edited }
         expect(response).to have_http_status(:ok)
-        expect(response_nodes.filter_map { |node| node['term_id'] })
-          .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+        expected = edited ? branch_term_ids : branch_term_ids + ['DOID:4']
+        expect(response_nodes.filter_map { |node| node['term_id'] }).to match_array(expected)
       end
     end
     # rubocop:enable RSpec/MultipleExpectations

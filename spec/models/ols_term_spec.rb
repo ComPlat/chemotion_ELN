@@ -420,7 +420,13 @@ RSpec.describe OlsTerm do
 
       it 'imports labelled, non-deprecated classes under the id of their IRI fragment' do
         expect(described_class.where(owl_name: 'bao').pluck(:term_id))
+          .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002', 'DOID:4')
+      end
+
+      it 'enables only the assay method component branch' do
+        expect(described_class.where(owl_name: 'bao', is_enabled: true).pluck(:term_id))
           .to contain_exactly('BAO:0002753', 'BAO:0000001', 'BAO:0000002')
+        expect(term('DOID:4').is_enabled).to be(false)
       end
 
       it 'keeps definitions, synonyms and version metadata' do
@@ -453,6 +459,31 @@ RSpec.describe OlsTerm do
 
       expect(described_class.where(owl_name: 'bao').pluck(:term_id, :label))
         .to eq([['BAO:0000001', 'first declaration']])
+    end
+
+    it 'prefers a later declaration that names a parent over a labelled stub' do
+      iri = 'http://www.bioassayontology.org/bao#BAO_0000001'
+      classes = [
+        %(<owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0002753"><rdfs:label>root</rdfs:label></owl:Class>),
+        %(<owl:Class rdf:about="#{iri}"><rdfs:label>stub</rdfs:label></owl:Class>),
+        %(<owl:Class rdf:about="#{iri}"><rdfs:label>full declaration</rdfs:label>
+            <rdfs:subClassOf rdf:resource="http://www.bioassayontology.org/bao#BAO_0002753"/></owl:Class>),
+      ]
+      import_xml(classes)
+
+      expect(term('BAO:0000001')).to have_attributes(label: 'full declaration', ancestry_term_id: 'BAO:0002753')
+      expect(term('BAO:0000001').parent.term_id).to eq('BAO:0002753')
+    end
+
+    it 'rejects a file without labelled classes and keeps the current terms' do
+      described_class.import_owl('bao', fixture('bao'))
+      stubs = [
+        '<owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000001"/>',
+        '<owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000003"/>',
+      ]
+
+      expect { import_xml(stubs) }.to raise_error(described_class::InvalidOwlError, /no labelled classes/)
+      expect(described_class.where(owl_name: 'bao').count).to eq(4)
     end
 
     it 'does not let unlabelled or deprecated declarations displace an eligible one' do
@@ -503,16 +534,18 @@ RSpec.describe OlsTerm do
   end
 
   describe '.create_from_owl_nodes' do
-    it 'uses explicit BAO ids and falls back to the IRI fragment only when the id is absent' do
+    it 'takes BAO ids from the IRI fragment, and the explicit id only when the IRI has none' do
       nodes = [
         { 'id' => 'BAO:0000001', 'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000009',
-          'label' => 'explicitly identified term' },
+          'label' => 'IRI and disagreeing explicit id' },
         { 'rdf:about' => 'http://www.bioassayontology.org/bao#BAO_0000002', 'label' => 'IRI-identified term' },
+        { 'id' => 'BAO:0000003', 'rdf:about' => 'http://www.bioassayontology.org/bao', 'label' => 'id only' },
       ]
 
       described_class.create_from_owl_nodes(nodes, 'bao')
 
-      expect(described_class.where(owl_name: 'bao').pluck(:term_id)).to contain_exactly('BAO:0000001', 'BAO:0000002')
+      expect(described_class.where(owl_name: 'bao').pluck(:term_id))
+        .to contain_exactly('BAO:0000009', 'BAO:0000002', 'BAO:0000003')
     end
 
     it 'reads CHMO identifiers and OBO parent IRIs' do
