@@ -33,6 +33,18 @@ export function collectSummaryGroups(container) {
     .filter((group) => group.attachments.length > 0 || group.plots.length > 0);
 }
 
+const statisticalAnalyses = (container) => (container?.children ?? [])
+  .filter((child) => child.container_type === 'analyses')
+  .flatMap((analysesContainer) => analysesContainer.children ?? [])
+  .filter((child) => child.container_type === 'analysis' && child.name === STATISTICAL_ANALYSIS_NAME);
+
+// The "Statistical Analysis" analyses of a freshly fetched container that the
+// reaction's own container does not hold yet.
+export function findNewStatisticalAnalyses(container, fetchedContainer) {
+  const knownIds = new Set(statisticalAnalyses(container).map((analysis) => analysis.id));
+  return statisticalAnalyses(fetchedContainer).filter((analysis) => !knownIds.has(analysis.id));
+}
+
 // Order-preserving union of all keys across the given rows.
 export function getColumns(items) {
   const columns = [];

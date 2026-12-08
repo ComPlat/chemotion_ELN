@@ -33,6 +33,8 @@ import {
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsComponents';
 import ReactionVariationsSummary
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummary';
+import { findNewStatisticalAnalyses }
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 import columnDefinitionsReducer
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsReducers';
 import GasPhaseReactionStore from 'src/stores/alt/stores/GasPhaseReactionStore';
@@ -133,7 +135,23 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
   */
   const [pendingAutofill, setPendingAutofill] = useState(null);
   const [awaitingOpenStatsResult, setAwaitingOpenStatsResult] = useState(false);
-  const handleOpenStatsResultArrived = useCallback(() => setAwaitingOpenStatsResult(false), []);
+  // OpenStats stores its result server-side. Its analyses are hung into the open reaction's
+  // container rather than reloading the reaction, which would throw away unsaved edits.
+  const handleOpenStatsContainerFetched = useCallback((fetchedContainer) => {
+    const added = findNewStatisticalAnalyses(reaction.container, fetchedContainer);
+    if (added.length === 0) {
+      return;
+    }
+    const hadUnsavedChanges = reaction.isPendingToSave;
+    reaction.analysesContainers()[0].children.push(...added);
+    onReactionChange(reaction);
+    // The added analyses are already saved; marking them as an edit would block sending and
+    // ask to save on close. updateChecksum runs before ReactionDetails re-renders.
+    if (!hadUnsavedChanges) {
+      reaction.updateChecksum();
+    }
+    setAwaitingOpenStatsResult(false);
+  }, [reaction, onReactionChange]);
 
   const {
     reactionVariations,
@@ -1002,7 +1020,7 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
       <ReactionVariationsSummary
         reaction={reaction}
         awaitingResult={awaitingOpenStatsResult}
-        onResultArrived={handleOpenStatsResultArrived}
+        onContainerFetched={handleOpenStatsContainerFetched}
       />
       <AutofillVariationSamplesModal
         autofill={pendingAutofill}

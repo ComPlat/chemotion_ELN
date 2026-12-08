@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
   Alert, Spinner, Badge, Table, Collapse, Button
@@ -7,7 +7,6 @@ import Reaction from 'src/models/Reaction';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import ReactionsFetcher from 'src/fetchers/ReactionsFetcher';
 import UIActions from 'src/stores/alt/actions/UIActions';
-import { rootStore } from 'src/stores/mobx/RootStore';
 import {
   collectSummaryGroups, getColumns, formatCell
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
@@ -93,19 +92,12 @@ PlotsSection.propTypes = {
   })).isRequired,
 };
 
-export default function ReactionVariationsSummary({ reaction, awaitingResult, onResultArrived }) {
+export default function ReactionVariationsSummary({ reaction, awaitingResult, onContainerFetched }) {
   const [summariesById, setSummariesById] = useState({});
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [refetched, setRefetched] = useState(null);
-  const knownAnalysisIds = useRef(null);
-
-  // A refetched container only stands in for the one it was fetched over: once the reaction is
-  // saved or reloaded, its own container is newer.
-  const container = refetched?.base === reaction.container ? refetched.container : reaction.container;
-  const summaryGroups = collectSummaryGroups(container);
-  const analysisIds = summaryGroups.map((group) => group.analysisId).join(',');
+  const summaryGroups = collectSummaryGroups(reaction.container);
   const attachmentIds = summaryGroups
     .flatMap((group) => group.attachments.map((attachment) => attachment.id))
     .join(',');
@@ -136,57 +128,38 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
     return () => { cancelled = true; };
   }, [attachmentIds]);
 
-  // The analyses present when the request was sent; any other one is its result.
-  useEffect(() => {
-    if (!awaitingResult) {
-      knownAnalysisIds.current = null;
-      return;
-    }
-    if (!knownAnalysisIds.current) {
-      knownAnalysisIds.current = new Set(analysisIds.split(','));
-      return;
-    }
-    if (analysisIds.split(',').some((id) => id && !knownAnalysisIds.current.has(id))) {
-      onResultArrived();
-    }
-  }, [awaitingResult, analysisIds, onResultArrived]);
-
   // OpenStats posts its result out of band, from another browser tab. Look again when the
   // user comes back to this one, but only while a sent request has no result yet.
   useEffect(() => {
     if (!awaitingResult) {
       return undefined;
     }
+    // A fetch still running when the reaction changes must not touch the next one.
+    let active = true;
     const onVisible = () => {
       if (document.visibilityState !== 'visible') {
         return;
       }
-      const base = reaction.container;
       setRefreshing(true);
       setError(null);
       ReactionsFetcher.fetchContainer(reaction.id)
-        .then((fetched) => setRefetched({ base, container: fetched }))
+        .then((container) => { if (active) onContainerFetched(container); })
         .catch(() => setError('Could not reload the reaction.'))
         .finally(() => setRefreshing(false));
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [awaitingResult, reaction]);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [awaitingResult, reaction.id, onContainerFetched]);
 
   const analysisIndex = (analysisId) => reaction.analysisContainers()
     .findIndex((analysis) => analysis.id === analysisId);
 
   const openAnalysis = (analysisId) => {
     const index = analysisIndex(analysisId);
-    // A result fetched by the refresh is not part of the reaction the Analyses tab renders.
     if (index === -1) {
-      rootStore.notificationsStore.add({
-        title: 'New analysis',
-        message: 'Reopen the reaction to see this analysis in the Analyses tab.',
-        level: 'info',
-        autoDismiss: 10,
-        position: 'tr',
-      });
       return;
     }
     UIActions.selectActiveAnalysis({ type: 'reaction', analysisIndex: index });
@@ -243,10 +216,10 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
 ReactionVariationsSummary.propTypes = {
   reaction: PropTypes.instanceOf(Reaction).isRequired,
   awaitingResult: PropTypes.bool,
-  onResultArrived: PropTypes.func,
+  onContainerFetched: PropTypes.func,
 };
 
 ReactionVariationsSummary.defaultProps = {
   awaitingResult: false,
-  onResultArrived: () => {},
+  onContainerFetched: () => {},
 };

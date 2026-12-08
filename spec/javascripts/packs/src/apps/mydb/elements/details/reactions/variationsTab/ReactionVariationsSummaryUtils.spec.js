@@ -2,6 +2,7 @@ import expect from 'expect';
 import { describe, it } from 'mocha';
 import {
   collectSummaryGroups,
+  findNewStatisticalAnalyses,
   getColumns,
   formatCell,
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
@@ -98,5 +99,25 @@ describe('ReactionVariationsSummary helpers', () => {
       expect(formatCell(1.5)).toEqual('1.5');
       expect(formatCell('text')).toEqual('text');
     });
+  });
+});
+
+describe('findNewStatisticalAnalyses', () => {
+  const analyses = (...children) => ({ children: [{ container_type: 'analyses', children }] });
+  const analysis = (id, name = 'Statistical Analysis') => ({ container_type: 'analysis', id, name });
+
+  it('returns the statistical analyses only the fetched container holds', () => {
+    const own = analyses(analysis(1));
+    const fetched = analyses(analysis(1), analysis(2), analysis(3, 'NMR'));
+
+    expect(findNewStatisticalAnalyses(own, fetched)).toEqual([analysis(2)]);
+  });
+
+  it('returns nothing when the fetched container has no new result', () => {
+    expect(findNewStatisticalAnalyses(analyses(analysis(1)), analyses(analysis(1)))).toEqual([]);
+  });
+
+  it('copes with an empty own container', () => {
+    expect(findNewStatisticalAnalyses({ children: [] }, analyses(analysis(7)))).toEqual([analysis(7)]);
   });
 });
