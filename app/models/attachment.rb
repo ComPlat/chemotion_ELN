@@ -336,7 +336,7 @@ class Attachment < ApplicationRecord
   end
 
   def matching_samples
-    InboxSearchElements.call(search_string: filename, current_user: recipient, element: :sample)
+    InboxSearchElements.call(search_string: filename, current_user: recipient, element: :sample, anchored: true)
   end
 
   def matching_reactions

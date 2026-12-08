@@ -5,10 +5,14 @@ class InboxSearchElements
     new(**args).call
   end
 
-  def initialize(search_string:, current_user:, element:)
+  # @param anchored [Boolean] match samples on the whole stem (optionally followed by a
+  #   single letter suffix such as `-A`) instead of a substring. Used by inbox
+  #   auto-transfer, where a single hit is assigned without user confirmation.
+  def initialize(search_string:, current_user:, element:, anchored: false)
     @search_string = normalize(search_string)
     @current_user = current_user
     @element = element
+    @anchored = anchored
   end
 
   def call
@@ -17,8 +21,9 @@ class InboxSearchElements
 
   private
 
-  # Strip the extension and a trailing `_<digits>` counter in front of it,
-  # e.g. `SVS-1265_2.jpg` -> `SVS-1265`.
+  # Strip the extension and a trailing `_<alphanumerics>` part in front of it,
+  # such as a counter or a method tag: `SVS-1265_2.jpg` and `SVS-1265_UV.jpg`
+  # both become `SVS-1265`. Only the last `_` part is removed.
   def normalize(str)
     str.chomp(File.extname(str)).sub(/_[A-Za-z0-9]*\z/, '')
   end
@@ -38,13 +43,27 @@ class InboxSearchElements
       @current_user, CollectionShare.permission_level(:edit_elements)
     ).ids
 
+    sample_matches
+      .joins(:collections_samples)
+      .where(collections_samples: { collection_id: collection_ids })
+      .includes(:reactions)
+      .distinct
+  end
+
+  def sample_matches
+    return anchored_sample_matches if @anchored
+
     Sample.by_name(@search_string)
           .or(Sample.by_external_label(@search_string))
           .or(Sample.by_short_label(@search_string))
-          .joins(:collections_samples)
-          .where(collections_samples: { collection_id: collection_ids })
-          .includes(:reactions)
-          .distinct
+  end
+
+  def anchored_sample_matches
+    pattern = "^#{Regexp.escape(@search_string)}(-?[a-z])?$"
+    Sample.where(
+      'samples.name ~* :pattern OR samples.external_label ~* :pattern OR samples.short_label ~* :pattern',
+      pattern: pattern,
+    )
   end
 
   def reactions

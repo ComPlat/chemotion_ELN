@@ -77,6 +77,48 @@ describe Chemotion::InboxAPI do
         end
       end
 
+      describe 'get samples by a filename with a trailing letter part before the extension' do
+        let(:search_string) { 'JB-R23-A_UV.pdf' }
+
+        before { get "/api/v1/inbox/samples?search_string=#{search_string}" }
+
+        it 'ignores the part after the underscore' do
+          names = JSON.parse(response.body)['samples'].pluck('name')
+          expect(names).to eq(['JB-R23-A'])
+        end
+      end
+
+      describe 'get samples by a filename with several underscore parts' do
+        let(:search_string) { 'JB-R23-A_UV_2.pdf' }
+
+        before { get "/api/v1/inbox/samples?search_string=#{search_string}" }
+
+        it 'strips only the last part' do
+          expect(JSON.parse(response.body)['samples']).to be_empty
+        end
+      end
+
+      describe 'get samples by a filename whose last underscore part is not alphanumeric' do
+        let(:search_string) { 'JB-R23-A_UV-Vis.pdf' }
+
+        before { get "/api/v1/inbox/samples?search_string=#{search_string}" }
+
+        it 'keeps the part' do
+          expect(JSON.parse(response.body)['samples']).to be_empty
+        end
+      end
+
+      describe 'get samples by a substring of a sample name' do
+        let(:search_string) { 'JB-R2.pdf' }
+
+        before { get "/api/v1/inbox/samples?search_string=#{search_string}" }
+
+        it 'suggests every sample containing it' do
+          names = JSON.parse(response.body)['samples'].pluck('name')
+          expect(names).to contain_exactly('JB-R23-A', 'JB-R23-B')
+        end
+      end
+
       describe 'get samples by a prefixed filename' do
         let(:search_string) { 'SVS-1265.jpg' }
         let!(:sample_prefixed) do
