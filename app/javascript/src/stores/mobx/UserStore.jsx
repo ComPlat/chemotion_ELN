@@ -6,6 +6,7 @@ import GenericDSsFetcher from 'src/fetchers/GenericDSsFetcher';
 import GenericSgsFetcher from 'src/fetchers/GenericSgsFetcher';
 import UserLabelsFetcher from 'src/fetchers/UserLabelsFetcher';
 import ApiClient, { loadedUser } from 'src/api_clients/ChemotionApiClient';
+import { listenForSignOut } from 'src/utilities/signOutBroadcast';
 import MatrixCheck from 'src/components/common/MatrixCheck';
 
 const defaultDeviseMappings = {
@@ -266,6 +267,13 @@ export const tokenUserId = (token) => {
 
 // the getter each store hands to the API client (see afterCreate)
 const loadedUserGetters = new WeakMap();
+// the sign out listener of each store (see afterCreate)
+const signOutListeners = new WeakMap();
+
+// The page reload after a sign out in another tab; an object so that specs can stub it.
+export const signedOutElsewhere = {
+  reload: () => window.location.reload(),
+};
 
 const UserStore = types.model(
   'UserStore',
@@ -303,17 +311,28 @@ const UserStore = types.model(
     const getter = () => self.currentUser?.id ?? null;
     loadedUserGetters.set(self, getter);
     loadedUser.id = getter;
+    // another tab of this browser signed out: drop this tab's login token (both storages)
+    // and start over from the server's answer
+    signOutListeners.set(self, listenForSignOut(() => {
+      sessionStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      signedOutElsewhere.reload();
+    }));
   },
   // only this store's own getter is reset; another store may have set its own since
   beforeDestroy() {
     if (loadedUser.id === loadedUserGetters.get(self)) { loadedUser.id = () => null; }
+    signOutListeners.get(self)?.();
   },
   // The role in localStorage is only written by the JSON sign in/up forms. A login
   // that ends in a browser redirect (OmniAuth, an existing session or remember-me
   // cookie) never writes it, and an expired session leaves a stale one behind.
   // So on page load the server decides which role the frontend renders.
+  // The session alone is asked, without the stored token: the page is rendered by the
+  // server, which restores a remembered sign in into the session, so a stored token without
+  // a session is left over from a sign out (e.g. in another tab) and is dropped.
   syncSession: flow(function* syncSession() {
-    const result = yield UsersFetcher.fetchCurrentUser();
+    const result = yield UsersFetcher.fetchSessionUser();
     // the API client handles a session mismatch: it drops the token and reloads the page
     if (result?.session_mismatch) { return; }
 

@@ -72,6 +72,8 @@ const buildHeaders = (headers, apiEndpoint) => {
   // for formData submission, content type header must not be set, so the browser can set it properly
   // see Warning at the end of section https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest_API/Using_FormData_Objects#sending_files_using_a_formdata_object
   const suppressContentType = headers != null && headers['Content-Type'] === null;
+  // Authorization: null asks the server about the browser session alone, without the token
+  const suppressAuthToken = headers != null && headers.Authorization === null;
 
   if (headers != null) {
     Object.keys(headers).forEach((header) => {
@@ -82,7 +84,7 @@ const buildHeaders = (headers, apiEndpoint) => {
   }
   // the login token goes to this application only, never to a foreign host
   const authToken = sessionStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(AUTH_TOKEN_KEY);
-  if (authToken && isSameOrigin(apiEndpoint)) { returnHeaders.set('Authorization', `Bearer ${authToken}`); }
+  if (authToken && !suppressAuthToken && isSameOrigin(apiEndpoint)) { returnHeaders.set('Authorization', `Bearer ${authToken}`); }
   // never hand the CSRF token to a foreign host
   const token = isSameOrigin(apiEndpoint) && csrfToken();
   if (token) { returnHeaders.set('X-CSRF-Token', token); }
