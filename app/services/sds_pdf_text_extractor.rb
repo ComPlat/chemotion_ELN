@@ -98,7 +98,7 @@ class SdsPdfTextExtractor
   def extract
     raise ExtractionError, "SDS PDF not found: #{@file_path}" unless File.exist?(@file_path)
 
-    raw_text = run_ghostscript
+    raw_text = Chemotion::SdsTextService.configured? ? service_text : run_ghostscript
     raise ExtractionError, 'No text could be extracted from the SDS PDF' if raw_text.blank?
 
     # Normalise first — dramatically reduces token usage for multi-column PDFs
@@ -124,6 +124,14 @@ class SdsPdfTextExtractor
   end
 
   private
+
+  # A configured PDF text service replaces the local run, so the sheet never reaches gs here.
+  def service_text
+    answer = Chemotion::SdsTextService.read(@file_path)
+    raise ExtractionError, "PDF text service: #{answer.error}" if answer.error
+
+    (+answer.text.to_s.byteslice(0, MAX_RAW_BYTES)).force_encoding(Encoding::UTF_8).scrub.strip
+  end
 
   # Run gs with the txtwrite device, writing output to stdout.
   # Bounded by GHOSTSCRIPT_TIMEOUT and MAX_RAW_BYTES: the file is user-supplied,
