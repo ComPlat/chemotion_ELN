@@ -63,6 +63,17 @@ RSpec.describe LlmTaskRunner do
       expect(result['hazard_statements']).to include('H301')
     end
 
+    it 'uses a resolution it is given instead of resolving again' do
+      given = LlmProviderResolver.resolve(user: user, task_name: 'sds_extraction')
+      allow(LlmProviderResolver).to receive(:resolve).and_call_original
+
+      runner = described_class.new(task_name: 'sds_extraction', user: user, context: sds_text, resolution: given)
+      runner.run
+
+      expect(LlmProviderResolver).not_to have_received(:resolve)
+      expect(runner.resolution).to eq(given)
+    end
+
     it 'exposes the model that served the task via #model_used' do
       runner = described_class.new(task_name: 'sds_extraction', user: user, context: sds_text)
       runner.run
