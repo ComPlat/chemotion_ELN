@@ -7,7 +7,17 @@ module Chemotion
     # must never be influenced by request input.
     ALTERNATE_LOGO_FILES = %w[chemotion-alternate.svg chemotion-alternate.png].freeze
 
+    helpers AttachmentHelpers
+
     helpers do
+      # An editor key is valid for a whole editing session: check on each use that the
+      # user can still read the attachment.
+      #
+      # @return [Boolean]
+      def editor_access?(attachment, user)
+        read_access?(attachment, user)
+      end
+
       def send_notification(attachment, user, status, has_error = false)
         data_args = { filename: attachment.filename, comment: 'the file has been updated' }
         level = 'success'
@@ -87,14 +97,14 @@ module Chemotion
         end
         get do
           content_type 'application/octet-stream'
-          payload = JsonWebToken.decode(params[:token])
+          payload = JsonWebToken.decode(params[:token], purpose: :editor)
           error!('401 Unauthorized', 401) if payload.empty?
 
           att_id = payload['att_id']&.to_i
           user_id = payload['user_id']&.to_i
           @attachment = Attachment.find_by(id: att_id)
           @user = User.find_by(id: user_id)
-          error!('401 Unauthorized', 401) if @attachment.nil? || @user.nil?
+          error!('401 Unauthorized', 401) if @attachment.nil? || @user.nil? || !editor_access?(@attachment, @user)
           header['Content-Disposition'] = "attachment; filename=\"#{@attachment.filename}\""
           env['api.format'] = :binary
           @attachment.read_file
@@ -113,7 +123,7 @@ module Chemotion
         # 7 - error has occurred while force saving the document.
         after_validation do
           error!('401 Unauthorized', 401) if params[:key].nil?
-          payload = JsonWebToken.decode(params[:key])
+          payload = JsonWebToken.decode(params[:key], purpose: :editor)
           error!('401 Unauthorized', 401) if payload.empty?
           @status = params[:status].is_a?(Integer) ? params[:status] : 0
 
@@ -147,6 +157,12 @@ module Chemotion
           when 2
             # prevent saving if the file is not locked for editing
             error!('401 Unauthorized', 401) if @attachment.not_editing?
+            unless editor_access?(@attachment, @user)
+              # end the editing session without taking over the document
+              @attachment.editing_end!
+              @attachment.save!
+              error!('401 Unauthorized', 401)
+            end
 
             response = Faraday.get(@url)
             raise 'Bad response' unless response.success?
