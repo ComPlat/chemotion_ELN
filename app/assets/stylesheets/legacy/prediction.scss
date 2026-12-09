@@ -170,7 +170,7 @@
   }
 
 
-  .tab-content-wrapper {
+  .tab-content-wrapper.active {
     display: flex;
     justify-content: center;
     align-items: center;
@@ -533,8 +533,9 @@
 
     &__image {
       display: block;
-      max-width: 100%;
+      width: 100%;
       max-height: 120px;
+      object-fit: contain;
       margin: 0 auto;
     }
 
