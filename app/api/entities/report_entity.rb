@@ -7,8 +7,10 @@ module Entities
     expose(
       :configs,
       :downloadable,
+      :download_filename,
       :file_description,
       :file_name,
+      :generation_error,
       :id,
       :img_format,
       :mol_serials,
@@ -31,6 +33,10 @@ module Entities
 
     def downloadable
       @downloadable ||= object.generated_at.present?
+    end
+
+    def download_filename
+      object.attachments.first&.filename if downloadable
     end
 
     def downloaded

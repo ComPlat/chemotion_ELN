@@ -12,14 +12,15 @@ import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import { stopBubble } from 'src/utilities/DomHelper';
 
-const clickDownloadReport = (e, archiveId, template) => {
+const clickDownloadReport = (e, archiveId) => {
   e.stopPropagation();
-  ReportActions.downloadReport(archiveId, template);
+  ReportActions.downloadReport(archiveId);
 };
 
 const reportStatusBtn = (archive) => {
-  const { downloadable, id, report_type: reportType } = archive;
-  const onClickDownloadReport = (e) => clickDownloadReport(e, id, reportType);
+  if (archive.generation_error) return <Badge bg="danger">Failed</Badge>;
+  const { downloadable, id } = archive;
+  const onClickDownloadReport = (e) => clickDownloadReport(e, id);
   const downloadTP = <Tooltip id="download-docx">Download</Tooltip>;
   const processTP = (
     <Tooltip id="wait-processing">
@@ -177,7 +178,7 @@ const Archives = ({ archives }) => (
         <Card.Header>
           <div className="d-flex justify-content-between">
             <div className="d-flex align-items-center gap-2">
-              {archive.file_name}
+              {archive.download_filename || archive.file_name}
               {archive.unread && (
                 <Badge bg="warning">new</Badge>
               )}
@@ -191,6 +192,7 @@ const Archives = ({ archives }) => (
           </div>
         </Card.Header>
         <Card.Body>
+          {archive.generation_error && <p className="text-danger">{archive.generation_error}</p>}
           {archive.file_description
             ? <p>{archive.file_description}</p>
             : <p className="text-muted fst-italic">No file description</p>}

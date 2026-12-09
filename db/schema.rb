@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_09_120000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -1276,6 +1276,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.text "si_reaction_settings", default: "---\nName: true\nCAS: true\nFormula: true\nSmiles: true\nInCHI: true\nMolecular Mass: true\nExact Mass: true\nEA: true\n"
     t.text "prd_atts", default: "--- []\n"
     t.integer "report_templates_id"
+    t.string "generation_error"
     t.index ["author_id"], name: "index_reports_on_author_id"
     t.index ["file_name"], name: "index_reports_on_file_name"
     t.index ["report_templates_id"], name: "index_reports_on_report_templates_id"

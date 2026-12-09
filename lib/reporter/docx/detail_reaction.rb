@@ -44,7 +44,7 @@ module Reporter
           observation_check: content_check(clean_obs),
           analyses: analyses.presence,
           literatures: literatures.presence,
-          not_last: id != last_id,
+          not_last: @not_last,
           show_tlc_rf: rf_value.to_f != 0,
           show_tlc_solvent: tlc_solvents.present?,
           tlc_control: tlc_control,

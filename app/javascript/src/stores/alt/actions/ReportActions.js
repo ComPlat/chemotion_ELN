@@ -55,7 +55,7 @@ class ReportActions {
   updateFileName = e => e.target.value
   updateFileDescription = e => e.target.value
   updateActiveKey = key => key
-  downloadReport = (id, template) => ({ id, template })
+  downloadReport = (id) => ({ id });
 
   clone = (archive) => {
     const sampleIds = GetTypeIds(archive.objects, 'sample');

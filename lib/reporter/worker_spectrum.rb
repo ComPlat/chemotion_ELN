@@ -9,20 +9,14 @@ module Reporter
 
     private
 
-    def substance
-      @substance ||= {
-        objs: contents,
-      }
-    end
-
-    def contents
-      product_attrs = extract_product_attrs(@objs)
+    def substance(objects, _offsets)
+      product_attrs = extract_product_attrs(objects)
       replace_att_objs(product_attrs)
-      @contents ||= Spectrum::Document.new(
+      { objs: Spectrum::Document.new(
         objs: product_attrs,
         mol_serials: @mol_serials,
         font_family: 'Times New Roman',
-      ).convert
+      ).convert }
     end
 
     def extract_product_attrs(objects)
@@ -30,7 +24,7 @@ module Reporter
       objects&.map do |obj|
         product_attrs += extract_products_attrs(obj) if obj[:role] != 'gp'
       end
-      product_attrs.compact_blank!
+      product_attrs.compact_blank
     end
 
     def extract_products_attrs(object)

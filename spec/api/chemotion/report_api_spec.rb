@@ -916,6 +916,14 @@ describe Chemotion::ReportAPI do
         expect(archives.count).to eq(1)
         expect(archives.first['id']).to eq(rp3.id)
       end
+
+      it 'returns terminal failures without marking them downloadable' do
+        rp2.update!(generation_error: 'Report too large; please select fewer items.')
+        post '/api/v1/archives/downloadable', params: { ids: [rp2.id] }
+        expect(JSON.parse(response.body).fetch('archives').sole).to include(
+          'id' => rp2.id, 'downloadable' => false, 'generation_error' => rp2.generation_error,
+        )
+      end
     end
 
     describe 'Delete /api/v1/archives/' do
@@ -1007,6 +1015,13 @@ describe Chemotion::ReportAPI do
         post '/api/v1/reports', params: params, as: :json
 
         expect(response.body).to include(filename)
+      end
+
+      it 'rejects oversized DOCX selections before creating a report' do
+        tags = Array.new(Report::MAX_DOCX_ITEMS + 1, params[:objTags].first)
+        expect { post '/api/v1/reports', params: params.merge(objTags: tags), as: :json }.not_to change(Report, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response.body).to include("at most #{Report::MAX_DOCX_ITEMS}")
       end
 
       it 'returns a created -supporting_information- report' do

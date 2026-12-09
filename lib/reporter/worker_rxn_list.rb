@@ -4,8 +4,10 @@ module Reporter
       super(args)
     end
 
-    def process
-      @content_objs, @procedure_objs = prism(@objs)
+    private
+
+    def generate
+      @content_objs, @procedure_objs = prism(extract(@report.objects))
       @tmpfile = Tempfile.new
 
       case @ext
@@ -18,12 +20,8 @@ module Reporter
       end
 
       create_attachment(@tmpfile) if @tmpfile
-    end
-
-    private
-
-    def contents
-      @objs
+    ensure
+      @tmpfile&.close!
     end
 
     def create_xlsx

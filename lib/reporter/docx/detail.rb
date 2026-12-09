@@ -1,13 +1,13 @@
 module Reporter
   module Docx
     class Detail
-      attr_reader :obj, :digit, :last_id
+      attr_reader :obj, :digit
       def initialize(args)
         @spl_settings = args[:spl_settings] || {}
         @rxn_settings = args[:rxn_settings] || {}
         @si_rxn_settings = args[:si_rxn_settings] || {}
         @configs = args[:configs] || { whole_diagram: true }
-        @last_id = args[:last_id]
+        @not_last = args.fetch(:not_last, true)
         @digit = args.fetch(:digit, 3)
         @img_format = args[:img_format]
       end

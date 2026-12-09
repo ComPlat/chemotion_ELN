@@ -36,9 +36,9 @@ module Reporter
 
       # - - - - - - - - - -
       def atts_content
-        @prd['atts']&.map do |att|
+        Array(@prd['atts']).filter_map do |att|
           att_content(att)
-        end.compact
+        end
       end
 
       def att_content(att)

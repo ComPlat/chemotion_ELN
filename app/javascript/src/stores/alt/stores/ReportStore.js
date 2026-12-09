@@ -236,7 +236,7 @@ class ReportStore {
   getProcessings(archives) {
     let ids = [];
     archives.forEach((a) => {
-      if (!a.downloadable) {
+      if (!a.downloadable && !a.generation_error) {
         ids = [...ids, a.id];
       }
     });
@@ -362,31 +362,10 @@ class ReportStore {
     this.setState({ activeKey: key });
   }
 
-  handleDownloadReport({ id, template }) {
-    let ext = 'docx';
-    switch (template) {
-      case 'rxn_list_xlsx':
-        ext = 'xlsx';
-        break;
-      case 'rxn_list_csv':
-        ext = 'csv';
-        break;
-      case 'rxn_list_html':
-        ext = 'html';
-        break;
-      case 'standard':
-      case 'spectrum':
-      case 'supporting_information':
-      case 'supporting_information_std_rxn':
-      default:
-        ext = 'docx';
-        break;
-    }
-
-    const target = `id=${JSON.stringify(id)}&ext=${ext}`;
+  handleDownloadReport({ id }) {
     this.markReaded(id);
     Utils.downloadFile({
-      contents: `/api/v1/download_report/file?${target}`,
+      contents: `/api/v1/download_report/file?id=${id}`,
     });
   }
 

@@ -16,7 +16,7 @@ module Reporter
           collections: collection_label,
           structure: structure,
           analyses: analyses,
-          not_last: id != last_id,
+          not_last: @not_last,
           is_sample: true,
           literatures: literatures,
         }

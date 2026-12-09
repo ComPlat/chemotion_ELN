@@ -42,6 +42,8 @@ class Report < ApplicationRecord
   serialize :mol_serials, type: Array
   serialize :prd_atts, type: Array
 
+  MAX_DOCX_ITEMS = 500
+
   # report type => [worker class, extra worker arguments]; other types use Reporter::Worker
   REPORT_WORKERS = {
     'spectrum' => [Reporter::WorkerSpectrum, {}],

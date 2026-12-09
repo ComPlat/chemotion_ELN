@@ -4,6 +4,7 @@ module Reporter
       attr_reader :objs, :contents
       def initialize(args)
         @objs = args[:objs]
+        @index_offset = args.fetch(:index_offset, 0)
         @spl_settings = args[:spl_settings]
         @rxn_settings = args[:rxn_settings]
         @si_rxn_settings = args[:si_rxn_settings]
@@ -30,12 +31,12 @@ module Reporter
         type_name = obj.type.capitalize
         "Reporter::Docx::Detail#{type_name}".constantize.new(
           "#{type_name.downcase}": obj,
-          index: index,
+          index: @index_offset + index,
           spl_settings: @spl_settings,
           rxn_settings: @rxn_settings,
           si_rxn_settings: @si_rxn_settings,
           configs: @configs,
-          last_id: last_id,
+          not_last: index < objs.size - 1,
           img_format: @img_format,
           font_family: @font_family,
           template: @template,
@@ -44,9 +45,6 @@ module Reporter
         ).content
       end
 
-      def last_id
-        id ||= objs.last[:id]
-      end
     end
   end
 end

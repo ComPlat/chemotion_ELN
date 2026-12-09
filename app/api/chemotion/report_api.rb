@@ -211,7 +211,7 @@ module Chemotion
 
       desc 'return all reports of the user'
       get :all do
-        reports = current_user.reports.order(updated_at: :desc)
+        reports = current_user.reports.preload(:attachments).order(updated_at: :desc)
         present reports, with: Entities::ReportEntity, root: :archives, current_user: current_user
       end
 
@@ -220,7 +220,8 @@ module Chemotion
         requires :ids, type: [Integer]
       end
       post :downloadable do
-        reports = current_user.reports.where(id: params[:ids]).where.not(generated_at: nil)
+        reports = current_user.reports.preload(:attachments).where(id: params[:ids])
+        reports = reports.where.not(generated_at: nil).or(reports.where.not(generation_error: nil))
 
         present reports, with: Entities::ReportEntity, root: :archives, current_user: current_user
       end
@@ -255,6 +256,10 @@ module Chemotion
       optional :fileDescription
     end
     post :reports do
+      template_attributes = report_template_attributes(params[:templateId], params[:templateType])
+      if !template_attributes[:template].to_s.start_with?('rxn_list_') && params[:objTags].size > Report::MAX_DOCX_ITEMS
+        error!("Select at most #{Report::MAX_DOCX_ITEMS} items for a DOCX report.", 422)
+      end
       authorize_report_objects!(params[:objTags])
 
       spl_settings = hashize(params[:splSettings])
@@ -274,7 +279,7 @@ module Chemotion
         objects: params[:objTags],
         img_format: params[:imgFormat],
         author_id: current_user.id,
-      }.merge(report_template_attributes(params[:templateId], params[:templateType]))
+      }.merge(template_attributes)
 
       report = Report.create(attributes)
       current_user.reports << report
@@ -292,11 +297,10 @@ module Chemotion
 
       params do
         requires :id, type: Integer
-        requires :ext, type: String
+        optional :ext, type: String
       end
 
       get :file do
-        params[:ext]
         report = current_user.reports.find(params[:id])
 
         if report

@@ -54,6 +54,12 @@ describe 'Reporter::Docx::Document' do
   end
 
   describe '.reactions' do
+    it 'continues section numbering but evaluates the page break within the current part' do
+      contents = Reporter::Docx::Document.new(objs: [serialized_objects.first] * 2, index_offset: 2).convert
+      expect(contents.map { |obj| obj[:gp_title_html].html_content }).to match([/3\.3 /, /3\.4 /])
+      expect(contents.pluck(:not_last)).to eq([true, false])
+    end
+
     it 'has correct reaction titles' do
       expect(instance.convert[0][:title]).to eq('title 1')
       expect(instance.convert[1][:title]).to eq('title 2')
