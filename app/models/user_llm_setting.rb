@@ -50,9 +50,7 @@ class UserLlmSetting < ApplicationRecord
 
   private
 
-  # A preference may only point at one of this user's own providers. Without this
-  # check, a crafted default_llm_provider_id would make every task run on another
-  # user's endpoint — and spend their API key.
+  # A preference may only point at one of this user's own providers.
   def default_llm_provider_belongs_to_user
     return if default_llm_provider_id.nil?
     return if default_llm_provider&.scope == 'user' && default_llm_provider.user_id == user_id

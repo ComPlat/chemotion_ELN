@@ -5,10 +5,8 @@ require 'socket'
 
 # Whether a user-supplied LLM endpoint may be reached on the server's behalf.
 #
-# base_url arrives from a form and the ELN connects to it, so without this a user
-# could aim it at loopback, the cloud metadata service, or anything else inside
-# the deployment's network. Institution providers are exempt: an admin who
-# configures one is trusted with that network.
+# Personal endpoints must be public hosts, not addresses inside the deployment's
+# network. Institution providers are exempt: the admin configures those.
 class LlmEndpointPolicy
   ALLOWED_SCHEMES = %w[http https].freeze
 
