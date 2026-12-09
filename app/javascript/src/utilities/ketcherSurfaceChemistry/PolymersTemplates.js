@@ -2,7 +2,7 @@
 /* eslint-disable no-plusplus */
 /* eslint-disable radix */
 import { addingPolymersToKetcher } from 'src/utilities/ketcherSurfaceChemistry/AtomsAndMolManipulation';
-import { findTemplateByPayload } from 'src/utilities/ketcherSurfaceChemistry/Ketcher2SurfaceChemistryUtils';
+import { findTemplateByPayload } from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 import { ALIAS_PATTERNS, KET_TAGS } from 'src/utilities/ketcherSurfaceChemistry/constants';
 import { imageNodeCounter } from 'src/components/structureEditor/KetcherEditor';
 import { imagesList } from 'src/utilities/ketcherSurfaceChemistry/stateManager';
