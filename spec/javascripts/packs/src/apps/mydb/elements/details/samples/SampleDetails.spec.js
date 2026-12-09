@@ -150,11 +150,25 @@ describe('SampleDetails chemical identifiers', () => {
     expect(identifierInput().find('Button').text()).toBe('MOF Key');
   });
 
-  it('does not duplicate the MOF Key beside the structure', () => {
+  it('shows the stored MOF Key beside the structure only for MOFs with a key', () => {
     sinon.stub(instance, 'svgOrLoading').returns(null);
+    const mofKey = sample.sample_details.mof.mofkey;
     const wrapper = shallow(instance.sampleInfo(sample));
-    expect(wrapper.text()).not.toContain(sample.sample_details.mof.mofkey);
-    expect(sample.sample_details.mof.mofkey).toBe('Cu.TEST.MOFkey-v1.pcu.NO_REF');
+    expect(wrapper.find('Col').first().text()).toContain('MOF Key');
+    expect(wrapper.find('Col').first().text()).toContain(mofKey);
+    expect(sample.sample_details.mof.mofkey).toBe(mofKey);
+    wrapper.unmount();
+
+    sample.sample_type = 'Micromolecule';
+    const ordinary = shallow(instance.sampleInfo(sample));
+    expect(ordinary.text()).not.toContain(mofKey);
+    ordinary.unmount();
+
+    sample.sample_type = 'MOF';
+    sample.sample_details = null;
+    const empty = shallow(instance.sampleInfo(sample));
+    expect(empty.text()).not.toContain('MOF Key');
+    empty.unmount();
   });
 });
 

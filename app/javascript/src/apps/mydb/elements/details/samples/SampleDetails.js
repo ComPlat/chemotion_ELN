@@ -1283,6 +1283,7 @@ export default class SampleDetails extends React.Component {
   sampleInfo(sample) {
     const hideMoleculeMeta = !sample.hasMoleculeStructure();
     const showCas = sample.isMof() || (!sample.isNew && !hideMoleculeMeta);
+    const mofKey = sample.isMof() ? sample.sample_details?.mof?.mofkey : null;
     let pubchemLcss = (sample.pubchem_tag && sample.pubchem_tag.pubchem_lcss
       && sample.pubchem_tag.pubchem_lcss.Record) || null;
     if (pubchemLcss && pubchemLcss.Reference) {
@@ -1309,6 +1310,12 @@ export default class SampleDetails extends React.Component {
                 <h5>{this.sampleAverageMW(sample)}</h5>
                 <h5>{this.sampleExactMW(sample)}</h5>
               </>
+            )}
+            {mofKey && (
+              <div className="mb-3 text-black">
+                <div className="fw-semibold">MOF Key</div>
+                <div className="text-break user-select-all">{mofKey}</div>
+              </div>
             )}
             {showCas && <h6>{this.moleculeCas()}</h6>}
             {lcssSign}
