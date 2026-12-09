@@ -40,9 +40,8 @@ class GraphqlController < ApplicationController
 
     @current_user ||= begin
       decoded_token = JsonWebToken.decode(current_token, purpose: :login)
-      user_id = decoded_token[:user_id]
-
-      User.find_by!(id: user_id)
+      user = User.find_by!(id: decoded_token[:user_id])
+      user if user.token_access_allowed?
     end
   end
 

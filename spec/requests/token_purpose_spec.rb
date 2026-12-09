@@ -63,6 +63,14 @@ RSpec.describe 'JSON web token purposes' do
       expect(response).to have_http_status(:unauthorized)
     end
 
+    it 'rejects an editor token of a deactivated account' do
+      user.update_columns(account_active: false) # rubocop:disable Rails/SkipsModelValidations
+
+      get '/api/v1/public/download', params: { token: token_for(:editor, payload) }
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
     it 'rejects an editor token of a user who cannot read the attachment' do
       other = create(:person)
 

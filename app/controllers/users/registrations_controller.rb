@@ -33,6 +33,8 @@ module Users
     protected
 
     def check_otp
+      # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+      resource.discard_undecryptable_otp_secret!
       return unless resource.otp_required_for_login &&
                     !resource.validate_and_consume_otp!(params[:user][:otp_attempt])
 

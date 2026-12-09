@@ -266,24 +266,45 @@ RSpec.describe User do
       user.instance_variable_set(:@otp_secret, nil)
     end
 
-    it 'discards the secret and returns false instead of raising when undecryptable' do
+    it 'returns false instead of raising when undecryptable' do
       corrupt_otp_secret!(user)
 
       result = nil
       expect { result = user.validate_and_consume_otp!('123456') }.not_to raise_error
       expect(result).to be false
-      expect(user.reload.encrypted_otp_secret).to be_nil
     end
 
-    it 'disables otp_required_for_login so the user is not locked in an unwinnable OTP loop' do
-      # with no secret left to validate against, leaving 2FA required would strand the user:
-      # every self-service 2FA endpoint requires an authenticated current_user, which login
-      # can no longer grant.
+    it 'keeps the secret and 2FA, as the password has not been checked yet' do
       corrupt_otp_secret!(user)
 
       user.validate_and_consume_otp!('123456')
 
-      expect(user.reload.otp_required_for_login).to be false
+      expect(user.reload.encrypted_otp_secret).to be_present
+      expect(user.otp_required_for_login).to be true
+    end
+  end
+
+  describe '#discard_undecryptable_otp_secret!' do
+    let(:user) { create(:user) }
+
+    before do
+      user.generate_qr_code
+      user.update!(otp_required_for_login: true)
+    end
+
+    it 'discards an undecryptable secret and switches 2FA off, so the user can re-enroll' do
+      user.update_columns(encrypted_otp_secret: user.encrypted_otp_secret.reverse) # rubocop:disable Rails/SkipsModelValidations
+      user.instance_variable_set(:@otp_secret, nil)
+
+      user.discard_undecryptable_otp_secret!
+
+      expect(user.reload.encrypted_otp_secret).to be_nil
+      expect(user.otp_required_for_login).to be false
+    end
+
+    it 'keeps a readable secret' do
+      expect { user.discard_undecryptable_otp_secret! }.not_to(change { user.reload.encrypted_otp_secret })
+      expect(user.otp_required_for_login).to be true
     end
   end
 

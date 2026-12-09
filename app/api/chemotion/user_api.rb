@@ -137,6 +137,8 @@ module Chemotion
           optional :name, type: String, desc: 'Name of the item'
         end
         post do
+          # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+          current_user.discard_undecryptable_otp_secret!
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({
@@ -169,6 +171,8 @@ module Chemotion
         end
 
         post do
+          # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+          current_user.discard_undecryptable_otp_secret!
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({

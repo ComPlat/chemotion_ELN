@@ -32,17 +32,24 @@ class API < Grape::API
       detect_current_user_from_session || detect_current_user_from_api_token || detect_current_user_from_jwt
     end
 
+    # @return [User] the user of the session, when the account can be used
+    # @return [nil] without a session, or for an account that cannot sign in, whose
+    #   session is then signed out
     def detect_current_user_from_session
-      ::WardenAuthentication.new(env).current_user
+      user = ::WardenAuthentication.new(env).current_user
+      return user if user.nil? || user.active_for_authentication?
+
+      env['warden'].logout(:user)
+      %w[radar_collection_id radar_oauth2_state radar_access_token].each { |key| env['rack.session']&.delete(key) }
+      nil
     end
 
     def detect_current_user_from_jwt
       return unless token_in_header?
 
       decoded_token = JsonWebToken.decode(current_token, purpose: :login)
-      user_id = decoded_token[:user_id]
-
-      User.find(user_id)
+      user = User.find_by(id: decoded_token[:user_id])
+      user if user&.token_access_allowed?
     rescue StandardError
       nil
     end
@@ -53,7 +60,7 @@ class API < Grape::API
       token = ApiToken.authenticate(current_token)
       return nil unless token
 
-      token.user
+      token.user if token.user&.token_access_allowed?
     rescue StandardError
       nil
     end

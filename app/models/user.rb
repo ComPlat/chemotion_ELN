@@ -67,7 +67,9 @@ class User < ApplicationRecord
   acts_as_paranoid
   # Include default devise modules. Others available are: :timeoutable
 
-  devise :database_authenticatable, :registerable, :confirmable,
+  # :two_factor_authenticatable includes :database_authenticatable and is the only
+  # password sign in strategy.
+  devise :registerable, :confirmable,
          :recoverable, :rememberable, :trackable, :validatable,
          :lockable, :omniauthable,
          :two_factor_authenticatable,
@@ -211,12 +213,13 @@ class User < ApplicationRecord
   # discard_undecryptable_otp_secret!). Left unrescued, this crashes login,
   # the self-service email/password change form, and the 2FA verify/disable
   # requests with a 500 for any user whose stored secret predates an
-  # OTP_SECRET_KEY rotation. Treat it as a failed OTP and let the user
-  # re-enroll instead.
+  # OTP_SECRET_KEY rotation. Treat it as a failed OTP. The secret is not
+  # discarded here: the sign in strategy checks the code before the password,
+  # so a wrong password must not switch 2FA off. Users::SessionsController
+  # discards it once the password is verified, and the user re-enrolls.
   def validate_and_consume_otp!(code, options = {})
     super
   rescue OpenSSL::Cipher::CipherError
-    discard_undecryptable_otp_secret!
     false
   end
   def self.find_first_by_auth_conditions(warden_conditions)
@@ -230,6 +233,16 @@ class User < ApplicationRecord
 
   def active_for_authentication?
     super && account_active
+  end
+
+  # Whether a login token or an API token of this user may still be used: the account is
+  # active and confirmed, or within the confirmation period. A lock after failed sign in
+  # attempts stops password sign in and new tokens only; tokens issued before it keep
+  # working. A browser session follows active_for_authentication?, as in Devise.
+  #
+  # @return [Boolean]
+  def token_access_allowed?
+    account_active && (confirmed? || confirmation_period_valid?)
   end
 
   def name_abbr_config
@@ -575,6 +588,7 @@ class User < ApplicationRecord
     # rubocop:enable Rails/SkipsModelValidations
     instance_variable_set(:@otp_secret, nil)
   end
+  public :discard_undecryptable_otp_secret!
 end
 
 class Person < User

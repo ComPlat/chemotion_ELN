@@ -11,11 +11,11 @@ module Chemotion
 
     helpers do
       # An editor key is valid for a whole editing session: check on each use that the
-      # user can still read the attachment.
+      # account can still be used and the user can still read the attachment.
       #
       # @return [Boolean]
       def editor_access?(attachment, user)
-        read_access?(attachment, user)
+        user.token_access_allowed? && read_access?(attachment, user)
       end
 
       def send_notification(attachment, user, status, has_error = false)

@@ -139,6 +139,21 @@ describe Chemotion::UserAPI do
     end
   end
 
+  describe 'POST /api/v1/users/auth_token' do
+    context 'when the two-factor secret can no longer be decrypted' do
+      before do
+        user.update!(otp_secret: User.generate_otp_secret, otp_required_for_login: true)
+        allow(user).to receive(:otp_secret).and_raise(OpenSSL::Cipher::CipherError)
+        post '/api/v1/users/auth_token', params: { otp_attempt: '123456' }
+      end
+
+      it 'drops the secret and asks to set up two-factor sign in again' do
+        expect(response).to have_http_status(:unauthorized)
+        expect(user.reload.otp_required_for_login).to be false
+      end
+    end
+  end
+
   describe 'GET /api/v1/users/scifinder' do
     context 'when no credential exists for the current user' do
       before { get '/api/v1/users/scifinder' }
