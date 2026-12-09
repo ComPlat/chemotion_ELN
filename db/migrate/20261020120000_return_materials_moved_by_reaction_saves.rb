@@ -84,7 +84,11 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     @entered = {}
     outcomes = Hash.new { |hash, key| hash[key] = [] }
     notes = Hash.new { |hash, key| hash[key] = [] }
-    moved_links.each do |link|
+    links = moved_links
+    # moved links not repaired yet: their material counts where it belongs (see #pending_readded?)
+    @pending = links.to_set { |link| link['id'].to_i }
+    links.each do |link|
+      @pending.delete(link['id'].to_i)
       link_notes = Hash.new { |hash, key| hash[key] = [] }
       @link_entered = {}
       outcome = ActiveRecord::Base.transaction(requires_new: true) { repair(link, link_notes) }
@@ -549,7 +553,27 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     candidates.any? do |row|
       entered = entered_ms(row)
       entered.present? && entered > since_ts
-    end
+    end || pending_readded?(reaction_id, type, link, since_ts)
+  end
+
+  # Whether a moved link not repaired yet was created in the reaction after +since_ts+ (ms), with a
+  # material of the link's molecule in that role and a live sample it keeps: its repair returns it there.
+  # This makes the check independent of the repair order: a material re-added after the link left blocks
+  # it even while a later save holds that material elsewhere.
+  def pending_readded?(reaction_id, type, link, since_ts)
+    ids = @pending.to_a - [link['id'].to_i]
+    return false if ids.empty?
+
+    select_value(<<~SQL.squish).present?
+      SELECT 1 FROM reactions_samples rs JOIN samples s ON s.id = rs.sample_id AND s.deleted_at IS NULL
+      WHERE rs.id IN (#{ids.map { |id| connection.quote(id) }.join(', ')})
+        AND (rs.log_data #>> '{h,0,c,reaction_id}')::integer = #{connection.quote(reaction_id)}
+        AND coalesce(rs.log_data #>> '{h,0,c,type}', rs.type) = #{connection.quote(type)}
+        AND s.molecule_id = #{connection.quote(link['molecule_id'])}
+        AND rs.created_at > to_timestamp(#{connection.quote(since_ts)} / 1000.0)
+        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(rs.log_data -> 'h') WITH ORDINALITY AS v(value, n)
+                        WHERE v.n > 1 AND v.value -> 'c' ? 'sample_id')
+    SQL
   end
 
   # When the material of a live link entered its reaction (ms), nil when unknown.

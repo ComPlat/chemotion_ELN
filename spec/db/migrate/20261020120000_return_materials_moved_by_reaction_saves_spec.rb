@@ -532,6 +532,27 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when a copy of the copy took the link after a second copy took the material the original got again' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      readded = readd(original, at: moved_at + 1.hour)
+      move(readded, to: second_copy, at: moved_at + 2.hours)
+      # the link's last move is now newer than the re-added material's, so it is repaired first
+      move(link, to: third, at: moved_at + 3.hours)
+      migration.up
+    end
+
+    it 'returns only the material the original got again', :aggregate_failures do
+      expect(link.reload.reaction_id).to eq(third.id)
+      expect(links_of(original).count).to eq(1)
+      expect(links_of(original).first.id).not_to eq(link.id)
+    end
+  end
+
   context 'when a copy of the copy took it on' do
     let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
     let!(:link) { link_to(original, solvent, position: 2) }
