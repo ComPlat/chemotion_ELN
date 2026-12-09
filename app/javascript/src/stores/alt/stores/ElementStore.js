@@ -481,13 +481,16 @@ class ElementStore {
               return new Component(sampleData);
             });
             await result.initialComponents(sampleComponents);
-            // Trigger store update after async component hydration so details UI
-            // (e.g. composition table) renders immediately on first open.
-            this.changeCurrentElement(result);
+            // Guard: only update if the user has not navigated away while the fetch was pending
+            if (this.state?.currentElement?.id === result.id) {
+              this.changeCurrentElement(result);
+            }
           })
           .catch((errorMessage) => {
             console.log(errorMessage);
-            this.changeCurrentElement(result);
+            if (this.state?.currentElement?.id === result.id) {
+              this.changeCurrentElement(result);
+            }
           });
       } else {
         this.changeCurrentElement(result);
@@ -583,7 +586,8 @@ class ElementStore {
         .then((savedComponents) => {
           const refreshed = Component.refreshFromApi(savedComponents, components);
           element.initialComponents(refreshed);
-          if (!closeView) {
+          // Guard: only update if the user has not navigated away while the save was pending
+          if (!closeView && this.state?.currentElement?.id === element.id) {
             this.changeCurrentElement(element);
           }
         })

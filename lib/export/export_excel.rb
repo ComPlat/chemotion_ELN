@@ -463,8 +463,8 @@ module Export
           row[:weight_ratio_exp],
           row[:molar_mass],
           row[:weight_ratio_calc_processed],
-          row[:molar_ratio_calc_mm],
           row[:weight_ratio_calc_mm_col9],
+          row[:molar_ratio_calc_mm],
           row[:molar_ratio_exp_percent],
           row[:molar_ratio_calc_percent],
         ]
@@ -475,11 +475,11 @@ module Export
         'Total',
         nil,
         nil,
+        nil,
+        result[:total_molar_exp],
         result[:total_molar_calc],
         nil,
         nil,
-        nil,
-        result[:total_molar_exp],
       ]
       sheet.add_row(sample_values + totals_values, style: bold_style)
     end
