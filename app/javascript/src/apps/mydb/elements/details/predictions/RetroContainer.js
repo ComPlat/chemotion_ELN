@@ -16,7 +16,7 @@ import Reaction from 'src/models/Reaction';
 import RetroActions from 'src/stores/alt/actions/RetroActions';
 import RetroStore from 'src/stores/alt/stores/RetroStore';
 
-const FIT_VIEW_OPTIONS = { padding: 0.15 };
+const FIT_VIEW_OPTIONS = { padding: 0.15, minZoom: 0.7 };
 
 class RetroContainer extends Component {
   // The MobX root store, used to reload the sidebar collection tree.
@@ -41,11 +41,14 @@ class RetroContainer extends Component {
     // One stable value, so the boxes do not re-render on every container render.
     this.treeActions = {
       onExpand: (node) => this.expandNode(node),
-      onToggleFold: (id) => RetroActions.toggleFold(id),
+      onToggleFold: (id) => {
+        this.foldAnchor = this.state.nodes.find((node) => node.id === id);
+        RetroActions.toggleFold(id);
+      },
     };
     this.nodeCache = new PredictionNodeCache();
     this.flow = null;
-    this.fitTimer = null;
+    this.foldAnchor = null;
   }
 
   componentDidMount() {
@@ -54,20 +57,17 @@ class RetroContainer extends Component {
   }
 
   componentDidUpdate(prevProps, prevState) {
-    // Folding re-lays the tree while the canvas stays mounted; refit it once
-    // the boxes have been measured. Drops and expansions remount the canvas,
-    // which fits by itself.
-    const canvasStayedMounted = !prevState.loading && !this.state.loading;
-    if (prevState.nodes !== this.state.nodes && canvasStayedMounted && this.flow) {
-      clearTimeout(this.fitTimer);
-      this.fitTimer = setTimeout(() => {
-        this.flow?.fitView({ ...FIT_VIEW_OPTIONS, duration: 300 });
-      }, 50);
-    }
+    if (!this.foldAnchor || prevState.nodes === this.state.nodes) return;
+    const before = this.foldAnchor.position;
+    const after = this.state.nodes.find((node) => node.id === this.foldAnchor.id)?.position;
+    this.foldAnchor = null;
+    if (!after || !this.flow) return;
+    // Keep the clicked box where it was on screen while the tree re-lays out around it.
+    const { x, y, zoom } = this.flow.getViewport();
+    this.flow.setViewport({ x: x - (after.x - before.x) * zoom, y: y - (after.y - before.y) * zoom, zoom });
   }
 
   componentWillUnmount() {
-    clearTimeout(this.fitTimer);
     if (this.storeListener) {
       this.storeListener(); // Unsubscribe the listener
     }
@@ -254,10 +254,10 @@ class RetroContainer extends Component {
                     nodeTypes={retroNodeTypes}
                     nodeOrigin={[0, 0.5]}
                     onNodesChange={this.nodeCache.onNodesChange}
+                    onInit={(instance) => { this.flow = instance; }}
                     nodesDraggable={false}
                     nodesConnectable={false}
                     zoomOnDoubleClick={false}
-                    onInit={(instance) => { this.flow = instance; }}
                     onNodeClick={this.handleNodeSelect}
                     onNodeDoubleClick={this.handleNodeDoubleClick}
                     onPaneClick={() => this.setState({ selectedId: null })}
