@@ -12,8 +12,6 @@ import {
   REACTION_VARIATIONS_TAB_KEY,
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsUtils';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
-import { analysisAccordionIndex }
-  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
 function getReactionAnalyses(reaction) {
@@ -137,6 +135,7 @@ const AnalysesCellEditor = ({
   const {
     reactionShortLabel,
     allReactionAnalyses,
+    analysisTabIndex,
     requestAutofillConfirmation,
     findAutofillVariationSampleFromAnalysis
   } = context;
@@ -158,7 +157,7 @@ const AnalysesCellEditor = ({
   const navigateToAnalysis = (analysisID) => {
     UIActions.selectActiveAnalysis({
       type: 'reaction',
-      analysisIndex: analysisAccordionIndex(allReactionAnalyses, analysisID)
+      analysisIndex: analysisTabIndex(analysisID)
     });
     UIActions.selectActiveAnalysisTab(4.1);
     UIActions.selectTab({ type: 'reaction', tabKey: 'analyses' });
@@ -295,6 +294,7 @@ AnalysesCellEditor.propTypes = {
       is_deleted: PropTypes.bool,
       name: PropTypes.string,
     })).isRequired,
+    analysisTabIndex: PropTypes.func.isRequired,
     requestAutofillConfirmation: PropTypes.func.isRequired,
     findAutofillVariationSampleFromAnalysis: PropTypes.func.isRequired
   }).isRequired,

@@ -161,6 +161,15 @@ describe('mergeFetchedStatisticalAnalyses', () => {
     expect(own.children[0].children).toEqual([analysis(2), local]);
   });
 
+  it('does not add again a result renamed locally but not saved yet', () => {
+    const renamed = { ...analysis(1), name: 'Run 1' };
+    const own = { children: [analysesNode('n1', [renamed])] };
+    const fetched = { children: [analysesNode('n1', [analysis(1), analysis(2)])] };
+
+    expect(mergeFetchedStatisticalAnalyses(own, fetched)).toEqual([analysis(2)]);
+    expect(own.children[0].children.map((child) => child.id)).toEqual([1, 2]);
+  });
+
   it('leaves the container alone when nothing is new', () => {
     const own = { children: [analysesNode('n1', [analysis(1)])] };
 

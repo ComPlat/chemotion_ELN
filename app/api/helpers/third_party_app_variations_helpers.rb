@@ -57,7 +57,8 @@ module ThirdPartyAppVariationsHelpers
 
   # @return [Hash] the selected variations with the identity envelope, for the third-party app
   def download_variations_to_third_party_app
-    update_cache(:download)
+    check_counter!(:download)
+    take_counter!(:download, @reaction)
     @variation_uuids = Array(cached_token[:variation_uuids])
     @column_order = Array(cached_token[:column_order])
 
@@ -79,11 +80,11 @@ module ThirdPartyAppVariationsHelpers
   #
   # @return [Hash] the new analysis id and the request id
   def upload_variations_result_from_third_party_app
-    check_upload_slot!
+    check_counter!(:upload)
     verify_variations_result_envelope!
     return error!('No write access to reaction', 403) unless ElementPolicy.new(@user, @reaction).update?
 
-    ensure_reaction_container!
+    with_row_lock(@reaction) { ensure_reaction_container! }
     result = with_upload_slot(@reaction) { store_variations_result_files(params[:file]) }
     notify_variations_result_uploaded(result.excel) if result.excel
     {
@@ -105,8 +106,10 @@ module ThirdPartyAppVariationsHelpers
 
   # A reaction created through the API always carries a container with an analyses child,
   # but legacy or imported ones may lack either; build what is missing so the upload
-  # can't 500 on them.
+  # can't 500 on them. Run under the reaction's row lock, so overlapping uploads can't
+  # each build an analyses node.
   def ensure_reaction_container!
+    @reaction.reload
     @reaction.update!(container: Container.create_root_container) unless @reaction.container
     @reaction.container.children.find_or_create_by!(container_type: 'analyses')
   end

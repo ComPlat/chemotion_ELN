@@ -33,7 +33,7 @@ import {
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsComponents';
 import ReactionVariationsSummary
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummary';
-import { mergeFetchedStatisticalAnalyses }
+import { analysisAccordionIndex, mergeFetchedStatisticalAnalyses }
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 import columnDefinitionsReducer
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsReducers';
@@ -916,6 +916,8 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     concentrationContext,
     reactionShortLabel,
     allReactionAnalyses,
+    // allReactionAnalyses leaves out unsaved analyses, which the Analyses tab does count.
+    analysisTabIndex: (analysisID) => analysisAccordionIndex(reaction.analysisContainers(), analysisID),
     copyRow,
     removeRow,
     setColumnDefinitions,

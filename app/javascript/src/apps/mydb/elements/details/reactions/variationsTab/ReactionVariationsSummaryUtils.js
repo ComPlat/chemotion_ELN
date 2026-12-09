@@ -55,7 +55,14 @@ const isAnalysesNode = (child) => child.container_type === 'analyses';
 // the server's node, which the upload created, so the next save does not add a second one;
 // analyses added locally in the meantime move along with it.
 export function mergeFetchedStatisticalAnalyses(container, fetchedContainer) {
-  const added = findNewStatisticalAnalyses(container, fetchedContainer);
+  // Checked against every local analysis, not only those still named "Statistical Analysis":
+  // a result renamed but not yet saved is still in the reaction.
+  const localIds = new Set((container?.children ?? [])
+    .filter(isAnalysesNode)
+    .flatMap((analysesNode) => analysesNode.children ?? [])
+    .map((analysis) => analysis.id));
+  const added = findNewStatisticalAnalyses(container, fetchedContainer)
+    .filter((analysis) => !localIds.has(analysis.id));
   const fetchedAnalyses = (fetchedContainer?.children ?? []).find(isAnalysesNode);
   if (!container || added.length === 0 || !fetchedAnalyses) {
     return [];

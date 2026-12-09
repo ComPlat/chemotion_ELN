@@ -866,26 +866,56 @@ describe Chemotion::ThirdPartyAppAPI do
         end
       end
 
-      context 'when a second upload arrives while the first is being stored' do
+      context 'when a second upload overtakes the first after its token check' do
         let(:upload_counter) { ThirdPartyAppVariationsHelpers::VARIATIONS_UPLOADS }
-        let(:counter_during_store) { [] }
+        let(:second_upload_status) { [] }
+        # The first request has passed check_counter! when it asks the policy (its parse step
+        # asked once already); the second request then runs to completion through its own Rack
+        # request, so the first must find the slot gone when it takes it under the lock.
         let(:before_upload) do
           lambda do
-            store_class = Usecases::Reactions::Variations::StoreStatisticsResult
-            allow(store_class).to receive(:new).and_wrap_original do |new, *args|
-              new.call(*args).tap do |store|
-                allow(store).to receive(:call).and_wrap_original do |call|
-                  counter_during_store << cache.read(cache_key)[:upload]
-                  call.call
+            policy_calls = 0
+            allow(ElementPolicy).to receive(:new).and_wrap_original do |new, *args|
+              new.call(*args).tap do |policy|
+                allow(policy).to receive(:update?).and_wrap_original do |update|
+                  policy_calls += 1
+                  second_upload_status << post_concurrently if policy_calls == 2
+                  update.call
                 end
               end
             end
           end
         end
 
-        it 'has already taken the slot, so the second one is refused' do
+        def post_concurrently
+          file = Rack::Multipart::UploadedFile.new(result_zip.path, 'application/zip')
+          env = Rack::MockRequest.env_for(
+            "/api/v1/public/third_party_app_variations/#{token}", method: 'POST', params: { file: file }
+          )
+          Rails.application.call(env).first
+        end
+
+        it 'stores the second one' do
+          expect(second_upload_status).to eq [201]
+        end
+
+        it 'refuses the first one' do
+          expect(response).to have_http_status(:forbidden)
+        end
+
+        it 'keeps a single Statistical Analysis' do
+          expect(statistical_analyses.count).to eq 1
+        end
+      end
+
+      context 'when the loaded reaction counts as changed' do
+        let(:before_upload) do
+          -> { allow_any_instance_of(Reaction).to receive(:has_changes_to_save?).and_return(true) } # rubocop:disable RSpec/AnyInstance
+        end
+
+        it 'still takes the row lock and stores the result' do
           expect(response).to have_http_status(:created)
-          expect(counter_during_store).to eq [-1]
+          expect(statistical_analyses.count).to eq 1
         end
       end
 
