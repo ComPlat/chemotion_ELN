@@ -1,3 +1,5 @@
+require_dependency 'svg/processor'
+
 module Chemotion
   # rubocop:disable Metrics/ClassLength
   class MoleculeAPI < Grape::API

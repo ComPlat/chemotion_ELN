@@ -182,7 +182,7 @@ const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, d
       )}
 
       {(submitting || hasCif) && (
-        <div className="mb-4" role="group" aria-label="CIF file">
+        <div role="group" aria-label="CIF file">
           {submitting && (
             <div role="status" aria-live="polite">
               <div className="d-flex align-items-center gap-2">

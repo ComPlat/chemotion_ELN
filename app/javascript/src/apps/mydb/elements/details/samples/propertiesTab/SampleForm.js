@@ -4,7 +4,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {
-  Button, Form, InputGroup,
+  Accordion, Button, Form, InputGroup,
   OverlayTrigger, Tooltip, Popover, Row, Col,
   ButtonGroup
 } from 'react-bootstrap';
@@ -361,8 +361,8 @@ export default class SampleForm extends React.Component {
             <Col md={3}>{this.textInput(sample, 'location', 'Location')}</Col>
           </Row>
           <Row className="align-items-end mb-4">
-            <Col md={6}>{this.textInput(sample, 'xref_color', 'Color')}</Col>
-            <Col md={6}>
+            <Col md={3}>{this.textInput(sample, 'xref_color', 'Color')}</Col>
+            <Col md={3}>
               {this.numInputWithoutTable(sample, 'purity', 'n', ['n'], 5, 'Purity', '', !sample.can_update)}
             </Col>
           </Row>
@@ -1699,18 +1699,24 @@ export default class SampleForm extends React.Component {
         {isMof && (
           <Row className="mb-4">
             <Col>
-              <h5>MOF structure (CIF)</h5>
-              <MofGenerator
-                key={sample.id}
-                onResult={this.handleMofResult}
-                onDetailsChange={(patch) => this.handleMofDetailsChanged({
-                  ...(sample.sample_details?.mof || {}), ...patch,
-                })}
-                initialResult={sample.sample_details?.mof}
-                initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
-                disabled={!sample.can_update}
-                storedCif={this.mofCifDownload(sample)}
-              />
+              <Accordion defaultActiveKey="mof-cif" className="mb-4">
+                <Accordion.Item eventKey="mof-cif">
+                  <Accordion.Header>MOF structure (CIF)</Accordion.Header>
+                  <Accordion.Body>
+                    <MofGenerator
+                      key={sample.id}
+                      onResult={this.handleMofResult}
+                      onDetailsChange={(patch) => this.handleMofDetailsChanged({
+                        ...(sample.sample_details?.mof || {}), ...patch,
+                      })}
+                      initialResult={sample.sample_details?.mof}
+                      initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
+                      disabled={!sample.can_update}
+                      storedCif={this.mofCifDownload(sample)}
+                    />
+                  </Accordion.Body>
+                </Accordion.Item>
+              </Accordion>
               <MofDetails
                 mof={sample.sample_details?.mof}
                 onChange={this.handleMofDetailsChanged}

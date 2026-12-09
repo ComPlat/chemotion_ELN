@@ -996,9 +996,7 @@ export default class SampleDetails extends React.Component {
             {sample.decoupled && <span className="text-danger ms-1">[decoupled]</span>}
           </Accordion.Header>
           <Accordion.Body>
-            {this.moleculeInchi(sample)}
-            {this.moleculeCanoSmiles(sample)}
-            {this.moleculeMolfile()}
+            {this.chemicalIdentifierInput(sample)}
           </Accordion.Body>
         </Accordion.Item>
       </Accordion>
