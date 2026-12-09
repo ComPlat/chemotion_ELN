@@ -463,6 +463,75 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when an older link entered the original reaction after the move and moved on to another copy' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:other) { create(:reaction, name: 'Other', creator: user, collections: [collection]) }
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:taken) { old_sample(name: 'taken', molecule: solvent.molecule) }
+    let!(:taken_link) do
+      sample = taken
+      travel_to(moved_at - 1.day - 1.hour) do
+        ReactionsPurificationSolventSample.create!(reaction: other, sample: sample, position: 0)
+      end
+    end
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      move(taken_link, to: original, at: moved_at + 1.hour)
+      move(taken_link, to: second_copy, at: moved_at + 2.hours)
+      migration.up
+    end
+
+    it 'gives the original that material once', :aggregate_failures do
+      expect(taken_link.reload.reaction_id).to eq(other.id)
+      expect(links_of(original).count).to eq(1)
+      expect(links_of(second_copy).count).to eq(1)
+    end
+  end
+
+  context 'when another link of that molecule was moved away and returned after the move' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:detour) { create(:reaction, name: 'Detour', creator: user, collections: [collection]) }
+    let(:own) { old_sample(name: 'own', molecule: solvent.molecule) }
+    let!(:own_link) { link_to(original, own, position: 1) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(own_link, to: detour, at: moved_at - 1.hour)
+      move(link, to: copy)
+      # returned later, as the migration that repaired moved links in place did
+      travel_to(moved_at + 1.hour) { own_link.update!(reaction_id: original.id) }
+      migration.up
+    end
+
+    it 'still returns the link, as the other material was always the original\'s' do
+      expect(link.reload.reaction_id).to eq(original.id)
+      expect(links_of(original).count).to eq(2)
+    end
+  end
+
+  context "when a copy's reference amount changed after a copy of the copy took the material" do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:sample) { old_sample(target_amount_value: 20, target_amount_unit: 'g') }
+    let(:reference) { old_sample(target_amount_value: 10, target_amount_unit: 'g', molecule: sample.molecule) }
+    let!(:reference_link) do
+      link_to(copy, reference, klass: ReactionsStartingMaterialSample, reference: true, equivalent: 1, position: 1)
+    end
+    let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, equivalent: 1) }
+
+    before do
+      move(link, to: copy, amount: 20)
+      move(link, to: third, amount: 20, at: moved_at + 1.hour)
+      as_request(user, moved_at + 2.hours) { reference.update!(target_amount_value: 5) }
+      migration.up
+    end
+
+    it "computes the copy's new link against its current reference" do
+      new_link = links_of(copy).where.not(id: reference_link.id).first
+      expected = new_link.sample.amount_mmol(:target) / reference.reload.amount_mmol(:target)
+      expect(new_link.equivalent).to be_within(1e-6).of(expected)
+    end
+  end
+
   context 'when a copy of the copy took it on' do
     let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
     let!(:link) { link_to(original, solvent, position: 2) }

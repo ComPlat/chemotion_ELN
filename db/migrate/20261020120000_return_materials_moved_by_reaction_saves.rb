@@ -70,6 +70,13 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     taker_memberships: "are still in a taker's collection that is not one of their reaction's (not changed)",
   }.freeze
 
+  # When the link +rs+ last changed reaction (ms), from its history; NULL when it never did.
+  LAST_MOVE_MS_SQL = <<~SQL.squish.freeze
+    (SELECT max((v.value ->> 'ts')::bigint)
+     FROM jsonb_array_elements(rs.log_data -> 'h') WITH ORDINALITY AS v(value, n)
+     WHERE v.n > 1 AND v.value -> 'c' ? 'reaction_id')
+  SQL
+
   def up
     # the clock that stamps created_at of the links this run creates (see #readded?)
     @started_at = Time.current
@@ -95,9 +102,10 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
 
   private
 
-  # Links whose history names another reaction first, live or soft-deleted, newest first: a material
-  # re-added to a reaction after an older link left it is then repaired before that older link, so
-  # {#readded?} sees where it ended up. Links from before the timestamps columns come last.
+  # Links whose history names another reaction first, live or soft-deleted, by their last move, newest
+  # first: a material that entered a reaction after an older link left it is then repaired before that
+  # older link, so {#readded?} sees where it ended up. Links with neither a move in their history nor a
+  # creation time come last.
   def moved_links
     select_all(<<~SQL.squish).to_a
       SELECT rs.id, rs.reaction_id, rs.sample_id, rs.type, rs.log_data, s.molecule_id,
@@ -110,7 +118,8 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
       WHERE rs.log_data IS NOT NULL
         AND (rs.log_data #>> '{h,0,c,reaction_id}') IS NOT NULL
         AND (rs.log_data #>> '{h,0,c,reaction_id}')::integer IS DISTINCT FROM rs.reaction_id
-      ORDER BY rs.created_at DESC NULLS LAST, rs.id DESC
+      ORDER BY coalesce(#{LAST_MOVE_MS_SQL}, (extract(epoch FROM rs.created_at) * 1000)::bigint) DESC NULLS LAST,
+               rs.id DESC
     SQL
   end
 
@@ -131,7 +140,8 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     new_sample_ids = give_takers_samples(link, sample, history, stretches, sample_history)
     snapshot = origin_snapshot(history, stretches)
     restored = restore_link(link['id'], origin_id, snapshot)
-    @link_entered[link['id']] = origin_entered_ms(link, history, stretches)
+    # the material was the original's from the link's creation; its detours do not count
+    @link_entered[link['id']] = link['created_ms']
     add_to_reaction_collections(sample.id, origin_id)
     refresh_tags([sample.id, *new_sample_ids])
     refresh_collection_labels(sample.id)
@@ -158,13 +168,6 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     return :origin_has_it if readded?(origin_id, origin_type, link, history[stretches[1][:first]]['ts'])
 
     :sample_elsewhere if !link['live'] && other_live_link?(link)
-  end
-
-  # When the link's material entered the original reaction for the stretch {#origin_snapshot} restores:
-  # the move back for a later stretch there, else the link's creation.
-  def origin_entered_ms(link, history, stretches)
-    index = stretches.rindex { |stretch| stretch[:reaction_id] == stretches.first[:reaction_id] }
-    index.zero? ? link['created_ms'] : history[stretches[index][:first]]['ts']
   end
 
   # The link as it was at the end of its last stretch in the original reaction (a chain can pass
@@ -240,6 +243,8 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     new_link = create_link(reaction_id, new_sample.id, guarded)
     @link_entered[new_link.id] = entered_ms
     recompute_after_flags(reaction_id, new_link.id, values, guarded)
+    # the values are from when the material left (or the holder's current ones): the reference may differ now
+    recompute_equivalents(reaction_id, new_link.id)
     rekey_variations(reaction, values['type'], sample.id, new_sample.id)
     new_sample.id
   end
@@ -521,9 +526,10 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
 
   # Whether the reaction holds a material of the link's molecule in that role that it got after
   # +since_ts+ (ms). Each live link there is dated by when its material entered the reaction: the last
-  # move of the link into it, else its creation; a link this run wrote by the entry of the material it
-  # carries (a returned link by its stretch in the original, a new sample by the move it replaces). A
-  # material the reaction always had thus never counts, wherever its link was created. A re-added
+  # move of the link into it, else its creation; a link back in its first reaction (moved away and
+  # returned) by its creation; a link this run wrote by the entry of the material it carries (a returned
+  # link by its creation, a new sample by the move it replaces). A material the reaction always had thus
+  # never counts, wherever its link was created or went in between. A re-added
   # material that a later save moved on counts only once it is back: {#moved_links} repairs the newer
   # link first, and if that fails or is skipped, the older link is returned instead.
   def readded?(reaction_id, type, link, since_ts)
@@ -532,9 +538,8 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     candidates = select_all(<<~SQL.squish).to_a
       SELECT rs.id, (extract(epoch FROM rs.created_at) * 1000)::bigint AS created_ms,
              rs.created_at >= #{connection.quote(@started_at)} AS this_run,
-             (SELECT max((v.value ->> 'ts')::bigint)
-              FROM jsonb_array_elements(rs.log_data -> 'h') WITH ORDINALITY AS v(value, n)
-              WHERE v.n > 1 AND v.value -> 'c' ? 'reaction_id') AS moved_ms
+             (rs.log_data #>> '{h,0,c,reaction_id}')::integer IS NOT DISTINCT FROM rs.reaction_id AS at_first,
+             #{LAST_MOVE_MS_SQL} AS moved_ms
       FROM reactions_samples rs JOIN samples s ON s.id = rs.sample_id AND s.deleted_at IS NULL
       WHERE rs.reaction_id = #{connection.quote(reaction_id)}
         AND rs.type = #{connection.quote(type)}
@@ -554,6 +559,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     return @link_entered[id] if @link_entered.key?(id)
     # written this run by code that did not record it (none expected): not a material it got earlier
     return if row['this_run']
+    return row['created_ms'] if row['at_first']
 
     row['moved_ms'] || row['created_ms']
   end
