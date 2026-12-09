@@ -27,6 +27,8 @@ import { StoreContext } from 'src/stores/mobx/RootStore';
 const TOOLTIP_CONTAINER = () => document.body;
 
 const PRODUCT_PREVIEW_COUNT = 5;
+// chemical_data keys only ExtractSdsJob writes.
+const EXTRACTION_KEYS = ['aiExtraction', 'extractedProperties', 'extraction_run', 'extraction_error'];
 
 // Sheets per sample. Searching stays open at the limit; only saving is refused.
 const MAX_SAVED_SDS = 5;
@@ -662,6 +664,7 @@ export default class ChemicalTab extends React.Component {
           this.applyAiResult(chemical, stopWaiting);
         } else if (newFailedAt && newFailedAt !== prevFailedAt) {
           // ExtractSdsJob's own notification carries the error, so no toast here.
+          if (this.chemicalEdited()) this.mergeExtractionMarkers(chemical);
           this.setState(this.chemicalEdited() ? stopWaiting : { chemical, ...stopWaiting });
         } else {
           next();
@@ -677,13 +680,31 @@ export default class ChemicalTab extends React.Component {
     return !!chemical?.isEdited;
   }
 
-  // A result that arrives over unsaved chemical edits is not applied: the edits are kept.
+  // Copies the job's own keys into the edited chemical, so saving the edits keeps its result.
+  mergeExtractionMarkers(fresh) {
+    const { chemical } = this.state;
+    const target = chemical?._chemical_data?.[0];
+    const source = fresh?._chemical_data?.[0];
+    if (!target || !source) return;
+
+    EXTRACTION_KEYS.forEach((key) => {
+      if (key in source) {
+        target[key] = source[key];
+      } else {
+        delete target[key];
+      }
+    });
+  }
+
+  // A result that arrives over unsaved chemical edits does not replace them.
   applyAiResult = (chemical, stopWaiting) => {
     if (this.chemicalEdited()) {
+      this.mergeExtractionMarkers(chemical);
       this.setState(stopWaiting);
       this.notify({
         title: 'AI extraction finished',
-        message: 'Your unsaved changes were kept. Save or discard them, then reopen the sample to see the AI results.',
+        message: 'Your unsaved changes were kept, so the AI hazard phrases and sample properties were not '
+          + 'applied. The AI result is in the sheet\'s properties view.',
         level: 'warning',
         position: 'tc',
         autoDismiss: 8,
