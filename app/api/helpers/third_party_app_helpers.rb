@@ -60,19 +60,6 @@ module ThirdPartyAppHelpers
     cache.write(cache_key, cached_token)
   end
 
-  # Unlike +update_cache+, these split checking an upload slot from spending it, so a flow
-  # can spend it only once the upload is stored and a rejected attempt can be retried.
-  def check_upload_slot!
-    return error!('Invalid token', 403) if cached_token.nil? || cached_token[:token] != params[:token]
-
-    error!('Token upload permission expired', 403) if cached_token[:upload].negative?
-  end
-
-  def consume_upload_slot!
-    cached_token[:upload] -= 1
-    cache.write(cache_key, cached_token)
-  end
-
   # desc: return file for download to third party app
   def download_attachment_to_third_party_app
     update_cache(:download)

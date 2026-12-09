@@ -7,6 +7,7 @@ module Chemotion
   class ThirdPartyAppAPI < Grape::API
     helpers AttachmentHelpers
     helpers ThirdPartyAppHelpers
+    helpers ThirdPartyAppUploadSlotHelpers
     helpers ThirdPartyAppVariationsHelpers
 
     # desc: public endpoint for third party apps to {down,up}load files

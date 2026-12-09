@@ -843,6 +843,10 @@ describe Chemotion::ThirdPartyAppAPI do
         it 'leaves no Statistical Analysis behind' do
           expect(statistical_analyses).to be_empty
         end
+
+        it 'hands the upload slot back' do
+          expect(cache.read(cache_key)[:upload]).to eq upload_counter
+        end
       end
 
       context 'when the third-party app retries a stored result' do
@@ -859,6 +863,44 @@ describe Chemotion::ThirdPartyAppAPI do
 
         it 'keeps a single Statistical Analysis' do
           expect(statistical_analyses.count).to eq 1
+        end
+      end
+
+      context 'when a second upload arrives while the first is being stored' do
+        let(:upload_counter) { ThirdPartyAppVariationsHelpers::VARIATIONS_UPLOADS }
+        let(:counter_during_store) { [] }
+        let(:before_upload) do
+          lambda do
+            store_class = Usecases::Reactions::Variations::StoreStatisticsResult
+            allow(store_class).to receive(:new).and_wrap_original do |new, *args|
+              new.call(*args).tap do |store|
+                allow(store).to receive(:call).and_wrap_original do |call|
+                  counter_during_store << cache.read(cache_key)[:upload]
+                  call.call
+                end
+              end
+            end
+          end
+        end
+
+        it 'has already taken the slot, so the second one is refused' do
+          expect(response).to have_http_status(:created)
+          expect(counter_during_store).to eq [-1]
+        end
+      end
+
+      context 'when the notification fails after the result is stored' do
+        let(:before_upload) do
+          -> { allow(Message).to receive(:create_msg_notification).and_raise(ActiveRecord::StatementInvalid) }
+        end
+
+        it 'still reports the stored result' do
+          expect(response).to have_http_status(:created)
+          expect(statistical_analyses.count).to eq 1
+        end
+
+        it 'keeps the upload slot spent' do
+          expect(cache.read(cache_key)[:upload]).to eq upload_counter - 1
         end
       end
 

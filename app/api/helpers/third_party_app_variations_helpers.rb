@@ -5,8 +5,8 @@
 module ThirdPartyAppVariationsHelpers
   extend Grape::API::Helpers
 
-  # +update_cache+ lets uploads through until the counter goes negative, so 0 allows
-  # exactly one: a retried result POST must not create a second analysis.
+  # +with_upload_slot+ lets uploads through until the counter goes negative, so 0
+  # allows exactly one: a retried result POST must not create a second analysis.
   VARIATIONS_UPLOADS = 0
 
   # Prepares the token payload for the reaction-variations flow.
@@ -84,9 +84,8 @@ module ThirdPartyAppVariationsHelpers
     return error!('No write access to reaction', 403) unless ElementPolicy.new(@user, @reaction).update?
 
     ensure_reaction_container!
-
-    result = store_variations_result_files(params[:file])
-    consume_upload_slot!
+    result = with_upload_slot(@reaction) { store_variations_result_files(params[:file]) }
+    notify_variations_result_uploaded(result.excel) if result.excel
     {
       message: 'Statistical analysis stored successfully',
       analysis_id: result.dataset.parent.id,
@@ -117,18 +116,18 @@ module ThirdPartyAppVariationsHelpers
   def store_variations_result_files(file)
     return error!('No result file uploaded', 422) if file.blank?
 
-    result = Usecases::Reactions::Variations::StoreStatisticsResult.new(
+    Usecases::Reactions::Variations::StoreStatisticsResult.new(
       @reaction.container.analyses_container, file[:tempfile].path, @user
     ).call
-    notify_variations_result_uploaded(result.excel) if result.excel
-    result
   rescue Zip::Error
     error!('Uploaded result file is not a valid zip', 422)
   rescue Usecases::Reactions::Variations::StoreStatisticsResult::InvalidResult => e
     error!(e.message, 422)
   end
 
-  # Reuses the existing TPA attachment-arrival notification.
+  # Reuses the existing TPA attachment-arrival notification. The analysis is already
+  # stored and the slot spent by now, so a failure here is logged rather than turned
+  # into an error response that the app would read as a failed upload.
   def notify_variations_result_uploaded(attachment)
     Message.create_msg_notification(
       channel_subject: Channel::SEND_TPA_ATTACHMENT_NOTIFICATION,
@@ -136,6 +135,8 @@ module ThirdPartyAppVariationsHelpers
       attachment: Entities::NotificationAttachmentEntity.represent(attachment).as_json,
       data_args: { app: @app.name },
     )
+  rescue StandardError => e
+    Rails.logger.error("Variations result notification failed: #{e.class}: #{e.message}")
   end
 
   # @return [URI] the public reaction-variations endpoint for +@token+
