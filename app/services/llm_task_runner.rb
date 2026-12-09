@@ -61,11 +61,13 @@ class LlmTaskRunner
   # the default model. nil when no fallback happened.
   attr_reader :requested_model
 
-  def initialize(task_name:, user:, context:, params: {})
+  # +resolution+ is one the caller already resolved for this user and task.
+  def initialize(task_name:, user:, context:, params: {}, resolution: nil)
     @task_name       = task_name.to_s
     @user            = user
     @context         = context.to_s
     @params          = params || {}
+    @given           = resolution
     @resolution      = nil
     @requested_model = nil
     @fell_back       = false
@@ -84,7 +86,7 @@ class LlmTaskRunner
 
   def run
     task        = Chemotion::LlmTaskRegistry.find(@task_name)
-    @resolution = LlmProviderResolver.resolve(user: @user, task_name: @task_name)
+    @resolution = @given || LlmProviderResolver.resolve(user: @user, task_name: @task_name)
 
     client, raw_output = execute_with_fallback(task)
 

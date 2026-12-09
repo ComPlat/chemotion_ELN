@@ -22,11 +22,8 @@ class ExtractSdsJob < ApplicationJob
   include ActiveJob::Status
 
   queue_as :extract_sds
-
-  # Set high priority for this job
-  def self.default_priority
-    -10 # Higher priority (lower number means higher priority in Delayed::Job)
-  end
+  # Read when the job is enqueued; a lower number runs earlier in Delayed::Job.
+  queue_with_priority(-10)
 
   after_perform do
     # Only the run that owns the sample's extraction reports; see #superseded?.
@@ -78,11 +75,7 @@ class ExtractSdsJob < ApplicationJob
   # Vendor product-info keys that may carry a locally stored SDS.
   VENDOR_INFO_KEYS = %w[merckProductInfo alfaProductInfo].freeze
 
-  # The only directory under public/ an SDS may be read from.
-  SAFETY_SHEET_DIR = 'safety_sheets'
-
   def perform(sample_id:, user_id:, sheet_path: nil)
-    self.priority = self.class.default_priority
     start_notification(sample_id, user_id)
     @sheet_path = sheet_path
 
@@ -99,9 +92,9 @@ class ExtractSdsJob < ApplicationJob
     # A second execution of this same job is doing the work already; bail out
     # before spending an LLM call on it.
     return unless claim_extraction(chemical)
-    return fail_with(NO_PROVIDER_MESSAGE) unless provider_path_available?(user)
 
-    run_with_provider(chemical, user, file_path)
+    resolution = LlmProviderResolver.resolve(user: user, task_name: 'sds_extraction')
+    run_with_provider(chemical, user, file_path, resolution)
   rescue StandardError => e
     handle_perform_error(e)
   end
@@ -121,9 +114,14 @@ class ExtractSdsJob < ApplicationJob
     false
   end
 
-  # A run started before this is dead: Delayed::Worker stops every job at max_run_time.
+  # Longer than Ghostscript plus a model call and its fallback model
+  # (config/llm_tasks/sds_extraction.yml) take together.
+  RUN_DEADLINE = 15.minutes
+
+  # A run started before this is dead or has overrun; a late write from it is
+  # refused by #owns_run?, so a new run may claim the sample.
   def self.stale_before
-    Delayed::Worker.max_run_time.ago
+    [Delayed::Worker.max_run_time, RUN_DEADLINE].min.ago
   end
 
   private
@@ -203,20 +201,30 @@ class ExtractSdsJob < ApplicationJob
     nil
   end
 
-  # Every failure reaches the user as the same notification; only the log line
-  # differs by error class.
+  # The full error goes to the log only: provider bodies, server paths and
+  # Ghostscript output stay out of the notification.
   def handle_perform_error(error)
-    case error
-    when Errors::LlmNotConfiguredError, Errors::LlmProviderError
-      Rails.logger.error "ExtractSdsJob LLM error: #{error.class} - #{error.message}"
-    when SdsPdfTextExtractor::ExtractionError
-      Rails.logger.error "ExtractSdsJob PDF extraction error: #{error.message}"
-    else
-      Rails.logger.error "ExtractSdsJob error: #{error.class} - #{error.message}"
-      Rails.logger.error error.backtrace&.first(5)&.join("\n")
-    end
+    Rails.logger.error "ExtractSdsJob error: #{error.class} - #{error.message}"
+    Rails.logger.error error.backtrace&.first(5)&.join("\n") unless known_error?(error)
+    return fail_with(NO_PROVIDER_MESSAGE) if error.is_a?(Errors::LlmNotConfiguredError)
 
-    fail_with("SDS extraction error: #{error.message}#{attempted_model_note}")
+    fail_with("SDS extraction failed: #{user_facing_reason(error)}#{attempted_model_note}")
+  end
+
+  def known_error?(error)
+    error.is_a?(Errors::LlmNotConfiguredError) || error.is_a?(Errors::LlmProviderError) ||
+      error.is_a?(SdsPdfTextExtractor::ExtractionError)
+  end
+
+  def user_facing_reason(error)
+    case error
+    when Errors::LlmAuthenticationError then 'the LLM provider refused the API key.'
+    when Errors::LlmRateLimitError then 'the LLM provider is rate limiting requests, try again later.'
+    when Errors::LlmTimeoutError then 'the LLM provider did not answer in time.'
+    when Errors::LlmProviderError then 'the LLM provider returned an error.'
+    when SdsPdfTextExtractor::ExtractionError then 'no text could be read from the safety data sheet.'
+    else 'an unexpected error occurred.'
+    end
   end
 
   # Names the model and provider that refused, so a misrouted task is visible in the notification.
@@ -228,21 +236,13 @@ class ExtractSdsJob < ApplicationJob
     " (model #{resolution.model}#{" on #{provider}" if provider})"
   end
 
-  # Returns true when a user has a working LLM provider configured for SDS extraction.
-  def provider_path_available?(user)
-    LlmProviderResolver.resolve(user: user, task_name: 'sds_extraction')
-    true
-  rescue Errors::LlmNotConfiguredError
-    false
-  end
-
   # SF-05: extract text from the SDS PDF and run it through LlmTaskRunner.
   #
   # LlmTaskRunner resolves the provider via LlmProviderResolver in this order:
   #   1. User's task-specific model for 'sds_extraction' (Profile → AI Settings → Task table)
   #   2. User's default provider
   #   3. Global admin provider
-  def run_with_provider(chemical, user, file_path)
+  def run_with_provider(chemical, user, file_path, resolution)
     progress.progress = 10
     status[:stage] = 'extracting_text'
     pdf_text = SdsPdfTextExtractor.extract(file_path)
@@ -255,6 +255,7 @@ class ExtractSdsJob < ApplicationJob
       task_name: 'sds_extraction',
       user: user,
       context: pdf_text,
+      resolution: resolution,
     )
     extraction_result = runner.run
 
@@ -319,17 +320,11 @@ class ExtractSdsJob < ApplicationJob
     nil
   end
 
-  # Absolute path for a stored relative path, or nil if it is gone.
-  # The path comes from user-writable chemical_data, so anything resolving
-  # outside public/safety_sheets is refused rather than read.
-  def existing_public_file(relative_path)
-    return nil if relative_path.blank?
-
-    root     = Rails.public_path.join(SAFETY_SHEET_DIR).to_s
-    abs_path = File.expand_path(relative_path.sub(%r{^/}, ''), Rails.public_path.to_s)
-    return nil unless abs_path.start_with?("#{root}/")
-
-    abs_path if File.exist?(abs_path)
+  # Absolute path of a saved sheet, or nil when the link is not one or the file is gone.
+  # Same rule as the extract_sds API, since the link comes from chemical_data.
+  def existing_public_file(link)
+    path = Chemotion::SdsExtractor.saved_sheet_path(link)
+    path.to_s if path && File.file?(path.to_s)
   end
 
   # Merge LLM extraction result into chemical_data.
