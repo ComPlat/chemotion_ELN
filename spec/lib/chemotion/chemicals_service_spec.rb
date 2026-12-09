@@ -64,6 +64,14 @@ describe Chemotion::ChemicalsService do
           .to raise_error(ArgumentError, /Not a safety sheet path/)
       end
 
+      it 'accepts a link to a sheet inside it' do
+        FileUtils.mkdir_p(root.join('merck'))
+        File.write(root.join('merck', 'real.pdf'), '%PDF')
+        File.symlink(root.join('merck', 'real.pdf'), root.join('merck', 'link.pdf'))
+        expect(described_class.safety_sheet_disk_path('/safety_sheets/merck/link.pdf'))
+          .to eq(root.join('merck', 'link.pdf'))
+      end
+
       it 'refuses a vendor folder that links out of it', :aggregate_failures do
         File.symlink(outside, root.join('merck'))
         expect { described_class.write_file('/safety_sheets/merck/x.pdf', { tempfile: StringIO.new('%PDF') }) }

@@ -71,18 +71,17 @@ module Chemotion
       @unsettled
     end
 
-    # A rival with the same number inside a heading's span wins only if it alone reads like the
-    # heading and the chained one does not; otherwise the bounds on both sides are undecided.
+    # A rival with the same number in a heading's span replaces it if it alone reads like the heading;
+    # last first, so a replaced heading widens the span searched for the one before it.
     def settle(run)
       @unsettled = []
-      run.each_key do |number|
-        rivals = rivals(run, number)
-        next if rivals.empty? || title_like?(run[number])
+      run.keys.reverse_each do |number|
+        next if title_like?(run[number])
 
-        known = rivals.select { |rival| title_like?(rival) }
+        known = rivals(run, number).select { |rival| title_like?(rival) }
         if known.one?
           run[number] = known.first
-        else
+        elsif known.many?
           @unsettled.push(number - 1, number)
         end
       end

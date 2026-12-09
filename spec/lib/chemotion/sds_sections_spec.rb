@@ -82,11 +82,26 @@ RSpec.describe Chemotion::SdsSections do
       expect(sections.title(3)).to eq('Composition/information on ingredients')
     end
 
-    it 'refuses a section whose end no title decides', :aggregate_failures do
-      lines = ['1. Identification', '2. Hazards identification', '3. baz', 'H225', '3. qux', '4. First-aid measures']
+    it 'takes the real headings over a list that runs past the next one', :aggregate_failures do
+      lines = ['1. Identification', '2. Hazards identification', '1. a', '2. b', '3. c', '4. d',
+               'H225 Highly flammable', '3. Composition', '4. First-aid measures', '5. Fire-fighting measures']
+      sections = described_class.new(lines, :fisher)
+      expect(sections.lines_of(2)).to include('H225 Highly flammable')
+      expect(sections.title(3)).to eq('Composition')
+    end
+
+    it 'refuses a section whose end two headings claim', :aggregate_failures do
+      lines = ['1. Identification', '2. Hazards identification', '3. baz', 'H225', '3. Composition',
+               'x', '3. Composition', '4. First-aid measures']
       sections = described_class.new(lines, :fisher)
       expect(sections.ambiguous?(2)).to be true
       expect(sections.lines_of(2)).to be_nil
+    end
+
+    it 'keeps the chain for headings in a language the titles do not cover' do
+      lines = ['1. Identificación del producto', '2. Identificación de los peligros', 'H225 Líquido inflamable',
+               '3. Composición/información sobre los componentes', '3. Etanol 64-17-5', '4. Primeros auxilios']
+      expect(described_class.new(lines, :fisher).lines_of(2)).to eq(['H225 Líquido inflamable'])
     end
   end
 end

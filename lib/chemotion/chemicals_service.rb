@@ -451,6 +451,7 @@ module Chemotion
 
     # A symlink under the sheet folder must not lead a reader or writer elsewhere on the disk.
     def self.inside_sheet_root?(path, root)
+      return path.realpath.to_s.start_with?("#{root.realpath}/") if path.exist?
       return false if path.symlink?
 
       folder = path.dirname
