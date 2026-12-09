@@ -100,7 +100,7 @@ function AnalysisListItem({
           />
         </Form.Group>
         <Form.Group controlId="formOLS">
-          <Form.Label>Type (Chemical Methods Ontology)</Form.Label>
+          <Form.Label>Type (Chemical Methods / BioAssay Ontology)</Form.Label>
           <OlsTreeSelect
             selectName="chmo"
             selectedValue={container.extended_metadata?.kind || ''}
@@ -224,7 +224,7 @@ function AdvancedAnalysesList({
               // eslint-disable-next-line no-constant-condition
               while (true) {
                 const loopIdx = iteratorIdx;
-                const newFileList = fl.filter((fileObj) => fileObj.fullPathArray[loopIdx] === fa[loopIdx]);
+                const newFileList = fl.filter((fileObj) => fileObj.keyArray[loopIdx] === fa[loopIdx]);
                 if (newFileList.length) {
                   fileList = newFileList;
                   iteratorIdx += 1;

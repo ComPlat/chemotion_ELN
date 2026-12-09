@@ -1,0 +1,120 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:owl="http://www.w3.org/2002/07/owl#"
+         xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#">
+  <owl:Ontology rdf:about="http://purl.obolibrary.org/obo/rxno.owl"/>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001">
+    <oboInOwl:id>RXNO:0000001</oboInOwl:id>
+    <rdfs:label>first parent</rdfs:label>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000002">
+    <oboInOwl:id>RXNO:0000002</oboInOwl:id>
+    <rdfs:label>second parent</rdfs:label>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000024">
+    <oboInOwl:id>RXNO:0000024</oboInOwl:id>
+    <rdfs:label>single equivalent class</rdfs:label>
+    <owl:equivalentClass>
+      <owl:Class>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+          <owl:Restriction>
+            <owl:someValuesFrom rdf:resource="http://purl.obolibrary.org/obo/RXNO_0000002"/>
+          </owl:Restriction>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000025">
+    <oboInOwl:id>RXNO:0000025</oboInOwl:id>
+    <rdfs:label>repeated equivalent classes</rdfs:label>
+    <owl:equivalentClass>
+      <owl:Class>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <owl:Restriction>
+            <owl:someValuesFrom rdf:resource="http://purl.obolibrary.org/obo/RXNO_0000002"/>
+          </owl:Restriction>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+    <owl:equivalentClass>
+      <owl:Class>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000026">
+    <oboInOwl:id>RXNO:0000026</oboInOwl:id>
+    <rdfs:label>repeated descriptions</rdfs:label>
+    <owl:equivalentClass>
+      <owl:Class>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <rdf:Description rdf:about=""/>
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000002"/>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000027">
+    <oboInOwl:id>RXNO:0000027</oboInOwl:id>
+    <rdfs:label>mixed and repeated elements</rdfs:label>
+    <owl:equivalentClass>unsupported content</owl:equivalentClass>
+    <owl:equivalentClass>
+      <owl:Class>unsupported content</owl:Class>
+      <owl:Class>
+        <owl:intersectionOf>unsupported content</owl:intersectionOf>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <rdf:Description/>
+          <rdf:Description>unsupported content</rdf:Description>
+          <owl:Restriction>
+            <owl:someValuesFrom rdf:resource="http://purl.obolibrary.org/obo/RXNO_0000002"/>
+          </owl:Restriction>
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000028">
+    <oboInOwl:id>RXNO:0000028</oboInOwl:id>
+    <rdfs:label>direct parent takes precedence</rdfs:label>
+    <rdfs:subClassOf>unsupported content</rdfs:subClassOf>
+    <rdfs:subClassOf>
+      <owl:Restriction>
+        <owl:someValuesFrom rdf:resource="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+      </owl:Restriction>
+    </rdfs:subClassOf>
+    <rdfs:subClassOf rdf:resource="http://purl.obolibrary.org/obo/RXNO_0000002"/>
+    <owl:equivalentClass>
+      <owl:Class>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+          <rdf:Description rdf:about="http://purl.obolibrary.org/obo/RXNO_0000002"/>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000029">
+    <oboInOwl:id>RXNO:0000029</oboInOwl:id>
+    <rdfs:label>no named equivalent parent</rdfs:label>
+    <owl:equivalentClass>
+      <owl:Class>
+        <owl:intersectionOf rdf:parseType="Collection">
+          <rdf:Description rdf:about=""/>
+          <owl:Restriction>
+            <owl:someValuesFrom>
+              <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000001"/>
+            </owl:someValuesFrom>
+          </owl:Restriction>
+        </owl:intersectionOf>
+      </owl:Class>
+    </owl:equivalentClass>
+  </owl:Class>
+  <owl:Class rdf:about="http://purl.obolibrary.org/obo/RXNO_0000030">
+    <oboInOwl:id>RXNO:0000030</oboInOwl:id>
+    <rdfs:label>no parent elements</rdfs:label>
+  </owl:Class>
+</rdf:RDF>

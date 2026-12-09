@@ -104,7 +104,6 @@ class UIStore {
       currentCollection: null,
       currentSearchSelection: null,
       currentSearchByID: null,
-      showDeviceManagement: false,
       hasChemSpectra: false,
       hasNmriumWrapper: false,
       matrices: {},
@@ -138,12 +137,11 @@ class UIStore {
       handleSetSearchById: UIActions.setSearchById,
       handleSelectCollectionWithoutUpdating:
         UIActions.selectCollectionWithoutUpdating,
+      handleUpdateCurrentCollectionLabel: UIActions.updateCurrentCollectionLabel,
       handleClearSearchSelection: UIActions.clearSearchSelection,
       handleClearSearchById: UIActions.clearSearchById,
       handleUncheckWholeSelection: UIActions.uncheckWholeSelection,
       handleChangeNumberOfResultsShown: UIActions.changeNumberOfResultsShown,
-      handleShowDeviceManagement: UIActions.showDeviceManagement,
-      handleCloseDeviceManagement: UIActions.closeDeviceManagement,
       handleSetFilterCreatedAt: UIActions.setFilterCreatedAt,
       handleSetUserLabel: UIActions.setUserLabel,
       handleSetFromDate: UIActions.setFromDate,
@@ -180,14 +178,6 @@ class UIStore {
 
   handleShowGenericWorkflowModal(show) {
     this.state.showGenericWorkflow = show;
-  }
-
-  handleShowDeviceManagement() {
-    this.state.showDeviceManagement = true
-  }
-
-  handleCloseDeviceManagement() {
-    this.state.showDeviceManagement = false
   }
 
   handleSelectTab(params = {}) {
@@ -539,6 +529,14 @@ class UIStore {
 
   handleSelectCollectionWithoutUpdating(collection) {
     this.state.currentCollection = collection;
+  }
+
+  handleUpdateCurrentCollectionLabel({ id, label }) {
+    const { currentCollection } = this.state;
+    if (!currentCollection || currentCollection.id != id) return false;
+
+    this.state.currentCollection = { ...currentCollection, label };
+    return true;
   }
 
   handleClearSearchSelection() {

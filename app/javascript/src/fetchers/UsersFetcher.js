@@ -53,9 +53,10 @@ export default class UsersFetcher {
     return ApiClient.putJson('/api/v1/profiles', { body: params });
   }
 
+  // Resolves an empty list when the request fails or the answer carries no devices
   static fetchNoVNCDevices(id = 0) {
     return ApiClient.getJson(`/api/v1/devices/novnc?id=${id}`)
-      .then((json) => json.devices);
+      .then((json) => json?.devices ?? []);
   }
 
   static createGroup(params = {}) {
@@ -118,9 +119,17 @@ export default class UsersFetcher {
     return ApiClient.getJson('/api/v1/profiles/editors/ketcher-options');
   }
 
+  // Resolves to null without a request when the stored value is not a settings object.
   static updateUserKetcherOptions(list) {
-    const data = JSON.parse(list);
-    return ApiClient.putJson('/api/v1/profiles/editors/ketcher-options', { body: data });
+    let data;
+    try {
+      data = JSON.parse(list);
+    } catch {
+      return Promise.resolve(null);
+    }
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) return Promise.resolve(null);
+
+    return ApiClient.putJson('/api/v1/profiles/editors/ketcher-options', { body: { data } });
   }
 
   static updateReactionShortLabel(params) {

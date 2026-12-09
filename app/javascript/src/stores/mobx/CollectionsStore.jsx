@@ -1,5 +1,5 @@
 import { keys, values } from 'mobx';
-import { flow, getRoot, types } from 'mobx-state-tree';
+import { flow, getParent, getRoot, types } from 'mobx-state-tree';
 import { cloneDeep } from 'lodash';
 
 import CollectionsFetcher from 'src/fetchers/CollectionsFetcher';
@@ -269,6 +269,47 @@ export const CollectionsStore = types
       }
       self.setOwnCollectionTree()
       return self.own_collections
+    }),
+    // Renames a single own collection right away (the sidebar's "Rename collection" action), as
+    // opposed to updateCollectionLabel, which only stages the edit for the management modal's save.
+    renameCollection: flow(function* renameCollection(collectionId, newLabel) {
+      const label = (newLabel || '').trim()
+      if (!label) return null
+
+      let collectionItem
+      try {
+        collectionItem = yield CollectionsFetcher.updateCollection(collectionId, { label })
+      } catch (error) {
+        // treated as failure below
+      }
+
+      if (!collectionItem) {
+        getRoot(self).notificationsStore.add({
+          title: 'Collection Management',
+          message: `The collection could not be renamed to "${label}". Please try again.`,
+          level: 'error',
+          autoDismiss: 10,
+        });
+        return null
+      }
+
+      const savedLabel = collectionItem.label
+      const node = self.find(collectionId)
+      if (node) {
+        // Expansion state is keyed on "id-label"; carry it over so the node stays expanded.
+        const index = self.toggled_tree_items.indexOf(`${collectionId}-${node.label}`)
+        if (index !== -1) self.toggled_tree_items[index] = `${collectionId}-${savedLabel}`
+        node.label = savedLabel
+        if (node.position == null) getParent(node).sort(compareCollectionSiblings)
+      }
+
+      // Rebuilding the tree can't drop unsaved management-modal edits: the rename action is only
+      // reachable from the sidebar, and closing that modal always discards its pending changes.
+      self.setOwnCollectionTree()
+
+      UIActions.updateCurrentCollectionLabel({ id: collectionId, label: savedLabel })
+
+      return collectionItem
     }),
     deleteCollection: flow(function* deleteCollection(collectionId) {
       const all_collections = yield CollectionsFetcher.deleteCollection(collectionId)

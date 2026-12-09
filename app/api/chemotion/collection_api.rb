@@ -112,6 +112,11 @@ module Chemotion
 
         error!(collection.errors.full_messages.join(', '), 422) unless collection.update(attributes)
 
+        if collection.saved_change_to_label?
+          recipient_ids = collection.collection_shares.pluck(:shared_with_id)
+          CollectionShareNotifier.new(current_user).notify_tree_changed!(recipient_ids)
+        end
+
         present collection, with: Entities::OwnCollectionEntity, root: :collection
       end
 

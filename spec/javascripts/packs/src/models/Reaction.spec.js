@@ -151,6 +151,43 @@ describe('Reaction', () => {
       expect(copy.products[0].equivalent).toBe(null);
     });
 
+    it('re-keys the variations to the copied materials, by position, also for the same molecule', () => {
+      // Two starting materials of the same molecule whose id order differs from their position order.
+      reaction.starting_materials[0].id = 100;
+      reaction.starting_materials[1].id = 50;
+      reaction.variations = [{
+        id: 1,
+        uuid: 'row-1',
+        startingMaterials: { 100: { mass: 1 }, 50: { mass: 2 } },
+        reactants: {},
+        products: {},
+        solvents: { 'sbmm:7': { mass: 3 } },
+      }];
+
+      const copy = reaction.buildCopy({ collection_id: 'col1' });
+      const [first, second] = copy.starting_materials;
+
+      expect(copy.variations[0].startingMaterials).toEqual({ [first.id]: { mass: 1 }, [second.id]: { mass: 2 } });
+      expect(copy.variations[0].solvents).toEqual({ 'sbmm:7': { mass: 3 } });
+      expect(reaction.variations[0].startingMaterials).toEqual({ 100: { mass: 1 }, 50: { mass: 2 } });
+    });
+
+    it('re-keys SBMM reactant variations to the copy\'s own split', () => {
+      reaction.reactant_sbmm_samples = [new SequenceBasedMacromoleculeSample({
+        id: 106, is_new: false, parent_id: 900, short_label: 'SBMM-1', sequence_based_macromolecule: {},
+      })];
+      reaction.variations = [{
+        id: 1, uuid: 'row-1', startingMaterials: {}, reactants: { 'sbmm:106': { mass: 4 } }, products: {}, solvents: {},
+      }];
+
+      const copy = reaction.buildCopy({ collection_id: 'col1' });
+      const [copiedSbmm] = copy.reactant_sbmm_samples;
+
+      expect(copiedSbmm.id).not.toBe(106);
+      expect(copy.variations[0].reactants).toEqual({ [`sbmm:${copiedSbmm.id}`]: { mass: 4 } });
+      expect(reaction.variations[0].reactants).toEqual({ 'sbmm:106': { mass: 4 } });
+    });
+
     it('preserves product amounts when keepAmounts=true', () => {
       reaction.products[0]._real_amount_value = 1.5;
       reaction.products[0]._target_amount_value = 2.0;
@@ -159,6 +196,43 @@ describe('Reaction', () => {
       expect(copy.products[0]._real_amount_value).toBe(1.5);
       expect(copy.products[0]._target_amount_value).toBe(2.0);
       expect(copy.products[0].equivalent).toBe(0.8);
+    });
+
+    it('copies every material group into new samples', () => {
+      const persisted = (sample, id) => Object.assign(sample, { id, is_new: false });
+      reaction.starting_materials.forEach((sample, i) => persisted(sample, 110 + i));
+      reaction.products.forEach((sample, i) => persisted(sample, 120 + i));
+      reaction.reactants = [persisted(materials[0], 102)];
+      reaction.solvents = [persisted(materials[1], 103)];
+      reaction.purification_solvents = [persisted(materials[2], 104)];
+      reaction.reactant_sbmm_samples = [new SequenceBasedMacromoleculeSample({
+        id: 106, is_new: false, parent_id: 900, short_label: 'SBMM-1', sequence_based_macromolecule: {},
+      })];
+      const originals = [
+        ...reaction.starting_materials, ...reaction.reactants, ...reaction.solvents,
+        ...reaction.purification_solvents, ...reaction.products, ...reaction.reactant_sbmm_samples,
+      ];
+      const copy = reaction.buildCopy({ collection_id: 'col1' });
+      const { materials: serialized } = copy.serialize();
+      Object.entries(serialized).forEach(([group, list]) => {
+        list.forEach((m) => {
+          expect({ group, is_new: m.is_new }).toEqual({ group, is_new: true });
+          expect(originals.map((o) => o.id)).not.toContain(m.id);
+        });
+      });
+      expect(copy.purification_solvents.length).toBe(1);
+      expect(copy.purification_solvents[0]).not.toBe(reaction.purification_solvents[0]);
+      expect(serialized.reactant_sbmm_samples.length).toBe(1);
+      expect(serialized.reactant_sbmm_samples[0].parent_id).toBe(900);
+      // the backend takes the macromolecule and split metadata from the source split, not the stock
+      expect(serialized.reactant_sbmm_samples[0].copied_from_id).toBe(106);
+    });
+
+    it('clears purification solvent real amounts when keepAmounts=false (default)', () => {
+      materials[0]._real_amount_value = 4.2;
+      reaction.purification_solvents = [materials[0]];
+      const copy = reaction.buildCopy({ collection_id: 'col1' });
+      expect(copy.purification_solvents[0]._real_amount_value).toBe(null);
     });
   });
 
@@ -211,6 +285,276 @@ describe('Reaction', () => {
       reaction.lock_reaction_volume = true;
       const serialized = reaction.serialize();
       expect(serialized.lock_reaction_volume).toBe(true);
+    });
+  });
+
+  describe('Reaction environment normalization', () => {
+    it('tolerates malformed imported condition shapes without spreading them into fields', () => {
+      [null, 'hot', 22, [], { value: { nested: '22' }, unit: ['°C'] }].forEach((temperature) => {
+        const r = new Reaction({ id: 1, environment: { temperature, humidity: null } });
+
+        expect(r.environment.temperature).toEqual({ value: '', unit: '°C' });
+        expect(r.environment.humidity).toEqual({ value: '', unit: '%' });
+        expect(r.isEdited).toBe(false);
+      });
+    });
+
+    it('keeps numeric legacy readings as strings and normalizes pressure unit labels', () => {
+      const r = new Reaction({
+        id: 1,
+        environment: { air_pressure: { value: 1013.25, unit: 'hPa', extra: 'ignored' }, extra: 'ignored' },
+      });
+
+      expect(r.environment.air_pressure).toEqual({ value: '1013.25', unit: 'hpa' });
+      expect(Object.keys(r.environment)).toEqual(['temperature', 'humidity', 'air_pressure']);
+      expect(r.isEdited).toBe(false);
+    });
+
+    [
+      ['temperature', '°C', '°C'],
+      ['temperature', ' °F ', '°F'],
+      ['temperature', 'K', 'K'],
+      ['humidity', ' % ', '%'],
+      ['air_pressure', 'hPa', 'hpa'],
+      ['air_pressure', ' Pa ', 'pa'],
+      ['air_pressure', 'kPa', 'kpa'],
+      ['air_pressure', 'MPa', 'mpa'],
+      ['air_pressure', 'Torr', 'torr'],
+      ['air_pressure', '', 'mbar'],
+      ['air_pressure', null, 'mbar'],
+      ['air_pressure', ['hpa'], 'mbar'],
+    ].forEach(([field, unit, expectedUnit]) => {
+      it(`normalizes stored ${field} unit ${JSON.stringify(unit)} to ${expectedUnit} before saving`, () => {
+        const loaded = new Reaction({
+          ...reaction,
+          environment: { [field]: { value: '21,5', unit } },
+        });
+
+        expect(loaded.environment[field]).toEqual({ value: '21,5', unit: expectedUnit });
+        expect(loaded.isEdited).toBe(false);
+        expect(loaded.serialize().environment[field]).toEqual({ value: '21,5', unit: expectedUnit });
+        expect(loaded.isEdited).toBe(false);
+      });
+    });
+
+    [
+      ['temperature', 'C'],
+      ['temperature', 'F'],
+      ['temperature', 'degF'],
+      ['temperature', '°c'],
+      ['temperature', ' °f '],
+      ['temperature', 'k'],
+      ['humidity', 'percent'],
+      ['air_pressure', 'psi'],
+      ['air_pressure', 'mPa'],
+      ['air_pressure', 'KPa'],
+      ['air_pressure', ' psi '],
+      ['air_pressure', 'unknown'],
+    ].forEach(([field, unit]) => {
+      it(`preserves unsupported ${field} unit ${JSON.stringify(unit)} when renaming and copying a reaction`, () => {
+        const reading = { value: '14.7', unit };
+        const loaded = new Reaction({ ...reaction, environment: { [field]: reading } });
+
+        expect(loaded.environment[field]).toEqual(reading);
+        expect(loaded.isEdited).toBe(false);
+        loaded.name = 'Renamed reaction';
+        expect(loaded.isEdited).toBe(true);
+        const serialized = loaded.serialize();
+        expect(serialized.environment[field]).toEqual(reading);
+        expect(new Reaction(serialized).environment[field]).toEqual(reading);
+        const copy = Reaction.copyFromReactionAndCollectionId(loaded, 1);
+        expect(copy.environment[field]).toEqual(reading);
+      });
+    });
+
+    it('keeps a loaded reaction unedited when reading jsonb-ordered environmental conditions', () => {
+      const r = new Reaction({
+        id: 1,
+        environment: {
+          humidity: { unit: '%', value: '45' },
+          temperature: { unit: '°C', value: '22' },
+          air_pressure: { unit: 'mbar', value: '1013' },
+        },
+      });
+      const checksum = r.checksum();
+      const env = r.environment;
+
+      expect(r.environment).toBe(env);
+      expect(r.checksum()).toBe(checksum);
+      expect(r.isEdited).toBe(false);
+
+      env.temperature.value = '23';
+      expect(r.isEdited).toBe(true);
+    });
+
+    it('gives new reactions independent environmental conditions', () => {
+      const first = Reaction.buildEmpty(1);
+      const second = Reaction.buildEmpty(1);
+      first.environment.temperature.value = '25';
+
+      expect(second.environment.temperature.value).toBe('');
+    });
+
+    it('keeps cloned environmental conditions independent of the saved reaction', () => {
+      const source = new Reaction({ id: 1, environment: { temperature: { value: '22' } } });
+      const copy = source.clone();
+      expect(copy.environment).toEqual(source.environment);
+      expect(copy.isEdited).toBe(false);
+
+      copy.environment.temperature.value = '23';
+
+      expect(source.environment.temperature.value).toBe('22');
+      expect(source.isEdited).toBe(false);
+      expect(copy.isEdited).toBe(true);
+    });
+
+    it('keeps copied environmental conditions independent of the source reaction', () => {
+      reaction.environment = { air_pressure: { value: '760', unit: 'torr' } };
+      reaction.updateChecksum();
+      const copy = reaction.buildCopy({ collection_id: 'newCollectionId' });
+      expect(copy.environment).toEqual(reaction.environment);
+
+      copy.environment.air_pressure.value = '750';
+
+      expect(reaction.environment.air_pressure.value).toBe('760');
+      expect(reaction.isEdited).toBe(false);
+    });
+
+    it('preserves environmental conditions when copying a reaction', () => {
+      const environment = {
+        temperature: { value: '22', unit: '°F' },
+        humidity: { value: '45', unit: '%' },
+        air_pressure: { value: '760', unit: 'torr' },
+      };
+      reaction.environment = environment;
+      const copy = Reaction.copyFromReactionAndCollectionId(reaction, 'newCollectionId');
+
+      expect(copy.environment).toEqual(environment);
+      expect(copy.isEnvironmentSet()).toBe(true);
+
+      copy.environment.temperature.value = '25';
+      expect(reaction.environment.temperature).toEqual({ value: '22', unit: '°F' });
+    });
+
+    it('normalizes environment from a model snapshot without modifying the input', () => {
+      const environment = { air_pressure: { unit: 'torr', value: '760' } };
+      const r = new Reaction({ id: 1, _environment: environment });
+
+      expect(r.environment.temperature).toEqual({ value: '', unit: '°C' });
+      expect(r.environment.air_pressure).toEqual({ value: '760', unit: 'torr' });
+      expect(environment).toEqual({ air_pressure: { unit: 'torr', value: '760' } });
+      expect(r.isEdited).toBe(false);
+    });
+
+    it('keeps a saved reaction unedited after serializing and reassigning the same conditions', () => {
+      reaction.environment = {
+        humidity: { unit: '%', value: '0' },
+        temperature: { unit: '°F', value: '-4.5' },
+        air_pressure: { unit: 'torr', value: '760' },
+      };
+      reaction.updateChecksum();
+      const environment = reaction.environment;
+      const serialized = reaction.serialize();
+
+      expect(reaction.environment).toBe(environment);
+      expect(reaction.isEdited).toBe(false);
+
+      reaction.environment = serialized.environment;
+      expect(reaction.isEdited).toBe(false);
+
+      const restored = new Reaction(serialized);
+      expect(restored.environment).toEqual(environment);
+      expect(restored.isEdited).toBe(false);
+    });
+
+    it('serializes and restores the selected air pressure unit with its measurement', () => {
+      reaction.environment = { air_pressure: { value: '760', unit: 'torr' } };
+      const restored = new Reaction(reaction.serialize());
+      expect(restored.environment.air_pressure).toEqual({ value: '760', unit: 'torr' });
+      expect(restored.isEnvironmentSet()).toBe(true);
+    });
+
+    it('excludes incomplete drafts and nonnumeric text from the indicator', () => {
+      ['-', '.', '-.', '', 'NaN', 'Infinity'].forEach((value) => {
+        reaction.environment = { temperature: { value, unit: '°F' } };
+        expect(reaction.isEnvironmentSet()).toBe(false);
+        expect(reaction.environment.temperature.value).toBe(value);
+      });
+    });
+
+    ['temperature', 'humidity', 'air_pressure'].forEach((field) => {
+      ['20-22', '21,5', 'room temperature', 'NaN', 'Infinity', '-', '.', '-.'].forEach((value) => {
+        it(`preserves stored ${field} value ${JSON.stringify(value)} when renaming a reaction`, () => {
+          const loaded = new Reaction({
+            ...reaction,
+            environment: {
+              ...reaction.environment,
+              [field]: { ...reaction.environment[field], value },
+            },
+          });
+          const environment = loaded.environment;
+          expect(loaded.isEdited).toBe(false);
+
+          loaded.name = 'Renamed reaction';
+          const serialized = loaded.serialize();
+
+          expect(serialized.name).toBe('Renamed reaction');
+          expect(serialized.environment).toEqual(environment);
+          expect(serialized.environment[field].value).toBe(value);
+          expect(loaded.environment).toBe(environment);
+          const restored = new Reaction(serialized);
+          expect(restored.environment).toEqual(environment);
+          expect(restored.isEdited).toBe(false);
+        });
+      });
+    });
+
+    it('keeps valid measurements including zero, negatives and trailing decimal points', () => {
+      ['0', '-25.5', '.5', '1.'].forEach((value) => {
+        reaction.environment = { temperature: { value, unit: '°C' } };
+        expect(reaction.isEnvironmentSet()).toBe(true);
+        expect(reaction.serialize().environment.temperature.value).toBe(value);
+      });
+    });
+
+    // The panel dereferences environment.temperature.value / .humidity.value / .air_pressure.value
+    // without guarding the nested objects, so assignment must normalize to the full three-key
+    // shape regardless of what was persisted (missing, empty {}, or partial hash from a raw API write).
+    it('fills the full default shape when environment is missing', () => {
+      const r = new Reaction({ id: 1 });
+      expect(r.environment).toEqual({
+        temperature: { value: '', unit: '°C' },
+        humidity: { value: '', unit: '%' },
+        air_pressure: { value: '', unit: 'mbar' },
+      });
+    });
+
+    it('backfills every sub-object when a bare {} was persisted', () => {
+      const r = new Reaction({ id: 1, environment: {} });
+      expect(r.environment).toEqual({
+        temperature: { value: '', unit: '°C' },
+        humidity: { value: '', unit: '%' },
+        air_pressure: { value: '', unit: 'mbar' },
+      });
+    });
+
+    it('normalizes a null assignment before establishing the checksum', () => {
+      const r = new Reaction({ id: 1, environment: null });
+      expect(r.environment.temperature).toEqual({ value: '', unit: '°C' });
+      expect(r.isEdited).toBe(false);
+    });
+
+    it('keeps persisted values while backfilling the missing conditions', () => {
+      const r = new Reaction({ id: 1, environment: { temperature: { value: '25', unit: 'K' } } });
+      const env = r.environment;
+      expect(env.temperature).toEqual({ value: '25', unit: 'K' });
+      expect(env.humidity).toEqual({ value: '', unit: '%' });
+      expect(env.air_pressure).toEqual({ value: '', unit: 'mbar' });
+    });
+
+    it('backfills a missing unit within a partially-filled condition', () => {
+      const r = new Reaction({ id: 1, environment: { temperature: { value: '25' } } });
+      expect(r.environment.temperature).toEqual({ value: '25', unit: '°C' });
     });
   });
 

@@ -3,6 +3,8 @@ import { configure, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import expect from 'expect';
 import OlsTreeSelect from 'src/components/OlsComponent';
+import UserStore from 'src/stores/alt/stores/UserStore';
+import sinon from 'sinon';
 configure({ adapter: new Adapter() });
 
 let currentSelectedValue;
@@ -11,8 +13,8 @@ const createWrapper = () => shallow(
   React.createElement(
     OlsTreeSelect,
     {
-      selectName: "",
-      selectedValue: "startingValue",
+      selectName: '',
+      selectedValue: 'startingValue',
       onSelectChange: (value) => { currentSelectedValue = value; },
       selectedDisable: false,
     },
@@ -21,6 +23,107 @@ const createWrapper = () => shallow(
 
 describe('OlsComponent', () => {
   const component = createWrapper();
+  after(() => component.unmount());
+
+  describe('ontology sources', () => {
+    const chmo = { title: 'NMR', value: 'CHMO:0000593 | NMR' };
+    const bao = { title: 'bioassay', value: 'BAO:0000001 | bioassay' };
+    const rxno = { title: 'reaction', value: 'RXNO:0000001 | reaction' };
+    let wrapper;
+
+    beforeEach(() => {
+      sinon.stub(UserStore, 'getState').returns({ chmos: [chmo], bao: [bao], rxnos: [rxno] });
+      wrapper = createWrapper();
+    });
+
+    afterEach(() => {
+      wrapper.unmount();
+      sinon.restore();
+    });
+
+    it('offers both ontologies in the analysis selector', () => {
+      wrapper.setProps({ selectName: 'chmo' });
+      expect(wrapper.prop('treeData')).toEqual([chmo, bao]);
+    });
+
+    it('reuses tree data after unrelated store updates and selection changes', () => {
+      wrapper.setProps({ selectName: 'chmo' });
+      const treeData = wrapper.prop('treeData');
+
+      wrapper.instance().onUserStoreChange({ currentTab: 1 });
+      expect(wrapper.prop('treeData')).toBe(treeData);
+
+      wrapper.setProps({ selectedValue: bao.value });
+      expect(wrapper.prop('treeData')).toBe(treeData);
+    });
+
+    it('keeps the dedicated BAO and reaction selectors', () => {
+      wrapper.setProps({ selectName: 'bao' });
+      expect(wrapper.prop('treeData')).toEqual([bao]);
+      wrapper.setProps({ selectName: 'rxno' });
+      expect(wrapper.prop('treeData')).toEqual([rxno]);
+    });
+
+    it('updates an already mounted selector when BAO finishes loading', () => {
+      wrapper.setProps({ selectName: 'chmo' });
+      wrapper.instance().onUserStoreChange({ bao: [] });
+      expect(wrapper.prop('treeData')).toEqual([chmo]);
+      wrapper.instance().onUserStoreChange({ bao: [bao] });
+      expect(wrapper.prop('treeData')).toEqual([chmo, bao]);
+    });
+
+    it('saves the canonical BAO value without its tree UUID', () => {
+      wrapper.setProps({ selectName: 'chmo' });
+      wrapper.prop('onChange')('BAO:0000001 | bioassay $550e8400-e29b-41d4-a716-446655440000');
+      expect(currentSelectedValue).toBe('BAO:0000001 | bioassay');
+    });
+
+    it('matches a reopened analysis to a nested UUID-suffixed BAO node', () => {
+      const treeValue = `${bao.value} $550e8400-e29b-41d4-a716-446655440000`;
+      wrapper.instance().onUserStoreChange({
+        bao: [{
+          title: 'assay methods', value: 'BAO:0002753 | assay methods', children: [{ ...bao, value: treeValue }],
+        }],
+      });
+      wrapper.setProps({ selectName: 'chmo', selectedValue: bao.value });
+
+      expect(wrapper.prop('value')).toBe(treeValue);
+      wrapper.prop('onChange')(wrapper.prop('value'));
+      expect(currentSelectedValue).toBe(bao.value);
+      expect(wrapper.instance().props.selectedValue).toBe(bao.value);
+    });
+
+    it('resolves saved values in the dedicated BAO selector too', () => {
+      const treeValue = `${bao.value} $550e8400-e29b-41d4-a716-446655440000`;
+      wrapper.instance().onUserStoreChange({ bao: [{ ...bao, value: treeValue }] });
+      wrapper.setProps({ selectName: 'bao', selectedValue: bao.value });
+
+      expect(wrapper.prop('value')).toBe(treeValue);
+    });
+
+    it('resolves a saved value when BAO finishes loading without changing the saved value', () => {
+      const treeValue = `${bao.value} $550e8400-e29b-41d4-a716-446655440000`;
+      wrapper.instance().onUserStoreChange({ bao: [] });
+      wrapper.setProps({ selectName: 'chmo', selectedValue: bao.value });
+      expect(wrapper.prop('value')).toBe(bao.value);
+
+      wrapper.instance().onUserStoreChange({ bao: [{ ...bao, value: treeValue }] });
+
+      expect(wrapper.prop('value')).toBe(treeValue);
+      expect(wrapper.instance().props.selectedValue).toBe(bao.value);
+    });
+
+    it('keeps clearing and unknown historical values working', () => {
+      wrapper.setProps({ selectName: 'chmo', selectedValue: 'BAO:9999999 | removed term' });
+      expect(wrapper.prop('value')).toBe('BAO:9999999 | removed term');
+
+      wrapper.prop('onChange')(undefined);
+      wrapper.setProps({ selectedValue: currentSelectedValue });
+
+      expect(currentSelectedValue).toBe('');
+      expect(wrapper.prop('value')).toBe('');
+    });
+  });
 
   describe('.OnSelectChange()', () => {
     describe('when term is null', () => {
