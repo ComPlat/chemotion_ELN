@@ -821,6 +821,20 @@ describe Chemotion::ThirdPartyAppAPI do
         post "/api/v1/public/third_party_app_variations/#{token}", params: upload_params
       end
 
+      # Fails Attachment#attach_file for the first +times+ pngs after Shrine has stored the file,
+      # as a real quota failure does.
+      def exceed_quota_for_png(times:)
+        failures = 0
+        allow(Attachment).to receive(:new).and_wrap_original do |original, *args|
+          original.call(*args).tap do |attachment|
+            next unless attachment.filename.end_with?('.png') && failures < times
+
+            failures += 1
+            allow(attachment).to receive(:user_quota_exceeded?).and_return(true)
+          end
+        end
+      end
+
       shared_examples 'a rejected result archive' do
         it 'status code is 422' do
           expect(response).to have_http_status(:unprocessable_entity)
@@ -871,12 +885,49 @@ describe Chemotion::ThirdPartyAppAPI do
         it_behaves_like 'a rejected result archive'
       end
 
-      context 'when attaching a file fails, e.g. on the user quota' do
+      context 'when attaching the last file fails on the user quota' do
+        let(:stored_files) do
+          -> { Dir.glob(Shrine.storages[:store].directory.join('**', '*')).select { |path| File.file?(path) } }
+        end
+        let(:files_before) { stored_files.call }
+        # The png comes last, so the xlsx and json are already in the store when it fails.
         let(:before_upload) do
-          -> { allow(Attachment).to receive(:create!).and_raise(RuntimeError, 'User quota exceeded') }
+          lambda do
+            files_before
+            exceed_quota_for_png(times: 1)
+          end
         end
 
         it_behaves_like 'a rejected result archive'
+
+        it 'removes the files already stored for the archive' do
+          expect(stored_files.call).to match_array(files_before)
+        end
+
+        context 'when OpenStats then retries with the same token' do
+          let(:upload_counter) { ThirdPartyAppVariationsHelpers::VARIATIONS_UPLOADS }
+
+          before do
+            retry_file = Rack::Test::UploadedFile.new(result_zip.path, 'application/zip')
+            post "/api/v1/public/third_party_app_variations/#{token}", params: { file: retry_file }
+          end
+
+          it 'stores the result' do
+            expect(response).to have_http_status(:created)
+            expect(statistical_analyses.count).to eq 1
+          end
+        end
+      end
+
+      context 'when the reaction container has no analyses child' do
+        let(:before_upload) do
+          -> { reaction.container.children.where(container_type: 'analyses').find_each(&:destroy) }
+        end
+
+        it 'creates it and stores the result' do
+          expect(response).to have_http_status(:created)
+          expect(statistical_analyses.count).to eq 1
+        end
       end
 
       context 'when the result is a valid zip and the user may write' do

@@ -79,13 +79,14 @@ module ThirdPartyAppVariationsHelpers
   #
   # @return [Hash] the new analysis id and the request id
   def upload_variations_result_from_third_party_app
-    update_cache(:upload)
+    check_upload_slot!
     verify_variations_result_envelope!
     return error!('No write access to reaction', 403) unless ElementPolicy.new(@user, @reaction).update?
 
     ensure_reaction_container!
 
     result = store_variations_result_files(params[:file])
+    consume_upload_slot!
     {
       message: 'Statistical analysis stored successfully',
       analysis_id: result.dataset.parent.id,
@@ -103,14 +104,12 @@ module ThirdPartyAppVariationsHelpers
     error!('id does not match the token', 422)
   end
 
-  # A reaction created through the API always carries a container, but be defensive:
-  # build the root (and analyses child) tree if one is somehow missing, so the upload
-  # can't 500 on a container-less reaction.
+  # A reaction created through the API always carries a container with an analyses child,
+  # but legacy or imported ones may lack either; build what is missing so the upload
+  # can't 500 on them.
   def ensure_reaction_container!
-    return if @reaction.container
-
-    @reaction.container = Container.create_root_container
-    @reaction.save!
+    @reaction.update!(container: Container.create_root_container) unless @reaction.container
+    @reaction.container.children.find_or_create_by!(container_type: 'analyses')
   end
 
   # @param file [Hash] the uploaded +result.zip+ as Grape passes it

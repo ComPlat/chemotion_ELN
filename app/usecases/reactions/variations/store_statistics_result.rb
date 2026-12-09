@@ -28,20 +28,33 @@ module Usecases
         # @raise [Zip::Error] if the file is not a zip
         # @raise [InvalidResult] if the archive is rejected or a file cannot be attached
         def call
-          Zip::File.open(@zip_path) do |zip|
-            entries = result_entries(zip)
-            ActiveRecord::Base.transaction do
-              @dataset = @analyses_container.create_analysis_with_dataset!(name: ANALYSIS_NAME)
-              entries.each do |entry, filename|
-                attachment = attach(entry, filename)
-                @excel = attachment if EXCEL_EXTENSIONS.include?(File.extname(filename))
-              end
-            end
-          end
+          Zip::File.open(@zip_path) { |zip| store(result_entries(zip)) }
           self
         end
 
         private
+
+        def store(entries)
+          @attachments = []
+          ActiveRecord::Base.transaction do
+            @dataset = @analyses_container.create_analysis_with_dataset!(name: ANALYSIS_NAME)
+            entries.each do |entry, filename|
+              attachment = attach(entry, filename)
+              @excel = attachment if EXCEL_EXTENSIONS.include?(File.extname(filename))
+            end
+          end
+        rescue StandardError
+          remove_stored_files
+          raise
+        end
+
+        # The rollback only removes the rows: Shrine has already written each file, and its
+        # derivatives, to the store, including the one whose attach_file raised.
+        def remove_stored_files
+          @attachments.each do |attachment|
+            attachment.attachment_attacher.destroy if attachment.attachment_attacher.attached?
+          end
+        end
 
         def max_bytes
           Rails.configuration.shrine_storage.maximum_size * 1024 * 1024
@@ -86,13 +99,16 @@ module Usecases
           tempfile.binmode
           entry.get_input_stream { |io| IO.copy_stream(io, tempfile) }
           tempfile.flush
-          Attachment.create!(
+          attachment = Attachment.new(
             attachable: @dataset,
             created_by: @user.id,
             created_for: @user.id,
             filename: filename,
             file_path: tempfile.path,
           )
+          @attachments << attachment
+          attachment.save!
+          attachment
         # Attachment#attach_file / #check_file_size signal size and quota limits with plain RuntimeErrors.
         rescue RuntimeError => e
           raise InvalidResult, e.message
