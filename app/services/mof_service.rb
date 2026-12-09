@@ -33,7 +33,7 @@ class MofService
   # The converter tags both identifiers with its build, e.g.
   # "...MOFid-v1.tbo.cat0.mofidwrapper0.1.0-mofid36873683". The standard MOFid /
   # MOFkey end before that tag, so it is dropped.
-  WRAPPER_SUFFIX = /\.mofidwrapper[^;\s]*/
+  WRAPPER_SUFFIX = Regexp.new('\.mofidwrapper[^;\s]*').freeze
 
   # @param cif [String, nil] the CIF file contents
   # @param filename [String, nil] the uploaded CIF's original name. The MOFid's
