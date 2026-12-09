@@ -659,11 +659,10 @@ export default class ChemicalTab extends React.Component {
         const newFailedAt = data?.extraction_error?.failed_at ?? null;
 
         if (chemical !== null && newExtractedAt && newExtractedAt !== prevExtractedAt) {
-          this.setState({ chemical, ...stopWaiting });
-          this.mapLlmPropertiesToSample(chemical);
+          this.applyAiResult(chemical, stopWaiting);
         } else if (newFailedAt && newFailedAt !== prevFailedAt) {
           // ExtractSdsJob's own notification carries the error, so no toast here.
-          this.setState({ chemical, ...stopWaiting });
+          this.setState(this.chemicalEdited() ? stopWaiting : { chemical, ...stopWaiting });
         } else {
           next();
         }
@@ -671,6 +670,28 @@ export default class ChemicalTab extends React.Component {
         if (current()) next();
       });
     }, POLL_INTERVAL);
+  };
+
+  chemicalEdited() {
+    const { chemical } = this.state;
+    return !!chemical?.isEdited;
+  }
+
+  // A result that arrives over unsaved chemical edits is not applied: the edits are kept.
+  applyAiResult = (chemical, stopWaiting) => {
+    if (this.chemicalEdited()) {
+      this.setState(stopWaiting);
+      this.notify({
+        title: 'AI extraction finished',
+        message: 'Your unsaved changes were kept. Save or discard them, then reopen the sample to see the AI results.',
+        level: 'warning',
+        position: 'tc',
+        autoDismiss: 8,
+      });
+      return;
+    }
+    this.setState({ chemical, ...stopWaiting });
+    this.mapLlmPropertiesToSample(chemical);
   };
 
   // Says what was overwritten, and flags phrases matched from wording since no code was printed.
@@ -853,7 +874,8 @@ export default class ChemicalTab extends React.Component {
   /* eslint-disable prefer-destructuring */
   // Returns the labels written and those whose unit the sample field cannot hold.
   // Only a Sample has the range and xref fields these map onto; an SBMM sample gets none.
-  mapToSampleProperties(properties, parse = parseSheetQuantity) {
+  // With +save+ false the values land in the open sample and wait for its Save button.
+  mapToSampleProperties(properties, parse = parseSheetQuantity, save = true) {
     const { sample, handleUpdateSample } = this.props;
     const written = [];
     const skipped = [];
@@ -902,7 +924,7 @@ export default class ChemicalTab extends React.Component {
 
     if (handleUpdateSample && written.length) {
       handleUpdateSample(sample);
-      ElementActions.updateSample(new Sample(sample), false);
+      if (save) ElementActions.updateSample(new Sample(sample), false);
     }
     return { written, skipped };
   }
@@ -916,7 +938,8 @@ export default class ChemicalTab extends React.Component {
     const properties = chemical?._chemical_data?.[0]?.extractedProperties;
     if (!properties || Object.keys(properties).length === 0) return;
 
-    this.mapToSampleProperties(properties, parseSdsQuantity);
+    // Saving now would also save the user's unfinished sample edits.
+    this.mapToSampleProperties(properties, parseSdsQuantity, !sample.isEdited);
   }
 
   chemicalStatus(data) {
