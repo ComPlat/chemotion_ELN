@@ -88,7 +88,7 @@ module Chemotion
           requires :smiles, type: String
         end
         post do
-          Ai::Forwardinf.png(params[:smiles])
+          Ai::Forwardinf.svg(params[:smiles])
         rescue StandardError => e
           Ai::Forwardinf.error_body(e)
         end

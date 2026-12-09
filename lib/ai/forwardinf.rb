@@ -40,7 +40,7 @@ module Ai
         json['match'] = outcomes.any? { |outcome| outcome['smiles'] == params[:products] }
       else
         outcomes.each do |node|
-          node['png'] = png(node['smiles'])
+          node['png'] = svg(node['smiles'])
           add_buyables(node)
         end
       end
@@ -59,7 +59,7 @@ module Ai
       )
       add_tree_drawings(json['trees'])
       target = json['request']
-      target['svg'] = png(Array(target['smiles']).first) if target.is_a?(Hash)
+      target['svg'] = svg(Array(target['smiles']).first) if target.is_a?(Hash)
       json
     rescue StandardError => e
       error_body(e)
@@ -95,7 +95,7 @@ module Ai
     def fetch_task(task_id)
       json = InferenceClient.get_json("/api/v2/celery/task/#{safe_id(task_id)}")
       if json['message'] == 'Task complete!'
-        Array(json.dig('output', 'predict_expand')).each { |mol| mol['svg'] = png(mol['prd_smiles']) }
+        Array(json.dig('output', 'predict_expand')).each { |mol| mol['svg'] = svg(mol['prd_smiles']) }
       end
       json
     rescue StandardError => e
@@ -112,6 +112,18 @@ module Ai
       Base64.strict_encode64(response.body.to_s)
     end
 
+    # ASKCOS only draws a fixed 325x200 PNG, which blurs when the boxes are enlarged.
+    #
+    # @param smiles [String]
+    # @return [String] Base64-encoded SVG, cropped to the molecule
+    def svg(smiles)
+      drawing = Chemotion::OpenBabelService.smi_to_trans_svg(smiles)
+      width, height = drawing.scan(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).last
+      drawing = drawing.sub(' width="200px" height="200px" viewBox="0 0 100 100"', %( viewBox="0 0 #{width} #{height}"))
+                       .sub('<svg width="100" height="100"', %(<svg width="#{width}" height="#{height}"))
+      Base64.strict_encode64(drawing)
+    end
+
     # @param exception [Exception] logged server-side only
     # @return [Hash] generic error body for the client
     def error_body(exception)
@@ -121,7 +133,7 @@ module Ai
 
     def add_tree_drawings(nodes)
       Array(nodes).each do |node|
-        node['svg'] = png(node['smiles'])
+        node['svg'] = svg(node['smiles'])
         add_buyables(node)
         add_tree_drawings(node['children'])
       end

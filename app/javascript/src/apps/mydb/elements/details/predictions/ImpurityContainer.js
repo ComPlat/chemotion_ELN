@@ -1,6 +1,7 @@
 import React, { Component } from 'react';
 import { Button, ProgressBar, Table } from 'react-bootstrap';
 import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
+import { imageSrc } from 'src/apps/mydb/elements/details/predictions/PredictionNodes';
 import { PredictionHelp, PredictionToolbar } from 'src/apps/mydb/elements/details/predictions/PredictionUI';
 import ImpurityActions from 'src/stores/alt/actions/ImpurityActions';
 import ImpurityStore from 'src/stores/alt/stores/ImpurityStore';
@@ -161,7 +162,7 @@ class ImpurityContainer extends Component {
             <div className="prediction-drop-label">Reactant</div>
           <div className="drop-ff">
           {this.state.reactant ? (
-            <img className="prediction-thumb" src={`data:image/png;base64,${this.state.reactant.png}`} alt=""/>
+            <img className="prediction-thumb" src={imageSrc(this.state.reactant.png)} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleReactantChange(event)}/>
           )}
@@ -171,7 +172,7 @@ class ImpurityContainer extends Component {
             <div className="prediction-drop-label">Reagent</div>
           <div className="drop-ff">
           {this.state.reagent ? (
-            <img className="prediction-thumb" src={`data:image/png;base64,${this.state.reagent.png}`} alt=""/>
+            <img className="prediction-thumb" src={imageSrc(this.state.reagent.png)} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleReagentChange(event)}>
               Reagent
@@ -183,7 +184,7 @@ class ImpurityContainer extends Component {
             <div className="prediction-drop-label">Solvent</div>
           <div className="drop-ff">
           {this.state.solvent ? (
-            <img className="prediction-thumb" src={`data:image/png;base64,${this.state.solvent.png}`} alt=""/>
+            <img className="prediction-thumb" src={imageSrc(this.state.solvent.png)} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleSolventChange(event)}>
               Solvent
@@ -195,7 +196,7 @@ class ImpurityContainer extends Component {
             <div className="prediction-drop-label">Product</div>
           <div className="drop-ff">
           {this.state.product ? (
-            <img className="prediction-thumb" src={`data:image/png;base64,${this.state.product.png}`} alt=""/>
+            <img className="prediction-thumb" src={imageSrc(this.state.product.png)} alt=""/>
           ) : (
             <DropTargetMolecule onChange={(event) => this.handleProductChange(event)}>
               Product
@@ -223,7 +224,7 @@ class ImpurityContainer extends Component {
                 <tr key={rowIndex}>
                   <td>{item['no']}</td>
                   <td>
-                    {<img className="prediction-thumb" src={`data:image/png;base64,${item['svg']}`} alt=""/>}
+                    {<img className="prediction-thumb" src={imageSrc(item.svg)} alt=""/>}
                   </td>
                   <td>{item['modes_name']}</td>
                   <td>{item['avg_insp_score']}</td>

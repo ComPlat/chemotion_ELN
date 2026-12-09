@@ -30,7 +30,7 @@ const formatPercent = (value) => (
   Number.isFinite(value) ? `${Math.round(value * 100)}%` : '–'
 );
 
-const imageSrc = (base64) => `data:image/png;base64,${base64}`;
+export const imageSrc = (base64) => `data:image/${base64?.startsWith('iVBOR') ? 'png' : 'svg+xml'};base64,${base64}`;
 
 // The handles only anchor the edges; users cannot draw their own connections.
 const NodeHandles = () => (
@@ -130,8 +130,9 @@ const MoleculeNodeBox = ({
       <NodeHandles />
 
       {isRoot && <div className="retro-node__label">Target</div>}
-      {data.svg && <img className="retro-node__image" src={imageSrc(data.svg)} alt={data.smiles} />}
-      <div className="retro-node__smiles">{shortSmiles(data.smiles)}</div>
+      {data.svg
+        ? <img className="retro-node__image" src={imageSrc(data.svg)} alt={data.smiles} />
+        : <div className="retro-node__smiles">{shortSmiles(data.smiles)}</div>}
       <PriceBadge buy={data.buy} price={data.price} />
       {type === 'outcome' && (
         <div className="retro-node__rank">{`#${data.rank} · ${formatPercent(data.prob)}`}</div>
