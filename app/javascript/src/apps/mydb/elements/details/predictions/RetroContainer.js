@@ -267,7 +267,7 @@ class RetroContainer extends Component {
                   >
                     <MiniMap minZoom={0.3} />
                     <Controls />
-                    <Background color="#aaa" gap={16} />
+                    <Background id="retro" color="#aaa" gap={16} />
                   </ReactFlow>
                 </ReactFlowProvider>
               </PredictionFlowContext.Provider>

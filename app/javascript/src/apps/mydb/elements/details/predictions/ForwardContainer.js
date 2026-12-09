@@ -178,7 +178,7 @@ class ForwardContainer extends Component {
                   >
                     <MiniMap minZoom={0.2} />
                     <Controls />
-                    <Background color="#aaa" gap={16} />
+                    <Background id="forward" color="#aaa" gap={16} />
                   </ReactFlow>
                 </ReactFlowProvider>
               </PredictionFlowContext.Provider>
