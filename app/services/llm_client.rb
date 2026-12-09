@@ -110,8 +110,12 @@ class LlmClient
 
   private
 
+  # The adapters add the version segment themselves, so a base URL copied with
+  # it (https://api.openai.com/v1, http://host:11434/v1) loses it here.
   def parse_endpoint(base_url)
-    URI.parse(base_url.to_s.chomp('/'))
+    uri = URI.parse(base_url.to_s.chomp('/'))
+    uri.path = uri.path.sub(%r{/v1(?:beta)?/?\z}, '') if uri.path
+    uri
   rescue URI::InvalidURIError
     URI.parse('')
   end

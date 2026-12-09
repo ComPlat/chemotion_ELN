@@ -48,13 +48,10 @@ module Chemotion
     #   task.render_user_prompt(context: "SDS text here...")
     #   task.render_user_prompt(context: "spectra...", structure: "c1ccccc1O")
     def render_user_prompt(**vars)
-      template = @prompts.fetch('user_template', '').to_s.dup
-      vars.each do |key, value|
-        template.gsub!("{{#{key}}}", value.to_s)
-      end
-      # Replace any remaining un-substituted placeholders with empty string
-      template.gsub!(/\{\{[^}]+\}\}/, '')
-      template.strip
+      values = vars.transform_keys(&:to_s)
+      # One pass over the template only: substituted text (SDS content) is never
+      # rescanned, and the block form keeps its backslashes literal.
+      @prompts.fetch('user_template', '').to_s.gsub(/\{\{(\w+)\}\}/) { values[Regexp.last_match(1)].to_s }.strip
     end
 
     # Whether this task expects a JSON response from the model.
