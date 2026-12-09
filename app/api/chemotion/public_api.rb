@@ -54,6 +54,8 @@ module Chemotion
           error!('401 Unauthorized', 401) if token.blank?
 
           { token: token }
+        rescue Usecases::Authentication::BuildToken::TwoFactorRequired => e
+          error!({ error: 'otp_required', message: e.message }, 401)
         end
       end
 
