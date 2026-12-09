@@ -114,9 +114,9 @@ class ExtractSdsJob < ApplicationJob
     false
   end
 
-  # Longer than Ghostscript plus a model call and its fallback model
-  # (config/llm_tasks/sds_extraction.yml) take together.
-  RUN_DEADLINE = 15.minutes
+  # Longer than Ghostscript plus the model calls, retries and fallback of
+  # config/llm_tasks/sds_extraction.yml take together.
+  RUN_DEADLINE = 20.minutes
 
   # A run started before this is dead or has overrun; a late write from it is
   # refused by #owns_run?, so a new run may claim the sample.
@@ -222,6 +222,7 @@ class ExtractSdsJob < ApplicationJob
     when Errors::LlmRateLimitError then 'the LLM provider is rate limiting requests, try again later.'
     when Errors::LlmTimeoutError then 'the LLM provider did not answer in time.'
     when Errors::LlmProviderError then 'the LLM provider returned an error.'
+    when SdsPdfTextExtractor::ServiceUnavailableError then 'the PDF text service is unavailable, try again later.'
     when SdsPdfTextExtractor::ExtractionError then 'no text could be read from the safety data sheet.'
     else 'an unexpected error occurred.'
     end

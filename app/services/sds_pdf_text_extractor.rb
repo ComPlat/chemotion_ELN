@@ -83,6 +83,8 @@ class SdsPdfTextExtractor
   /x.freeze
 
   class ExtractionError < StandardError; end
+  # The PDF text service is down or busy; the sheet itself may be fine.
+  class ServiceUnavailableError < ExtractionError; end
 
   # @param file_path [String] Absolute path to the PDF file on disk.
   # @return [String]          Normalised, section-filtered text for the LLM.
@@ -128,7 +130,11 @@ class SdsPdfTextExtractor
   # A configured PDF text service replaces the local run, so the sheet never reaches gs here.
   def service_text
     answer = Chemotion::SdsTextService.read(@file_path)
-    raise ExtractionError, "PDF text service: #{answer.error}" if answer.error
+    if answer.error
+      raise ServiceUnavailableError, answer.error if answer.unavailable
+
+      raise ExtractionError, "PDF text service: #{answer.error}"
+    end
 
     (+answer.text.to_s.byteslice(0, MAX_RAW_BYTES)).force_encoding(Encoding::UTF_8).scrub.strip
   end
