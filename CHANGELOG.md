@@ -1,5 +1,26 @@
 # Chemotion_ELN Changelog
 
+# [Unreleased]
+
+## Upgrade notes
+
+* API login tokens (`POST /api/v1/public/token`, `POST /api/v1/authentication/token`) are issued anew: tokens issued before this version are refused, and API clients sign in once again. Login tokens are now valid for 2 weeks by default; set `JWT_TTL_HOURS` to change it.
+* Accounts with two-factor sign in use API tokens (`chemtoken_`, created in the account settings) for scripts and API clients: the password token endpoints answer them with 401 `otp_required`.
+* Migration `AddTokenVersionsToUsers` adds four columns to `users`. Accounts locked before the upgrade are not carried over as administrator locks: lock them again in the user administration if needed.
+* Form posts of the Rails pages (sign in, sign out, account settings, two-factor links) check the CSRF token and the browser's `Origin` header against the URL the application sees. Behind a reverse proxy, forward the original `Host`, port included, and the scheme the browser used (nginx: `proxy_set_header Host $http_host;` and `proxy_set_header X-Forwarded-Proto $scheme;`, where `$scheme` must be the browser's scheme: if TLS ends at a load balancer in front of nginx, pass on its `X-Forwarded-Proto` instead; Apache: `ProxyPreserveHost On` and `RequestHeader set X-Forwarded-Proto "https"`), and do not set `Referrer-Policy: no-referrer`, which makes browsers send `Origin: null`. Otherwise sign in fails; the log names both values.
+
+## Changes
+
+* Each kind of token (sign in, document editor, two-factor link, third-party app) is accepted only where it was issued for; editor tokens are valid for one day.
+* API login tokens end when the password or two-factor sign in changes, when the account is deactivated, loses its confirmation, is deleted or restored, and on `DELETE /api/v1/users/login_tokens`.
+* Token endpoints count failed attempts and refuse locked, inactive and unconfirmed accounts, like the sign in page. Login tokens, API tokens and editor tokens stop working when the account is deactivated, loses its confirmation or is locked by an administrator; a lock after failed sign in attempts stops password sign in only, and existing tokens keep working.
+* An administrator's lock lasts until the administrator unlocks the account; it also deactivates the account, and unlocking reactivates only what the lock deactivated.
+* Two-factor sign in: a wrong one-time code counts as a failed attempt; a locked account or a wrong password gets the usual sign in answer and leaves the code unused.
+* After a password reset, accounts with two-factor sign in continue at the sign in page.
+* Two-factor e-mail links: enabling and disabling use separate links, disabling asks for a confirmation, and an enable link stops working once two-factor sign in is on.
+* The session cookie is HttpOnly, and form posts of the Rails pages verify the CSRF token.
+* Malformed sign in requests get 400; unreadable tokens get 401.
+
 # [v4.0.2]
 > (2026-11-20)
 
