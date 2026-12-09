@@ -8,7 +8,7 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import ReactionsFetcher from 'src/fetchers/ReactionsFetcher';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import {
-  collectSummaryGroups, getColumns, formatCell
+  analysisAccordionIndex, collectSummaryGroups, getColumns, formatCell
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 
 function SummaryTable({ table }) {
@@ -154,11 +154,8 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
     };
   }, [awaitingResult, reaction.id, onContainerFetched]);
 
-  const analysisIndex = (analysisId) => reaction.analysisContainers()
-    .findIndex((analysis) => analysis.id === analysisId);
-
   const openAnalysis = (analysisId) => {
-    const index = analysisIndex(analysisId);
+    const index = analysisAccordionIndex(reaction.analysisContainers(), analysisId);
     if (index === -1) {
       return;
     }

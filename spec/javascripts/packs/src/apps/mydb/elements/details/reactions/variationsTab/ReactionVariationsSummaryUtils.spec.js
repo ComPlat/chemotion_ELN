@@ -3,6 +3,8 @@ import { describe, it } from 'mocha';
 import {
   collectSummaryGroups,
   findNewStatisticalAnalyses,
+  mergeFetchedStatisticalAnalyses,
+  analysisAccordionIndex,
   getColumns,
   formatCell,
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
@@ -119,5 +121,67 @@ describe('findNewStatisticalAnalyses', () => {
 
   it('copes with an empty own container', () => {
     expect(findNewStatisticalAnalyses({ children: [] }, analyses(analysis(7)))).toEqual([analysis(7)]);
+  });
+});
+
+describe('mergeFetchedStatisticalAnalyses', () => {
+  const analysis = (id, name = 'Statistical Analysis') => ({
+    container_type: 'analysis', id, name, extended_metadata: {},
+  });
+  const analysesNode = (id, children, extra = {}) => ({
+    container_type: 'analyses', id, children, ...extra,
+  });
+
+  it('appends the new results to a saved analyses node', () => {
+    const own = { children: [analysesNode('n1', [analysis(1)])] };
+    const fetched = { children: [analysesNode('n1', [analysis(1), analysis(2)])] };
+
+    expect(mergeFetchedStatisticalAnalyses(own, fetched)).toEqual([analysis(2)]);
+    expect(own.children[0].children.map((child) => child.id)).toEqual([1, 2]);
+  });
+
+  it('adopts the server node when the root has other children but no analyses node', () => {
+    const own = { children: [{ container_type: 'other', id: 'x', children: [] }] };
+    const fetched = { children: [analysesNode('n1', [analysis(2)])] };
+
+    expect(mergeFetchedStatisticalAnalyses(own, fetched)).toEqual([analysis(2)]);
+    expect(own.children.map((child) => child.id)).toEqual(['x', 'n1']);
+    expect(own.children[1].children).toEqual([analysis(2)]);
+  });
+
+  it('replaces an unsaved analyses node, keeping the analyses added to it', () => {
+    const local = analysis('tmp', 'NMR');
+    const own = { children: [analysesNode('uuid', [local], { is_new: true })] };
+    const fetched = { children: [analysesNode('n1', [analysis(2)])] };
+
+    mergeFetchedStatisticalAnalyses(own, fetched);
+
+    expect(own.children).toHaveLength(1);
+    expect(own.children[0].id).toEqual('n1');
+    expect(own.children[0].children).toEqual([analysis(2), local]);
+  });
+
+  it('leaves the container alone when nothing is new', () => {
+    const own = { children: [analysesNode('n1', [analysis(1)])] };
+
+    expect(mergeFetchedStatisticalAnalyses(own, { children: [analysesNode('n1', [analysis(1)])] })).toEqual([]);
+    expect(own.children[0].children).toHaveLength(1);
+  });
+});
+
+describe('analysisAccordionIndex', () => {
+  const analysis = (id, index) => ({
+    container_type: 'analysis', id, extended_metadata: index === undefined ? {} : { index },
+  });
+
+  it('counts in the order of the Analyses tab, not of the container', () => {
+    const analyses = [analysis('b', '1'), analysis('a', '0')];
+
+    expect(analysisAccordionIndex(analyses, 'a')).toEqual(0);
+    expect(analysisAccordionIndex(analyses, 'b')).toEqual(1);
+  });
+
+  it('returns -1 for an analysis that is not there', () => {
+    expect(analysisAccordionIndex([analysis('a', '0')], 'z')).toEqual(-1);
   });
 });

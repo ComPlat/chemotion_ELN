@@ -12,6 +12,8 @@ import {
   REACTION_VARIATIONS_TAB_KEY,
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsUtils';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
+import { analysisAccordionIndex }
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
 function getReactionAnalyses(reaction) {
@@ -156,7 +158,7 @@ const AnalysesCellEditor = ({
   const navigateToAnalysis = (analysisID) => {
     UIActions.selectActiveAnalysis({
       type: 'reaction',
-      analysisIndex: allReactionAnalyses.findIndex((analysis) => analysis.id === analysisID)
+      analysisIndex: analysisAccordionIndex(allReactionAnalyses, analysisID)
     });
     UIActions.selectActiveAnalysisTab(4.1);
     UIActions.selectTab({ type: 'reaction', tabKey: 'analyses' });

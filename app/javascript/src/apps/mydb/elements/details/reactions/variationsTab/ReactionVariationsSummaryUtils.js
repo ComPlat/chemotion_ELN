@@ -4,6 +4,8 @@
 // (importing the summary component would pull in the Reaction model and its
 // heavy dependency chain). See ReactionVariationsSummary.js for the rendering.
 
+import ArrayUtils from 'src/utilities/ArrayUtils';
+
 export const STATISTICAL_ANALYSIS_NAME = 'Statistical Analysis';
 export const SUMMARY_FILENAME = 'variations_summary.json';
 
@@ -45,6 +47,40 @@ export function findNewStatisticalAnalyses(container, fetchedContainer) {
   return statisticalAnalyses(fetchedContainer).filter((analysis) => !knownIds.has(analysis.id));
 }
 
+const isAnalysesNode = (child) => child.container_type === 'analyses';
+
+// Hang the "Statistical Analysis" analyses that the server holds but `container` does not
+// into `container`'s analyses node, and return them. A reaction loaded without a saved
+// analyses node (none at all, or the unsaved one Element#analysesContainers builds) adopts
+// the server's node, which the upload created, so the next save does not add a second one;
+// analyses added locally in the meantime move along with it.
+export function mergeFetchedStatisticalAnalyses(container, fetchedContainer) {
+  const added = findNewStatisticalAnalyses(container, fetchedContainer);
+  const fetchedAnalyses = (fetchedContainer?.children ?? []).find(isAnalysesNode);
+  if (!container || added.length === 0 || !fetchedAnalyses) {
+    return [];
+  }
+  if (!container.children) {
+    container.children = [];
+  }
+  const index = container.children.findIndex(isAnalysesNode);
+  const local = container.children[index];
+  if (local && local.is_new !== true) {
+    if (!local.children) {
+      local.children = [];
+    }
+    local.children.push(...added);
+    return added;
+  }
+  const adopted = { ...fetchedAnalyses, children: [...(fetchedAnalyses.children ?? []), ...(local?.children ?? [])] };
+  if (local) {
+    container.children[index] = adopted;
+  } else {
+    container.children.push(adopted);
+  }
+  return added;
+}
+
 // Order-preserving union of all keys across the given rows.
 export function getColumns(items) {
   const columns = [];
@@ -62,4 +98,11 @@ export function formatCell(value) {
     return '-';
   }
   return String(value);
+}
+
+// The position of an analysis in the reaction's Analyses tab, which lists the analyses
+// sorted by their extended_metadata index (see ReactionDetailsContainers), not in container
+// order: an analysis stored by the server has no index yet. -1 if it is not there.
+export function analysisAccordionIndex(analyses, analysisId) {
+  return ArrayUtils.sortArrByIndex(analyses ?? []).findIndex((analysis) => analysis.id === analysisId);
 }

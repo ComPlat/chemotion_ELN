@@ -33,7 +33,7 @@ import {
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsComponents';
 import ReactionVariationsSummary
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummary';
-import { findNewStatisticalAnalyses }
+import { mergeFetchedStatisticalAnalyses }
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 import columnDefinitionsReducer
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsReducers';
@@ -138,12 +138,11 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
   // OpenStats stores its result server-side. Its analyses are hung into the open reaction's
   // container rather than reloading the reaction, which would throw away unsaved edits.
   const handleOpenStatsContainerFetched = useCallback((fetchedContainer) => {
-    const added = findNewStatisticalAnalyses(reaction.container, fetchedContainer);
+    const hadUnsavedChanges = reaction.isPendingToSave;
+    const added = mergeFetchedStatisticalAnalyses(reaction.container, fetchedContainer);
     if (added.length === 0) {
       return;
     }
-    const hadUnsavedChanges = reaction.isPendingToSave;
-    reaction.analysesContainers()[0].children.push(...added);
     onReactionChange(reaction);
     // The added analyses are already saved; marking them as an edit would block sending and
     // ask to save on close. updateChecksum runs before ReactionDetails re-renders.
