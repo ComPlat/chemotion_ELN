@@ -49,6 +49,23 @@ RSpec.describe LlmClient do
       end
     end
 
+    {
+      'https://api.openai.com/v1' => 'https://api.openai.com/v1/chat/completions',
+      'http://host:11434/v1/' => 'http://host:11434/v1/chat/completions',
+      'https://openrouter.ai/api/v1' => 'https://openrouter.ai/api/v1/chat/completions',
+    }.each do |url, endpoint|
+      context "when the base URL is #{url}" do
+        it "posts to #{endpoint}" do
+          stub = stub_request(:post, endpoint)
+                 .to_return(status: 200, body: success_body, headers: { 'Content-Type' => 'application/json' })
+
+          described_class.new(base_url: url, api_key: api_key, model: model).chat(messages: messages)
+
+          expect(stub).to have_been_requested
+        end
+      end
+    end
+
     context 'when the provider returns 401' do
       before do
         stub_request(:post, "#{base_url}/v1/chat/completions")

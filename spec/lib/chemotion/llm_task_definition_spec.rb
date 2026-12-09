@@ -121,6 +121,13 @@ RSpec.describe Chemotion::LlmTaskDefinition do
       result = task.render_user_prompt(context: 'test')
       expect(result).to eq('Data: test Extra:')
     end
+
+    it 'inserts backslash sequences and placeholder-like text verbatim' do
+      task   = described_class.new(base_config)
+      text   = 'a \\0 b \\& c \\\\ d {{other}}'
+      result = task.render_user_prompt(context: text)
+      expect(result).to eq("Answer this: #{text}")
+    end
   end
 
   describe '#json_output?' do

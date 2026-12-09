@@ -1404,6 +1404,7 @@ describe('ChemicalTab LLM property mapping, values the sample cannot take', () =
 
   const mapAi = (extractedProperties) => {
     llmSample = Sample.buildEmpty(2);
+    llmSample._checksum = llmSample.checksum(); // nothing unsaved, so the result may be saved
     handleUpdateSample = sinon.spy();
     const instance = shallow(React.createElement(ChemicalTab, {
       sample: llmSample,
@@ -1548,8 +1549,10 @@ describe('ChemicalTab AI extraction run', () => {
     fetchChemical = sinon.stub(ChemicalFetcher, 'fetchChemical').resolves(createChemical([{}]));
     sinon.stub(ElementActions, 'updateSample');
     handleUpdateSample = sinon.spy();
+    const runSample = Sample.buildEmpty(2);
+    runSample._checksum = runSample.checksum(); // nothing unsaved, so the result may be saved
     instance = new ChemicalTab({
-      sample: Sample.buildEmpty(2),
+      sample: runSample,
       type: 'sample',
       saveInventory: false,
       setSaveInventory: sinon.spy(),
@@ -1964,5 +1967,62 @@ describe('ChemicalTab saving a change the server refuses', () => {
     expect(onInventorySaveComplete.calledOnceWith(false)).toBe(true);
     expect(editChemical.calledWith(true)).toBe(true);
     expect(notify.calledOnce).toBe(true);
+  });
+});
+
+describe('ChemicalTab applying an AI extraction result', () => {
+  const stopWaiting = { loadingExtractSds: false, aiExtractingSheet: '' };
+  let wrapper;
+  let instance;
+  let notify;
+
+  beforeEach(() => {
+    sinon.stub(ElementActions, 'updateSample');
+    wrapper = shallow(React.createElement(ChemicalTab, {
+      sample: Sample.buildEmpty(2),
+      type: 'sample',
+      saveInventory: false,
+      setSaveInventory: sinon.spy(),
+      handleUpdateSample: sinon.spy(),
+      editChemical: sinon.spy(),
+    }));
+    instance = wrapper.instance();
+    notify = sinon.stub(instance, 'notify');
+  });
+
+  afterEach(() => { sinon.restore(); });
+
+  it('keeps unsaved chemical edits and only stops the waiting state', () => {
+    const edited = new Chemical({ _chemical_data: [{}] });
+    edited.name = 'changed after loading';
+    wrapper.setState({ chemical: edited });
+    const arrived = new Chemical({ _chemical_data: [{ extractedProperties: { form: 'liquid' } }] });
+    const setState = sinon.spy(instance, 'setState');
+    const mapLlm = sinon.stub(instance, 'mapLlmPropertiesToSample');
+
+    instance.applyAiResult(arrived, stopWaiting);
+
+    sinon.assert.calledOnce(setState);
+    sinon.assert.calledWith(setState, stopWaiting);
+    expect(instance.state.chemical).toBe(edited);
+    expect(mapLlm.called).toBe(false);
+    expect(notify.calledOnce).toBe(true);
+  });
+
+  it('replaces the chemical and maps the properties when nothing is unsaved', () => {
+    const arrived = new Chemical({ _chemical_data: [{ extractedProperties: { form: 'liquid' } }] });
+    const mapLlm = sinon.stub(instance, 'mapLlmPropertiesToSample');
+
+    instance.applyAiResult(arrived, stopWaiting);
+
+    expect(instance.state.chemical).toBe(arrived);
+    expect(mapLlm.calledOnceWith(arrived)).toBe(true);
+  });
+
+  it('does not save the sample when mapping properties with save off', () => {
+    const { written } = instance.mapToSampleProperties({ boiling_point: '100 °C' }, undefined, false);
+
+    expect(written).toEqual(['boiling point']);
+    expect(ElementActions.updateSample.called).toBe(false);
   });
 });

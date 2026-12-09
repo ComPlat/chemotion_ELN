@@ -52,8 +52,8 @@ RSpec.describe ExtractSdsJob do
 
   before do
     chemical # ensure it is persisted
-    allow(File).to receive(:exist?).and_call_original
-    allow(File).to receive(:exist?).with(file_path).and_return(true)
+    allow(File).to receive(:file?).and_call_original
+    allow(File).to receive(:file?).with(file_path).and_return(true)
     # Stub phrase lookups so tests don't need JSON files on disk
     allow_any_instance_of(described_class).to receive(:hazard_phrases_lookup).and_return(
       'H301' => 'Toxic if swallowed',
@@ -78,9 +78,10 @@ RSpec.describe ExtractSdsJob do
 
         # Stub the task runner
         allow(LlmTaskRunner).to receive(:new).with(
-          task_name: 'sds_extraction',
-          user:      user,
-          context:   'SDS text content',
+          task_name:  'sds_extraction',
+          user:       user,
+          context:    'SDS text content',
+          resolution: resolution,
         ).and_return(runner)
       end
 
@@ -88,15 +89,23 @@ RSpec.describe ExtractSdsJob do
         described_class.new.perform(sample_id: sample.id, user_id: user.id)
 
         expect(LlmTaskRunner).to have_received(:new).with(
-          task_name: 'sds_extraction',
-          user:      user,
-          context:   'SDS text content',
+          task_name:  'sds_extraction',
+          user:       user,
+          context:    'SDS text content',
+          resolution: resolution,
         )
+      end
+
+      it 'resolves the provider once and hands it to the runner' do
+        described_class.new.perform(sample_id: sample.id, user_id: user.id)
+
+        expect(LlmProviderResolver).to have_received(:resolve)
+          .with(user: user, task_name: 'sds_extraction').once
       end
 
       it 'reads the sheet it is given rather than the last saved one' do
         other = Rails.public_path.join('safety_sheets/merck/other.pdf').to_s
-        allow(File).to receive(:exist?).with(other).and_return(true)
+        allow(File).to receive(:file?).with(other).and_return(true)
         allow(SdsPdfTextExtractor).to receive(:extract).with(other).and_return('SDS text content')
 
         described_class.new.perform(sample_id: sample.id, user_id: user.id,
@@ -107,7 +116,7 @@ RSpec.describe ExtractSdsJob do
 
       it 'records which sheet the result was read from' do
         other = Rails.public_path.join('safety_sheets/merck/other.pdf').to_s
-        allow(File).to receive(:exist?).with(other).and_return(true)
+        allow(File).to receive(:file?).with(other).and_return(true)
         allow(SdsPdfTextExtractor).to receive(:extract).with(other).and_return('SDS text content')
 
         described_class.new.perform(sample_id: sample.id, user_id: user.id,
@@ -127,6 +136,36 @@ RSpec.describe ExtractSdsJob do
         job.perform(sample_id: sample.id, user_id: user.id, sheet_path: '/safety_sheets/../../config/database.yml')
 
         expect(job.instance_variable_get(:@notification_message)).to include('no SDS file found')
+      end
+
+      it 'refuses a link that is not the shape of a saved sheet' do
+        ['/safety_sheets/../config/x.pdf', '/safety_sheets/merck/x.txt'].each do |link|
+          data = chemical.chemical_data.deep_dup
+          data[0]['safetySheetPath'] = [{ 'k' => link }]
+          chemical.update!(chemical_data: data)
+
+          job = described_class.new
+          job.perform(sample_id: sample.id, user_id: user.id)
+
+          expect(job.instance_variable_get(:@notification_message)).to include('no SDS file found')
+        end
+      end
+
+      it 'refuses a sheet that is a symlink leading out of the safety sheets folder' do
+        dir = Rails.public_path.join('safety_sheets', "spec-tmp-#{SecureRandom.hex(4)}")
+        begin
+          FileUtils.mkdir_p(dir)
+          outside = Rails.root.join('Gemfile').to_s
+          File.symlink(outside, dir.join('x.pdf').to_s)
+          link = "/safety_sheets/#{dir.basename}/x.pdf"
+
+          job = described_class.new
+          job.perform(sample_id: sample.id, user_id: user.id, sheet_path: link)
+
+          expect(job.instance_variable_get(:@notification_message)).to include('no SDS file found')
+        ensure
+          FileUtils.rm_rf(dir)
+        end
       end
 
       it 'updates the chemical record with extracted data' do
@@ -213,7 +252,9 @@ RSpec.describe ExtractSdsJob do
         job = described_class.new
         job.perform(sample_id: sample.id, user_id: user.id)
         expect(job.instance_variable_get(:@notification_level)).to eq('error')
-        expect(job.instance_variable_get(:@notification_message)).to include('gs failed')
+        message = job.instance_variable_get(:@notification_message)
+        expect(message).to include('no text could be read from the safety data sheet')
+        expect(message).not_to include('gs failed')
       end
     end
 
@@ -245,11 +286,24 @@ RSpec.describe ExtractSdsJob do
         allow(runner).to receive(:run).and_raise(Errors::LlmProviderError, 'API timeout')
       end
 
-      it 'sets error notification with provider error message' do
+      it 'sets an error notification with a generic reason, not the raw error' do
         job = described_class.new
         job.perform(sample_id: sample.id, user_id: user.id)
+        message = job.instance_variable_get(:@notification_message)
         expect(job.instance_variable_get(:@notification_level)).to eq('error')
-        expect(job.instance_variable_get(:@notification_message)).to include('API timeout')
+        expect(message).to include('the LLM provider returned an error.')
+        expect(message).not_to include('API timeout')
+      end
+
+      it 'keeps provider response bodies and server paths out of the notification' do
+        allow(runner).to receive(:run)
+          .and_raise(Errors::LlmAuthenticationError, 'Provider response: secret-body /srv/path')
+        job = described_class.new
+        job.perform(sample_id: sample.id, user_id: user.id)
+
+        message = job.instance_variable_get(:@notification_message)
+        expect(message).to include('the LLM provider refused the API key.', '(model kit.qwen3.5-397b-A17b)')
+        expect(message).not_to include('secret-body', '/srv/path')
       end
 
       it 'names the model and provider that refused the request' do
@@ -262,13 +316,14 @@ RSpec.describe ExtractSdsJob do
         job.perform(sample_id: sample.id, user_id: user.id)
 
         expect(job.instance_variable_get(:@notification_message))
-          .to end_with('API timeout (model gemini-3.6-flash on KIT KI-Toolbox)')
+          .to end_with('the LLM provider returned an error. (model gemini-3.6-flash on KIT KI-Toolbox)')
       end
 
-      it 'tells the user the cause but stores only a generic failure marker' do
+      it 'tells the user a generic cause and stores only a generic failure marker' do
         expect { described_class.perform_now(sample_id: sample.id, user_id: user.id) }
           .to change(Message, :count).by(1)
-        expect(Message.last.content['data']).to include('API timeout')
+        expect(Message.last.content['data'])
+          .to include('the LLM provider returned an error.').and(satisfy { |data| data.exclude?('API timeout') })
         expect(chemical.reload.chemical_data[0]['extraction_error'])
           .to include('message' => described_class::FAILURE_MARKER_MESSAGE, 'failed_at' => be_present)
       end
@@ -403,18 +458,20 @@ RSpec.describe ExtractSdsJob do
     end
   end
 
-  describe '#provider_path_available?' do
-    let(:job) { described_class.new }
-
-    it 'returns true when resolver succeeds' do
-      allow(LlmProviderResolver).to receive(:resolve).and_return(double)
-      expect(job.send(:provider_path_available?, user)).to be true
+  describe 'queue priority' do
+    it 'runs ahead of ordinary jobs' do
+      expect(described_class.new.priority).to eq(-10)
     end
+  end
 
-    it 'returns false when resolver raises LlmNotConfiguredError' do
-      allow(LlmProviderResolver).to receive(:resolve)
-        .and_raise(Errors::LlmNotConfiguredError)
-      expect(job.send(:provider_path_available?, user)).to be false
+  describe '.stale_before' do
+    it 'uses the shorter of the worker run limit and the run deadline' do
+      freeze_time do
+        allow(Delayed::Worker).to receive(:max_run_time).and_return(4.hours)
+        expect(described_class.stale_before).to eq(described_class::RUN_DEADLINE.ago)
+        allow(Delayed::Worker).to receive(:max_run_time).and_return(5.minutes)
+        expect(described_class.stale_before).to eq(5.minutes.ago)
+      end
     end
   end
 end

@@ -106,6 +106,30 @@ RSpec.describe SdsPdfTextExtractor do
       end
     end
 
+    context 'when a PDF text service is configured' do
+      before do
+        allow(File).to receive(:exist?).with(file_path).and_return(true)
+        allow(Chemotion::SdsTextService).to receive(:configured?).and_return(true)
+        allow(Open3).to receive(:popen3)
+      end
+
+      it 'takes the text from the service and never runs ghostscript' do
+        answer = Chemotion::SdsTextService::Answer.new(text: english_sds_text)
+        allow(Chemotion::SdsTextService).to receive(:read).with(file_path).and_return(answer)
+
+        expect(extract).to include('Phenol')
+        expect(Open3).not_to have_received(:popen3)
+      end
+
+      it 'raises ExtractionError when the service answers with an error' do
+        allow(Chemotion::SdsTextService).to receive(:read)
+          .and_return(Chemotion::SdsTextService::Answer.new(error: 'the PDF text service is busy'))
+
+        expect { extract }.to raise_error(SdsPdfTextExtractor::ExtractionError, /busy/)
+        expect(Open3).not_to have_received(:popen3)
+      end
+    end
+
     context 'when ghostscript returns empty output' do
       before do
         allow(File).to receive(:exist?).with(file_path).and_return(true)
