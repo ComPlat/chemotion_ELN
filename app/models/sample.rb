@@ -260,6 +260,7 @@ class Sample < ApplicationRecord
   before_save :auto_set_short_label
   before_create :check_molecule_name
   before_create :set_boiling_melting_points
+  before_create :set_residue_polymer_type_for_hierarchical_material
   after_create :create_root_container
   after_save :update_counter
   after_save :update_equivalent_for_reactions

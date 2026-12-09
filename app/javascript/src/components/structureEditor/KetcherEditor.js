@@ -150,7 +150,8 @@ const onAtomDelete = async (editor) => {
         if (!activeTextKeys.has(key)) return true;
         // Keep image-linked labels whose image survived
         const linkedAlias = Object.entries(textNodeStruct).find(([, v]) => v === key)?.[0];
-        const imgIdx = linkedAlias !== undefined ? parseInt(linkedAlias, 10) : -1;
+        // linkedAlias has format "t_<templateId>_<imageIndex>" — split to get the index
+        const imgIdx = linkedAlias !== undefined ? parseInt(linkedAlias.split('_')[2], 10) : -1;
         return imagesList.some((_, i) => i === imgIdx);
       } catch (_e) {
         return false;

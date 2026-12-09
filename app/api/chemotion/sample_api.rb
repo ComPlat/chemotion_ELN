@@ -411,6 +411,7 @@ module Chemotion
           attributes.delete(:collection_id)
 
           # Handle hierarchical fields - save to both DB columns and sample_details for backward compatibility
+          has_sample_details = attributes.key?(:sample_details)
           sample_details_param = attributes.delete(:sample_details) || {}
 
           # Extract fields that have DB columns and save them directly
@@ -423,13 +424,16 @@ module Chemotion
             next unless sample_details_param.key?(field.to_s)
 
             sd_value = sample_details_param.delete(field.to_s)
-            next if attributes[field].present?
+            # Use sd_value only when the top-level field was absent from the request;
+            # a submitted blank value (user cleared the field) must clear the column.
+            next if attributes.key?(field)
 
             attributes[field] = sd_value
           end
 
-          # Replace sample_details entirely so cleared keys are not preserved
-          attributes[:sample_details] = sample_details_param
+          # Only overwrite sample_details when the request included it;
+          # a partial PUT that omits sample_details must not wipe it.
+          attributes[:sample_details] = sample_details_param if has_sample_details
 
           @sample.update!(attributes)
           @sample.save_segments(segments: params[:segments], current_user_id: current_user.id)

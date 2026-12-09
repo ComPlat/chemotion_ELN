@@ -177,8 +177,24 @@ const addTextNodes = async (textNodes, textNodeMeta, ketData) => {
     if (alias) {
       textNodeStruct[alias] = key;
       // Use the saved Draft.js content (which preserves inlineStyleRanges for SUBSCRIPT/SUPERSCRIPT etc.)
-      // when available; fall back to plain-text reconstruction only for older molfiles that predate TextNodeMeta.
-      const content = (textNodeMeta && textNodeMeta[key]) || forTextNodeHeader(key, description);
+      // when available; fall back to JSON.parse for molfiles saved before TextNodeMeta was introduced,
+      // then fall back to plain-text reconstruction.
+      let content;
+      if (textNodeMeta && textNodeMeta[key]) {
+        content = textNodeMeta[key];
+      } else {
+        try {
+          const parsed = JSON.parse(description);
+          if (parsed?.blocks?.[0]) {
+            parsed.blocks[0].key = key;
+            content = JSON.stringify(parsed);
+          } else {
+            content = forTextNodeHeader(key, description);
+          }
+        } catch (_e) {
+          content = forTextNodeHeader(key, description);
+        }
+      }
       return {
         type: 'text',
         data: {
