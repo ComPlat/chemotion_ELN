@@ -7,6 +7,17 @@ require 'rails_helper'
 
 RSpec.describe ExtractSdsJob do
   let(:user) { create(:person) }
+  let(:extraction_result) do
+    {
+      'chemical_name' => 'Phenol',
+      'cas_number' => '108-95-2',
+      'signal_word' => 'Danger',
+      'hazard_statements' => %w[H301 H311],
+      'precautionary_statements' => ['P260'],
+      'ghs_codes' => ['GHS06'],
+      'properties' => { 'boiling_point' => '181.7 °C' },
+    }
+  end
   # The job drives LlmTaskRunner through its *instance* API, because it needs
   # `model_used` / `requested_model` afterwards to record which model produced the
   # data. An instance_double keeps that contract verified.
@@ -36,24 +47,20 @@ RSpec.describe ExtractSdsJob do
       chemical_data: [{ 'safetySheetPath' => [{ 'sds_key' => '/safety_sheets/merck/test.pdf' }] }],
     )
   end
-  let(:file_path) { Rails.public_path.join('safety_sheets/merck/test.pdf').to_s }
+  # The isolated sheet folder of spec/support/isolated_safety_sheets.rb.
+  let(:sheet_root) { Chemotion::GenerateFileHashUtils.safety_sheets_root }
+  let(:file_path) { sheet_root.join('merck/test.pdf').to_s }
 
-  let(:extraction_result) do
-    {
-      'chemical_name' => 'Phenol',
-      'cas_number' => '108-95-2',
-      'signal_word' => 'Danger',
-      'hazard_statements' => %w[H301 H311],
-      'precautionary_statements' => ['P260'],
-      'ghs_codes' => ['GHS06'],
-      'properties' => { 'boiling_point' => '181.7 °C' },
-    }
+  def save_sheet(relative)
+    path = sheet_root.join(relative)
+    FileUtils.mkdir_p(path.dirname)
+    FileUtils.touch(path)
+    path.to_s
   end
 
   before do
     chemical # ensure it is persisted
-    allow(File).to receive(:file?).and_call_original
-    allow(File).to receive(:file?).with(file_path).and_return(true)
+    save_sheet('merck/test.pdf')
     # Stub phrase lookups so tests don't need JSON files on disk
     allow_any_instance_of(described_class).to receive(:hazard_phrases_lookup).and_return(
       'H301' => 'Toxic if swallowed',
@@ -104,8 +111,7 @@ RSpec.describe ExtractSdsJob do
       end
 
       it 'reads the sheet it is given rather than the last saved one' do
-        other = Rails.public_path.join('safety_sheets/merck/other.pdf').to_s
-        allow(File).to receive(:file?).with(other).and_return(true)
+        other = save_sheet('merck/other.pdf')
         allow(SdsPdfTextExtractor).to receive(:extract).with(other).and_return('SDS text content')
 
         described_class.new.perform(sample_id: sample.id, user_id: user.id,
@@ -115,8 +121,7 @@ RSpec.describe ExtractSdsJob do
       end
 
       it 'records which sheet the result was read from' do
-        other = Rails.public_path.join('safety_sheets/merck/other.pdf').to_s
-        allow(File).to receive(:file?).with(other).and_return(true)
+        other = save_sheet('merck/other.pdf')
         allow(SdsPdfTextExtractor).to receive(:extract).with(other).and_return('SDS text content')
 
         described_class.new.perform(sample_id: sample.id, user_id: user.id,
@@ -152,20 +157,13 @@ RSpec.describe ExtractSdsJob do
       end
 
       it 'refuses a sheet that is a symlink leading out of the safety sheets folder' do
-        dir = Rails.public_path.join('safety_sheets', "spec-tmp-#{SecureRandom.hex(4)}")
-        begin
-          FileUtils.mkdir_p(dir)
-          outside = Rails.root.join('Gemfile').to_s
-          File.symlink(outside, dir.join('x.pdf').to_s)
-          link = "/safety_sheets/#{dir.basename}/x.pdf"
+        FileUtils.mkdir_p(sheet_root.join('evil'))
+        File.symlink(Rails.root.join('Gemfile').to_s, sheet_root.join('evil/x.pdf').to_s)
 
-          job = described_class.new
-          job.perform(sample_id: sample.id, user_id: user.id, sheet_path: link)
+        job = described_class.new
+        job.perform(sample_id: sample.id, user_id: user.id, sheet_path: '/safety_sheets/evil/x.pdf')
 
-          expect(job.instance_variable_get(:@notification_message)).to include('no SDS file found')
-        ensure
-          FileUtils.rm_rf(dir)
-        end
+        expect(job.instance_variable_get(:@notification_message)).to include('no SDS file found')
       end
 
       it 'updates the chemical record with extracted data' do
