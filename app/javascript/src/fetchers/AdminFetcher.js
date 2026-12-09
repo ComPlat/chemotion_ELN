@@ -242,5 +242,4 @@ export default class AdminFetcher {
       .then((d) => d.profiles || [])
       .catch(() => []);
   }
-
 }
