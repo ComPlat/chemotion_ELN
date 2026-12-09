@@ -139,12 +139,8 @@ class LlmProviderResolver
     #   enabled: true  → everyone except exclude_ids
     #   enabled: false → only include_ids
     def feature_gate_allows?(user, matrice_name)
-      # Reference Matrice directly (Zeitwerk autoload) rather than gating on
-      # `defined?(Matrice)`. With the old `defined?` guard, a fresh process that
-      # had not yet loaded Matrice treated EVERY gate as permissive — so the
-      # aiUserApiKey / aiGlobalProvider gates were silently bypassed in worker
-      # contexts. A genuinely absent Matrice is still treated as permissive
-      # (matrice.nil? below, and the NameError rescue for an absent model).
+      # Matrice is referenced directly so Zeitwerk loads it in every process,
+      # background workers included. A gate with no Matrice row is permissive.
       matrice = Matrice.find_by(name: matrice_name)
       return true if matrice.nil?
 
