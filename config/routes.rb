@@ -50,6 +50,7 @@ Rails.application.routes.draw do
   namespace :users do
     get  'two_factor_auth/request_enable'
     get  'two_factor_auth/request_disable'
+    post 'two_factor_auth/disable'
     post 'two_factor_auth/verify'
   end
 
