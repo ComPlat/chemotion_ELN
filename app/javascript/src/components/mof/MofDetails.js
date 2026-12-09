@@ -1,13 +1,11 @@
-import React, {
-  useCallback, useContext, useLayoutEffect, useMemo, useRef, useState
-} from 'react';
+import React, { useCallback, useContext, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
   Accordion, Button, Col, Form, OverlayTrigger, Popover, Row, Table
 } from 'react-bootstrap';
 import { Select, CreatableSelect } from 'src/components/common/Select';
 import { StoreContext } from 'src/stores/mobx/RootStore';
-import { patchMofDetails, resolveFragmentIdentifiers } from 'src/components/mof/mofUtils';
+import { patchMofDetails } from 'src/components/mof/mofUtils';
 
 // Inline (SUR)MOF configuration, shown on the Properties tab when the sample
 // type is MOF. Persisted on sample_details.mof; see mofUtils.js for the field
@@ -20,14 +18,6 @@ const SUBSTRATE_OPTIONS = ['Silicon', 'Glass', 'Aluminium oxide'].map((v) => ({ 
 const COATING_OPTIONS = ['Gold', 'Platinum'].map((v) => ({ label: v, value: v }));
 
 const toOption = (value) => (value ? { label: value, value } : null);
-
-const emptyFragment = () => ({
-  type_function: '',
-  iupac: '',
-  smiles: '',
-  ratio: null,
-  comment: '',
-});
 
 const emptyDefect = () => ({
   defect_type: '',
@@ -48,11 +38,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
   const [extraCols, setExtraCols] = useState({ smiles: false, inchikey: false, comment: false });
   const toggleCol = useCallback((key) => setExtraCols((cols) => ({ ...cols, [key]: !cols[key] })), []);
   const { notifications } = useContext(StoreContext) || {};
-  const latest = useRef({ mof, onChange, disabled });
-  useLayoutEffect(() => {
-    latest.current = { mof, onChange, disabled };
-    return () => { latest.current = null; };
-  }, [mof, onChange, disabled]);
 
   // Preserve the full analysis identifier unless its structural inputs change.
   const update = useCallback((patch) => {
@@ -60,8 +45,9 @@ const MofDetails = ({ mof, onChange, disabled }) => {
   }, [mof, onChange]);
 
   const updateFragment = useCallback((index, patch) => {
+    if (disabled) return;
     update({ fragments: fragments.map((frag, idx) => (idx === index ? { ...frag, ...patch } : frag)) });
-  }, [fragments, update]);
+  }, [fragments, update, disabled]);
 
   // The fragment ratio holds the derived stoichiometric coefficient (e.g. a node
   // to linker ratio of 1:6), so it is a non-negative number and not capped at 1.
@@ -82,31 +68,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
     updateFragment(index, { ratio: safe });
   }, [updateFragment, notifications]);
 
-  // After a SMILES is edited, resolve it into IUPAC / sum formula / structure SVG
-  // so the popover and name stay in sync with the entered structure.
-  const resolveRow = useCallback(async (index) => {
-    const fragment = fragments[index];
-    const smiles = `${fragment?.smiles ?? ''}`.trim();
-    if (!smiles || disabled) return;
-    const patch = await resolveFragmentIdentifiers(smiles);
-    const { current } = latest;
-    // Ignore results for a removed/edited row or an unmounted/read-only editor.
-    if (!current || current.disabled || current.mof?.fragments?.[index] !== fragment) return;
-    if (Object.keys(patch).length) {
-      current.onChange(patchMofDetails(current.mof, {
-        fragments: current.mof.fragments.map((frag, idx) => (idx === index ? { ...frag, ...patch } : frag)),
-      }));
-    }
-  }, [fragments, disabled]);
-
-  const addFragment = useCallback(() => {
-    update({ fragments: [...fragments, emptyFragment()] });
-  }, [fragments, update]);
-
-  const removeFragment = useCallback((index) => {
-    update({ fragments: fragments.filter((_, idx) => idx !== index) });
-  }, [fragments, update]);
-
   const updateDefect = useCallback((index, patch) => {
     update({ defects: defects.map((defect, idx) => (idx === index ? { ...defect, ...patch } : defect)) });
   }, [defects, update]);
@@ -119,12 +80,12 @@ const MofDetails = ({ mof, onChange, disabled }) => {
     update({ defects: defects.filter((_, idx) => idx !== index) });
   }, [defects, update]);
 
-  const cell = (index, field, placeholder = '') => (
+  const cell = (index, field) => (
     <Form.Control
       size="sm"
       type="text"
+      aria-label={field === 'type_function' ? 'Fragment type/function' : 'Fragment comment'}
       value={fragments[index][field] || ''}
-      placeholder={placeholder}
       disabled={disabled}
       onChange={(e) => updateFragment(index, { [field]: e.target.value })}
     />
@@ -185,11 +146,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
                 >
                   Comment
                 </Button>
-                {!disabled && (
-                  <Button size="sm" variant="primary" onClick={addFragment} aria-label="Add fragment">
-                    <i className="fa fa-plus" />
-                  </Button>
-                )}
               </div>
               <Table bordered size="sm" className="mof-fragments-table mb-0">
         <thead>
@@ -201,7 +157,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <th style={{ width: '22%' }}>IUPAC</th>
             <th style={{ width: '6%' }}>Ratio</th>
             {extraCols.comment && <th>Comment</th>}
-            {!disabled && <th style={{ width: '48px', whiteSpace: 'nowrap' }} aria-label="Actions" />}
           </tr>
         </thead>
         <tbody>
@@ -209,11 +164,10 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <tr>
               <td
                 colSpan={4 + (extraCols.smiles ? 1 : 0) + (extraCols.inchikey ? 1 : 0)
-                  + (extraCols.comment ? 1 : 0) + (disabled ? 0 : 1)}
+                  + (extraCols.comment ? 1 : 0)}
                 className="text-muted text-center py-3"
               >
-                No fragments yet.
-                {!disabled && ' Use the + button to add one.'}
+                Fragments are populated from the CIF.
               </td>
             </tr>
           )}
@@ -253,22 +207,12 @@ const MofDetails = ({ mof, onChange, disabled }) => {
                   )}
                 </td>
                 {extraCols.smiles && (
-                  <td>
-                    <Form.Control
-                      size="sm"
-                      type="text"
-                      value={frag.smiles || ''}
-                      placeholder="SMILES"
-                      disabled={disabled}
-                      onChange={(e) => updateFragment(index, { smiles: e.target.value })}
-                      onBlur={() => resolveRow(index)}
-                    />
-                  </td>
+                  <td className="align-middle text-start text-break">{frag.smiles || ''}</td>
                 )}
                 {extraCols.inchikey && (
                   <td className="align-middle text-break font-monospace small">{frag.inchikey || ''}</td>
                 )}
-                <td>{cell(index, 'iupac')}</td>
+                <td className="align-middle text-start text-break">{frag.iupac || ''}</td>
               <td>
                 <Form.Control
                   size="sm"
@@ -283,18 +227,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
                 />
               </td>
               {extraCols.comment && <td>{cell(index, 'comment')}</td>}
-              {!disabled && (
-                <td className="text-center align-middle" style={{ width: '48px', whiteSpace: 'nowrap' }}>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={() => removeFragment(index)}
-                    aria-label="Remove fragment"
-                  >
-                    <i className="fa fa-minus" />
-                  </Button>
-                </td>
-              )}
             </tr>
             );
           })}
@@ -305,7 +237,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
         </Accordion>
 
       <Row className="mb-4 align-items-start">
-        <Col md={2}>
+        <Col md={3}>
           <Form.Group>
             <Form.Label>Format ID</Form.Label>
             <Select
@@ -317,7 +249,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             />
           </Form.Group>
         </Col>
-        <Col md={2}>
+        <Col md={3}>
           <Form.Group>
             <Form.Label>Format Key</Form.Label>
             <Select
@@ -352,17 +284,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
               value={toOption(data.cat)}
               options={CATENATION_OPTIONS}
               onChange={(opt) => update({ cat: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={2}>
-          <Form.Group>
-            <Form.Label>CCDC No</Form.Label>
-            <Form.Control
-              type="text"
-              value={data.ccdc_no || ''}
-              disabled={disabled}
-              onChange={(e) => update({ ccdc_no: e.target.value })}
             />
           </Form.Group>
         </Col>

@@ -15,6 +15,7 @@ const originalFileReader = global.FileReader;
 describe('MofGenerator request lifecycle', () => {
   let wrapper;
   let onResult;
+  let onDetailsChange;
   let reader;
   let fetchMof;
   let finish;
@@ -27,7 +28,8 @@ describe('MofGenerator request lifecycle', () => {
     });
     fetchMof = sinon.stub(MofFetcher, 'analyze').returns(new Promise((resolve) => { finish = resolve; }));
     onResult = sinon.spy();
-    wrapper = mount(<MofGenerator onResult={onResult} />);
+    onDetailsChange = sinon.spy();
+    wrapper = mount(<MofGenerator onResult={onResult} onDetailsChange={onDetailsChange} />);
   });
 
   afterEach(() => {
@@ -39,6 +41,63 @@ describe('MofGenerator request lifecycle', () => {
 
   const cifFile = { name: 'framework.cif' };
   const dropFile = (editor) => editor.find(Dropzone).prop('onDropAccepted')([cifFile]);
+
+  it('hides CCDC fields during analysis and shows three columns when analysis completes', async () => {
+    const pending = dropFile(wrapper);
+    await Promise.resolve();
+    wrapper.update();
+    expect(wrapper.find('input#mof-ccdc-no').exists()).toBe(false);
+    expect(wrapper.find('input#mof-ccdc-link').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="CIF file"] .col-md-12').length).toBe(1);
+    expect(wrapper.find('[role="status"]').text()).toBe('Analyzing CIF');
+    expect(wrapper.find('button[aria-label="Cancel CIF analysis"]').exists()).toBe(true);
+    sinon.assert.notCalled(onDetailsChange);
+
+    finish({ mofid: 'identifier', ccdc_number: 'CCDC 755080' });
+    await pending;
+    wrapper.update();
+
+    expect(wrapper.find('[aria-label="CIF file"] .col-md-4').length).toBe(3);
+    expect(wrapper.find('[aria-label="CIF file"] .col-12').length).toBe(3);
+    expect(wrapper.find('input#mof-ccdc-no').prop('value')).toBe('CCDC 755080');
+    expect(wrapper.find('input#mof-ccdc-no').prop('disabled')).toBe(false);
+    const link = 'https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:755080';
+    expect(wrapper.find('input#mof-ccdc-link').prop('value')).toBe(link);
+    expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('href')).toBe(link);
+    expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('target')).toBe('_blank');
+  });
+
+  it('updates the generated CCDC link when its reference number is edited', () => {
+    wrapper.setProps({ initialResult: { filename: 'stored.cif', ccdc_no: '755080' } });
+    wrapper.find('input#mof-ccdc-no').simulate('change', { target: { value: '1234567' } });
+    expect(wrapper.find('input#mof-ccdc-link').prop('value'))
+      .toBe('https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:1234567');
+    sinon.assert.calledOnceWithExactly(onDetailsChange, { ccdc_no: '1234567' });
+    sinon.assert.notCalled(onResult);
+    sinon.assert.notCalled(fetchMof);
+  });
+
+  it('keeps an edited CCDC link when the reference changes and allows clearing the link', () => {
+    wrapper.setProps({ initialResult: { filename: 'stored.cif', ccdc_no: '755080' } });
+    const customLink = 'https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:1234567';
+    wrapper.find('input#mof-ccdc-link').simulate('change', { target: { value: customLink } });
+    wrapper.find('input#mof-ccdc-no').simulate('change', { target: { value: '7654321' } });
+    expect(wrapper.find('input#mof-ccdc-link').prop('value')).toBe(customLink);
+    sinon.assert.calledWith(onDetailsChange, { ccdc_link: customLink });
+    wrapper.find('input#mof-ccdc-link').simulate('change', { target: { value: '' } });
+    expect(wrapper.find('input#mof-ccdc-link').prop('value')).toBe('');
+    expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('href')).toBe(undefined);
+    expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('aria-disabled')).toBe(true);
+  });
+
+  it('disables Open for incomplete URLs and executable URL schemes', () => {
+    wrapper.setProps({ initialResult: { filename: 'stored.cif' } });
+    ['https://', 'javascript:alert(1)', 'data:text/html,test'].forEach((value) => {
+      wrapper.find('input#mof-ccdc-link').simulate('change', { target: { value } });
+      expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('href')).toBe(undefined);
+      expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('aria-disabled')).toBe(true);
+    });
+  });
 
   it('downloads the selected CIF while conversion is still running and releases its URL on unmount', async () => {
     const createUrl = sinon.stub(URL, 'createObjectURL').returns('blob:framework');
@@ -79,6 +138,8 @@ describe('MofGenerator request lifecycle', () => {
     expect(wrapper.find(Dropzone).length).toBe(1);
     expect(wrapper.find('[aria-label="CIF file"]').exists()).toBe(false);
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.find('input#mof-ccdc-no').exists()).toBe(false);
+    expect(wrapper.find('input#mof-ccdc-link').exists()).toBe(false);
   });
 
   it('keeps an unsaved CIF downloadable when its panel is reopened', () => {
@@ -192,6 +253,7 @@ describe('MofGenerator request lifecycle', () => {
   it('keeps the upload field available for manually entered MOF data without a CIF', () => {
     wrapper.setProps({ initialResult: { mofid: 'manual identifier' } });
     expect(wrapper.find(Dropzone).length).toBe(1);
+    expect(wrapper.find('input#mof-ccdc-no').exists()).toBe(false);
     expect(wrapper.find('[aria-label="CIF file"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
   });
@@ -212,7 +274,7 @@ describe('MofGenerator request lifecycle', () => {
     wrapper.unmount();
     wrapper = mount(<MofGenerator
       disabled
-      initialResult={{ mofid: 'saved', filename: 'stored.cif' }}
+      initialResult={{ mofid: 'saved', filename: 'stored.cif', ccdc_no: '755080' }}
       storedCif={<button type="button">stored.cif</button>}
     />);
 
@@ -221,6 +283,10 @@ describe('MofGenerator request lifecycle', () => {
     expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Cancel CIF analysis"]').exists()).toBe(false);
     expect(wrapper.find(Dropzone).exists()).toBe(false);
+    expect(wrapper.find('input#mof-ccdc-no').prop('disabled')).toBe(true);
+    expect(wrapper.find('input#mof-ccdc-link').prop('disabled')).toBe(true);
+    expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('href'))
+      .toBe('https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:755080');
     sinon.assert.notCalled(fetchMof);
   });
 

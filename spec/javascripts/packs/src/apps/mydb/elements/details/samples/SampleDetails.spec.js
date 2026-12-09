@@ -43,12 +43,10 @@ describe('SampleDetails chemical identifiers', () => {
 
   afterEach(() => sinon.restore());
 
-  it('cycles all MOF identifiers and sends the selected full value to Copy', () => {
+  it('cycles only MOF identifiers and sends the selected full value to Copy', () => {
     const identifiers = [
       ['MOF identifier', sample.sample_details.mof.mofid],
       ['MOF Key', sample.sample_details.mof.mofkey],
-      ['InChI', sample.molecule_inchistring],
-      ['InChIKey', sample.molecule_inchikey || ''],
     ];
     identifiers.forEach(([label, value]) => {
       const wrapper = identifierInput();
@@ -68,8 +66,8 @@ describe('SampleDetails chemical identifiers', () => {
     expect(identifierInput().find('FormControl').prop('value')).toBe('');
   });
 
-  it('keeps all four identifiers read-only even when the sample can be updated', () => {
-    [0, 1, 2, 3].forEach((index) => {
+  it('keeps both MOF identifiers read-only even when the sample can be updated', () => {
+    [0, 1].forEach((index) => {
       instance.state.identifierIndex = index;
       const wrapper = identifierInput();
       expect(wrapper.find('FormControl').prop('readOnly')).toBe(true);
@@ -89,18 +87,32 @@ describe('SampleDetails chemical identifiers', () => {
     expect(wrapper.find(CopyButton).prop('text')).toBe(previousDetails.mof.mofkey);
   });
 
+  it('refreshes the displayed and copied ordinary sample InChI when the molecule changes', () => {
+    sample.sample_type = 'Micromolecule';
+    [null, { inchistring: 'InChI=1S/H2O/h1H2' }, { inchistring: 'InChI=1S/H3N/h1H3' }].forEach((molecule) => {
+      sample.molecule = molecule;
+      instance.handleSampleChanged(sample);
+      const wrapper = identifierInput();
+      expect(wrapper.find('FormControl').prop('value')).toBe(molecule?.inchistring || '');
+      expect(wrapper.find(CopyButton).prop('text')).toBe(molecule?.inchistring || ' ');
+      wrapper.unmount();
+    });
+  });
+
   ['MOF', 'Micromolecule'].forEach((sampleType) => {
-    it(`refreshes the displayed and copied ${sampleType} InChI when the molecule changes`, () => {
+    it(`preserves stored ${sampleType} data while displaying and switching identifiers`, () => {
       sample.sample_type = sampleType;
-      instance.state.identifierIndex = sample.isMof() ? 2 : 0;
-      [null, { inchistring: 'InChI=1S/H2O/h1H2' }, { inchistring: 'InChI=1S/H3N/h1H3' }].forEach((molecule) => {
-        sample.molecule = molecule;
-        instance.handleSampleChanged(sample);
+      const stored = JSON.parse(JSON.stringify(sample.serialize()));
+      [0, 1, 2, 3].forEach(() => {
         const wrapper = identifierInput();
-        expect(wrapper.find('FormControl').prop('value')).toBe(molecule?.inchistring || '');
-        expect(wrapper.find(CopyButton).prop('text')).toBe(molecule?.inchistring || ' ');
+        if (sample.isMof()) {
+          expect(wrapper.find('Button').text()).not.toContain('InChI');
+          expect(wrapper.find('OverlayTrigger').prop('overlay').props.children).not.toContain('InChI');
+        }
+        wrapper.find('Button').simulate('click');
         wrapper.unmount();
       });
+      expect(JSON.parse(JSON.stringify(sample.serialize()))).toEqual(stored);
     });
 
     it(`hides the ${sampleType} SMILES and Molfile rows without altering their data`, () => {
@@ -132,5 +144,105 @@ describe('SampleDetails chemical identifiers', () => {
     expect(identifierInput().find('Button').text()).toBe('InChIKey');
     identifierInput().find('Button').simulate('click');
     expect(identifierInput().find('Button').text()).toBe('InChI');
+    sample.sample_type = 'MOF';
+    expect(identifierInput().find('Button').text()).toBe('MOF identifier');
+    identifierInput().find('Button').simulate('click');
+    expect(identifierInput().find('Button').text()).toBe('MOF Key');
+  });
+
+  it('does not duplicate the MOF Key beside the structure', () => {
+    sinon.stub(instance, 'svgOrLoading').returns(null);
+    const wrapper = shallow(instance.sampleInfo(sample));
+    expect(wrapper.text()).not.toContain(sample.sample_details.mof.mofkey);
+    expect(sample.sample_details.mof.mofkey).toBe('Cu.TEST.MOFkey-v1.pcu.NO_REF');
+  });
+});
+
+describe('SampleDetails MOF CAS input', () => {
+  let sample;
+  let instance;
+
+  const casInput = () => shallow(instance.moleculeCas());
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.sample_type = 'MOF';
+    sample.xref = { color: 'Blue' };
+    instance = new SampleDetails({ sample });
+    sinon.stub(instance, 'setState').callsFake((update) => {
+      instance.state = { ...instance.state, ...update };
+    });
+    sinon.stub(instance, 'svgOrLoading').returns(null);
+  });
+
+  afterEach(() => sinon.restore());
+
+  [true, false].forEach((isNew) => {
+    it(`shows CAS next to the structure area for ${isNew ? 'new' : 'saved'} MOF samples`, () => {
+      sample.is_new = isNew;
+      const wrapper = shallow(instance.sampleInfo(sample));
+      const input = wrapper.find('FormControl[aria-label="CAS number"]');
+      expect(input.exists()).toBe(true);
+      expect(input.closest('Col').prop('md')).toBe(4);
+      expect(wrapper.find('Col').at(1).prop('md')).toBe(8);
+      wrapper.unmount();
+    });
+  });
+
+  it('stores, copies and clears entered text without lookup, validation or formatting', () => {
+    const lookup = sinon.spy(instance, 'onCasSelectOpen');
+    const validate = sinon.spy(instance, 'isCASNumberValid');
+    [' 12345-67-8 ', 'provisional CAS', ''].forEach((value) => {
+      const wrapper = casInput();
+      wrapper.find('FormControl').simulate('focus');
+      wrapper.find('FormControl').simulate('change', { target: { value } });
+      wrapper.find('FormControl').simulate('blur');
+      const updated = casInput();
+      expect(updated.find('FormControl').prop('value')).toBe(value);
+      expect(updated.find(CopyButton).prop('text')).toBe(value);
+      expect(sample.serialize().xref).toEqual({ color: 'Blue', cas: value });
+      updated.unmount();
+      wrapper.unmount();
+    });
+    sinon.assert.notCalled(lookup);
+    sinon.assert.notCalled(validate);
+  });
+
+  it('disables editing but keeps the stored CAS and Copy available for read-only samples', () => {
+    sample.can_update = false;
+    sample.xref.cas = '7732-18-5';
+    const wrapper = casInput();
+    expect(wrapper.find('FormControl').prop('disabled')).toBe(true);
+    expect(wrapper.find('FormControl').prop('readOnly')).toBe(true);
+    expect(wrapper.find('FormControl').prop('value')).toBe('7732-18-5');
+    expect(wrapper.find(CopyButton).prop('text')).toBe('7732-18-5');
+    expect(wrapper.find(CopyButton).prop('disabled')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('retains the core CAS dropdown lookup and validation handlers for ordinary samples', () => {
+    sample.sample_type = 'Micromolecule';
+    const lookup = sinon.stub(instance, 'onCasSelectOpen');
+    const validate = sinon.stub(instance, 'isCASNumberValid');
+    const wrapper = casInput();
+    const select = wrapper.find('CreatableSelect');
+    expect(select.exists()).toBe(true);
+    expect(wrapper.find('FormControl').exists()).toBe(false);
+    select.prop('onMenuOpen')();
+    select.prop('onBlur')();
+    sinon.assert.calledOnce(lookup);
+    sinon.assert.calledOnce(validate);
+    wrapper.unmount();
+  });
+
+  it('keeps CAS hidden for new ordinary samples and mixture samples', () => {
+    const renderCas = sinon.spy(instance, 'moleculeCas');
+    ['Micromolecule', 'Mixture'].forEach((sampleType) => {
+      sample.sample_type = sampleType;
+      sample.is_new = true;
+      const wrapper = shallow(instance.sampleInfo(sample));
+      sinon.assert.notCalled(renderCas);
+      wrapper.unmount();
+    });
   });
 });

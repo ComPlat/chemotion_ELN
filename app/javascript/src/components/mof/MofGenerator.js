@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Alert, Button, OverlayTrigger, Spinner, Tooltip
+  Alert, Button, Col, Form, InputGroup, OverlayTrigger, Row, Spinner, Tooltip
 } from 'react-bootstrap';
 import Dropzone from 'src/components/common/Dropzone';
 import MofFetcher from 'src/fetchers/MofFetcher';
@@ -20,7 +20,7 @@ const readFileText = (file) => new Promise((resolve, reject) => {
 /**
  * MOF CIF panel: analyze on drop, with immediate download and removal controls.
  */
-const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCif }) => {
+const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, disabled, storedCif }) => {
   const { hasMof } = UIStore.getState();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
@@ -124,6 +124,23 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
   const filename = selectedFile?.name || result?.filename;
   const hasCif = !!(selectedFile || result?.filename || storedCif);
   const savedDownload = !submitting && storedCif;
+  const ccdcNo = result?.ccdc_no ?? result?.ccdc_number ?? '';
+  const ccdcNumber = `${ccdcNo}`.trim().match(/^(?:CCDC[\s:-]*)?(\d+)$/i)?.[1];
+  const ccdcLink = result?.ccdc_link ?? (ccdcNumber
+    ? `https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:${ccdcNumber}` : '');
+  let ccdcHref;
+  try {
+    const url = new URL(ccdcLink);
+    if (url.protocol === 'https:' || url.protocol === 'http:') ccdcHref = url.href;
+  } catch {
+    ccdcHref = undefined;
+  }
+
+  const updateDetails = (patch) => {
+    if (disabled || submitting) return;
+    setResult((current) => ({ ...current, ...patch }));
+    onDetailsChange?.(patch);
+  };
 
   return (
     <div className="mof-generator position-relative">
@@ -165,7 +182,7 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
       )}
 
       {(submitting || hasCif) && (
-        <div className="border rounded p-3 mb-3 surface-lighten4" role="group" aria-label="CIF file">
+        <div className="mb-4" role="group" aria-label="CIF file">
           {submitting && (
             <div role="status" aria-live="polite">
               <div className="d-flex align-items-center gap-2">
@@ -175,29 +192,77 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
             </div>
           )}
           {hasCif && (
-            <div className={`d-flex align-items-center gap-2${submitting ? ' mt-3' : ''}`}>
-              <div className="min-w-0 text-break">
-                {savedDownload || (selectedFile && (
-                  <Button variant="link" className="p-0 text-start text-break text-wrap" onClick={downloadSelectedFile}>
-                    <i className="fa fa-download me-1" aria-hidden="true" />
-                    {filename}
-                  </Button>
-                ))}
-              </div>
-              {!disabled && (
-                <Button
-                  variant={submitting ? 'outline-secondary' : 'outline-danger'}
-                  size="sm"
-                  className="flex-shrink-0"
-                  onClick={handleRemove}
-                  aria-label={submitting ? 'Cancel CIF analysis' : 'Remove CIF'}
-                  title={submitting ? 'Cancel analysis and remove CIF' : 'Remove CIF'}
-                >
-                  <i className={`fa ${submitting ? 'fa-times' : 'fa-trash-o'}`} aria-hidden="true" />
-                  {submitting && <span className="ms-1">Cancel</span>}
-                </Button>
+            <Row className={`g-3 align-items-end${submitting ? ' mt-0' : ''}`}>
+              <Col xs={12} md={submitting ? 12 : 4}>
+                <div className="d-flex align-items-center gap-2">
+                  <div className="min-w-0 text-break">
+                    {savedDownload || (selectedFile && (
+                      <Button
+                        variant="link"
+                        className="p-0 text-start text-break text-wrap"
+                        onClick={downloadSelectedFile}
+                      >
+                        <i className="fa fa-download me-1" aria-hidden="true" />
+                        {filename}
+                      </Button>
+                    ))}
+                  </div>
+                  {!disabled && (
+                    <Button
+                      variant={submitting ? 'outline-secondary' : 'outline-danger'}
+                      size="sm"
+                      className="flex-shrink-0"
+                      onClick={handleRemove}
+                      aria-label={submitting ? 'Cancel CIF analysis' : 'Remove CIF'}
+                      title={submitting ? 'Cancel analysis and remove CIF' : 'Remove CIF'}
+                    >
+                      <i className={`fa ${submitting ? 'fa-times' : 'fa-trash-o'}`} aria-hidden="true" />
+                      {submitting && <span className="ms-1">Cancel</span>}
+                    </Button>
+                  )}
+                </div>
+              </Col>
+              {!submitting && (
+                <>
+                  <Col xs={12} md={4}>
+                    <Form.Group controlId="mof-ccdc-no">
+                      <Form.Label>CCDC ref No</Form.Label>
+                      <Form.Control
+                        type="text"
+                        value={ccdcNo}
+                        disabled={disabled}
+                        onChange={(e) => updateDetails({ ccdc_no: e.target.value })}
+                      />
+                    </Form.Group>
+                  </Col>
+                  <Col xs={12} md={4}>
+                    <Form.Group controlId="mof-ccdc-link">
+                      <Form.Label>CCDC link</Form.Label>
+                      <InputGroup>
+                        <Form.Control
+                          type="url"
+                          value={ccdcLink}
+                          disabled={disabled}
+                          onChange={(e) => updateDetails({ ccdc_link: e.target.value })}
+                        />
+                        <Button
+                          as="a"
+                          variant="light"
+                          href={ccdcHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          disabled={!ccdcHref}
+                          aria-label="Open CCDC record"
+                          title="Open CCDC record"
+                        >
+                          <i className="fa fa-external-link" aria-hidden="true" />
+                        </Button>
+                      </InputGroup>
+                    </Form.Group>
+                  </Col>
+                </>
               )}
-            </div>
+            </Row>
           )}
         </div>
       )}
@@ -213,12 +278,15 @@ const MofGenerator = ({ onResult, initialResult, initialFile, disabled, storedCi
 
 MofGenerator.propTypes = {
   onResult: PropTypes.func,
+  onDetailsChange: PropTypes.func,
   initialResult: PropTypes.shape({
     mofid: PropTypes.string,
     mofkey: PropTypes.string,
     topology: PropTypes.string,
     smiles: PropTypes.string,
     filename: PropTypes.string,
+    ccdc_no: PropTypes.string,
+    ccdc_link: PropTypes.string,
   }),
   disabled: PropTypes.bool,
   initialFile: PropTypes.instanceOf(File),
@@ -227,6 +295,7 @@ MofGenerator.propTypes = {
 
 MofGenerator.defaultProps = {
   onResult: null,
+  onDetailsChange: null,
   initialResult: null,
   disabled: false,
   initialFile: null,

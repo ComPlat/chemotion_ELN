@@ -349,7 +349,7 @@ export default class SampleForm extends React.Component {
         <>
           <Row className="align-items-end mb-4">
             <Col md={6}>{this.mofNameInput()}</Col>
-            <Col md={6}>{this.textInput(sample, 'name', 'Name')}</Col>
+            <Col md={6}>{this.textInput(sample, 'name', 'Name (MOF class)')}</Col>
           </Row>
           <Row className="align-items-end mb-4">
             <Col md={3}>{this.textInput(sample, 'short_label', 'Short label', true)}</Col>
@@ -359,6 +359,12 @@ export default class SampleForm extends React.Component {
               {this.nextInventoryLabel(sample)}
             </Col>
             <Col md={3}>{this.textInput(sample, 'location', 'Location')}</Col>
+          </Row>
+          <Row className="align-items-end mb-4">
+            <Col md={6}>{this.textInput(sample, 'xref_color', 'Color')}</Col>
+            <Col md={6}>
+              {this.numInputWithoutTable(sample, 'purity', 'n', ['n'], 5, 'Purity', '', !sample.can_update)}
+            </Col>
           </Row>
         </>
       );
@@ -1459,11 +1465,10 @@ export default class SampleForm extends React.Component {
         <Form.Label>Description</Form.Label>
         <Form.Control
           as="textarea"
-          className="sample-description-auto"
           placeholder={sample.description}
           value={sample.description || ''}
           onChange={(e) => this.handleFieldChanged('description', e.target.value)}
-          rows={2}
+          rows={4}
           disabled={!sample.can_update}
         />
       </Form.Group>
@@ -1698,6 +1703,9 @@ export default class SampleForm extends React.Component {
               <MofGenerator
                 key={sample.id}
                 onResult={this.handleMofResult}
+                onDetailsChange={(patch) => this.handleMofDetailsChanged({
+                  ...(sample.sample_details?.mof || {}), ...patch,
+                })}
                 initialResult={sample.sample_details?.mof}
                 initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
                 disabled={!sample.can_update}

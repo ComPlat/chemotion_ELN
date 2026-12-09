@@ -1078,6 +1078,32 @@ export default class SampleDetails extends React.Component {
     const { sample, isCasLoading, validCas } = this.state;
     const { molecule, xref } = sample;
     const cas = xref?.cas ?? '';
+    if (sample.isMof()) {
+      return (
+        <div className="my-4">
+          <InputGroup>
+            <InputGroup.Text>CAS</InputGroup.Text>
+            <Form.Control
+              type="text"
+              name="cas"
+              aria-label="CAS number"
+              value={cas}
+              placeholder="Enter CAS number"
+              disabled={!sample.can_update}
+              readOnly={!sample.can_update}
+              onChange={(e) => this.updateCas({ value: e.target.value })}
+            />
+            <CopyButton
+              text={cas}
+              placement="bottom"
+              variant="light"
+              tooltipId="copy_cas"
+            />
+          </InputGroup>
+        </div>
+      );
+    }
+
     const casArr = Array.isArray(molecule?.cas) ? molecule?.cas?.filter((el) => el !== null) : [];
     if (cas && !casArr.includes(cas)) {
       casArr.push(cas);
@@ -1258,6 +1284,7 @@ export default class SampleDetails extends React.Component {
 
   sampleInfo(sample) {
     const hideMoleculeMeta = !sample.hasMoleculeStructure();
+    const showCas = sample.isMof() || (!sample.isNew && !hideMoleculeMeta);
     let pubchemLcss = (sample.pubchem_tag && sample.pubchem_tag.pubchem_lcss
       && sample.pubchem_tag.pubchem_lcss.Record) || null;
     if (pubchemLcss && pubchemLcss.Reference) {
@@ -1285,7 +1312,7 @@ export default class SampleDetails extends React.Component {
                 <h5>{this.sampleExactMW(sample)}</h5>
               </>
             )}
-            {sample.isNew || hideMoleculeMeta ? null : <h6>{this.moleculeCas()}</h6>}
+            {showCas && <h6>{this.moleculeCas()}</h6>}
             {lcssSign}
           </Col>
           <Col md={8} className="position-relative">
@@ -1298,11 +1325,10 @@ export default class SampleDetails extends React.Component {
 
   chemicalIdentifierInput(sample) {
     const mof = sample.sample_details?.mof || {};
-    const identifiers = [
-      ...(sample.isMof() ? [
-        { label: 'MOF identifier', value: mof.mofid },
-        { label: 'MOF Key', value: mof.mofkey },
-      ] : []),
+    const identifiers = sample.isMof() ? [
+      { label: 'MOF identifier', value: mof.mofid },
+      { label: 'MOF Key', value: mof.mofkey },
+    ] : [
       { label: 'InChI', value: sample.molecule_inchistring },
       { label: 'InChIKey', value: sample.molecule_inchikey },
     ];
@@ -1592,8 +1618,8 @@ export default class SampleDetails extends React.Component {
   }
 
   toggleIdentifier() {
-    this.setState(({ identifierIndex, sample }) => ({
-      identifierIndex: (identifierIndex + 1) % (sample.isMof() ? 4 : 2),
+    this.setState(({ identifierIndex }) => ({
+      identifierIndex: (identifierIndex + 1) % 2,
     }));
   }
 

@@ -195,6 +195,84 @@ describe('SampleForm new property inputs', () => {
   });
 });
 
+describe('SampleForm MOF identity fields', () => {
+  let sample;
+  let wrapper;
+  let changed;
+  let notify;
+
+  const purityInput = () => wrapper.find('[label="Purity"]');
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.sample_type = 'MOF';
+    sample.xref = { color: 'Blue', form: 'Crystals' };
+    sample.purity = 0.8;
+    changed = sinon.spy();
+    notify = sinon.spy();
+    wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={changed}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+    />);
+    wrapper.instance().context = { notifications: { add: notify } };
+  });
+
+  afterEach(() => wrapper.unmount());
+
+  it('places Color and Purity below the labels row and renames the sample Name label', () => {
+    const rows = wrapper.find('Row').map((row) => row);
+    const labelsIndex = rows.findIndex((row) => row.find('#txinput_short_label').exists());
+    const fieldsRow = rows[labelsIndex + 1];
+    expect(fieldsRow.find('#txinput_xref_color').prop('value')).toBe('Blue');
+    expect(fieldsRow.find('[label="Purity"]').prop('value')).toBe(0.8);
+    const labels = wrapper.find('FormLabel').map((label) => label.text());
+    expect(labels).toContain('Name (MOF class)');
+    expect(labels).toContain('Molecule name');
+    expect(labels).not.toContain('Name');
+  });
+
+  it('stores Color and Purity in the core sample fields and includes them when saving', () => {
+    wrapper.find('#txinput_xref_color').simulate('change', { target: { value: 'Green' } });
+    purityInput().prop('onChange')({ value: 0.95 });
+    const serialized = sample.serialize();
+    expect(serialized.xref).toMatchObject({ color: 'Green', form: 'Crystals' });
+    expect(serialized.purity).toBe(0.95);
+    expect(sample.changed).toBe(true);
+    sinon.assert.calledWith(changed, sample);
+    sinon.assert.notCalled(notify);
+  });
+
+  it('accepts zero and one as core purity bounds', () => {
+    [0, 1].forEach((value) => {
+      purityInput().prop('onChange')({ value });
+      expect(sample.purity).toBe(value);
+    });
+    sinon.assert.notCalled(notify);
+  });
+
+  it('reuses core purity validation for out-of-range values', () => {
+    [-0.1, 1.1].forEach((value) => {
+      purityInput().prop('onChange')({ value });
+      expect(sample.purity).toBe(1);
+    });
+    sinon.assert.calledTwice(notify);
+    sinon.assert.calledWith(notify, {
+      message: 'Purity value should be >= 0 and <=1', level: 'error',
+    });
+  });
+
+  it('disables Color and Purity for read-only samples', () => {
+    sample.can_update = false;
+    wrapper.setProps({ sample });
+    expect(wrapper.find('#txinput_xref_color').prop('disabled')).toBe(true);
+    expect(wrapper.find('#txinput_xref_color').prop('readOnly')).toBe(true);
+    expect(purityInput().prop('disabled')).toBe(true);
+  });
+});
+
 describe('SampleForm MOF analysis', () => {
   let sample;
   let instance;
@@ -215,6 +293,29 @@ describe('SampleForm MOF analysis', () => {
   });
 
   afterEach(() => sinon.restore());
+
+  it('saves CIF reference edits as MOF metadata without losing existing details', () => {
+    sample.sample_details = {
+      unrelated: true,
+      mof: { ...sample.sample_details.mof, mofid: 'full identifier', ccdc_no: '755080' },
+    };
+    sinon.stub(instance, 'attachMofMolecule');
+    const wrapper = shallow(instance.render());
+    const edit = wrapper.find('MofGenerator').prop('onDetailsChange');
+    edit({ ccdc_no: '1234567' });
+    edit({ ccdc_link: 'https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:1234567' });
+
+    expect(sample.serialize().sample_details).toMatchObject({
+      unrelated: true,
+      mof: {
+        mofid: 'full identifier', ccdc_no: '1234567',
+        ccdc_link: 'https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:1234567',
+        fragments: [{ smiles: 'C', ratio: 1 }],
+      },
+    });
+    expect(sample.changed).toBe(true);
+    wrapper.unmount();
+  });
 
   it('preserves user-entered fields on a new CIF analysis and replaces derived fields', () => {
     const userFields = {
