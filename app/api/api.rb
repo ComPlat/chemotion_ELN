@@ -47,9 +47,7 @@ class API < Grape::API
     def detect_current_user_from_jwt
       return unless token_in_header?
 
-      decoded_token = JsonWebToken.decode(current_token, purpose: :login)
-      user = User.find_by(id: decoded_token[:user_id])
-      user if user&.token_access_allowed?
+      Usecases::Authentication::LoginToken.user_for(current_token)
     rescue StandardError
       nil
     end

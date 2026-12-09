@@ -41,6 +41,8 @@ module Usecases
         payload = {
           first_name: user.first_name,
           user_id: user.id,
+          kind: 'api',
+          ver: user.token_version(:api),
           last_name: user.last_name,
         }
 

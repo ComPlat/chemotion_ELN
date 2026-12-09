@@ -8,7 +8,7 @@ require 'rails_helper'
 RSpec.describe 'JSON web token purposes' do
   let(:user) { create(:person) }
 
-  def token_for(purpose, payload = { user_id: user.id })
+  def token_for(purpose, payload = { user_id: user.id, kind: 'api', ver: 0 })
     JsonWebToken.encode(payload, 1.day.from_now, purpose: purpose)
   end
 

@@ -38,11 +38,7 @@ class GraphqlController < ApplicationController
   def current_user
     return if current_token.blank?
 
-    @current_user ||= begin
-      decoded_token = JsonWebToken.decode(current_token, purpose: :login)
-      user = User.find_by!(id: decoded_token[:user_id])
-      user if user.token_access_allowed?
-    end
+    @current_user ||= Usecases::Authentication::LoginToken.user_for(current_token)
   end
 
   def current_token

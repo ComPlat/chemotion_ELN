@@ -5,7 +5,7 @@ require 'rails_helper'
 RSpec.describe 'API user of a request' do
   let(:user) { create(:person) }
   let(:token) do
-    JsonWebToken.encode({ user_id: user.id, first_name: user.first_name, last_name: user.last_name }, purpose: :login)
+    Usecases::Authentication::BuildToken.by_user(user)
   end
 
   def current_user_with(authorization = nil)

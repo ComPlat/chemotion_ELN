@@ -148,7 +148,12 @@ class User < ApplicationRecord
   after_create :update_matrix
   after_create :send_welcome_email, if: proc { |user| %w[Person].include?(user.type) }
   after_create :set_default_avail_space
+  # any (de)activation outside the administrator's lock and unlock clears the lock's mark
+  before_update :clear_deactivated_by_lock, if: :will_save_change_to_account_active?
+  after_update :invalidate_login_tokens!, if: :login_tokens_outdated?
   before_destroy :delete_data
+  after_destroy :invalidate_login_tokens!
+  after_restore :invalidate_login_tokens!
 
   scope :by_name, lambda { |query|
     where("LOWER(first_name) ILIKE ? OR LOWER(last_name) ILIKE ? OR LOWER(first_name || ' ' || last_name) ILIKE ?",
@@ -222,6 +227,7 @@ class User < ApplicationRecord
   rescue OpenSSL::Cipher::CipherError
     false
   end
+
   def self.find_first_by_auth_conditions(warden_conditions)
     conditions = warden_conditions.dup
     if (login = conditions.delete(:login))
@@ -236,13 +242,130 @@ class User < ApplicationRecord
   end
 
   # Whether a login token or an API token of this user may still be used: the account is
-  # active and confirmed, or within the confirmation period. A lock after failed sign in
-  # attempts stops password sign in and new tokens only; tokens issued before it keep
-  # working. A browser session follows active_for_authentication?, as in Devise.
+  # active, confirmed or within the confirmation period, and not locked by an administrator.
+  # A lock after failed sign in attempts stops password sign in and new tokens only; tokens
+  # issued before it keep working. A browser session follows active_for_authentication?,
+  # as in Devise.
   #
   # @return [Boolean]
   def token_access_allowed?
-    account_active && (confirmed? || confirmation_period_valid?)
+    account_active && (confirmed? || confirmation_period_valid?) && !locked_by_admin
+  end
+
+  # An account an administrator locked is shown as locked.
+  def inactive_message
+    locked_by_admin ? :locked : super
+  end
+
+  # An account an administrator locked stays locked whatever locked_at says: the lock does
+  # not expire after unlock_in, and only {#unlock_by_admin!} lifts it.
+  #
+  # @return [Boolean] true while the account is locked
+  def access_locked?
+    locked_by_admin || super
+  end
+
+  # Devise's unlock (after unlock_in, or with an unlock token) leaves an administrator's
+  # lock in place; {#unlock_by_admin!} clears the mark first.
+  #
+  # @return [Boolean] false while an administrator's lock is in place, else Devise's result
+  def unlock_access!
+    return false if locked_by_admin
+
+    super
+  end
+
+  # Locks the account for an administrator: it is also deactivated (when active) and its
+  # login tokens end, without validations, in one transaction. Unlike a lock after failed
+  # sign in attempts, it does not lift after unlock_in; it lasts until {#unlock_by_admin!}.
+  #
+  # @return [void]
+  def lock_by_admin!
+    transaction do
+      lock_access!(send_instructions: false)
+      # rubocop:disable Rails/SkipsModelValidations
+      update_columns(locked_by_admin: true)
+      update_columns(account_active: false, deactivated_by_lock: true) if account_active
+      # rubocop:enable Rails/SkipsModelValidations
+      invalidate_login_tokens!
+    end
+  end
+
+  # Unlocks the account for an administrator, and reactivates it only when
+  # {#lock_by_admin!} deactivated it; an account that was inactive before stays inactive.
+  #
+  # @return [void]
+  def unlock_by_admin!
+    transaction do
+      # rubocop:disable Rails/SkipsModelValidations
+      update_columns(locked_by_admin: false)
+      unlock_access!
+      update_columns(account_active: true, deactivated_by_lock: false) if deactivated_by_lock
+      # rubocop:enable Rails/SkipsModelValidations
+    end
+  end
+
+  # Clears the mark of {#lock_by_admin!} when the account is (de)activated otherwise, so
+  # an unlock does not reactivate an account deactivated on purpose.
+  #
+  # @return [void]
+  def clear_deactivated_by_lock
+    self.deactivated_by_lock = false
+  end
+
+  # Login tokens carry the version of their kind (see Usecases::Authentication::BuildToken);
+  # a token whose version differs from the user's is rejected. On this version all login
+  # tokens are API tokens (POST /api/v1/public/token, /api/v1/authentication/token);
+  # the browser kind is kept for the columns' compatibility with later versions.
+  TOKEN_VERSION_COLUMNS = { browser: 'login_token_version', api: 'api_token_version' }.freeze
+
+  # Fields whose change must end every login token issued before it (account_active and
+  # confirmed_at only when the account is deactivated or loses its confirmation).
+  # A lock after failed sign in attempts is not among them: it stops password sign in and
+  # new tokens only (see token_access_allowed?).
+  LOGIN_TOKEN_FIELDS = %w[
+    encrypted_password encrypted_otp_secret otp_required_for_login account_active confirmed_at
+  ].freeze
+
+  # The current version of the user's login tokens of a kind.
+  #
+  # @param kind [Symbol, String] :browser or :api
+  # @return [Integer] the version
+  def token_version(kind)
+    self[TOKEN_VERSION_COLUMNS.fetch(kind.to_sym)]
+  end
+
+  # Ends the login tokens of the given kinds. The versions are incremented in SQL, so
+  # concurrent calls and stale objects never lose a bump.
+  #
+  # @param kinds [Array<Symbol, String>] :browser and/or :api; all kinds when empty
+  # @return [void]
+  def invalidate_login_tokens!(*kinds)
+    columns = (kinds.presence || TOKEN_VERSION_COLUMNS.keys).map { |kind| TOKEN_VERSION_COLUMNS.fetch(kind.to_sym) }
+    # User, not self.class: the same save may have changed the STI type
+    scope = User.unscoped.where(id: id)
+    increments = columns.map { |column| "#{column} = #{column} + 1" }.join(', ')
+    scope.update_all(increments) # rubocop:disable Rails/SkipsModelValidations
+
+    values = scope.pick(*columns)
+    return if values.nil? # the row is gone (hard delete)
+
+    columns.zip(Array.wrap(values)).each { |column, value| self[column] = value }
+    clear_attribute_changes(columns)
+  end
+
+  # Whether the last save changed a field that ends the login tokens.
+  #
+  # @return [Boolean] true for a password or two-factor change, a deactivation or a lost
+  #   confirmation
+  def login_tokens_outdated?
+    changed = LOGIN_TOKEN_FIELDS & saved_changes.keys
+    # re-activating or confirming does not need new tokens
+    changed.delete('account_active') if account_active
+    changed.delete('confirmed_at') if confirmed_at.present?
+    # a new secret counts only while two-factor sign in is on (not for a pending set up)
+    changed.delete('encrypted_otp_secret') unless otp_required_for_login
+    changed.any?
   end
 
   def name_abbr_config
@@ -587,6 +710,8 @@ class User < ApplicationRecord
                    otp_required_for_login: false)
     # rubocop:enable Rails/SkipsModelValidations
     instance_variable_set(:@otp_secret, nil)
+    # two-factor sign in is now off: end the login tokens, as for any 2FA change
+    invalidate_login_tokens!
   end
   public :discard_undecryptable_otp_secret!
 end

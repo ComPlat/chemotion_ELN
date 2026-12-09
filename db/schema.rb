@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_11_13_100001) do
+ActiveRecord::Schema.define(version: 2026_12_01_120000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "hstore"
@@ -1776,6 +1776,10 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
     t.integer "consumed_timestep"
     t.boolean "otp_required_for_login"
     t.string "otp_backup_codes", array: true
+    t.integer "login_token_version", default: 0, null: false
+    t.integer "api_token_version", default: 0, null: false
+    t.boolean "deactivated_by_lock", default: false, null: false
+    t.boolean "locked_by_admin", default: false, null: false
     t.index ["confirmation_token"], name: "index_users_on_confirmation_token", unique: true
     t.index ["deleted_at"], name: "index_users_on_deleted_at"
     t.index ["email"], name: "index_users_on_email", unique: true

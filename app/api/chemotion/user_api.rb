@@ -26,6 +26,13 @@ module Chemotion
         present current_user, with: Entities::UserEntity, root: 'user', with_tokens: true
       end
 
+      desc 'End all API login tokens of the current user (those of POST /api/v1/public/token). ' \
+           'API tokens (chemtoken_) are not ended; they are revoked one by one.'
+      delete 'login_tokens' do
+        current_user.invalidate_login_tokens!(:api)
+        status 204
+      end
+
       resource :two_factor do
         desc 'Get 2FA QR code and status'
         get do
