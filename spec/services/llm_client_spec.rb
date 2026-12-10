@@ -343,6 +343,15 @@ RSpec.describe LlmClient do
         .to_return(status: 200, body: gemini_body, headers: { 'Content-Type' => 'application/json' })
     end
 
+    it 'reports a key Gemini rejects with 400 API_KEY_INVALID as an authentication error' do
+      body = { 'error' => { 'code' => 400, 'message' => 'API key not valid. Please pass a valid API key.',
+                            'status' => 'INVALID_ARGUMENT',
+                            'details' => [{ 'reason' => 'API_KEY_INVALID' }] } }.to_json
+      stub_request(:post, gemini_url).to_return(status: 400, body: body)
+
+      expect { gemini_client.chat(messages: messages) }.to raise_error(Errors::LlmAuthenticationError)
+    end
+
     it 'posts to generateContent and returns candidate parts text' do
       result = gemini_client.chat(messages: messages, max_tokens: 100)
       expect(result).to eq('Phenol is aromatic.')
