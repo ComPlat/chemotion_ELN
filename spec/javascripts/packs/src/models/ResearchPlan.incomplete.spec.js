@@ -20,4 +20,11 @@ describe('ResearchPlan with incomplete records', () => {
     researchPlan.addBodyField('richtext');
     expect(researchPlan.body.map((field) => field.type)).toEqual(['richtext']);
   });
+
+  it('saves a plan whose body is null or has an image field without a value', () => {
+    [null, [{ id: 'f1', type: 'image', value: null }]].forEach((body) => {
+      const researchPlan = new ResearchPlan({ id: 1, name: 'rp', body });
+      expect(() => researchPlan.convertTemporaryImageFieldsInBody()).not.toThrow();
+    });
+  });
 });

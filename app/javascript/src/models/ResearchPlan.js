@@ -271,10 +271,10 @@ export default class ResearchPlan extends Element {
   }
 
   convertTemporaryImageFieldsInBody() {
-    this.body
-      .filter((field) => field.type === 'image')
+    (this.body || [])
+      .filter((field) => field?.type === 'image')
       .map((field) => field.value)
-      .filter((value) => value.identifier)
+      .filter((value) => value?.identifier)
       .forEach((value) => {
         value.public_name = value.identifier;
         delete value.identifier;
