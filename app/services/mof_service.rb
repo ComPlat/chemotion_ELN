@@ -28,6 +28,7 @@ class MofService
   # node_ratios / linker_ratios arrive as comma-separated integer strings
   # (e.g. "3" or "3,4"); the frontend expects integer arrays aligned with the
   # '.'-separated smiles_nodes / smiles_linkers.
+  # Invalid or missing entries stay nil to preserve that alignment.
   RATIO_KEYS = %w[node_ratios linker_ratios].freeze
 
   # The converter tags both identifiers with its build, e.g.
@@ -67,7 +68,7 @@ class MofService
     return nil if disabled? || @cif.blank?
 
     data = post_cif(@cif)
-    return nil if data.blank?
+    return nil unless data.is_a?(Hash)
 
     result = normalize(data)
     return nil if result['mofid'].blank?
@@ -85,7 +86,7 @@ class MofService
     RATIO_KEYS.each do |ratio_key|
       next if result[ratio_key].blank?
 
-      result[ratio_key] = result[ratio_key].to_s.split(',').filter_map { |n| Integer(n.strip, exception: false) }
+      result[ratio_key] = result[ratio_key].to_s.split(',', -1).map { |n| Integer(n.strip, exception: false) }
     end
     result
   end

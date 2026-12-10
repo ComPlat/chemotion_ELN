@@ -43,6 +43,16 @@ describe('MOF analysis mapping', () => {
     expect(mof.fragments.map(({ smiles, ratio }) => [smiles, ratio]))
       .toEqual([['[Cu]', 3], ['[Zn]', 1], ['O=C=O', 4]]);
   });
+
+  it('keeps null ratio placeholders on the corresponding node and linker rows', () => {
+    const mof = mofResultFromAnalysis({
+      ...response,
+      smiles_nodes: '[Cu].[Zn]', node_ratios: [null, 2],
+      smiles_linkers: 'O=C=O.O', linker_ratios: [1, null],
+    });
+    expect(mof.fragments.map(({ smiles, ratio }) => [smiles, ratio]))
+      .toEqual([['[Cu]', null], ['[Zn]', 2], ['O=C=O', 1], ['O', null]]);
+  });
 });
 
 describe('MOF details edits', () => {

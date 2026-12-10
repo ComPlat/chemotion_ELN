@@ -415,7 +415,6 @@ export default class SampleDetails extends React.Component {
           sample,
           molfile,
           molfileInput: null,
-          inchiString: result.inchistring,
           smileReadonly: result.inchikey !== 'DUMMY',
           decoupledByFailedSave: sample.decoupled && !wasDecoupled,
           showMolfileModal: false,

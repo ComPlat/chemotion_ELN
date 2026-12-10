@@ -93,6 +93,29 @@ RSpec.describe MofService do
       expect(result['linker_ratios']).to eq([4])
     end
 
+    ratio_cases = {
+      '1.5,2' => [nil, 2],
+      'bad,2' => [nil, 2],
+      '1,,3' => [1, nil, 3],
+      ',2' => [nil, 2],
+      '1,' => [1, nil],
+      'bad' => [nil],
+      ' 3 , 2 ' => [3, 2],
+      '0,2' => [0, 2],
+    }
+    %w[node_ratios linker_ratios].each do |ratio_key|
+      ratio_cases.each do |input, expected|
+        it "preserves positions in #{ratio_key} for #{input.inspect}" do
+          stub_request(:post, "#{service_url}mofid")
+            .to_return(status: 200, body: converter_response.merge("mofid.#{ratio_key}" => input).to_json)
+
+          result = described_class.new(cif).analyze
+
+          expect(result[ratio_key]).to eq(expected)
+        end
+      end
+    end
+
     context 'when the converter tags the identifiers with its build and temp filename' do
       let(:tagged_response) do
         converter_response.merge(
@@ -151,6 +174,14 @@ RSpec.describe MofService do
       stub_request(:post, "#{service_url}mofid").to_return(status: 200, body: '{}')
 
       expect(described_class.new(cif).analyze).to be_nil
+    end
+
+    [[], [{}], '', 'unexpected text', 42, true, false, nil].each do |body|
+      it "returns nil for a non-object converter body: #{body.inspect}" do
+        stub_request(:post, "#{service_url}mofid").to_return(status: 200, body: body.to_json)
+
+        expect(described_class.new(cif).analyze).to be_nil
+      end
     end
 
     it 'returns nil when the converter errors' do

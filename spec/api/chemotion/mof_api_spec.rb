@@ -72,6 +72,17 @@ describe Chemotion::MofAPI do
       expect(response).to have_http_status(:service_unavailable)
     end
 
+    [[], [{}], '', 'unexpected text', 42, true, false, nil].each do |body|
+      it "returns 422 for a non-object converter body: #{body.inspect}" do
+        stub_request(:post, "#{service_url}mofid").to_return(status: 200, body: body.to_json)
+
+        post '/api/v1/mof/analyze', params: { cif: "data_test\n" }, as: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(parsed_json_response['error']).to eq('Failed to analyze CIF')
+      end
+    end
+
     it 'rejects CIF payloads larger than the size limit' do
       oversized = 'x' * (Chemotion::MofAPI::MAX_CIF_BYTES + 1)
 
