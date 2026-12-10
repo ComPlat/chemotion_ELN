@@ -172,9 +172,10 @@ export default class ResearchPlan extends Element {
   }
 
   get svgPath() {
-    for (let i = 0; i < this.body.length; i += 1) {
-      if (this.body[i].type === 'ketcher') {
-        return `/images/research_plans/${this.body[i].value.svg_file}`;
+    const body = this.body || [];
+    for (let i = 0; i < body.length; i += 1) {
+      if (body[i].type === 'ketcher' && body[i].value?.svg_file) {
+        return `/images/research_plans/${body[i].value.svg_file}`;
       }
     }
     return '/images/wild_card/no_image_180.svg';

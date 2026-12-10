@@ -69,7 +69,7 @@ export default class ResearchPlanDetailsField extends Component {
         );
         break;
       case 'table':
-        field.value.columns.forEach((item) => {
+        (field.value?.columns || []).forEach((item) => {
           item.cellEditor = 'agTextCellEditor';
           return item;
         });

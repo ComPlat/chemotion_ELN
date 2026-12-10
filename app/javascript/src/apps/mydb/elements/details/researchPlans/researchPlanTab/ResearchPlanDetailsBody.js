@@ -14,7 +14,7 @@ export default class ResearchPlanDetailsBody extends Component {
     } = this.props;
 
     let tableIndex = 0;
-    const fields = body.map((field, index) => {
+    const fields = (body || []).map((field, index) => {
       let item;
       if (field.type === 'image') {
         item = (

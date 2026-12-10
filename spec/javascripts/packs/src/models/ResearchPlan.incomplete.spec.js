@@ -1,0 +1,17 @@
+/* global describe, it */
+import expect from 'expect';
+import ResearchPlan from 'src/models/ResearchPlan';
+
+// POST /api/v1/research_plans takes body as optional, so a plan created without one has body NULL,
+// and the list renders element.svgPath for every research plan.
+describe('ResearchPlan with incomplete records', () => {
+  it('svgPath falls back to the placeholder when body is null', () => {
+    const researchPlan = new ResearchPlan({ id: 1, name: 'rp', body: null });
+    expect(researchPlan.svgPath).toEqual('/images/wild_card/no_image_180.svg');
+  });
+
+  it('svgPath does not throw for a ketcher field without a value', () => {
+    const researchPlan = new ResearchPlan({ id: 1, name: 'rp', body: [{ id: 'f1', type: 'ketcher', value: null }] });
+    expect(() => researchPlan.svgPath).not.toThrow();
+  });
+});
