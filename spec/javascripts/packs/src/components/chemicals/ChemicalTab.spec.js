@@ -1176,6 +1176,70 @@ describe('ChemicalTab when the store hands back a new sample', () => {
   });
 });
 
+describe('ChemicalTab reopened while an AI run is going', () => {
+  const settle = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); }; // eslint-disable-line no-await-in-loop
+  const minutesAgo = (n) => new Date(Date.now() - n * 60 * 1000).toISOString();
+  const OLD = { extracted_at: '2026-10-07T09:00:00Z' };
+  let clock;
+  let wrapper;
+
+  const mountWith = async (data) => {
+    clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    sinon.stub(ChemicalFetcher, 'fetchChemical').callsFake(() => Promise.resolve(createChemical([data])));
+    sinon.stub(ChemicalFetcher, 'llmAvailable').resolves(true);
+    const saved = Sample.buildEmpty(2);
+    saved.isNew = false;
+    wrapper = shallow(React.createElement(ChemicalTab, {
+      sample: saved,
+      type: 'sample',
+      saveInventory: false,
+      editChemical: sinon.spy(),
+      setSaveInventory: sinon.spy(),
+      handleUpdateSample: sinon.spy(),
+    }));
+    await settle();
+  };
+  const pollOnce = async () => { clock.tick(3000); await settle(); };
+
+  afterEach(() => {
+    wrapper.unmount();
+    clock.restore();
+    sinon.restore();
+  });
+
+  it('follows an unfinished run again until its result lands', async () => {
+    await mountWith({ extraction_run: { token: 't', started_at: minutesAgo(1) }, aiExtraction: OLD });
+    expect(wrapper.state('loadingExtractSds')).toBe(true);
+
+    await pollOnce();
+    expect(wrapper.state('loadingExtractSds')).toBe(true);
+
+    ChemicalFetcher.fetchChemical.callsFake(() => Promise.resolve(createChemical([{
+      extraction_run: { token: 't', started_at: minutesAgo(1), finished_at: minutesAgo(0) },
+      aiExtraction: { extracted_at: '2026-10-07T09:05:00Z' },
+    }])));
+    await pollOnce();
+    expect(wrapper.state('loadingExtractSds')).toBe(false);
+    expect(wrapper.state('chemical')._chemical_data[0].aiExtraction.extracted_at).toEqual('2026-10-07T09:05:00Z');
+  });
+
+  it('leaves a finished run alone', async () => {
+    await mountWith({ extraction_run: { started_at: minutesAgo(1), finished_at: minutesAgo(0) }, aiExtraction: OLD });
+
+    expect(wrapper.state('loadingExtractSds')).toBe(false);
+    await pollOnce();
+    expect(ChemicalFetcher.fetchChemical.calledOnce).toBe(true);
+  });
+
+  it('leaves a run past the job deadline alone', async () => {
+    await mountWith({ extraction_run: { started_at: minutesAgo(21) } });
+
+    expect(wrapper.state('loadingExtractSds')).toBe(false);
+    await pollOnce();
+    expect(ChemicalFetcher.fetchChemical.calledOnce).toBe(true);
+  });
+});
+
 describe('ChemicalTab extraction mode picker', () => {
   const sheetPath = '/safety_sheets/merck/33009_0123456789abcdef.pdf';
   let instance;
