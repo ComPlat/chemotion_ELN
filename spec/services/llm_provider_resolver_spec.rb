@@ -189,25 +189,6 @@ RSpec.describe LlmProviderResolver do
         expect(described_class.user_api_key_allowed?(user)).to be false
       end
     end
-
-    # ── SF-03: the per-user "AI Feature Access" gate was removed (2026-07) ───────
-    # resolve() no longer blocks on the aiFeatures Matrice; AI is available to any
-    # user with a configured provider. (The aiUserApiKey gate is exercised below.)
-
-    context 'when the aiFeatures Matrice is disabled with no include list' do
-      before do
-        create(:llm_provider, enabled: true)
-        Matrice.find_or_create_by(name: 'aiFeatures')
-               .update!(enabled: false, include_ids: [], exclude_ids: [])
-      end
-
-      after { Matrice.find_by(name: 'aiFeatures')&.destroy }
-
-      it 'still resolves (aiFeatures no longer gates resolution)' do
-        expect { described_class.resolve(user: user, task_name: 'sds_extraction') }
-          .not_to raise_error
-      end
-    end
   end
 
   describe '.resolve with the user’s own providers' do
@@ -305,11 +286,8 @@ RSpec.describe LlmProviderResolver do
     end
   end
 
-  # ── SF-03 access gate helpers ────────────────────────────────────────────────
-
-  describe '.ai_features_enabled? / .user_api_key_allowed? / .institution_provider_allowed?' do
+  describe '.user_api_key_allowed? / .institution_provider_allowed?' do
     it 'answers the seeded default when the Matrice gate is absent' do
-      expect(described_class.ai_features_enabled?(user)).to be true
       expect(described_class.user_api_key_allowed?(user)).to be false
       expect(described_class.institution_provider_allowed?(user)).to be true
     end

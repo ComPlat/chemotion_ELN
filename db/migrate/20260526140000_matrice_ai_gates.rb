@@ -1,12 +1,11 @@
 # frozen_string_literal: true
 
-# Seeds the AI access-control Matrice gates (SF-03). All use the standard Matrice
+# Seeds the AI access-control Matrice gates. All use the standard Matrice
 # enabled / include_ids / exclude_ids semantics and drive both the backend
 # LlmProviderResolver and the frontend MatrixCheck (via config/matrices.json).
 #
 #   aiGlobalProvider — may the user use the institution's global provider
 #   aiUserApiKey     — may the user configure a personal API key / custom endpoint
-#   aiFeatures       — legacy master switch (kept for backward compatibility)
 #
 # aiGlobalProvider is seeded ENABLED (everyone, minus exclude_ids) so existing
 # institution access is not broken; the personal-key gate is opt-in (disabled).
@@ -28,12 +27,6 @@ class MatriceAiGates < ActiveRecord::Migration[6.1]
       description: 'Controls whether users may configure their own personal API key / ' \
                    'custom endpoint in Profile → AI Settings. When disabled, users can ' \
                    'only use the institution global provider configured by the admin.',
-    },
-    'aiFeatures' => {
-      enabled: false,
-      label:   'AI / LLM Features',
-      description: 'Legacy master switch for AI/LLM features. Retained for backward ' \
-                   'compatibility; access is now governed by the two gates above.',
     },
   }.freeze
 
