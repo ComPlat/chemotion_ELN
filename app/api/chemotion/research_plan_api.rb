@@ -339,7 +339,9 @@ module Chemotion
 
         get 'export_table/:field_id' do
           research_plan = ResearchPlan.find(params[:id])
-          field = research_plan.body.find { |f| f['id'] == params[:field_id] }
+          # the API stores the body as sent, so it can hold null entries
+          field = Array(research_plan.body).find { |f| f.is_a?(Hash) && f['id'] == params[:field_id] }
+          error!('404 Not Found', 404) unless field
 
           # return the response "as is" and set the content type and the filename
           env['api.format'] = :binary
