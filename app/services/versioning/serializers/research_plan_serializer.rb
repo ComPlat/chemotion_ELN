@@ -35,7 +35,8 @@ class Versioning::Serializers::ResearchPlanSerializer < Versioning::Serializers:
     lambda do |key, value|
       result = default_formatter.call(key, value) || []
 
-      result.map do |item|
+      # the API stores the body as sent, so it can hold null entries
+      result.select { |item| item.is_a?(Hash) }.map do |item|
         response = []
 
         response << {
@@ -107,7 +108,9 @@ class Versioning::Serializers::ResearchPlanSerializer < Versioning::Serializers:
         next unless v.changes['body']
 
         changes = v.changes['body'].is_a?(String) ? JSON.parse(v.changes['body']) : v.changes['body']
-        changes.each do |change|
+        Array(changes).each do |change|
+          next unless change.is_a?(Hash)
+
           case change['type']
           when 'sample'
             lookups[:sample_ids] << change.dig('value', 'sample_id')
