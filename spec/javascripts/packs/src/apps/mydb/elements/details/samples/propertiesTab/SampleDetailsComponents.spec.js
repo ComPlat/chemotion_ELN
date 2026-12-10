@@ -7,7 +7,7 @@ import ComponentStore from 'src/stores/alt/stores/ComponentStore';
 import SampleDetailsComponents from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleDetailsComponents';
 import SampleForm from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleForm';
 
-describe('SampleDetailsComponents ratio changes', () => {
+describe('SampleDetailsComponents ratio and purity changes', () => {
   let sample;
   let reference;
   let component;
@@ -89,6 +89,65 @@ describe('SampleDetailsComponents ratio changes', () => {
       expect(reference.amount_mol).toBe(0.001);
       expect(component.amount_mol).toBeCloseTo(0.001 * ratio, 8);
       expect(component.concn).toBeCloseTo(0.1 * ratio, 8);
+    });
+  });
+
+  [0, 0.01].forEach((totalVolume) => {
+    it(`refreshes totals after an unlocked solid purity change with ${totalVolume} L total volume`, () => {
+      instance.onChangeComponent({
+        type: 'ratioChanged', sampleID: component.id, newRatio: 1, materialGroup: 'solid',
+      });
+      sample.setTotalMixtureVolume(totalVolume);
+      onChange.resetHistory();
+
+      instance.onChangeComponent({
+        type: 'purityChanged', sampleID: component.id, amount: { value: 0.5 }, materialGroup: 'solid',
+      });
+
+      const expectedMass = totalVolume * 1000 + 0.34256628;
+      expect(component.purity).toBe(0.5);
+      expect(component.amount_g).toBeCloseTo(0.22837752, 8);
+      expect(component.amount_mol).toBe(0.001);
+      expect(component.equivalent).toBe(1);
+      expect(reference.amount_g).toBeCloseTo(0.11418876, 8);
+      expect(reference.amount_mol).toBe(0.001);
+      expect(sample.total_mixture_mass_g).toBeCloseTo(expectedMass, 8);
+      expect(sample.amount_g).toBeCloseTo(expectedMass, 8);
+      expect(sample.amount_l).toBeCloseTo(totalVolume, 8);
+      expect(sample.density).toBeCloseTo(totalVolume > 0 ? expectedMass / (totalVolume * 1000) : 0, 8);
+      expect(reference.component_properties.relative_molecular_weight).toBeCloseTo(expectedMass / 0.001, 5);
+      expect(component.component_properties.relative_molecular_weight).toBeCloseTo(expectedMass / 0.001, 5);
+      const form = new SampleForm({ sample });
+      expect(form.totalMixtureMass().props.children.props.value).toBeCloseTo(expectedMass, 8);
+      expect(form.totalMixtureVolume(sample).props.value).toBeCloseTo(totalVolume, 8);
+      sinon.assert.calledOnceWithExactly(onChange, sample);
+    });
+  });
+
+  [false, true].forEach((editReference) => {
+    it(`preserves locked solid masses when editing ${editReference ? 'reference' : 'non-reference'} purity`, () => {
+      instance.onChangeComponent({
+        type: 'ratioChanged', sampleID: component.id, newRatio: 1, materialGroup: 'solid',
+      });
+      ComponentStore.getState.returns({
+        lockedComponents: [], lockAmountColumnSolidsBySample: { [sample.id]: true },
+      });
+      const target = editReference ? reference : component;
+      const other = editReference ? component : reference;
+
+      instance.onChangeComponent({
+        type: 'purityChanged', sampleID: target.id, amount: { value: 0.5 }, materialGroup: 'solid',
+      });
+
+      expect(target.amount_g).toBeCloseTo(0.11418876, 8);
+      expect(other.amount_g).toBeCloseTo(0.11418876, 8);
+      expect(target.amount_mol).toBeCloseTo(0.0005, 8);
+      expect(other.amount_mol).toBeCloseTo(0.001, 8);
+      expect(reference.equivalent).toBe(1);
+      expect(component.equivalent).toBeCloseTo(editReference ? 2 : 0.5, 8);
+      expect(sample.total_mixture_mass_g).toBeCloseTo(0.22837752, 8);
+      expect(target.component_properties.relative_molecular_weight).toBeCloseTo(456.75504, 5);
+      expect(other.component_properties.relative_molecular_weight).toBeCloseTo(228.37752, 5);
     });
   });
 
