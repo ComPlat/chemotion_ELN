@@ -6,7 +6,7 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import SampleForm from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleForm';
 import SampleFactory from 'factories/SampleFactory';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
-import { MOF_CIF_CONTAINER_TYPE } from 'src/components/mof/mofUtils';
+import { attachMofCif, MOF_CIF_CONTAINER_TYPE } from 'src/components/mof/mofUtils';
 
 configure({ adapter: new Adapter() });
 
@@ -328,6 +328,69 @@ describe('SampleForm MOF identity fields', () => {
     const ordinary = shallow(<SampleForm {...wrapper.instance().props} sample={sample} />);
     expect(ordinary.find('SampleDetailsSolvents').exists()).toBe(true);
     ordinary.unmount();
+  });
+});
+
+describe('SampleForm leaving MOF', () => {
+  let sample;
+  let instance;
+  let onChange;
+
+  const cifContainer = () => sample.container.children
+    .find((child) => child.container_type === MOF_CIF_CONTAINER_TYPE);
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.sample_type = 'MOF';
+    sample.sample_details = { unrelated: 'retained', mof: { mofid: 'original identifier' } };
+    instance = buildInstance(sample);
+    onChange = sinon.spy(instance.props, 'handleSampleChanged');
+    sinon.stub(instance, 'setState').callsFake((patch) => {
+      instance.state = { ...instance.state, ...patch };
+    });
+    sinon.stub(instance, 'createComponentsFromCurrentSample');
+  });
+
+  afterEach(() => sinon.restore());
+
+  ['Micromolecule', 'Mixture'].forEach((sampleType) => {
+    it(`drops a pending CIF when changing to ${sampleType} without touching analyses`, () => {
+      attachMofCif(sample, { name: 'pending.cif' });
+      const analyses = JSON.parse(JSON.stringify(sample.analysesContainers()));
+
+      instance.handleSampleTypeChanged({ value: sampleType });
+
+      expect(sample.sample_type).toBe(sampleType);
+      expect(sample.sample_details).toEqual({ unrelated: 'retained' });
+      expect(cifContainer()).toBe(undefined);
+      expect(JSON.parse(JSON.stringify(sample.analysesContainers()))).toEqual(analyses);
+      sinon.assert.calledOnceWithExactly(onChange, sample);
+    });
+
+    it(`marks the saved CIF for deletion when changing to ${sampleType}`, () => {
+      attachMofCif(sample, { name: 'saved.cif' });
+      const container = cifContainer();
+      container.is_new = false;
+      const saved = container.attachments[0];
+      saved.is_new = false;
+      saved.id = 7;
+      instance.handleSampleTypeChanged({ value: sampleType });
+
+      expect(container.attachments).toEqual([saved]);
+      expect(saved.serialize()).toMatchObject({ filename: 'saved.cif', is_deleted: true });
+      expect(sample.serialize().sample_details).toEqual({ unrelated: 'retained' });
+      sinon.assert.calledOnceWithExactly(onChange, sample);
+    });
+  });
+
+  it('keeps MOF details and the CIF when the sample remains a MOF', () => {
+    attachMofCif(sample, { name: 'current.cif' });
+    const stored = JSON.parse(JSON.stringify(sample.serialize()));
+
+    instance.handleSampleTypeChanged({ value: 'MOF' });
+
+    expect(JSON.parse(JSON.stringify(sample.serialize()))).toEqual(stored);
+    sinon.assert.calledOnceWithExactly(onChange, sample);
   });
 });
 

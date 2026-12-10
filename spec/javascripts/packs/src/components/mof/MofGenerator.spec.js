@@ -123,7 +123,7 @@ describe('MofGenerator request lifecycle', () => {
     await pending;
   });
 
-  it('removes a CIF during conversion and ignores the late conversion result', async () => {
+  it('cancels the first analysis without removing sample data and ignores its late result', async () => {
     const pending = dropFile(wrapper);
     await Promise.resolve();
     wrapper.update();
@@ -131,8 +131,7 @@ describe('MofGenerator request lifecycle', () => {
     finish({ mofid: 'removed identifier' });
     await pending;
 
-    sinon.assert.calledOnce(onResult);
-    sinon.assert.calledWith(onResult, { result: null, file: null, removeCif: true });
+    sinon.assert.notCalled(onResult);
     wrapper.update();
     sinon.assert.match(wrapper.find('button[aria-label="Remove CIF"]').length, 0);
     expect(wrapper.find(Dropzone).length).toBe(1);
@@ -140,6 +139,84 @@ describe('MofGenerator request lifecycle', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
     expect(wrapper.find('input#mof-ccdc-no').exists()).toBe(false);
     expect(wrapper.find('input#mof-ccdc-link').exists()).toBe(false);
+  });
+
+  [false, true].forEach((unsaved) => {
+    it(`restores the ${unsaved ? 'unsaved' : 'saved'} CIF and MOF details after cancelling re-analysis`, async () => {
+      const onDrop = wrapper.find(Dropzone).prop('onDropAccepted');
+      const originalFile = unsaved ? new File(['original'], 'original.cif') : null;
+      const originalResult = {
+        filename: 'original.cif', mofid: 'original identifier', mofkey: 'original key',
+        fragments: [{ smiles: 'C', iupac: 'Methane', inchikey: 'original fragment key' }],
+        surface_coated: true, substrate: 'Glass', ccdc_no: '123456',
+      };
+      wrapper.setProps({
+        initialResult: originalResult,
+        initialFile: originalFile,
+        storedCif: unsaved ? null : <button type="button">original.cif</button>,
+      });
+      const pending = onDrop([cifFile]);
+      await Promise.resolve();
+      wrapper.update();
+      expect(wrapper.text()).toContain(cifFile.name);
+      const cancel = wrapper.find('button[aria-label="Cancel CIF analysis"]');
+      expect(cancel.prop('title')).toBe('Cancel analysis');
+      cancel.simulate('click');
+      wrapper.update();
+
+      expect(wrapper.find('[role="status"]').exists()).toBe(false);
+      expect(wrapper.text()).toContain('original.cif');
+      expect(wrapper.text()).not.toContain(cifFile.name);
+      expect(wrapper.find('input#mof-ccdc-no').prop('value')).toBe('123456');
+      expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(true);
+      sinon.assert.notCalled(onResult);
+      sinon.assert.notCalled(onDetailsChange);
+
+      finish({ mofid: 'cancelled replacement identifier', ccdc_no: '999999' });
+      await pending;
+      wrapper.update();
+      expect(wrapper.find('input#mof-ccdc-no').prop('value')).toBe('123456');
+      sinon.assert.notCalled(onResult);
+    });
+  });
+
+  it('does not send the CIF for analysis if cancelled while reading the file', async () => {
+    global.FileReader.callsFake(() => {
+      reader = { result: 'data_test', readAsText: () => {} };
+      return reader;
+    });
+    const pending = dropFile(wrapper);
+    wrapper.update();
+    wrapper.find('button[aria-label="Cancel CIF analysis"]').simulate('click');
+    reader.onload();
+    await pending;
+    wrapper.update();
+    expect(wrapper.find(Dropzone).exists()).toBe(true);
+    sinon.assert.notCalled(fetchMof);
+    sinon.assert.notCalled(onResult);
+  });
+
+  it('ignores a cancelled response while a newer analysis is running', async () => {
+    fetchMof.onSecondCall().callsFake(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = dropFile(wrapper);
+    await Promise.resolve();
+    const finishCancelled = finish;
+    wrapper.update();
+    wrapper.find('button[aria-label="Cancel CIF analysis"]').simulate('click');
+    wrapper.update();
+    const next = dropFile(wrapper);
+    await Promise.resolve();
+    const finishNext = finish;
+    finishCancelled({ mofid: 'cancelled identifier' });
+    await pending;
+    wrapper.update();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    sinon.assert.notCalled(onResult);
+    finishNext({ mofid: 'new identifier' });
+    await next;
+    sinon.assert.calledOnceWithExactly(onResult, {
+      result: { mofid: 'new identifier', filename: cifFile.name }, file: cifFile,
+    });
   });
 
   it('keeps an unsaved CIF downloadable when its panel is reopened', () => {

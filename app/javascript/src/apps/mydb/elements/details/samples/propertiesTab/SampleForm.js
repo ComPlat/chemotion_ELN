@@ -153,10 +153,11 @@ export default class SampleForm extends React.Component {
       this.createComponentsFromCurrentSample(sample);
     }
 
-    // Leaving MOF: discard the CIF-derived identifiers so they do not linger on
-    // a Micromolecule/Mixture sample.
+    // Leaving MOF: discard the CIF-derived identifiers and their CIF so they do
+    // not linger on a Micromolecule/Mixture sample.
     if (wasMof && !sample.isMof() && sample.sample_details) {
       delete sample.sample_details.mof;
+      detachMofCif(sample, true);
     }
 
     handleSampleChanged(sample);

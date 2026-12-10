@@ -65,12 +65,19 @@ const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, d
     Utils.downloadFile({ contents: downloadUrl.current, name: selectedFile.name });
   }, [selectedFile]);
 
-  // A failed analysis leaves the sample unchanged, so show its current CIF and
-  // result again; otherwise Remove next to the failed file would clear them.
+  // Failed or cancelled analyses leave the sample unchanged, so show its
+  // current CIF and result again.
   const restoreCurrent = useCallback(() => {
     setSelectedFile(initialFile || null);
     setResult(initialResult || null);
   }, [initialFile, initialResult]);
+
+  const handleCancel = useCallback(() => {
+    activeRequest.current = null;
+    setSubmitting(false);
+    setError(null);
+    restoreCurrent();
+  }, [restoreCurrent]);
 
   const analyzeFile = useCallback(async (file) => {
     if (!file || activeRequest.current || disabled || !hasMof) return;
@@ -214,9 +221,9 @@ const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, d
                       variant={submitting ? 'outline-secondary' : 'outline-danger'}
                       size="sm"
                       className="flex-shrink-0"
-                      onClick={handleRemove}
+                      onClick={submitting ? handleCancel : handleRemove}
                       aria-label={submitting ? 'Cancel CIF analysis' : 'Remove CIF'}
-                      title={submitting ? 'Cancel analysis and remove CIF' : 'Remove CIF'}
+                      title={submitting ? 'Cancel analysis' : 'Remove CIF'}
                     >
                       <i className={`fa ${submitting ? 'fa-times' : 'fa-trash-o'}`} aria-hidden="true" />
                       {submitting && <span className="ms-1">Cancel</span>}
