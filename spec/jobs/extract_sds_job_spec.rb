@@ -256,6 +256,22 @@ RSpec.describe ExtractSdsJob do
       end
     end
 
+    context 'when the PDF text service is unavailable' do
+      before do
+        allow(LlmProviderResolver).to receive(:resolve).and_return(resolution)
+        allow(SdsPdfTextExtractor).to receive(:extract)
+          .and_raise(SdsPdfTextExtractor::ServiceUnavailableError, 'the PDF text service timed out')
+      end
+
+      it 'says so instead of blaming the sheet' do
+        job = described_class.new
+        job.perform(sample_id: sample.id, user_id: user.id)
+
+        expect(job.instance_variable_get(:@notification_message))
+          .to eq('SDS extraction failed: the PDF text service is unavailable, try again later.')
+      end
+    end
+
     context 'when a newer extraction claims the sample mid-run' do
       before do
         allow(LlmProviderResolver).to receive(:resolve).and_return(resolution)
