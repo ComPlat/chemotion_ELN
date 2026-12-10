@@ -81,6 +81,12 @@ class ExtractSdsJob < ApplicationJob
                   "(#{RUN_SQL} ->> 'finished_at' IS NULL AND " \
                   "(#{RUN_SQL} ->> 'started_at')::timestamptz < CAST(:stale_before AS timestamptz))"
 
+  # A run of the same sheet started after this job was queued, finished or alive, served its request.
+  SERVED_SQL = "NOT COALESCE((#{RUN_SQL} ->> 'sheet_path') IS NOT DISTINCT FROM :sheet_path AND " \
+               "(#{RUN_SQL} ->> 'started_at')::timestamptz > CAST(:enqueued_at AS timestamptz) AND " \
+               "(#{RUN_SQL} ->> 'finished_at' IS NOT NULL OR " \
+               "(#{RUN_SQL} ->> 'started_at')::timestamptz >= CAST(:stale_before AS timestamptz)), false)"
+
   # Vendor product-info keys that may carry a locally stored SDS.
   VENDOR_INFO_KEYS = %w[merckProductInfo alfaProductInfo].freeze
 
@@ -160,23 +166,33 @@ class ExtractSdsJob < ApplicationJob
   # conditional UPDATE, so of two executions of one job row exactly one claims it.
   # The same statement drops any earlier failure marker. Cf. ChemicalTab's polling.
   def claim_extraction(chemical)
-    claim = { 'job_id' => job_id, 'token' => @run_token, 'started_at' => Time.current.iso8601 }
+    claim = { 'job_id' => job_id, 'token' => @run_token, 'started_at' => Time.current.iso8601,
+              'sheet_path' => @sheet_path }
     # rubocop:disable Rails/SkipsModelValidations -- deliberate: the claim must be
     # one atomic statement, and fires no validations or callbacks.
-    rows = Chemical.where(id: chemical.id)
-                   .where(CLAIMABLE_SQL, job_id: job_id.to_s, stale_before: self.class.stale_before.iso8601)
-                   .update_all(["chemical_data = jsonb_set(chemical_data #- '{0,extraction_error}', " \
-                                "'{0,extraction_run}', ?::jsonb, true)", claim.to_json])
+    rows = claimable_scope(chemical)
+           .update_all(["chemical_data = jsonb_set(chemical_data #- '{0,extraction_error}', " \
+                        "'{0,extraction_run}', ?::jsonb, true)", claim.to_json])
     # rubocop:enable Rails/SkipsModelValidations
     @claimed = rows.positive?
     @duplicate = !@claimed
-    Rails.logger.warn("[ExtractSdsJob] sample #{@sample_id}: job #{job_id} is already running; skipping.") if @duplicate
+    Rails.logger.warn("[ExtractSdsJob] sample #{@sample_id}: job #{job_id} is running or done; skipping.") if @duplicate
     @claimed
   rescue StandardError => e
     # An unstamped run still runs and reports: a lost stamp must not cost the user
     # their extraction.
     Delayed::Worker.logger.error "ExtractSdsJob claim error: #{e.message}"
     true
+  end
+
+  # A job with no queue time (run inline) is never treated as served.
+  def claimable_scope(chemical)
+    stale_before = self.class.stale_before.iso8601
+    scope = Chemical.where(id: chemical.id).where(CLAIMABLE_SQL, job_id: job_id.to_s, stale_before: stale_before)
+    queued_at = enqueued_at.presence && Time.zone.parse(enqueued_at.to_s)
+    return scope unless queued_at
+
+    scope.where(SERVED_SQL, sheet_path: @sheet_path, enqueued_at: queued_at.iso8601, stale_before: stale_before)
   end
 
   # Whether another execution owns this sample's extraction — a duplicate of this

@@ -464,6 +464,37 @@ RSpec.describe ExtractSdsJob do
         expect(LlmTaskRunner).not_to have_received(:new)
       end
 
+      it 'skips silently when a run of the same sheet started after it was queued' do
+        job.enqueued_at = 5.minutes.ago.utc.iso8601
+        stamp_run('job_id' => 'other', 'token' => 'done', 'started_at' => 2.minutes.ago.iso8601,
+                  'finished_at' => 1.minute.ago.iso8601, 'sheet_path' => nil)
+
+        expect { job.perform_now }.not_to change(Message, :count)
+        expect(LlmTaskRunner).not_to have_received(:new)
+        expect(chemical.reload.chemical_data[0]).not_to have_key('extraction_error')
+      end
+
+      it 'runs when the last run of the sheet started before it was queued' do
+        job.enqueued_at = 1.minute.ago.utc.iso8601
+        stamp_run('job_id' => 'other', 'token' => 'done', 'started_at' => 3.minutes.ago.iso8601,
+                  'finished_at' => 2.minutes.ago.iso8601, 'sheet_path' => nil)
+
+        expect { job.perform_now }.to change(Message, :count).by(1)
+        expect(LlmTaskRunner).to have_received(:new)
+      end
+
+      it 'runs when the later run read another sheet' do
+        save_sheet('merck/other.pdf')
+        job = described_class.new(sample_id: sample.id, user_id: user.id, sheet_path: '/safety_sheets/merck/other.pdf')
+        job.enqueued_at = 5.minutes.ago.utc.iso8601
+        stamp_run('job_id' => 'other', 'token' => 'done', 'started_at' => 2.minutes.ago.iso8601,
+                  'finished_at' => 1.minute.ago.iso8601, 'sheet_path' => nil)
+
+        job.perform_now
+
+        expect(LlmTaskRunner).to have_received(:new)
+      end
+
       it 'marks its own run finished on success and on failure' do
         job.perform_now
         expect(chemical.reload.chemical_data[0]['extraction_run']['finished_at']).to be_present
