@@ -789,6 +789,15 @@ describe Chemotion::SampleAPI do
         end
       end
 
+      context 'when a lower bound is above its upper bound' do
+        let(:params) { super().merge(boiling_point_lowerbound: 150.0) }
+
+        it 'returns 400 and keeps the sample' do
+          expect(response).to have_http_status :bad_request
+          expect(sample1.reload.name).to eq 'old'
+        end
+      end
+
       context 'when updating sample inventory label' do
         let(:sample1) { create(:sample_with_valid_inventory_label, collections: [collection]) }
         let(:params) do
@@ -951,6 +960,15 @@ describe Chemotion::SampleAPI do
       it 'creates the sample' do
         expect(response).to have_http_status :created
         expect(Sample.find_by(name: 'test')).not_to be_nil
+      end
+    end
+
+    context 'when a lower bound is above its upper bound' do
+      let(:params) { super().merge(melting_point_lowerbound: 300) }
+
+      it 'returns 400 and creates no sample' do
+        expect(response).to have_http_status :bad_request
+        expect(Sample.find_by(name: 'test')).to be_nil
       end
     end
 
