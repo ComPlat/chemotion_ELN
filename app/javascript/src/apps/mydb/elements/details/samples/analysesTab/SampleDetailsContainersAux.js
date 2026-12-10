@@ -28,6 +28,8 @@ const qCheckFail = (msg, kind, atomNum = '') => (
 );
 
 const qCheckMsg = (sample, container) => {
+  // a sample saved without molecule has no formula to check the analysis against
+  if (!sample.molecule || !container.extended_metadata) { return ''; }
   if (sample.molecule && container.extended_metadata &&
     ((typeof container.extended_metadata.kind === 'undefined' || container.extended_metadata.kind == null ||
       container.extended_metadata.kind.split('|').length < 2) ||
