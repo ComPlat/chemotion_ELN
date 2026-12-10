@@ -266,7 +266,7 @@ export default class Sample extends Element {
   }
 
   getMoleculeId() {
-    if (this.decoupled && this.molfile) {
+    if ((this.decoupled && this.molfile) || !this.molecule) {
       return `M${this.id}`;
     } else if (this.stereo == null) {
       return `M${this.molecule.id}_any_any`;
