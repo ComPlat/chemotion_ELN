@@ -108,12 +108,32 @@ RSpec.describe MofService do
       it 'drops the build tag and names the MOFid after the original file' do
         result = described_class.new(cif, filename: '755080 (1).cif').analyze
 
-        expect(result['mofid']).to eq("#{converter_response['mofid.mofid']};755080 (1)")
+        expect(result['mofid']).to eq("#{converter_response['mofid.mofid']};755080_(1)")
         expect(result['mofkey']).to eq(converter_response['mofid.mofkey'])
+      end
+
+      {
+        'framework A;part.cif' => 'framework_A_part',
+        "framework\tA\r\nB.cif" => 'framework_A__B',
+        "framework\vA\fB.cif" => 'framework_A_B',
+        "framework\u00A0A.cif" => 'framework_A',
+        'framework;part;B.cif' => 'framework_part_B',
+        '/tmp/HKUST-1_α.cif' => 'HKUST-1_α',
+      }.each do |filename, name|
+        it "uses a delimiter-safe filename stem for #{filename.inspect}" do
+          result = described_class.new(cif, filename: filename).analyze
+
+          expect(result['mofid']).to eq("#{converter_response['mofid.mofid']};#{name}")
+          expect(result['mofkey']).to eq(converter_response['mofid.mofkey'])
+        end
       end
 
       it 'leaves the name off when the original filename is unknown' do
         expect(described_class.new(cif).analyze['mofid']).to eq(converter_response['mofid.mofid'])
+      end
+
+      it 'leaves the name off when the original filename is empty' do
+        expect(described_class.new(cif, filename: '').analyze['mofid']).to eq(converter_response['mofid.mofid'])
       end
     end
 

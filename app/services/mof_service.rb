@@ -3,12 +3,12 @@
 require 'tempfile'
 
 # MofService talks to the chemotion-converter-app, which wraps the snurr-group
-# `mofid` pipeline. Given a CIF it returns the MOFid / MOFkey (and the
+# +mofid+ pipeline. Given a CIF it returns the MOFid / MOFkey (and the
 # intermediate SMILES / topology data).
 #
 # Mirrors IndigoService: base URL from config/mof_service.yml via
 # config/initializers/mof_service.rb, reached with HTTParty. The CIF is sent as
-# a multipart `file` field to the converter's POST /mofid endpoint, which needs
+# a multipart +file+ field to the converter's POST /mofid endpoint, which needs
 # no authentication.
 #
 # @example
@@ -39,9 +39,10 @@ class MofService
   # @param filename [String, nil] the uploaded CIF's original name. The MOFid's
   #   name part (after ';') is taken from it, because the converter only sees
   #   our temp file and rewrites names anyway (e.g. "755080 (1)" -> "755080__1").
+  #   Whitespace and semicolons in the name are replaced with underscores.
   def initialize(cif = nil, filename: nil)
     @cif = cif
-    @name = File.basename(filename.to_s, '.*').presence
+    @name = File.basename(filename.to_s, '.*').gsub(/[[:space:];]/, '_').presence
     @service_url = Rails.configuration.mof_service&.mof_service_url if Rails.configuration.respond_to?(:mof_service)
   end
 
@@ -97,7 +98,7 @@ class MofService
     result['mofid'] = with_name(result['mofid']) if result['mofid'].present?
   end
 
-  # POSTs the CIF as a multipart `file` field to the converter's /mofid endpoint
+  # POSTs the CIF as a multipart +file+ field to the converter's /mofid endpoint
   # and returns the parsed body, or nil on any failure (logged). Covers
   # HTTParty::Error, Timeout::Error and the low-level socket errors HTTParty does
   # not wrap (SocketError, Errno::ECONNREFUSED/ECONNRESET/EHOSTUNREACH, EOFError)

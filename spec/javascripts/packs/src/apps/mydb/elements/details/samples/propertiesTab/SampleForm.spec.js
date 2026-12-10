@@ -434,6 +434,9 @@ describe('SampleForm MOF analysis', () => {
     sample.sample_type = 'MOF';
     sample.sample_details = { mof: { mofid: 'C MOFid-v1.pcu.cat0', fragments: [{ smiles: 'C', ratio: 1 }] } };
     instance = buildInstance(sample);
+    sinon.stub(instance, 'setState').callsFake((patch) => {
+      instance.state = { ...instance.state, ...patch };
+    });
     notify = sinon.spy();
     instance.context = { notifications: { add: notify } };
     loading = sinon.spy(instance.props, 'setMoleculeLoading');
@@ -512,6 +515,134 @@ describe('SampleForm MOF analysis', () => {
     expect(sample.molecule.id).toBe(4);
     sinon.assert.notCalled(fetchMolecule);
     sinon.assert.notCalled(notify);
+  });
+
+  const editMetadata = () => {
+    const { mof } = sample.sample_details;
+    [
+      { ccdc_no: '755080' },
+      { defects: [{ description: 'Missing linker' }] },
+      { fragments: mof.fragments.map((fragment) => ({ ...fragment, ratio: 2, comment: 'Edited' })) },
+    ].forEach((patch) => instance.handleMofDetailsChanged({ ...sample.sample_details.mof, ...patch }));
+  };
+
+  it('keeps one pending lookup and accepts its result after metadata edits', async () => {
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+    const clear = sinon.spy(sample, 'clearMoleculeData');
+    const pending = instance.attachMofMolecule(sample);
+    editMetadata();
+
+    sinon.assert.calledOnce(fetchMolecule);
+    sinon.assert.calledOnce(clear);
+    sinon.assert.calledOnceWithExactly(loading, true);
+    lookup.resolve({ id: 4, inchikey: 'KEY', cano_smiles: 'C', molfile: 'molfile' });
+    await pending;
+    expect(sample.isValid).toBe(true);
+    expect(loading.lastCall.args).toEqual([false]);
+  });
+
+  it('does not repeat a successful lookup when canonical SMILES differs from submitted input', async () => {
+    sample.sample_details.mof.fragments = [{ smiles: 'C(C)O' }];
+    fetchMolecule.resolves({ id: 4, inchikey: 'KEY', cano_smiles: 'CCO', molfile: 'molfile' });
+    const clear = sinon.spy(sample, 'clearMoleculeData');
+    await instance.attachMofMolecule(sample);
+    const { molecule } = sample;
+    editMetadata();
+
+    sinon.assert.calledOnce(fetchMolecule);
+    sinon.assert.calledOnce(clear);
+    expect(sample.molecule).toBe(molecule);
+    expect(sample.isValid).toBe(true);
+    expect(loading.args).toEqual([[true], [false]]);
+  });
+
+  it('does not retry a failed lookup on metadata edits and recovers through the Retry button', async () => {
+    fetchMolecule.onFirstCall().rejects(new Error('Service unavailable'));
+    const lookup = deferred();
+    fetchMolecule.onSecondCall().returns(lookup.promise);
+    await instance.attachMofMolecule(sample);
+    editMetadata();
+    sinon.assert.calledOnce(fetchMolecule);
+    sinon.assert.calledOnce(notify);
+    expect(sample.isValid).toBe(false);
+
+    const wrapper = shallow(instance.render());
+    expect(wrapper.find('Alert').text()).toContain('Service unavailable');
+    const retry = wrapper.find('Button').filterWhere((button) => button.text() === 'Retry molecule lookup');
+    expect(retry.length).toBe(1);
+    const pending = retry.prop('onClick')();
+    retry.prop('onClick')(); // A second click must not duplicate the pending retry.
+    sinon.assert.calledTwice(fetchMolecule);
+    expect(instance.state.mofMoleculeError).toBe(null);
+    lookup.resolve({ id: 4, inchikey: 'KEY', cano_smiles: 'C', molfile: 'molfile' });
+    await pending;
+    expect(sample.isValid).toBe(true);
+    expect(shallow(instance.render()).find('Alert').length).toBe(0);
+    wrapper.unmount();
+  });
+
+  it('does not retry missing fragment SMILES on metadata edits', async () => {
+    sample.sample_details.mof.fragments = [];
+    const clear = sinon.spy(sample, 'clearMoleculeData');
+    await instance.attachMofMolecule(sample);
+    editMetadata();
+    sinon.assert.notCalled(fetchMolecule);
+    sinon.assert.calledOnce(clear);
+    sinon.assert.calledOnce(notify);
+    expect(sample.isValid).toBe(false);
+  });
+
+  it('allows a new CIF analysis to look up the same input after a failed attempt', async () => {
+    fetchMolecule.resolves({});
+    await instance.attachMofMolecule(sample);
+    sinon.stub(instance, 'resolveMofFragments');
+    instance.handleMofResult({ result: { mofid: 'C MOFid-v1.pcu.cat0', smiles_nodes: 'C' } });
+    await Promise.resolve();
+
+    sinon.assert.calledTwice(fetchMolecule);
+    sinon.assert.calledTwice(notify);
+  });
+
+  it('does not reuse another sample\'s failed lookup or show its Retry action', async () => {
+    fetchMolecule.resolves({});
+    await instance.attachMofMolecule(sample);
+    const nextSample = await SampleFactory.build('empty');
+    nextSample.sample_type = 'MOF';
+    nextSample.sample_details = { mof: { ...sample.sample_details.mof } };
+    instance.props = { ...instance.props, sample: nextSample };
+    expect(shallow(instance.render()).find('Alert').length).toBe(0);
+    instance.retryMofMolecule();
+    sinon.assert.calledOnce(fetchMolecule);
+
+    await instance.attachMofMolecule(nextSample);
+    sinon.assert.calledTwice(fetchMolecule);
+    expect(instance.state.mofMoleculeError.sample).toBe(nextSample);
+  });
+
+  it('does not offer or perform Retry for a read-only sample', async () => {
+    fetchMolecule.resolves({});
+    await instance.attachMofMolecule(sample);
+    sample.can_update = false;
+    const wrapper = shallow(instance.render());
+    expect(wrapper.find('Alert').find('Button').length).toBe(0);
+    instance.retryMofMolecule();
+    sinon.assert.calledOnce(fetchMolecule);
+    wrapper.unmount();
+  });
+
+  it('clears the lookup error and Retry action when removing the CIF or leaving MOF', async () => {
+    fetchMolecule.resolves({});
+    await instance.attachMofMolecule(sample);
+    instance.handleMofResult({ result: null });
+    expect(instance.state.mofMoleculeError).toBe(null);
+    expect(shallow(instance.render()).find('Alert').length).toBe(0);
+
+    sample.sample_details.mof = { mofid: 'N MOFid-v1.pcu.cat0', fragments: [{ smiles: 'N' }] };
+    await instance.attachMofMolecule(sample);
+    instance.handleSampleTypeChanged({ value: 'Micromolecule' });
+    expect(instance.state.mofMoleculeError).toBe(null);
+    expect(shallow(instance.render()).find('Alert').length).toBe(0);
   });
 
   it('saves CIF reference edits as MOF metadata without losing existing details', () => {
@@ -677,7 +808,6 @@ describe('SampleForm MOF analysis', () => {
   it('ignores a pending molecule result after leaving MOF and releases loading immediately', async () => {
     const lookup = deferred();
     fetchMolecule.returns(lookup.promise);
-    sinon.stub(instance, 'setState');
     const pending = instance.attachMofMolecule(sample);
     instance.handleSampleTypeChanged({ value: 'Micromolecule' });
     expect(loading.lastCall.args).toEqual([false]);

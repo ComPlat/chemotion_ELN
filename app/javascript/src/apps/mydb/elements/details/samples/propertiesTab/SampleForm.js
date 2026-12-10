@@ -4,7 +4,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {
-  Button, Form, InputGroup,
+  Alert, Button, Form, InputGroup,
   OverlayTrigger, Tooltip, Popover, Row, Col,
   ButtonGroup
 } from 'react-bootstrap';
@@ -48,6 +48,7 @@ export default class SampleForm extends React.Component {
       selectedSampleType: selectedOption || SampleTypesOptions[0],
       enableComponentLabel: false,
       enableComponentPurity: false,
+      mofMoleculeError: null,
       moleculeNameInputValue: props.sample.molecule_name?.label || props.sample.molecule_name?.value || '',
     };
 
@@ -154,6 +155,7 @@ export default class SampleForm extends React.Component {
       this.mofAnalysisRequest = {};
       this.mofMoleculeRequest = null;
       this.props.setMoleculeLoading(false);
+      this.setState({ mofMoleculeError: null });
       if (sample.isMof()) sample.clearMoleculeData();
     }
 
@@ -242,6 +244,7 @@ export default class SampleForm extends React.Component {
     this.mofAnalysisRequest = {};
     this.mofMoleculeRequest = null;
     this.props.setMoleculeLoading(false);
+    this.setState({ mofMoleculeError: null });
     const nextDetails = { ...(sample.sample_details || {}) };
 
     const prev = sample.sample_details?.mof || {};
@@ -310,11 +313,6 @@ export default class SampleForm extends React.Component {
   async attachMofMolecule(sample) {
     const { handleSampleChanged, setMoleculeLoading } = this.props;
     const analysisRequest = this.mofAnalysisRequest;
-    const request = {};
-    this.mofMoleculeRequest = request;
-    // Apply results and errors only to the sample and analysis that started the lookup.
-    const isCurrent = () => request === this.mofMoleculeRequest && analysisRequest === this.mofAnalysisRequest
-      && sample === this.props.sample && sample.isMof() && sample.sample_details?.mof;
     const fragments = sample.sample_details?.mof?.fragments || [];
     const combinedSmiles = [...new Set(
       fragments
@@ -323,6 +321,14 @@ export default class SampleForm extends React.Component {
         .filter(Boolean)
     )].join('.');
 
+    // Compare submitted input, not the server's canonical SMILES. Keep failed
+    // attempts too: metadata edits must not retry or invalidate a pending lookup.
+    const previous = this.mofMoleculeLookup;
+    if (previous?.sample === sample && previous.analysisRequest === analysisRequest
+      && previous.smiles === combinedSmiles) return;
+    this.mofMoleculeLookup = { sample, analysisRequest, smiles: combinedSmiles };
+    this.setState({ mofMoleculeError: null });
+
     // Reuse a resolved molecule only when it represents the current building blocks.
     if (combinedSmiles && sample.isValid && Sample.sameSmilesSet(combinedSmiles, sample.molecule_cano_smiles)) {
       this.mofMoleculeRequest = null;
@@ -330,6 +336,11 @@ export default class SampleForm extends React.Component {
       return;
     }
 
+    const request = {};
+    this.mofMoleculeRequest = request;
+    // Apply results and errors only to the sample and analysis that started the lookup.
+    const isCurrent = () => request === this.mofMoleculeRequest && analysisRequest === this.mofAnalysisRequest
+      && sample === this.props.sample && sample.isMof() && sample.sample_details?.mof;
     sample.clearMoleculeData();
     sample.changed = true;
     setMoleculeLoading(true);
@@ -350,9 +361,11 @@ export default class SampleForm extends React.Component {
       handleSampleChanged(sample);
     } catch (error) {
       if (isCurrent()) {
+        const message = `${error?.message || 'Molecule lookup failed.'} The sample cannot be saved until its molecule is resolved.`;
+        this.setState({ mofMoleculeError: { sample, analysisRequest, message } });
         this.context.notifications.add({
           title: 'MOF molecule lookup failed',
-          message: `${error?.message || 'Molecule lookup failed.'} The sample cannot be saved until its molecule is resolved.`,
+          message,
           level: 'error',
         });
       }
@@ -363,6 +376,15 @@ export default class SampleForm extends React.Component {
       }
     }
   }
+
+  retryMofMolecule = () => {
+    const { sample } = this.props;
+    const error = this.state.mofMoleculeError;
+    if (!sample.can_update || !sample.isMof() || this.mofMoleculeRequest
+      || error?.sample !== sample || error.analysisRequest !== this.mofAnalysisRequest) return;
+    this.mofMoleculeLookup = null;
+    return this.attachMofMolecule(sample);
+  };
 
   /**
    * Persists edits made in the (SUR)MOF details editor onto sample_details.mof.
@@ -1777,6 +1799,17 @@ export default class SampleForm extends React.Component {
                   disabled={!sample.can_update}
                   storedCif={this.mofCifDownload(sample)}
                 />
+                {this.state.mofMoleculeError?.sample === sample
+                  && this.state.mofMoleculeError.analysisRequest === this.mofAnalysisRequest && (
+                  <Alert variant="danger" className="mt-3 mb-0">
+                    <p className="mb-2">{this.state.mofMoleculeError.message}</p>
+                    {sample.can_update && (
+                      <Button variant="outline-danger" size="sm" onClick={this.retryMofMolecule}>
+                        Retry molecule lookup
+                      </Button>
+                    )}
+                  </Alert>
+                )}
               </div>
               <MofDetails
                 mof={sample.sample_details?.mof}
