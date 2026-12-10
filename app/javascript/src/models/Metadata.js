@@ -4,13 +4,17 @@ import { rootStore } from 'src/stores/mobx/RootStore';
 import UIStore from 'src/stores/alt/stores/UIStore';
 
 // The fields of the metadata that the form shows as lists. The metadata is stored as the API (or an agent) sent it;
-// a single value given where a list is expected (e.g. keywords as one string) is shown as a list of one.
+// a single value given where a list is expected (e.g. keywords as one string) is shown as a list of one, and null
+// entries of a list are left out.
 const LIST_FIELDS = [
   'subjectAreas', 'keywords', 'creators', 'contributors', 'alternateIdentifiers', 'relatedIdentifiers',
   'rightsHolders', 'rights', 'fundingReferences',
 ];
 const PERSON_FIELDS = ['creators', 'contributors'];
-const asList = (value) => (value === undefined || value === null || Array.isArray(value) ? value : [value]);
+const asList = (value) => {
+  if (value === undefined || value === null) { return value; }
+  return (Array.isArray(value) ? value : [value]).filter((item) => item !== null && item !== undefined);
+};
 
 export default class Metadata extends Element {
   constructor(args) {
