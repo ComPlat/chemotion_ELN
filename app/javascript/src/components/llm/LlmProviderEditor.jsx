@@ -283,16 +283,6 @@ const LlmProviderEditor = ({
           </Col>
         </Row>
 
-        {testStatus && (
-          <CopyableAlert
-            variant={testStatus.variant}
-            onClose={() => setTestStatus(null)}
-            className="mb-3"
-          >
-            {testStatus.message}
-          </CopyableAlert>
-        )}
-
         <div className="d-flex gap-2 justify-content-end align-items-center">
           {problem && <Form.Text className="text-muted me-auto">{problem}</Form.Text>}
           <Button variant="outline-secondary" onClick={onCancel}>Cancel</Button>
@@ -307,6 +297,17 @@ const LlmProviderEditor = ({
             {editing ? 'Save changes' : 'Add provider'}
           </Button>
         </div>
+
+        {/* Below the buttons, so the result never moves them. */}
+        {testStatus && (
+          <CopyableAlert
+            variant={testStatus.variant}
+            onClose={() => setTestStatus(null)}
+            className="mt-3 mb-0"
+          >
+            {testStatus.message}
+          </CopyableAlert>
+        )}
       </Card.Body>
     </Card>
   );

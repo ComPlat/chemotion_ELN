@@ -664,22 +664,22 @@ const LlmSettings = ({ userId }) => {
             </Col>
           </Row>
 
-          {/* Status / feedback */}
-          {status && (
-            <CopyableAlert
-              variant={status.variant}
-              onClose={() => setStatus(null)}
-              className="mx-1"
-            >
-              {status.message}
-            </CopyableAlert>
-          )}
-
           <Row>
             <Col className="offset-8">
               <Button type="submit" variant="primary" disabled={saving}>Save AI settings</Button>
             </Col>
           </Row>
+
+          {/* Below the button, so the result never moves it. */}
+          {status && (
+            <CopyableAlert
+              variant={status.variant}
+              onClose={() => setStatus(null)}
+              className="mx-1 mt-3"
+            >
+              {status.message}
+            </CopyableAlert>
+          )}
 
         </Form>
       </Card.Body>

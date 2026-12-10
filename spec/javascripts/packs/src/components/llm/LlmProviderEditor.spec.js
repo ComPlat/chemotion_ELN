@@ -1,5 +1,6 @@
 import React from 'react';
-import { configure, shallow } from 'enzyme';
+import { configure, mount, shallow } from 'enzyme';
+import { act } from 'react-dom/test-utils';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import expect from 'expect';
 import sinon from 'sinon';
@@ -45,5 +46,31 @@ describe('LlmProviderEditor stored key hint', () => {
 
   it('shows neither once a new key is typed', () => {
     expect(visibleLines(draftWith({ base_url: 'https://other.example.org/v1', api_key: 'sk-new' }))).toEqual([]);
+  });
+});
+
+describe('LlmProviderEditor test result', () => {
+  it('appears below the action buttons, so they stay where they were clicked', async () => {
+    const wrapper = mount(
+      <LlmProviderEditor
+        draft={{
+          id: null, name: 'New', api_protocol: 'anthropic', base_url: '', default_model: 'm', api_key: 'k',
+          api_key_masked: '',
+        }}
+        profiles={[]}
+        onChange={sinon.spy()}
+        onCancel={sinon.spy()}
+        onSave={sinon.spy()}
+        onTest={sinon.stub().resolves({ message: 'Connection verified.' })}
+        saving={false}
+        keyHelp={{ hint: 'Key' }}
+      />
+    );
+    wrapper.find('button').filterWhere((b) => b.text() === 'Test connection').simulate('click');
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    const html = wrapper.html();
+
+    expect(html.indexOf('Connection verified.')).toBeGreaterThan(html.indexOf('Add provider'));
+    wrapper.unmount();
   });
 });

@@ -284,12 +284,6 @@ const ProviderAccessCard = ({ provider, expanded, onToggle, onChanged }) => {
               />
             ))}
 
-            {status && (
-              <CopyableAlert variant={status.variant} onClose={() => setStatus(null)} className="mt-2">
-                {status.message}
-              </CopyableAlert>
-            )}
-
             <div className="d-flex gap-2 justify-content-end align-items-center mt-2">
               {loadingModels && (
                 <span className="text-muted small me-auto">
@@ -319,7 +313,14 @@ const ProviderAccessCard = ({ provider, expanded, onToggle, onChanged }) => {
                 {saving && <Spinner size="sm" animation="border" className="me-2" />}
                 {saving ? 'Saving…' : 'Save access rules'}
               </Button>
-                </div>
+            </div>
+
+            {/* Below the buttons, so the result never moves them. */}
+            {status && (
+              <CopyableAlert variant={status.variant} onClose={() => setStatus(null)} className="mt-3 mb-0">
+                {status.message}
+              </CopyableAlert>
+            )}
           </Card.Body>
         </div>
       </Collapse>
