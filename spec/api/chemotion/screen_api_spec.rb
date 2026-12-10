@@ -335,6 +335,19 @@ describe Chemotion::ScreenAPI do
       )
     end
 
+    context 'when the container is null' do
+      let(:params) do
+        { name: 'Screen without container', collection_id: collection.id, container: nil,
+          wellplate_ids: [], research_plan_ids: [] }
+      end
+
+      it 'gives the screen a root container with analyses' do
+        container = parsed_json_response['screen']['container']
+        expect(container).to include('container_type' => 'root')
+        expect(container['children'].pluck('container_type')).to eq ['analyses']
+      end
+    end
+
     context 'when collection_id points to a read-only shared collection' do
       let(:read_only_collection) do
         create(:collection, user: other_user).tap do |c|
