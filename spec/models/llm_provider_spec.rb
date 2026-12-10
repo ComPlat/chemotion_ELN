@@ -11,7 +11,6 @@
 #  default_model   :string
 #  enabled         :boolean          default(TRUE), not null
 #  name            :string           not null
-#  provider_type   :string
 #  restrict_models :boolean          default(FALSE), not null
 #  scope           :string           default("global"), not null
 #  created_at      :datetime         not null

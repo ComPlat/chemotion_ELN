@@ -124,7 +124,6 @@ module Chemotion
               provider_type: setting&.provider_type || 'global',
               default_llm_provider_id: setting&.default_llm_provider_id,
               institution_llm_provider_id: setting&.institution_llm_provider_id,
-              enabled: setting.nil? || setting.enabled,
             },
             # The user's own providers — the list they can add to, edit and route
             # individual tasks at.

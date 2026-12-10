@@ -228,7 +228,7 @@ class LlmProviderResolver
       # stale 'custom' preference remains from before the permission was revoked.
       return nil unless user_api_key_allowed?(user)
 
-      setting = UserLlmSetting.find_by(user_id: user.id, enabled: true)
+      setting = UserLlmSetting.find_by(user_id: user.id)
       # A user the institution gate denies is served by their own default whatever the type says.
       return nil if setting.nil? || (setting.use_global? && institution_provider_allowed?(user))
 

@@ -1043,7 +1043,6 @@ ActiveRecord::Schema.define(version: 2026_12_15_000000) do
 
   create_table "llm_providers", force: :cascade do |t|
     t.string "name", null: false
-    t.string "provider_type"
     t.string "base_url"
     t.text "api_key_enc"
     t.string "default_model"
@@ -1865,7 +1864,6 @@ ActiveRecord::Schema.define(version: 2026_12_15_000000) do
     t.string "provider_type", default: "global", null: false
     t.bigint "default_llm_provider_id"
     t.bigint "institution_llm_provider_id"
-    t.boolean "enabled", default: true, null: false
     t.datetime "created_at", precision: 6, null: false
     t.datetime "updated_at", precision: 6, null: false
     t.index ["default_llm_provider_id"], name: "index_user_llm_settings_on_default_llm_provider_id"

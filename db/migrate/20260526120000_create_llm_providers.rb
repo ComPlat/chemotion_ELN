@@ -13,8 +13,6 @@ class CreateLlmProviders < ActiveRecord::Migration[6.1]
   def change
     create_table :llm_providers do |t|
       t.string   :name, null: false
-      # Unused; the wire protocol is carried by :api_protocol below.
-      t.string   :provider_type
       t.string   :base_url
       # Encrypted API key — decrypt/encrypt handled by the EncryptsApiKey concern.
       t.text     :api_key_enc

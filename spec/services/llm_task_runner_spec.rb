@@ -85,7 +85,7 @@ RSpec.describe LlmTaskRunner do
                                                     api_key: api_key, api_protocol: 'openai',
                                                     default_model: 'gemini-3.1-flash-lite')
         UserLlmSetting.find_or_create_by(user_id: user.id).update!(
-          enabled: true, provider_type: 'custom', default_llm_provider: personal,
+          provider_type: 'custom', default_llm_provider: personal,
         )
       end
 

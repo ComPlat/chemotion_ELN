@@ -5,7 +5,6 @@
 # Table name: user_llm_settings
 #
 #  id                          :bigint           not null, primary key
-#  enabled                     :boolean          default(TRUE), not null
 #  provider_type               :string           default("global"), not null
 #  created_at                  :datetime         not null
 #  updated_at                  :datetime         not null
@@ -39,9 +38,6 @@ class UserLlmSetting < ApplicationRecord
   validates :provider_type, inclusion: { in: PROVIDER_TYPES }
   validate  :default_llm_provider_belongs_to_user
   validate  :institution_llm_provider_is_global
-
-  # Users who have not switched their own AI settings off.
-  scope :ai_enabled, -> { where(enabled: true) }
 
   def use_global?
     provider_type == 'global'
