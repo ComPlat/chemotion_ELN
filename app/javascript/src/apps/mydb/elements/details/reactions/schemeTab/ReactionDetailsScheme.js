@@ -498,6 +498,12 @@ export default class ReactionDetailsScheme extends React.Component {
   }
 
   showMergeModal(sourceProduct, targetProduct, mergeGroup) {
+    if (this.props.reaction.isPendingToSave) {
+      this.context.notifications.add({
+        message: 'Save the reaction before merging.', level: 'warning', position: 'tr',
+      });
+      return;
+    }
     this.setState({
       showMergeModal: true,
       sourceProduct,
