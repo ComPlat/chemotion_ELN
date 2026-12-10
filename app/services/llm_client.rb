@@ -170,7 +170,9 @@ class LlmClient
   end
 
   def build_models_request
-    listing_path = @protocol == 'gemini' ? '/v1beta/models' : '/v1/models'
+    # The largest page each native API serves; their defaults are 20 and 50 entries.
+    listing_path = { 'gemini' => '/v1beta/models?pageSize=1000', 'anthropic' => '/v1/models?limit=1000' }
+                   .fetch(@protocol, '/v1/models')
     req = Net::HTTP::Get.new("#{@uri.path}#{listing_path}")
 
     case @protocol
