@@ -1,5 +1,6 @@
 /* eslint-disable react/display-name, no-param-reassign, react-hooks/immutability */
 import { AgGridReact } from 'ag-grid-react';
+import ReactDOM from 'react-dom';
 import React, {
   useRef, useState, useCallback, useEffect, useMemo
 } from 'react';
@@ -31,9 +32,31 @@ import {
   RemoveVariationsModal,
   TopHorizontalScrollbar
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsComponents';
+import ReactionVariationsSummary
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummary';
+import { analysisAccordionIndex, mergeFetchedStatisticalAnalyses }
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
 import columnDefinitionsReducer
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsReducers';
 import GasPhaseReactionStore from 'src/stores/alt/stores/GasPhaseReactionStore';
+import UIStore from 'src/stores/alt/stores/UIStore';
+import { rootStore } from 'src/stores/mobx/RootStore';
+import ThirdPartyAppFetcher from 'src/fetchers/ThirdPartyAppFetcher';
+
+const OPENSTATS_TPA_NAME = 'OpenStats';
+
+const findOpenStatsApp = () => {
+  const { thirdPartyApps = [] } = UIStore.getState() ?? {};
+  return thirdPartyApps.find((tpa) => tpa.name === OPENSTATS_TPA_NAME);
+};
+
+const notify = ({ title, message, level }) => rootStore.notificationsStore.add({
+  title,
+  message,
+  level,
+  autoDismiss: 10,
+  position: 'tr',
+});
 
 const initializeGridStore = (initialVariations = []) => ({
   reactionVariations: initialVariations,
@@ -117,6 +140,33 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
   gridVersion and thus re-mounts <AgGridReact> — anything the grid renders dies with it.
   */
   const [pendingAutofill, setPendingAutofill] = useState(null);
+  const [awaitingOpenStatsResult, setAwaitingOpenStatsResult] = useState(false);
+  // The registered apps reach UIStore only once the UI has initialised, possibly after this mounts.
+  const [openStatsApp, setOpenStatsApp] = useState(findOpenStatsApp);
+  useEffect(() => {
+    const onUIStoreChange = () => setOpenStatsApp(findOpenStatsApp());
+    UIStore.listen(onUIStoreChange);
+    return () => UIStore.unlisten(onUIStoreChange);
+  }, []);
+  // OpenStats stores its result server-side. Its analyses are hung into the open reaction's
+  // container rather than reloading the reaction, which would throw away unsaved edits.
+  const handleOpenStatsContainerFetched = useCallback((fetchedContainer) => {
+    const hadUnsavedChanges = reaction.isPendingToSave;
+    const added = mergeFetchedStatisticalAnalyses(reaction.container, fetchedContainer);
+    if (added.length === 0) {
+      return;
+    }
+    // The added analyses are already saved; marking them as an edit would block sending and
+    // ask to save on close. Called from a promise, React 17 would render onReactionChange's
+    // setState at once, before updateChecksum; batching holds the render until both ran.
+    ReactDOM.unstable_batchedUpdates(() => {
+      onReactionChange(reaction);
+      if (!hadUnsavedChanges) {
+        reaction.updateChecksum();
+      }
+      setAwaitingOpenStatsResult(false);
+    });
+  }, [reaction, onReactionChange]);
 
   const {
     reactionVariations,
@@ -717,6 +767,67 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     }));
   };
 
+  const sendToOpenStats = () => {
+    // The server exports the saved variations, so unsaved edits would silently be left out.
+    if (reaction.isPendingToSave) {
+      notify({
+        title: 'Unsaved changes',
+        message: 'Save the reaction before sending its variations to OpenStats.',
+        level: 'warning',
+      });
+      return;
+    }
+
+    const selectedCols = gridRef.current.api.getColumnState();
+
+    const columnOrder = selectedCols.filter(
+      (col) => !col.hide && col.colId !== 'ag-Grid-SelectionColumn' && col.colId !== 'tools'
+    ).map((col) => col.colId);
+
+    const selectedRows = gridRef.current.api.getSelectedRows();
+    const variationUuids = selectedRows.map((row) => row.uuid).filter(Boolean);
+    if (variationUuids.length === 0) {
+      notify({
+        title: 'Nothing to send',
+        message: 'Select at least one variation row before sending to OpenStats.',
+        level: 'warning',
+      });
+      return;
+    }
+
+    const openStats = findOpenStatsApp();
+    if (!openStats) {
+      notify({
+        title: 'OpenStats not configured',
+        message: `Third-party app "${OPENSTATS_TPA_NAME}" is not registered on this instance. Ask an admin to add it.`,
+        level: 'error',
+      });
+      return;
+    }
+
+    ThirdPartyAppFetcher.fetchVariationsToken(reaction.id, openStats.id, variationUuids, columnOrder)
+      .then((url) => {
+        if (typeof url !== 'string') {
+          throw new Error('OpenStats did not return a link.');
+        }
+        // Opened after the token round-trip, outside the click, so a pop-up blocker may refuse it.
+        // Still wait for a result then: the user may open the link by hand.
+        if (!window.open(url, '_blank')) {
+          notify({
+            title: 'OpenStats window blocked',
+            message: `Allow pop-ups for this site and send again, or copy this link into a new tab: ${url}`,
+            level: 'warning',
+          });
+        }
+        setAwaitingOpenStatsResult(true);
+      })
+      .catch((error) => notify({
+        title: 'Could not send to OpenStats',
+        message: error.message,
+        level: 'error',
+      }));
+  };
+
   const removeAllRows = () => {
     reactionVolumeByRowIdRef.current = {};
     setGridStore((previousGridStore) => ({
@@ -783,6 +894,28 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     </OverlayTrigger>
   );
 
+  // Without a registered OpenStats app the button could only ever answer "not configured".
+  const sendToTPA = () => (openStatsApp && (
+    <OverlayTrigger
+      placement="bottom"
+      overlay={(
+        <Tooltip>
+          {reaction.isReadOnly
+            ? 'You need write access to store the OpenStats result on this reaction'
+            : 'Send data to OpenStats'}
+        </Tooltip>
+          )}
+    >
+      {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
+      <span className="d-inline-block">
+        <Button size="sm" onClick={sendToOpenStats} className="mb-2" disabled={reaction.isReadOnly}>
+          <i className="fa fa-external-link me-1" aria-hidden="true" />
+          Send to OpenStats
+        </Button>
+      </span>
+    </OverlayTrigger>
+  ));
+
   const exportTable = () => (
     <Button
       size="sm"
@@ -807,6 +940,8 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     concentrationContext,
     reactionShortLabel,
     allReactionAnalyses,
+    // allReactionAnalyses leaves out unsaved analyses, which the Analyses tab does count.
+    analysisTabIndex: (analysisID) => analysisAccordionIndex(reaction.analysisContainers(), analysisID),
     copyRow,
     removeRow,
     setColumnDefinitions,
@@ -823,6 +958,7 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     <div>
       <ButtonGroup>
         {addVariation()}
+        {sendToTPA()}
         {exportTable()}
         <ColumnSelection
           selectedColumns={selectedColumns}
@@ -900,6 +1036,17 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
           onGridReady={() => setGridToken((token) => token + 1)}
         />
       </div>
+      {/*
+      The statistics OpenStats sends back are rendered here, below the grid.
+      We pass the whole `reaction` (not just its variations) because the summary
+      lives on the reaction's "Statistical Analysis" attachments, which the
+      component reads + fetches itself.
+      */}
+      <ReactionVariationsSummary
+        reaction={reaction}
+        awaitingResult={awaitingOpenStatsResult}
+        onContainerFetched={handleOpenStatsContainerFetched}
+      />
       <AutofillVariationSamplesModal
         autofill={pendingAutofill}
         onConfirm={confirmAutofill}

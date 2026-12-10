@@ -135,6 +135,7 @@ const AnalysesCellEditor = ({
   const {
     reactionShortLabel,
     allReactionAnalyses,
+    analysisTabIndex,
     requestAutofillConfirmation,
     findAutofillVariationSampleFromAnalysis
   } = context;
@@ -156,7 +157,7 @@ const AnalysesCellEditor = ({
   const navigateToAnalysis = (analysisID) => {
     UIActions.selectActiveAnalysis({
       type: 'reaction',
-      analysisIndex: allReactionAnalyses.findIndex((analysis) => analysis.id === analysisID)
+      analysisIndex: analysisTabIndex(analysisID)
     });
     UIActions.selectActiveAnalysisTab(4.1);
     UIActions.selectTab({ type: 'reaction', tabKey: 'analyses' });
@@ -293,6 +294,7 @@ AnalysesCellEditor.propTypes = {
       is_deleted: PropTypes.bool,
       name: PropTypes.string,
     })).isRequired,
+    analysisTabIndex: PropTypes.func.isRequired,
     requestAutofillConfirmation: PropTypes.func.isRequired,
     findAutofillVariationSampleFromAnalysis: PropTypes.func.isRequired
   }).isRequired,
