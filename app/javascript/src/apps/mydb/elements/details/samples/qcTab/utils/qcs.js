@@ -32,9 +32,10 @@ const buildQcs = (sample, infer) => {
   let msQc = {};
   let hnmrQc = {};
   let cnmrQc = {};
-  sample.container.children[0].children.forEach((ai) => {
-    const { content, kind } = ai.extended_metadata;
-    const { ops } = content;
+  // the root container is stored as sent and an analysis can have no content
+  (sample.container?.children?.[0]?.children || []).forEach((ai) => {
+    const { content, kind } = ai.extended_metadata || {};
+    const { ops } = content || {};
     const inferO = extractInfer(ai, files);
     const { type } = inferO;
     if ((!type || type === 'ms') && (kind && kind.includes('(MS)'))) {
