@@ -1479,6 +1479,19 @@ describe('ChemicalTab LLM property mapping', () => {
     expect(llmSample.xref.form).toBe('liquid');
     expect(llmSample.xref.solubility).toBe('146 g/l at 25 °C - partly soluble');
   });
+
+  it('neither writes nor saves a purity, which no sample field shows', () => {
+    const pure = Sample.buildEmpty(2);
+    const handleUpdateSample = sinon.spy();
+    const tab = shallow(React.createElement(ChemicalTab, {
+      sample: pure, type: 'sample', saveInventory: false, setSaveInventory: sinon.spy(), handleUpdateSample,
+      editChemical: sinon.spy(),
+    })).instance();
+    tab.mapLlmPropertiesToSample(new Chemical({ _chemical_data: [{ extractedProperties: { purity: '99 %' } }] }));
+
+    expect(pure.xref.purity).toBeUndefined();
+    expect(handleUpdateSample.called).toBe(false);
+  });
 });
 
 describe('ChemicalTab LLM property mapping, values the sample cannot take', () => {

@@ -962,8 +962,7 @@ export default class ChemicalTab extends React.Component {
       }
     }
 
-    [['form', 'form'], ['color', 'color'], ['refractive_index', 'refractive index'], ['solubility', 'solubility'],
-      ['purity', 'purity']]
+    [['form', 'form'], ['color', 'color'], ['refractive_index', 'refractive index'], ['solubility', 'solubility']]
       .forEach(([key, label]) => {
         if (!properties[key]) return;
         sample.xref[key] = properties[key];
