@@ -65,6 +65,16 @@ class ExtractSdsJob < ApplicationJob
   # Readable by anyone who can read the sample; the cause goes to the requesting user only.
   FAILURE_MARKER_MESSAGE = 'SDS extraction did not complete.'
 
+  # What the notification says per error class. First match wins: subclasses come first.
+  FAILURE_REASONS = {
+    Errors::LlmAuthenticationError => 'the LLM provider refused the API key.',
+    Errors::LlmRateLimitError => 'the LLM provider is rate limiting requests, try again later.',
+    Errors::LlmTimeoutError => 'the LLM provider did not answer in time.',
+    Errors::LlmProviderError => 'the LLM provider returned an error.',
+    SdsPdfTextExtractor::ServiceUnavailableError => 'the PDF text service is unavailable, try again later.',
+    SdsPdfTextExtractor::ExtractionError => 'no text could be read from the safety data sheet.',
+  }.freeze
+
   RUN_SQL = "chemical_data -> 0 -> 'extraction_run'"
 
   # Free unless this job's own run has finished or may still be alive. Cf. .stale_before.
@@ -205,27 +215,16 @@ class ExtractSdsJob < ApplicationJob
   # Ghostscript output stay out of the notification.
   def handle_perform_error(error)
     Rails.logger.error "ExtractSdsJob error: #{error.class} - #{error.message}"
-    Rails.logger.error error.backtrace&.first(5)&.join("\n") unless known_error?(error)
     return fail_with(NO_PROVIDER_MESSAGE) if error.is_a?(Errors::LlmNotConfiguredError)
 
-    fail_with("SDS extraction failed: #{user_facing_reason(error)}#{attempted_model_note}")
+    reason = failure_reason(error)
+    Rails.logger.error error.backtrace&.first(5)&.join("\n") unless reason
+    fail_with("SDS extraction failed: #{reason || 'an unexpected error occurred.'}#{attempted_model_note}")
   end
 
-  def known_error?(error)
-    error.is_a?(Errors::LlmNotConfiguredError) || error.is_a?(Errors::LlmProviderError) ||
-      error.is_a?(SdsPdfTextExtractor::ExtractionError)
-  end
-
-  def user_facing_reason(error)
-    case error
-    when Errors::LlmAuthenticationError then 'the LLM provider refused the API key.'
-    when Errors::LlmRateLimitError then 'the LLM provider is rate limiting requests, try again later.'
-    when Errors::LlmTimeoutError then 'the LLM provider did not answer in time.'
-    when Errors::LlmProviderError then 'the LLM provider returned an error.'
-    when SdsPdfTextExtractor::ServiceUnavailableError then 'the PDF text service is unavailable, try again later.'
-    when SdsPdfTextExtractor::ExtractionError then 'no text could be read from the safety data sheet.'
-    else 'an unexpected error occurred.'
-    end
+  # nil for an error the job does not expect.
+  def failure_reason(error)
+    FAILURE_REASONS.find { |error_class, _| error.is_a?(error_class) }&.last
   end
 
   # Names the model and provider that refused, so a misrouted task is visible in the notification.
