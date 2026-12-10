@@ -246,7 +246,6 @@ const CompareInlineEditor = ({
       ...container,
       children: wipeChildren(container.children),
       description: '',
-      preview_img: null,
       comparable_info: container.comparable_info ? {
         ...container.comparable_info,
         layout: null,
