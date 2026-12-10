@@ -47,7 +47,7 @@ const rulesKey = (rules, restrict) => JSON.stringify({
 
 // Every card stays mounted, so the radio ids and group name carry the provider id.
 const AccessRule = ({
-  providerId, rule, models, onChange, onRemove,
+  providerId, rule, models, takenByOthers, onChange, onRemove,
 }) => (
   <div className="border rounded p-2 mb-2">
     <div className="d-flex align-items-center gap-2 mb-2">
@@ -58,8 +58,12 @@ const AccessRule = ({
         onChange={(e) => onChange({ model: e.target.value === WHOLE_PROVIDER ? null : e.target.value })}
         style={{ maxWidth: '22rem' }}
       >
-        <option value={WHOLE_PROVIDER}>The provider itself (all models)</option>
-        {models.map((m) => <option key={m} value={m}>{m}</option>)}
+        {(!rule.model || !takenByOthers.has('')) && (
+          <option value={WHOLE_PROVIDER}>The provider itself (all models)</option>
+        )}
+        {models.filter((m) => m === rule.model || !takenByOthers.has(m)).map((m) => (
+          <option key={m} value={m}>{m}</option>
+        ))}
         {/* A rule may outlive the model it names — keep it selectable rather
             than silently retargeting it at the provider. */}
         {rule.model && !models.includes(rule.model) && (
@@ -125,6 +129,8 @@ AccessRule.propTypes = {
     exclude_users: PropTypes.arrayOf(PropTypes.object),
   }).isRequired,
   models: PropTypes.arrayOf(PropTypes.string).isRequired,
+  // Targets other rules of this provider hold; '' is the provider itself.
+  takenByOthers: PropTypes.instanceOf(Set).isRequired,
   onChange: PropTypes.func.isRequired,
   onRemove: PropTypes.func.isRequired,
 };
@@ -272,6 +278,7 @@ const ProviderAccessCard = ({ provider, expanded, onToggle, onChanged }) => {
                 providerId={provider.id}
                 rule={rule}
                 models={models}
+                takenByOthers={new Set(rules.filter((_, i) => i !== index).map((r) => r.model || ''))}
                 onChange={(patch) => patchRule(index, patch)}
                 onRemove={() => setRules((prev) => prev.filter((_, i) => i !== index))}
               />
@@ -357,13 +364,10 @@ const LlmProviderAccess = ({ providers, onChanged }) => {
   return (
     <div>
       {providers.map((provider) => (
-        // Remounting on a reload is deliberate: the card holds the saved rules and the model
-        // list as its own state, and the endpoint, protocol and API key decide that list.
+        // The endpoint, protocol and API key decide the model list the card holds, so a change
+        // to them remounts it. Its own rule saves do not, or the saved message would vanish.
         <ProviderAccessCard
-          key={[
-            provider.id, (provider.grants || []).length, provider.restrict_models,
-            provider.base_url, provider.api_protocol, provider.api_key_masked,
-          ].join('|')}
+          key={[provider.id, provider.base_url, provider.api_protocol, provider.api_key_masked].join('|')}
           provider={provider}
           expanded={openIds.includes(provider.id)}
           onToggle={() => toggle(provider.id)}
