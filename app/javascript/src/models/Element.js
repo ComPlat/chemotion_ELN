@@ -117,6 +117,8 @@ export default class Element {
 
   // get analyses container if any
   analysesContainers() {
+    // an element shared below full detail level, or an older one, can come without container
+    if (!this.container) { return []; }
     if (this.container.children.length === 0) {
       const analyses = Container.buildEmpty();
       analyses.container_type = 'analyses';
