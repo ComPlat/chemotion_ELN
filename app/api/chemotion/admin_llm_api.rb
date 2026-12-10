@@ -56,16 +56,10 @@ module Chemotion
       namespace :llm_config do
         desc 'Return the AI access gates'
         get do
-          ai_matrice          = Matrice.find_by(name: 'aiFeatures')
           custom_key_matrice  = Matrice.find_by(name: 'aiUserApiKey')
           institution_matrice = Matrice.find_by(name: 'aiGlobalProvider')
 
           {
-            # aiFeatures gate — legacy master switch (unused)
-            global_enabled: ai_matrice&.enabled || false,
-            include_users: llm_users_for_ids(ai_matrice&.include_ids),
-            exclude_users: llm_users_for_ids(ai_matrice&.exclude_ids),
-
             # aiGlobalProvider gate — may the user use the institution providers
             institution_enabled: gate_enabled?(institution_matrice, 'aiGlobalProvider'),
             institution_include_users: llm_users_for_ids(institution_matrice&.include_ids),
@@ -80,10 +74,7 @@ module Chemotion
 
         desc 'Update the AI access gates'
         params do
-          optional :global_enabled,        type: Boolean,        desc: 'Toggle AI features globally'
-          optional :include_ids,           type: Array[Integer], desc: 'User IDs explicitly allowed to use AI'
-          optional :exclude_ids,           type: Array[Integer], desc: 'User IDs explicitly blocked from AI'
-          optional :custom_key_enabled,    type: Boolean,        desc: 'Toggle personal-API-key permission globally'
+          optional :custom_key_enabled, type: Boolean, desc: 'Toggle personal-API-key permission globally'
           optional :custom_key_include_ids, type: Array[Integer], desc: 'User IDs allowed a personal API key'
           optional :custom_key_exclude_ids, type: Array[Integer], desc: 'User IDs blocked from a personal API key'
           optional :institution_enabled,    type: Boolean,        desc: 'Toggle institution-provider access globally'
@@ -94,11 +85,6 @@ module Chemotion
         put do
           declared_params = declared(params, include_missing: false)
 
-          ai_changed = update_matrice_gate(
-            'aiFeatures',
-            llm_gate_attrs(declared_params, enabled: :global_enabled,
-                                            include_ids: :include_ids, exclude_ids: :exclude_ids),
-          )
           key_changed = update_matrice_gate(
             'aiUserApiKey',
             llm_gate_attrs(declared_params, enabled: :custom_key_enabled,
@@ -114,7 +100,7 @@ module Chemotion
 
           # Rematerialise user matrix bitmasks so gate changes take effect on the
           # frontend (MatrixCheck reads the bitmask, not the Matrice directly).
-          User.gen_matrix if ai_changed || key_changed || inst_changed
+          User.gen_matrix if key_changed || inst_changed
 
           { success: true }
         rescue ActiveRecord::RecordInvalid => e

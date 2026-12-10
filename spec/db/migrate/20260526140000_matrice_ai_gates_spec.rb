@@ -23,6 +23,14 @@ RSpec.describe 'migration 20260526140000: MatriceAiGates' do
     end
   end
 
+  describe '#up seeding' do
+    it 'seeds only the two access gates' do
+      migration.up
+
+      expect(Matrice.where('name LIKE ?', 'ai%').pluck(:name)).to contain_exactly('aiGlobalProvider', 'aiUserApiKey')
+    end
+  end
+
   describe '#down' do
     before { migration.up }
 
@@ -45,7 +53,7 @@ RSpec.describe 'migration 20260526140000: MatriceAiGates' do
       migration.down
 
       expect(gate('aiUserApiKey').include_ids).to eq([admin_pick.id])
-      expect(gate('aiFeatures')).to be_nil
+      expect(gate('aiGlobalProvider')).to be_nil
     end
   end
 end

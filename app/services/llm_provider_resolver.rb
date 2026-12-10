@@ -13,11 +13,6 @@
 #
 # Each step is checked against the gate for the KIND of provider it resolves to,
 # so a revoked permission degrades to the next step instead of failing the task.
-#
-# Feature-flag gates (SF-03):
-#   • Matrice 'aiFeatures' must be enabled globally, AND
-#   • The user's UserLlmSetting.enabled must be true (defaults to true when no record)
-#
 class LlmProviderResolver
   # Value object returned by resolve()
   LlmResolution = Struct.new(:provider, :model, :api_key, :base_url, :protocol, keyword_init: true)
@@ -26,15 +21,11 @@ class LlmProviderResolver
   GATE_DEFAULTS = { 'aiGlobalProvider' => true, 'aiUserApiKey' => false }.freeze
 
   class << self
-    # @param user                [User]        The current user
-    # @param task_name           [String, nil] Optional task identifier
-    # @param skip_feature_flags [Boolean]     Skip Matrice/per-user gate checks (use for
-    #                                          connectivity-test calls, not real AI tasks)
+    # @param user      [User]        The current user
+    # @param task_name [String, nil] Optional task identifier
     # @return [LlmResolution]
     # @raise [Errors::LlmNotConfiguredError]
-    def resolve(user:, task_name: nil, skip_feature_flags: false)
-      check_feature_flags!(user) unless skip_feature_flags
-
+    def resolve(user:, task_name: nil)
       resolution = resolve_task_override(user, task_name)
       resolution ||= resolve_user_default(user)
       resolution ||= resolve_institution(user)
@@ -48,18 +39,7 @@ class LlmProviderResolver
       resolution
     end
 
-    # ── Feature access checks (SF-03) ─────────────────────────────────────────
-
-    # Whether the user may use AI features at all.
-    #
-    # NOTE (2026-07): the per-user "AI Feature Access" gate was removed on product
-    # request — AI features are available to every user (they still need a working
-    # provider to be configured). The `aiFeatures` Matrice is left in the schema,
-    # unused. To re-introduce a per-user gate later (e.g. to cap who may spend the
-    # shared global API key), restore: `feature_gate_allows?(user, 'aiFeatures')`
-    def ai_features_enabled?(_user)
-      true
-    end
+    # ── Access gates ──────────────────────────────────────────────────────────
 
     # Whether the user may configure a personal API key / custom endpoint
     # ('aiUserApiKey' Matrice gate). This gate is active.
@@ -119,14 +99,6 @@ class LlmProviderResolver
 
       provider.grants_access_to?(user) ? provider : nil
     rescue StandardError
-      nil
-    end
-
-    # ── Feature-flag gate (SF-03) ──────────────────────────────────────────────
-
-    # AI Feature Access gate disabled — see ai_features_enabled?. Kept as a no-op
-    # hook so `resolve` / `skip_feature_flags` wiring stays intact for re-enable.
-    def check_feature_flags!(_user)
       nil
     end
 

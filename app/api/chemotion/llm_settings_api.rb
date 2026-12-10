@@ -132,8 +132,7 @@ module Chemotion
             task_mappings: task_mappings.map do |m|
               { task_name: m.task_name, model: m.model, llm_provider_id: m.llm_provider_id }
             end,
-            # SF-03 access gates — drive tab visibility and the provider options.
-            ai_features_enabled: LlmProviderResolver.ai_features_enabled?(current_user),
+            # The access gates — drive tab visibility and the provider options.
             ai_user_api_key_allowed: LlmProviderResolver.user_api_key_allowed?(current_user),
             ai_global_provider_allowed: LlmProviderResolver.institution_provider_allowed?(current_user),
             # Every provider the admin has set up. A task may name any of them,

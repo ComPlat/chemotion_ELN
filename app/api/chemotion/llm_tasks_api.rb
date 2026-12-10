@@ -41,7 +41,7 @@ module Chemotion
       resource :available do
         desc 'Whether an LLM provider is configured for the current user (personal or institution)'
         get do
-          LlmProviderResolver.resolve(user: current_user, skip_feature_flags: true)
+          LlmProviderResolver.resolve(user: current_user)
           { available: true }
         rescue StandardError
           # Includes Errors::LlmNotConfiguredError — the answer to "is a provider

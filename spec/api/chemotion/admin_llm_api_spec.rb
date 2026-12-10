@@ -34,80 +34,40 @@ describe Chemotion::AdminLlmAPI do
     end
 
     describe 'GET /api/v1/admin/llm_config' do
-      context 'when no provider exists' do
-        it 'returns global_enabled false and empty include/exclude user arrays' do
-          get '/api/v1/admin/llm_config', headers: headers
-
-          expect(response).to have_http_status(:ok)
-          body = JSON.parse(response.body)
-          expect(body['global_enabled']).to be false
-          expect(body['include_users']).to eq([])
-          expect(body['exclude_users']).to eq([])
-        end
-      end
-
       it 'shows a gate with no row at the default the resolver applies' do
         get '/api/v1/admin/llm_config', headers: headers
 
+        expect(response).to have_http_status(:ok)
         body = JSON.parse(response.body)
         expect(body['institution_enabled']).to be true
         expect(body['custom_key_enabled']).to be false
+        expect(body).not_to have_key('global_enabled')
       end
 
-      context 'when aiFeatures Matrice is enabled' do
-        before { Matrice.find_or_create_by(name: 'aiFeatures').update!(enabled: true) }
-        after  { Matrice.find_by(name: 'aiFeatures')&.update!(enabled: false) }
-
-        it 'returns global_enabled true' do
-          get '/api/v1/admin/llm_config', headers: headers
-
-          body = JSON.parse(response.body)
-          expect(body['global_enabled']).to be true
-        end
-      end
-
-      context 'when Matrice has include/exclude users' do
+      context 'when a gate has include users' do
         let!(:person) { create(:person) }
 
         before do
-          Matrice.find_or_create_by(name: 'aiFeatures').update!(
-            enabled:     false,
-            include_ids: [person.id],
-          )
+          Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: false, include_ids: [person.id])
         end
 
-        after { Matrice.find_by(name: 'aiFeatures')&.update!(include_ids: [], enabled: false) }
-
-        it 'returns include_users with label' do
+        it 'returns them with a label' do
           get '/api/v1/admin/llm_config', headers: headers
 
           body = JSON.parse(response.body)
-          expect(body['include_users'].first['value']).to eq(person.id)
+          expect(body['custom_key_include_users'].first['value']).to eq(person.id)
         end
       end
     end
 
     describe 'PUT /api/v1/admin/llm_config' do
-      before { Matrice.find_or_create_by(name: 'aiFeatures').update!(enabled: false, include_ids: [], exclude_ids: []) }
-      after  { Matrice.find_by(name: 'aiFeatures')&.update!(enabled: false, include_ids: [], exclude_ids: []) }
-
-      it 'toggles global_enabled on the aiFeatures Matrice' do
+      it 'keeps no aiFeatures gate' do
         put '/api/v1/admin/llm_config',
-            params: { global_enabled: true }.to_json,
+            params: { global_enabled: true, custom_key_enabled: true }.to_json,
             headers: headers
 
         expect(response).to have_http_status(:ok)
-        expect(Matrice.find_by(name: 'aiFeatures').enabled).to be true
-      end
-
-      it 'updates include_ids on the Matrice' do
-        person = create(:person)
-        put '/api/v1/admin/llm_config',
-            params: { include_ids: [person.id] }.to_json,
-            headers: headers
-
-        expect(response).to have_http_status(:ok)
-        expect(Matrice.find_by(name: 'aiFeatures').include_ids).to include(person.id)
+        expect(Matrice.find_by(name: 'aiFeatures')).to be_nil
       end
 
       it 'toggles the aiUserApiKey (personal key) gate' do
