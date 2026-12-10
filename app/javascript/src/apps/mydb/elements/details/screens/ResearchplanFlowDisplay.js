@@ -4,10 +4,22 @@ import ReactFlow, { Controls, ControlButton, Background } from 'reactflow'
 
 import ResearchplanFlowEditorWithProvider from 'src/apps/mydb/elements/details/screens/ResearchplanFlowEditor';
 
+// The stored graph as React Flow can draw it: the API and MCP store any JSON, so null nodes are dropped, a node
+// without a position is put at the origin, and edges to nodes that are not there are dropped.
+const validGraph = (data) => {
+  const nodes = (Array.isArray(data?.nodes) ? data.nodes : [])
+    .filter((node) => node && typeof node === 'object' && node.id != null)
+    .map((node) => (Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y)
+      ? node : { ...node, position: { x: 0, y: 0 } }))
+  const nodeIds = new Set(nodes.map(({ id }) => String(id)))
+  const edges = (Array.isArray(data?.edges) ? data.edges : [])
+    .filter((edge) => edge && nodeIds.has(String(edge.source)) && nodeIds.has(String(edge.target)))
+  return { nodes, edges }
+}
+
 const ResearchplanFlowDisplay = (props) => {
   const researchplans = props.researchplans || []
-  const defaultNodesWithoutLabel = props.initialData?.nodes || []
-  const defaultEdges = props.initialData?.edges || []
+  const { nodes: defaultNodesWithoutLabel, edges: defaultEdges } = validGraph(props.initialData)
   const [showEditor, toggleModal] = useState(false);
   const [previewFlowInstance, setPreviewFlowInstance] = useState(null);
 
