@@ -19,6 +19,7 @@ import Notifications from 'src/components/Notifications';
 import SampleTaskInbox from 'src/components/sampleTaskInbox/SampleTaskInbox';
 import WorkshopGuideDrawer from 'src/components/workshopGuide/WorkshopGuideDrawer';
 import UIActions from 'src/stores/alt/actions/UIActions';
+import InboxActions from 'src/stores/alt/actions/InboxActions';
 import OnEventListen from 'src/utilities/UserTemplatesHelpers';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import CollectionsFetcher from 'src/fetchers/CollectionsFetcher';
@@ -66,7 +67,7 @@ const loadCollection = (currentRoute) => {
 };
 
 const App = () => {
-  const { userStore } = useContext(StoreContext);
+  const { userStore, sampleTasks, calendar } = useContext(StoreContext);
   const patchExternalLibraries = () => {
     const { plugins } = require('@citation-js/core');
     plugins.input.add('@doi/api', {
@@ -131,14 +132,22 @@ const App = () => {
 
   const modals = (
     <>
-      <Notifications />
+      <ErrorBoundary><Notifications /></ErrorBoundary>
       <LoadingModal />
       <ProgressModal />
-      <FlowViewerModal />
-      <InboxModal />
-      <SampleTaskInbox />
-      <Calendar />
-      <WorkshopGuideDrawer />
+      <ErrorBoundary onHide={() => UIActions.showGenericWorkflowModal(false)}>
+        <FlowViewerModal />
+      </ErrorBoundary>
+      <ErrorBoundary onHide={InboxActions.toggleInboxModal}>
+        <InboxModal />
+      </ErrorBoundary>
+      <ErrorBoundary onHide={sampleTasks.hideSampleTaskInbox}>
+        <SampleTaskInbox />
+      </ErrorBoundary>
+      <ErrorBoundary onHide={() => calendar.closeCalendar()}>
+        <Calendar />
+      </ErrorBoundary>
+      <ErrorBoundary><WorkshopGuideDrawer /></ErrorBoundary>
     </>
   );
 

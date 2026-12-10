@@ -12,6 +12,7 @@ import {
 } from 'react-bootstrap';
 import { observer } from 'mobx-react';
 import AppModal from 'src/components/common/AppModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import { aviatorNavigationToApp } from 'src/utilities/routesUtils';
 
 import UsersFetcher from 'src/fetchers/UsersFetcher';
@@ -537,14 +538,22 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
         </Dropdown.Menu>
       </Dropdown>
 
-      {renderModal()}
-      {renderSettings()}
-      <UserLabelModal
-        showLabelModal={showLabelModal}
-        onHide={() => setShowLabelModal(false)}
-      />
+      <ErrorBoundary onHide={() => setShowModal(false)}>
+        {renderModal()}
+      </ErrorBoundary>
+      <ErrorBoundary onHide={handleSettingsHide}>
+        {renderSettings()}
+      </ErrorBoundary>
+      <ErrorBoundary onHide={() => setShowLabelModal(false)}>
+        <UserLabelModal
+          showLabelModal={showLabelModal}
+          onHide={() => setShowLabelModal(false)}
+        />
+      </ErrorBoundary>
       {showSubscription && renderSubscribeModal()}
-      {renderDeviceMetadataModal()}
+      <ErrorBoundary onHide={handleDeviceMetadataModalClose}>
+        {renderDeviceMetadataModal()}
+      </ErrorBoundary>
     </>
   );
 };
