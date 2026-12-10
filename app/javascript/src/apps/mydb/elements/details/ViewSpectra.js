@@ -32,6 +32,14 @@ import {
   resolveRuntimeRetentionTime,
 } from 'src/utilities/lcmsRuntime';
 
+// ContainerEntity leaves content out when an analysis has none stored: give it empty ops before they are written.
+const withContentOps = (ai) => {
+  if (!ai.extended_metadata) { ai.extended_metadata = {}; } // eslint-disable-line no-param-reassign
+  if (!Array.isArray(ai.extended_metadata.content?.ops)) {
+    ai.extended_metadata.content = { ...ai.extended_metadata.content, ops: [] }; // eslint-disable-line no-param-reassign
+  }
+};
+
 const rmRefreshed = (analysis) => {
   if (!analysis) return analysis;
   const { refreshed, ...coreAnalysis } = analysis;
@@ -302,7 +310,8 @@ class ViewSpectra extends React.Component {
       if (ae.id !== si.idAe) return null;
       return ae.children.map((ai) => {
         if (ai.id !== si.idAi) return null;
-        return ai.extended_metadata.content.ops; // eslint-disable-line
+        // ContainerEntity leaves content out when an analysis has none stored
+        return ai.extended_metadata?.content?.ops || []; // eslint-disable-line
       }).filter(r => r !== null);
     }).filter(r => r !== null)[0][0];
     return ops;
@@ -540,6 +549,7 @@ class ViewSpectra extends React.Component {
       if (ae.id !== si.idAe) return;
       ae.children.forEach((ai) => {
         if (ai.id !== si.idAi) return;
+        withContentOps(ai);
         ai.extended_metadata.content.ops = [ // eslint-disable-line
           ...ai.extended_metadata.content.ops,
           ...ops,
@@ -1300,6 +1310,7 @@ class ViewSpectra extends React.Component {
       if (ae.id !== si.idAe) return;
       ae.children.forEach((ai) => {
         if (ai.id !== si.idAi) return;
+        withContentOps(ai);
         ai.extended_metadata.content.ops = value.ops;
       });
     });
