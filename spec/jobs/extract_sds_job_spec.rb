@@ -304,6 +304,17 @@ RSpec.describe ExtractSdsJob do
         expect(message).not_to include('secret-body', '/srv/path')
       end
 
+      it 'does not report a provider the client refuses to use as a missing one' do
+        allow(runner).to receive(:run)
+          .and_raise(Errors::LlmNotConfiguredError, 'The endpoint llm.internal resolves to a private address')
+        job = described_class.new
+        job.perform(sample_id: sample.id, user_id: user.id)
+
+        message = job.instance_variable_get(:@notification_message)
+        expect(message).to include('the LLM provider cannot be used as it is set up.', '(model kit.qwen3.5-397b-A17b)')
+        expect(message).not_to include('no LLM provider is configured', 'llm.internal')
+      end
+
       it 'names the model and provider that refused the request' do
         provider = instance_double(LlmProvider, name: 'KIT KI-Toolbox')
         allow(runner).to receive(:resolution).and_return(

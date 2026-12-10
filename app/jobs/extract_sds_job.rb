@@ -71,6 +71,7 @@ class ExtractSdsJob < ApplicationJob
     Errors::LlmRateLimitError => 'the LLM provider is rate limiting requests, try again later.',
     Errors::LlmTimeoutError => 'the LLM provider did not answer in time.',
     Errors::LlmProviderError => 'the LLM provider returned an error.',
+    Errors::LlmNotConfiguredError => 'the LLM provider cannot be used as it is set up.',
     SdsPdfTextExtractor::ServiceUnavailableError => 'the PDF text service is unavailable, try again later.',
     SdsPdfTextExtractor::ExtractionError => 'no text could be read from the safety data sheet.',
   }.freeze
@@ -103,7 +104,9 @@ class ExtractSdsJob < ApplicationJob
     # before spending an LLM call on it.
     return unless claim_extraction(chemical)
 
-    resolution = LlmProviderResolver.resolve(user: user, task_name: 'sds_extraction')
+    resolution = resolve_provider(user)
+    return fail_with(NO_PROVIDER_MESSAGE) unless resolution
+
     run_with_provider(chemical, user, file_path, resolution)
   rescue StandardError => e
     handle_perform_error(e)
@@ -215,8 +218,6 @@ class ExtractSdsJob < ApplicationJob
   # Ghostscript output stay out of the notification.
   def handle_perform_error(error)
     Rails.logger.error "ExtractSdsJob error: #{error.class} - #{error.message}"
-    return fail_with(NO_PROVIDER_MESSAGE) if error.is_a?(Errors::LlmNotConfiguredError)
-
     reason = failure_reason(error)
     Rails.logger.error error.backtrace&.first(5)&.join("\n") unless reason
     fail_with("SDS extraction failed: #{reason || 'an unexpected error occurred.'}#{attempted_model_note}")
@@ -234,6 +235,13 @@ class ExtractSdsJob < ApplicationJob
 
     provider = resolution.provider&.name
     " (model #{resolution.model}#{" on #{provider}" if provider})"
+  end
+
+  # nil when the user has no provider to run the task on.
+  def resolve_provider(user)
+    LlmProviderResolver.resolve(user: user, task_name: 'sds_extraction')
+  rescue Errors::LlmNotConfiguredError
+    nil
   end
 
   # SF-05: extract text from the SDS PDF and run it through LlmTaskRunner.
