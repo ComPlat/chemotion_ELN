@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Alert, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { copyToClipboard } from 'src/utilities/clipboard';
@@ -39,12 +39,15 @@ const CopyableAlert = ({
   variant, copyText, onClose, className, children, ...alertProps
 }) => {
   const [copyState, setCopyState] = useState('idle');
+  const resetTimer = useRef(null);
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   const handleCopy = async () => {
     const text = copyText === null ? extractText(children) : copyText;
     const ok = await copyToClipboard(text);
     setCopyState(ok ? 'copied' : 'failed');
-    setTimeout(() => setCopyState('idle'), 2000);
+    clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setCopyState('idle'), 2000);
   };
 
   const buttonClass = 'border border-secondary-subtle d-inline-flex align-items-center justify-content-center';
