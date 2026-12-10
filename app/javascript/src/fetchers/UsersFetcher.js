@@ -265,13 +265,6 @@ export default class UsersFetcher {
   // Each is one endpoint with its own protocol, model and key. The API scopes
   // every one of these to the signed-in user; ids from anywhere else read as 404.
 
-  static fetchLlmProviders() {
-    return fetch('/api/v1/users/llm_providers', { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : { providers: [] }))
-      .then((d) => d.providers || [])
-      .catch(() => []);
-  }
-
   static createLlmProvider(params = {}) {
     return UsersFetcher.llmProviderRequest('/api/v1/users/llm_providers', 'POST', params);
   }
