@@ -21,7 +21,6 @@ describe Chemotion::LlmSettingsAPI do
         expect(response).to have_http_status(:ok)
         body = JSON.parse(response.body)
         expect(body['setting']['provider_type']).to eq('global')
-        expect(body['setting']['enabled']).to be true
         expect(body['task_mappings']).to eq([])
       end
     end

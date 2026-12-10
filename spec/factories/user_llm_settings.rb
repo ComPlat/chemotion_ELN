@@ -5,14 +5,9 @@ FactoryBot.define do
     association :user
 
     provider_type { 'custom' }
-    enabled       { true }
 
     trait :global do
       provider_type { 'global' }
-    end
-
-    trait :disabled do
-      enabled { false }
     end
   end
 

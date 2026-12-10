@@ -27,9 +27,6 @@ class CreateUserLlmSettings < ActiveRecord::Migration[6.1]
       # Only meaningful when provider_type == 'global'; blank means the first.
       t.bigint  :institution_llm_provider_id
 
-      # Reserved per-user enable flag.
-      t.boolean :enabled, null: false, default: true
-
       t.timestamps
     end
 

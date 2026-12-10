@@ -5,7 +5,6 @@
 # Table name: user_llm_settings
 #
 #  id                          :bigint           not null, primary key
-#  enabled                     :boolean          default(TRUE), not null
 #  provider_type               :string           default("global"), not null
 #  created_at                  :datetime         not null
 #  updated_at                  :datetime         not null
