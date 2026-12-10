@@ -1811,9 +1811,14 @@ export default class Sample extends Element {
   }
 
   get isValid() {
+    if (this.isMof()) {
+      return Boolean(this.sample_details?.mof?.mofid && this.molfile && this.molecule?.id
+        && !this.molecule.isNew && this.molecule_inchikey
+        && !['DUMMY', 'DECOUPLED'].includes(this.molecule_inchikey)
+        && !this.error_loading && !this.error_polymer_type);
+    }
     const isValidMixture = this.isMixture() && this.components?.length > 0;
-    const isValidMof = this.isMof() && !!this.sample_details?.mof?.mofid;
-    return (this && ((this.molfile && !this.decoupled) || this.decoupled || isValidMixture || isValidMof)
+    return (this && ((this.molfile && !this.decoupled) || this.decoupled || isValidMixture)
       && !this.error_loading && !this.error_polymer_type);
   }
 
@@ -2324,14 +2329,19 @@ export default class Sample extends Element {
   }
 
   /**
-   * Clears the molecule data (molecule, molfile, and SVG for mixtures).
-   * Used when all components have been removed from a mixture.
+   * Clears the molecule and molfile, plus structure-specific display data for
+   * mixtures and MOFs. MOFs must not retain an earlier molecule's ID or name.
    */
   clearMoleculeData() {
     this.molecule = null;
     this.molfile = '';
-    if (this.isMixture()) {
+    if (this.isMixture() || this.isMof()) {
       this.sample_svg_file = null;
+    }
+    if (this.isMof()) {
+      this.molecule_id = null;
+      this.molecule_name = null;
+      this.showed_name = '';
     }
   }
 

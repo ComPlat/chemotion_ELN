@@ -519,9 +519,17 @@ export default class SampleDetails extends React.Component {
   }
 
   handleSubmit(closeView = false) {
+    const { sample, validCas } = this.state;
+    if (sample.isMof() && !this.sampleIsValid()) {
+      this.context.notifications.add({
+        title: 'MOF molecule not resolved',
+        message: 'Wait for the MOF molecule lookup to succeed before saving the sample.',
+        level: 'error',
+      });
+      return;
+    }
     const { currentCollection } = UIStore.getState();
     LoadingActions.start.defer();
-    const { sample, validCas } = this.state;
     if (this.matchSelectedCollection(currentCollection) && sample.inventory_label !== undefined) {
       sample.collection_id = currentCollection.id;
     }
@@ -941,6 +949,7 @@ export default class SampleDetails extends React.Component {
 
   sampleIsValid() {
     const { sample, loadingMolecule, quickCreator } = this.state;
+    if (sample.isMof()) return sample.isValid && !loadingMolecule;
     return (sample.isValid && !loadingMolecule) || sample.is_scoped == true || quickCreator;
   }
 
@@ -1793,8 +1802,8 @@ export default class SampleDetails extends React.Component {
     const hasComponents = !sample.isMixture() || sample.hasComponents();
     // Chemical can be saved independently of sample validity (requires existing sample)
     const canSaveChemical = isChemicalEdited && !sample.isNew && sample.can_update;
-    const saveDisabled = (!this.sampleIsValid() || !sample.can_update || !hasComponents)
-      && !canSaveChemical;
+    const saveDisabled = (sample.isMof() && !this.sampleIsValid())
+      || ((!this.sampleIsValid() || !sample.can_update || !hasComponents) && !canSaveChemical);
 
     return (
       <ElementDetailCard

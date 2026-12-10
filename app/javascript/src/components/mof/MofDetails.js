@@ -282,7 +282,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <CreatableSelect
               name="mofTopology"
               isClearable
-              isDisabled={disabled}
+              isDisabled={disabled || Boolean(data.filename)}
               value={toOption(data.topology)}
               options={data.topology ? [toOption(data.topology)] : []}
               onChange={(opt) => update({ topology: opt?.value || '' })}
@@ -295,7 +295,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <Select
               name="mofCatenation"
               isClearable
-              isDisabled={disabled}
+              isDisabled={disabled || Boolean(data.filename)}
               value={toOption(data.cat)}
               options={CATENATION_OPTIONS}
               onChange={(opt) => update({ cat: opt?.value || '' })}
@@ -373,6 +373,7 @@ MofDetails.propTypes = {
     dimensions: PropTypes.string,
     mofid: PropTypes.string,
     mofkey: PropTypes.string,
+    filename: PropTypes.string,
   }),
   disabled: PropTypes.bool,
 };

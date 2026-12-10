@@ -17,6 +17,7 @@ const buildInstance = (sample) => {
     showStructureEditor: () => {},
     customizableField: () => {},
     decoupleMolecule: () => {},
+    setMoleculeLoading: () => {},
   });
   // isolate from the heavy real implementation so we only assert the input wiring
   instance.handleFieldChanged = sinon.spy();
@@ -353,6 +354,27 @@ describe('SampleForm leaving MOF', () => {
 
   afterEach(() => sinon.restore());
 
+  it('clears the previous structure and display data when switching into MOF', () => {
+    sample.sample_type = 'Micromolecule';
+    sample.molecule = { id: 8, inchikey: 'OLD-KEY', cano_smiles: 'O' };
+    sample.molecule_id = 8;
+    sample.molfile = 'old molfile';
+    sample.molecule_name = { label: 'Water', value: 9 };
+    sample.showed_name = 'Water';
+    sample.sample_svg_file = 'old.svg';
+
+    instance.handleSampleTypeChanged({ value: 'MOF' });
+
+    expect(sample.molecule).toBe(null);
+    expect(sample.molecule_id).toBe(null);
+    expect(sample.molfile).toBe('');
+    expect(sample.molecule_name).toBe(null);
+    expect(sample.showed_name).toBe('');
+    expect(sample.sample_svg_file).toBe(null);
+    expect(sample.isValid).toBe(false);
+    sinon.assert.calledOnceWithExactly(onChange, sample);
+  });
+
   ['Micromolecule', 'Mixture'].forEach((sampleType) => {
     it(`drops a pending CIF when changing to ${sampleType} without touching analyses`, () => {
       attachMofCif(sample, { name: 'pending.cif' });
@@ -398,6 +420,8 @@ describe('SampleForm MOF analysis', () => {
   let sample;
   let instance;
   let fetchMolecule;
+  let notify;
+  let loading;
 
   const deferred = () => {
     let resolve;
@@ -408,12 +432,87 @@ describe('SampleForm MOF analysis', () => {
   beforeEach(async () => {
     sample = await SampleFactory.build('empty');
     sample.sample_type = 'MOF';
-    sample.sample_details = { mof: { fragments: [{ smiles: 'C', ratio: 1 }] } };
+    sample.sample_details = { mof: { mofid: 'C MOFid-v1.pcu.cat0', fragments: [{ smiles: 'C', ratio: 1 }] } };
     instance = buildInstance(sample);
+    notify = sinon.spy();
+    instance.context = { notifications: { add: notify } };
+    loading = sinon.spy(instance.props, 'setMoleculeLoading');
     fetchMolecule = sinon.stub(MoleculesFetcher, 'fetchBySmi');
   });
 
   afterEach(() => sinon.restore());
+
+  it('blocks saving and clears a previous molecule until the new lookup succeeds', async () => {
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+    sample.molecule = { id: 3, inchikey: 'OLD-KEY', cano_smiles: 'O' };
+    sample.molfile = 'old molfile';
+    sample.sample_svg_file = 'old.svg';
+    const pending = instance.attachMofMolecule(sample);
+
+    expect(sample.isValid).toBe(false);
+    expect(sample.molecule).toBe(null);
+    expect(sample.molfile).toBe('');
+    expect(sample.sample_svg_file).toBe(null);
+    sinon.assert.calledWithExactly(fetchMolecule, 'C', null, null, 'ketcher');
+    sinon.assert.calledOnceWithExactly(loading, true);
+
+    lookup.resolve({ id: 4, inchikey: 'NEW-KEY', cano_smiles: 'C', molfile: 'new molfile' });
+    await pending;
+    expect(sample.isValid).toBe(true);
+    expect(sample.serialize().molecule_id).toBe(4);
+    expect(sample.molfile).toBe('new molfile');
+    expect(loading.lastCall.args).toEqual([false]);
+    sinon.assert.notCalled(notify);
+  });
+
+  [
+    {},
+    { id: 4, inchikey: '', molfile: 'molfile' },
+    { id: 4, inchikey: 'DUMMY', molfile: 'molfile' },
+    { id: 4, inchikey: 'DECOUPLED', molfile: 'molfile' },
+    { id: 4, inchikey: 'KEY' },
+  ].forEach((response) => {
+    it(`reports an unusable molecule response and keeps Save blocked: ${JSON.stringify(response)}`, async () => {
+      fetchMolecule.resolves(response);
+      await instance.attachMofMolecule(sample);
+      expect(sample.isValid).toBe(false);
+      expect(sample.molecule).toBe(null);
+      expect(sample.serialize().molecule_id).toBeUndefined();
+      sinon.assert.calledOnce(notify);
+      expect(notify.firstCall.args[0].title).toBe('MOF molecule lookup failed');
+      expect(loading.lastCall.args).toEqual([false]);
+    });
+  });
+
+  it('shows a lookup error and releases the loading indicator while keeping Save blocked', async () => {
+    fetchMolecule.rejects(new Error('Service unavailable'));
+    await instance.attachMofMolecule(sample);
+    expect(sample.isValid).toBe(false);
+    expect(notify.firstCall.args[0].message).toContain('Service unavailable');
+    expect(loading.lastCall.args).toEqual([false]);
+  });
+
+  it('reports missing fragment SMILES instead of keeping a previous molecule', async () => {
+    sample.sample_details.mof.fragments = [];
+    sample.molecule = { id: 3, inchikey: 'OLD-KEY' };
+    sample.molfile = 'old molfile';
+    await instance.attachMofMolecule(sample);
+    expect(sample.isValid).toBe(false);
+    expect(sample.molecule).toBe(null);
+    expect(notify.firstCall.args[0].message).toContain('no building-block SMILES');
+    sinon.assert.notCalled(fetchMolecule);
+  });
+
+  it('reuses an already resolved molecule for the same building blocks', async () => {
+    sample.molecule = { id: 4, inchikey: 'KEY', cano_smiles: 'C' };
+    sample.molfile = 'molfile';
+    await instance.attachMofMolecule(sample);
+    expect(sample.isValid).toBe(true);
+    expect(sample.molecule.id).toBe(4);
+    sinon.assert.notCalled(fetchMolecule);
+    sinon.assert.notCalled(notify);
+  });
 
   it('saves CIF reference edits as MOF metadata without losing existing details', () => {
     sample.sample_details = {
@@ -530,12 +629,14 @@ describe('SampleForm MOF analysis', () => {
   it('does not attach a molecule after the MOF result was cleared', async () => {
     const lookup = deferred();
     fetchMolecule.returns(lookup.promise);
-    const originalMolecule = sample.molecule;
     const pending = instance.attachMofMolecule(sample);
     instance.handleMofResult({ result: null });
     lookup.resolve({ id: 1, molfile: 'old molfile' });
     await pending;
-    expect(sample.molecule).toEqual(originalMolecule);
+    expect(sample.molecule).toBe(null);
+    expect(sample.isValid).toBe(false);
+    expect(loading.lastCall.args).toEqual([false]);
+    sinon.assert.notCalled(notify);
   });
 
   it('keeps the newest attached molecule when requests finish out of order', async () => {
@@ -544,14 +645,58 @@ describe('SampleForm MOF analysis', () => {
     fetchMolecule.onFirstCall().returns(oldLookup.promise);
     fetchMolecule.onSecondCall().returns(newLookup.promise);
     const first = instance.attachMofMolecule(sample);
-    sample.sample_details.mof = { fragments: [{ smiles: 'N' }] };
+    sample.sample_details.mof = { mofid: 'N MOFid-v1.pcu.cat0', fragments: [{ smiles: 'N' }] };
     const second = instance.attachMofMolecule(sample);
-    newLookup.resolve({ id: 2, molfile: 'new molfile' });
+    newLookup.resolve({ id: 2, inchikey: 'NEW-KEY', molfile: 'new molfile' });
     await second;
     oldLookup.resolve({ id: 1, molfile: 'old molfile' });
     await first;
     expect(sample.molecule_id).toEqual(2);
     expect(sample.molfile).toEqual('new molfile');
+    expect(sample.isValid).toBe(true);
+    sinon.assert.notCalled(notify);
+  });
+
+  it('does not let a stale failure clear the loading indicator of the newer lookup', async () => {
+    const oldLookup = deferred();
+    const newLookup = deferred();
+    fetchMolecule.onFirstCall().returns(oldLookup.promise);
+    fetchMolecule.onSecondCall().returns(newLookup.promise);
+    const first = instance.attachMofMolecule(sample);
+    sample.sample_details.mof.fragments = [{ smiles: 'N' }];
+    const second = instance.attachMofMolecule(sample);
+    oldLookup.resolve({});
+    await first;
+    sinon.assert.notCalled(notify);
+    expect(loading.args).toEqual([[true], [true]]);
+    newLookup.resolve({ id: 2, inchikey: 'NEW-KEY', molfile: 'molfile' });
+    await second;
+    expect(loading.lastCall.args).toEqual([false]);
+  });
+
+  it('ignores a pending molecule result after leaving MOF and releases loading immediately', async () => {
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+    sinon.stub(instance, 'setState');
+    const pending = instance.attachMofMolecule(sample);
+    instance.handleSampleTypeChanged({ value: 'Micromolecule' });
+    expect(loading.lastCall.args).toEqual([false]);
+    lookup.resolve({ id: 4, inchikey: 'KEY', molfile: 'old molfile' });
+    await pending;
+    expect(sample.molecule).toBe(null);
+    sinon.assert.notCalled(notify);
+  });
+
+  it('ignores a pending molecule result after unmounting and releases loading', async () => {
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+    const pending = instance.attachMofMolecule(sample);
+    instance.componentWillUnmount();
+    expect(loading.lastCall.args).toEqual([false]);
+    lookup.resolve({});
+    await pending;
+    expect(sample.molecule).toBe(null);
+    sinon.assert.notCalled(notify);
   });
 
   it('ignores pending lookups after leaving the MOF sample type', async () => {

@@ -92,6 +92,8 @@ export default class SampleForm extends React.Component {
 
   componentWillUnmount() {
     this.mofAnalysisRequest = {};
+    if (this.mofMoleculeRequest) this.props.setMoleculeLoading(false);
+    this.mofMoleculeRequest = null;
   }
 
   handleToggle = (key) => {
@@ -147,6 +149,13 @@ export default class SampleForm extends React.Component {
     // selectedSampleType = {label: 'Single molecule', value: 'Micromolecule'}
     sample.updateSampleType(sampleType.value);
     this.setState({ selectedSampleType: sampleType });
+
+    if (wasMof !== sample.isMof()) {
+      this.mofAnalysisRequest = {};
+      this.mofMoleculeRequest = null;
+      this.props.setMoleculeLoading(false);
+      if (sample.isMof()) sample.clearMoleculeData();
+    }
 
     // If switching to Mixture, create component(s) from the current sample
     if (sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
@@ -231,6 +240,8 @@ export default class SampleForm extends React.Component {
   handleMofResult({ result, file, removeCif = false }) {
     const { sample, handleSampleChanged } = this.props;
     this.mofAnalysisRequest = {};
+    this.mofMoleculeRequest = null;
+    this.props.setMoleculeLoading(false);
     const nextDetails = { ...(sample.sample_details || {}) };
 
     const prev = sample.sample_details?.mof || {};
@@ -296,11 +307,14 @@ export default class SampleForm extends React.Component {
    * -block SMILES set is unchanged, so it is safe to call on every edit.
    * @param {Sample} sample
    */
-  attachMofMolecule(sample) {
-    const { handleSampleChanged } = this.props;
+  async attachMofMolecule(sample) {
+    const { handleSampleChanged, setMoleculeLoading } = this.props;
     const analysisRequest = this.mofAnalysisRequest;
     const request = {};
     this.mofMoleculeRequest = request;
+    // Apply results and errors only to the sample and analysis that started the lookup.
+    const isCurrent = () => request === this.mofMoleculeRequest && analysisRequest === this.mofAnalysisRequest
+      && sample === this.props.sample && sample.isMof() && sample.sample_details?.mof;
     const fragments = sample.sample_details?.mof?.fragments || [];
     const combinedSmiles = [...new Set(
       fragments
@@ -309,22 +323,45 @@ export default class SampleForm extends React.Component {
         .filter(Boolean)
     )].join('.');
 
-    if (!combinedSmiles) return;
-    // Skip the network call when the building blocks have not changed.
-    if (Sample.sameSmilesSet(combinedSmiles, sample.molecule_cano_smiles)) return;
+    // Reuse a resolved molecule only when it represents the current building blocks.
+    if (combinedSmiles && sample.isValid && Sample.sameSmilesSet(combinedSmiles, sample.molecule_cano_smiles)) {
+      this.mofMoleculeRequest = null;
+      setMoleculeLoading(false);
+      return;
+    }
 
-    return MoleculeFetcher.fetchBySmi(combinedSmiles, null, sample.molfile, 'ketcher')
-      .then((molecule) => {
-        if (request !== this.mofMoleculeRequest || analysisRequest !== this.mofAnalysisRequest
-          || sample !== this.props.sample || !sample.isMof() || !sample.sample_details?.mof) return;
-        if (!molecule || !molecule.id) return;
-        sample.molecule = molecule;
-        sample.molecule_id = molecule.id;
-        sample.molfile = molecule.molfile;
-        sample.changed = true;
-        handleSampleChanged(sample);
-      })
-      .catch(() => {});
+    sample.clearMoleculeData();
+    sample.changed = true;
+    setMoleculeLoading(true);
+    handleSampleChanged(sample);
+
+    try {
+      if (!combinedSmiles) throw new Error('The CIF analysis returned no building-block SMILES.');
+      const molecule = await MoleculeFetcher.fetchBySmi(combinedSmiles, null, null, 'ketcher');
+      if (!isCurrent()) return;
+      if (!molecule?.id || !molecule.molfile || !molecule.inchikey
+        || ['DUMMY', 'DECOUPLED'].includes(molecule.inchikey)) {
+        throw new Error('The molecule service could not resolve the MOF building blocks.');
+      }
+      sample.molecule = molecule;
+      sample.molecule_id = molecule.id;
+      sample.molfile = molecule.molfile;
+      sample.changed = true;
+      handleSampleChanged(sample);
+    } catch (error) {
+      if (isCurrent()) {
+        this.context.notifications.add({
+          title: 'MOF molecule lookup failed',
+          message: `${error?.message || 'Molecule lookup failed.'} The sample cannot be saved until its molecule is resolved.`,
+          level: 'error',
+        });
+      }
+    } finally {
+      if (request === this.mofMoleculeRequest) {
+        this.mofMoleculeRequest = null;
+        setMoleculeLoading(false);
+      }
+    }
   }
 
   /**

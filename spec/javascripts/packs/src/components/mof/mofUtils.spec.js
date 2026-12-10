@@ -46,23 +46,59 @@ describe('MOF analysis mapping', () => {
 });
 
 describe('MOF details edits', () => {
-  it('preserves the full MOFid when editing metadata or fragment ratios', () => {
+  it('preserves both full identifiers when editing metadata or fragment ratios', () => {
     const mof = mofResultFromAnalysis(response);
     const next = patchMofDetails(mof, {
       substrate: 'Glass',
       fragments: mof.fragments.map((frag) => ({ ...frag, ratio: 6, comment: 'Adjusted' })),
     });
     expect(next.mofid).toEqual(response.mofid);
+    expect(next.mofkey).toEqual(response.mofkey);
     expect(next.substrate).toEqual('Glass');
     expect(mof.fragments[0].ratio).toEqual(3);
   });
 
-  it('derives a new identifier when the structural inputs change', () => {
+  [
+    ['topology', 'pcu', '[Cu][Cu].O=C=O MOFid-v1.pcu.cat0'],
+    ['cat', 'cat1', '[Cu][Cu].O=C=O MOFid-v1.tbo.cat1'],
+    ['format_id', 'MOFid-v2', '[Cu][Cu].O=C=O MOFid-v2.tbo.cat0'],
+    ['fragments', [{ smiles: 'O' }], 'O MOFid-v1.tbo.cat0'],
+    ['topology', '', '[Cu][Cu].O=C=O MOFid-v1.cat0'],
+    ['cat', '', '[Cu][Cu].O=C=O MOFid-v1.tbo'],
+  ].forEach(([field, value, identifier]) => {
+    it(`preserves the name and clears MOFkey when setting ${field} to ${JSON.stringify(value)}`, () => {
+      const mof = mofResultFromAnalysis(response);
+      const next = patchMofDetails(mof, { [field]: value });
+      expect(next.mofid).toEqual(`${identifier};P1-Cu-BTC`);
+      expect(next.mofid).toEqual(`${buildMofid(next)};P1-Cu-BTC`);
+      expect(next.mofkey).toEqual('');
+      expect(next.format_key).toEqual('MOFkey-v1');
+      expect(mof.mofid).toEqual(response.mofid);
+      expect(mof.mofkey).toEqual(response.mofkey);
+    });
+  });
+
+  it('retains the identifiers when the same structural values are selected again', () => {
     const mof = mofResultFromAnalysis(response);
-    const next = patchMofDetails(mof, { topology: 'pcu' });
-    expect(next.mofid).toEqual('[Cu][Cu].O=C=O MOFid-v1.pcu.cat0');
-    expect(next.mofid).toEqual(buildMofid(next));
-    expect(mof.mofid).toEqual(response.mofid);
+    const next = patchMofDetails(mof, {
+      topology: mof.topology, cat: mof.cat, fragments: mof.fragments.map((fragment) => ({ ...fragment })),
+    });
+    expect(next).toEqual(mof);
+  });
+
+  it('preserves the entire name suffix including additional semicolons', () => {
+    const mof = {
+      ...mofResultFromAnalysis(response), mofid: '[Cu][Cu].O=C=O MOFid-v1.tbo.cat0;HKUST1; variant α',
+    };
+    expect(patchMofDetails(mof, { topology: 'pcu' }).mofid)
+      .toEqual('[Cu][Cu].O=C=O MOFid-v1.pcu.cat0;HKUST1; variant α');
+  });
+
+  [undefined, '', '[Cu][Cu].O=C=O MOFid-v1.tbo.cat0'].forEach((mofid) => {
+    it(`does not invent a name suffix for an identifier without one: ${JSON.stringify(mofid)}`, () => {
+      const mof = { ...mofResultFromAnalysis(response), mofid };
+      expect(patchMofDetails(mof, { topology: 'pcu' }).mofid).toEqual('[Cu][Cu].O=C=O MOFid-v1.pcu.cat0');
+    });
   });
 });
 

@@ -15,6 +15,7 @@ describe('MofDetails', () => {
   beforeEach(() => {
     mof = {
       mofid: 'C MOFid-v1.pcu.cat0.mofidwrapper0.1.0;structure',
+      mofkey: 'Cu.X.MOFkey-v1.pcu',
       fragments: [{
         smiles: 'C', iupac: 'Methane', inchikey: 'METHANE-KEY',
         type_function: 'node', ratio: null, comment: '',
@@ -45,10 +46,12 @@ describe('MofDetails', () => {
     expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(false);
     expect(wrapper.find('FormLabel').someWhere((label) => label.text() === 'dimensions')).toEqual(false);
 
-    wrapper.setProps({ mof: { ...mof, surface_coated: true } });
+    wrapper.setProps({ mof: { ...mof, filename: 'framework.cif', surface_coated: true } });
 
     expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(true);
     expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(true);
+    expect(wrapper.find('[name="mofSubstrate"]').prop('isDisabled')).toBe(false);
+    expect(wrapper.find('[name="mofCoating"]').prop('isDisabled')).toBe(false);
     expect(wrapper.find('FormLabel').someWhere((label) => label.text() === 'dimensions')).toEqual(true);
     wrapper.find('[name="mofSubstrate"]').simulate('change', { value: 'Glass' });
     expect(onChange.firstCall.args[0]).toMatchObject({ substrate: 'Glass', mofid: mof.mofid });
@@ -103,19 +106,37 @@ describe('MofDetails', () => {
     ['mofCatenation', 'cat', 'cat2', 'C MOFid-v1.pcu.cat2'],
   ].forEach(([name, field, value, mofid]) => {
     it(`allows editing ${field} while preserving format fields and fragments`, () => {
+      expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(false);
       wrapper.find(`[name="${name}"]`).simulate('change', { value });
-      expect(onChange.firstCall.args[0]).toEqual({ ...mof, [field]: value, mofid });
+      expect(onChange.firstCall.args[0]).toEqual({ ...mof, [field]: value, mofid: `${mofid};structure`, mofkey: '' });
       expect(mof[field]).toBe(field === 'topology' ? 'pcu' : 'cat0');
     });
 
     it(`allows clearing ${field}`, () => {
       wrapper.find(`[name="${name}"]`).simulate('change', null);
       expect(onChange.firstCall.args[0]).toMatchObject({
-        [field]: '', format_id: mof.format_id, format_key: mof.format_key, fragments: mof.fragments,
+        [field]: '', format_id: mof.format_id, format_key: mof.format_key, fragments: mof.fragments, mofkey: '',
       });
+      expect(onChange.firstCall.args[0].mofid).toMatch(/;structure$/);
       wrapper.setProps({ mof: onChange.firstCall.args[0] });
       expect(wrapper.find(`[name="${name}"]`).prop('value')).toBe(null);
     });
+  });
+
+  it('locks topology and catenation for a CIF result and unlocks them when the filename is removed', () => {
+    wrapper.setProps({ mof: { ...mof, filename: 'framework.cif' } });
+    ['mofTopology', 'mofCatenation'].forEach((name) => {
+      expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(true);
+    });
+    expect(wrapper.find('[name="mofTopology"]').prop('value').value).toBe(mof.topology);
+    expect(wrapper.find('[name="mofCatenation"]').prop('value').value).toBe(mof.cat);
+    sinon.assert.notCalled(onChange);
+
+    wrapper.setProps({ mof: { ...mof, filename: null } });
+    ['mofTopology', 'mofCatenation'].forEach((name) => {
+      expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(false);
+    });
+    sinon.assert.notCalled(onChange);
   });
 
   it('disables the topology and catenation dropdowns for a read-only sample', () => {
@@ -168,7 +189,9 @@ describe('MofDetails', () => {
   });
 
   it('edits only fragment metadata while preserving structural values and the other rows', () => {
-    const original = { ...mof, fragments: [...mof.fragments, { smiles: '[Cu]', iupac: 'Copper' }] };
+    const original = {
+      ...mof, filename: 'framework.cif', fragments: [...mof.fragments, { smiles: '[Cu]', iupac: 'Copper' }],
+    };
     wrapper.setProps({ mof: original });
     toggleColumn('Comment');
     [
@@ -181,6 +204,7 @@ describe('MofDetails', () => {
     });
     const updated = onChange.lastCall.args[0];
     expect(updated.mofid).toBe(original.mofid);
+    expect(updated.mofkey).toBe(original.mofkey);
     expect(updated.fragments).toEqual([
       { ...original.fragments[0], type_function: 'linker', ratio: 6.25, comment: 'Checked against CIF' },
       original.fragments[1],

@@ -5,8 +5,71 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import SampleDetails from 'src/apps/mydb/elements/details/samples/SampleDetails';
 import SampleFactory from 'factories/SampleFactory';
 import CopyButton from 'src/components/common/CopyButton';
+import LoadingActions from 'src/stores/alt/actions/LoadingActions';
+import ElementActions from 'src/stores/alt/actions/ElementActions';
 
 configure({ adapter: new Adapter() });
+
+describe('SampleDetails MOF save guard', () => {
+  let sample;
+  let instance;
+  let notify;
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.sample_type = 'MOF';
+    sample.sample_details = { mof: { mofid: 'C MOFid-v1.pcu.cat0' } };
+    instance = new SampleDetails({ sample });
+    notify = sinon.spy();
+    instance.context = { notifications: { add: notify } };
+  });
+
+  afterEach(() => sinon.restore());
+
+  it('keeps MOF save invalid despite scoped and quick-create overrides', () => {
+    sample.is_scoped = true;
+    instance.state.quickCreator = true;
+    expect(instance.sampleIsValid()).toBe(false);
+  });
+
+  it('blocks MOF saving during lookup even when a molecule is present', () => {
+    sample.molecule = { id: 4, inchikey: 'KEY' };
+    sample.molfile = 'molfile';
+    instance.state.loadingMolecule = true;
+    expect(instance.sampleIsValid()).toBe(false);
+    instance.state.loadingMolecule = false;
+    expect(instance.sampleIsValid()).toBe(true);
+  });
+
+  it('keeps the Save button disabled for an unresolved MOF with pending chemical edits', () => {
+    sample.is_new = false;
+    sample.can_update = true;
+    instance.state.isChemicalEdited = true;
+    expect(instance.render().props.saveDisabled).toBe(true);
+  });
+
+  it('rejects direct submission before starting loading or dispatching a save action', () => {
+    const startLoading = sinon.stub(LoadingActions.start, 'defer');
+    const create = sinon.stub(ElementActions, 'createSample');
+    const update = sinon.stub(ElementActions, 'updateSample');
+    instance.handleSubmit();
+    sinon.assert.calledOnce(notify);
+    expect(notify.firstCall.args[0].title).toBe('MOF molecule not resolved');
+    sinon.assert.notCalled(startLoading);
+    sinon.assert.notCalled(create);
+    sinon.assert.notCalled(update);
+  });
+
+  it('retains scoped and quick-create overrides for ordinary samples', () => {
+    sample.sample_type = 'Micromolecule';
+    sample.molfile = '';
+    sample.is_scoped = true;
+    expect(instance.sampleIsValid()).toBe(true);
+    sample.is_scoped = false;
+    instance.state.quickCreator = true;
+    expect(instance.sampleIsValid()).toBe(true);
+  });
+});
 
 describe('SampleDetails chemical identifiers', () => {
   let sample;

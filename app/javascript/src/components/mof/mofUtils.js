@@ -71,10 +71,17 @@ export const buildMofid = (mof = {}) => {
   return [smiles, suffix].filter(Boolean).join(' ');
 };
 
-// Metadata edits must not discard the structure name after ';'.
+// Metadata edits preserve both identifiers. Structural edits keep the name but
+// invalidate the converter's MOFkey, which cannot be regenerated here.
 export const patchMofDetails = (mof = {}, patch = {}) => {
   const next = { ...mof, ...patch };
-  if (buildMofid(next) !== buildMofid(mof)) next.mofid = buildMofid(next);
+  const identifier = buildMofid(next);
+  if (identifier !== buildMofid(mof)) {
+    const originalId = mof.mofid || '';
+    const nameIndex = originalId.indexOf(';');
+    next.mofid = identifier + (nameIndex === -1 ? '' : originalId.slice(nameIndex));
+    next.mofkey = '';
+  }
   return next;
 };
 
