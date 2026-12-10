@@ -51,6 +51,29 @@ describe Chemotion::LlmSettingsAPI do
         )
       end
     end
+
+    context 'when a stored override names a task the registry no longer has' do
+      before do
+        create(:user_task_model_mapping, user: user, task_name: 'sds_extraction', model: 'gpt-4')
+        create(:user_task_model_mapping, user: user, task_name: 'retired_task', model: 'gpt-4')
+      end
+
+      it 'leaves that override out' do
+        get '/api/v1/users/llm_settings', headers: headers
+
+        names = JSON.parse(response.body)['task_mappings'].pluck('task_name')
+        expect(names).to eq(['sds_extraction'])
+      end
+
+      it 'returns mappings that can be saved back as they are' do
+        get '/api/v1/users/llm_settings', headers: headers
+        mappings = JSON.parse(response.body)['task_mappings'].map { |m| m.merge('model' => 'gpt-5') }
+        put '/api/v1/users/llm_settings', params: { task_mappings: mappings }.to_json, headers: headers
+
+        expect(response).to have_http_status(:ok)
+        expect(user.user_task_model_mappings.find_by(task_name: 'sds_extraction').model).to eq('gpt-5')
+      end
+    end
   end
 
   describe 'GET /api/v1/users/llm_settings institution providers' do

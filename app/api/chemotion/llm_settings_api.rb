@@ -113,7 +113,10 @@ module Chemotion
         desc 'Return current user LLM settings (API key masked)'
         get do
           setting       = current_user.user_llm_setting
-          task_mappings = current_user.user_task_model_mappings.order(:task_name)
+          # Overrides for tasks the registry dropped would be sent back and rejected on save.
+          task_mappings = current_user.user_task_model_mappings
+                                      .where(task_name: Chemotion::LlmTaskRegistry.names)
+                                      .order(:task_name)
           institution   = institution_providers_for_user
 
           {
