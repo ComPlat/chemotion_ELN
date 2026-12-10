@@ -481,14 +481,14 @@ class ElementStore {
               return new Component(sampleData);
             });
             await result.initialComponents(sampleComponents);
-            // Guard: only update if the user has not navigated away while the fetch was pending
-            if (this.state?.currentElement?.id === result.id) {
+            // Guard: skip only if user navigated to a *different* sample while this fetch was pending
+            if (!this.state?.currentElement || this.state.currentElement.id === result.id) {
               this.changeCurrentElement(result);
             }
           })
           .catch((errorMessage) => {
             console.log(errorMessage);
-            if (this.state?.currentElement?.id === result.id) {
+            if (!this.state?.currentElement || this.state.currentElement.id === result.id) {
               this.changeCurrentElement(result);
             }
           });
