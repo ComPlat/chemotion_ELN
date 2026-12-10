@@ -80,7 +80,8 @@ const productContent = (products, settings, molSerials) => {
   let counter = 0;
 
   products.forEach((p) => {
-    const m = p.molecule;
+    // a sample can be saved without molecule
+    const m = p.molecule || {};
     const ea = productEA(p);
     counter += 1;
 
