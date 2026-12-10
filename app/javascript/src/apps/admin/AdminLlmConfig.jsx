@@ -84,12 +84,6 @@ const FeatureGatePane = ({
         <Form.Text className="text-muted">{excludeHelp}</Form.Text>
       </Form.Group>
 
-      {status && (
-        <CopyableAlert variant={status.variant} onClose={() => setStatus(null)}>
-          {status.message}
-        </CopyableAlert>
-      )}
-
       <div className="d-flex justify-content-end">
         <Button
           variant="primary"
@@ -102,6 +96,13 @@ const FeatureGatePane = ({
           {saving ? 'Saving…' : 'Save access settings'}
         </Button>
       </div>
+
+      {/* Below the button, so the result never moves it. */}
+      {status && (
+        <CopyableAlert variant={status.variant} onClose={() => setStatus(null)} className="mt-3">
+          {status.message}
+        </CopyableAlert>
+      )}
     </>
   );
 };
