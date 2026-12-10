@@ -232,7 +232,7 @@ function OntologiesList({ store, element }) {
         {ontologyModeButton()}
         {addOntologyButton()}
       </div>
-      {element.ontologies.length >= 1 && (
+      {ontologies.length >= 1 && (
         <ListGroup key="ontology-list" as="ul">
           {ontologyListItem()}
         </ListGroup>
