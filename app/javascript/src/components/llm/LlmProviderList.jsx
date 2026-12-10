@@ -4,7 +4,7 @@ import {
   Form, Button, Spinner, OverlayTrigger, Tooltip, Badge,
 } from 'react-bootstrap';
 import CopyableAlert from 'src/components/common/CopyableAlert';
-import LlmProviderEditor, { BLANK_LLM_DRAFT } from 'src/components/llm/LlmProviderEditor';
+import LlmProviderEditor, { BLANK_LLM_DRAFT, llmDraftMatchesSaved } from 'src/components/llm/LlmProviderEditor';
 import { llmProtocolShortLabel, CHAT_COMPLETIONS_PROTOCOL } from 'src/utilities/llmProtocols';
 
 /**
@@ -136,14 +136,18 @@ const LlmProviderList = ({
 
   const startEdit = (provider) => {
     setStatus(null);
-    setDraft({
-      id: provider.id,
-      name: provider.name || '',
+    const stored = {
       api_protocol: provider.api_protocol || CHAT_COMPLETIONS_PROTOCOL,
       base_url: provider.base_url || '',
       default_model: provider.default_model || '',
+    };
+    setDraft({
+      id: provider.id,
+      name: provider.name || '',
+      ...stored,
       api_key: '',
       api_key_masked: provider.api_key_masked || '',
+      saved: stored,
     });
   };
 
@@ -181,11 +185,15 @@ const LlmProviderList = ({
       .finally(() => setTestingId(null));
   };
 
-  // A saved provider whose key was not retyped has none to send: the form leaves
-  // the field blank to mean "keep the stored one", so test that key instead.
-  const handleTestDraft = (candidate) => (
-    candidate.id && !candidate.api_key ? api.verify(candidate.id) : api.testDraft(candidate)
-  );
+  // Without a retyped key only the stored record can be tested, so only while the form still matches it.
+  const handleTestDraft = (candidate) => {
+    if (!candidate.id || candidate.api_key) return api.testDraft(candidate);
+    if (llmDraftMatchesSaved(candidate)) return api.verify(candidate.id);
+    return Promise.reject(new Error(
+      'Enter the API key again to test the changed protocol, URL or model. '
+      + 'Without it only the saved settings can be tested.'
+    ));
+  };
 
   const handleDelete = (id) => {
     setStatus(null);

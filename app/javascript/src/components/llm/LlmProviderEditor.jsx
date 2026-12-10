@@ -36,6 +36,17 @@ export const llmDraftProblem = (draft) => {
   return null;
 };
 
+const trimmed = (value) => (value || '').trim();
+
+// draft.saved holds a saved provider's stored values. The server drops the stored key
+// when the protocol or URL changes without a new one.
+export const llmEndpointChanged = (draft) => !!draft.saved && (
+  draft.api_protocol !== draft.saved.api_protocol || trimmed(draft.base_url) !== trimmed(draft.saved.base_url)
+);
+
+export const llmDraftMatchesSaved = (draft) => !!draft.saved && !llmEndpointChanged(draft)
+  && trimmed(draft.default_model) === trimmed(draft.saved.default_model);
+
 const LlmProviderEditor = ({
   draft, profiles, onChange, onCancel, onSave, onTest, onDeleteKey, saving, keyHelp,
 }) => {
@@ -297,6 +308,11 @@ LlmProviderEditor.propTypes = {
     default_model: PropTypes.string,
     api_key: PropTypes.string,
     api_key_masked: PropTypes.string,
+    saved: PropTypes.shape({
+      api_protocol: PropTypes.string,
+      base_url: PropTypes.string,
+      default_model: PropTypes.string,
+    }),
   }).isRequired,
   profiles: PropTypes.arrayOf(PropTypes.object).isRequired,
   onChange: PropTypes.func.isRequired,
