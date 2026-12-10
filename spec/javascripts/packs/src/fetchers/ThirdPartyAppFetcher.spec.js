@@ -40,6 +40,20 @@ describe('ThirdPartyAppFetcher.fetchVariationsToken', () => {
       .rejects.toThrow('No write access to reaction');
   });
 
+  it('rejects with the status when the error answer is not JSON', async () => {
+    fetchStub.resolves(new Response('<html>Bad Gateway</html>', { status: 502 }));
+
+    await expect(ThirdPartyAppFetcher.fetchVariationsToken(1, 2, ['u1']))
+      .rejects.toThrow('Request failed with status 502');
+  });
+
+  it('rejects with a readable error when a success answer is not JSON', async () => {
+    fetchStub.resolves(new Response('<html>Login</html>', { status: 200 }));
+
+    await expect(ThirdPartyAppFetcher.fetchVariationsToken(1, 2, ['u1']))
+      .rejects.toThrow('Unexpected answer from the server');
+  });
+
   it('rejects on a network error', async () => {
     fetchStub.rejects(new TypeError('Failed to fetch'));
 

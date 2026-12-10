@@ -49,6 +49,8 @@ module Usecases
                    .map(&:deep_symbolize_keys)
         end
 
+        # Labels the reaction's samples and its reactant sequence-based macromolecule samples.
+        #
         # @return [Hash{String => Hash}] variations material key => labels
         def sample_labels
           labels = @reaction.samples.to_h { |sample| [sample.id.to_s, sample_label(sample)] }

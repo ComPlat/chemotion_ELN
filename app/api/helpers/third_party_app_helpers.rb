@@ -108,6 +108,8 @@ module ThirdPartyAppHelpers
     { message: 'File uploaded successfully' }
   end
 
+  # Encodes the JWT and caches it with its download and upload counters.
+  #
   # @param extra [Hash] flow-specific data kept server-side next to the counters
   def encode_and_cache_token(payload = @payload, upload: 10, **extra)
     @token = JsonWebToken.encode(payload, expiry_time)

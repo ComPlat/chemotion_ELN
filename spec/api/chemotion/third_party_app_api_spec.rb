@@ -934,6 +934,34 @@ describe Chemotion::ThirdPartyAppAPI do
         end
       end
 
+      context 'when the zip carries macOS metadata' do
+        let(:zip_entries) do
+          {
+            'result/params.json' => '{"seed":1}',
+            'result/summary.json' => '{"Output":[]}',
+            '__MACOSX/result/._summary.json' => "\x00\x05\x16\x07",
+            'result/.hidden.png' => 'fake-png-bytes',
+            'result/plot.png' => 'fake-png-bytes',
+          }
+        end
+
+        it 'skips the metadata and keeps every real file' do
+          filenames = statistical_analyses.first.children.first.attachments.map(&:filename)
+          expect(filenames).to contain_exactly(
+            'variations_summary.json', 'variations_summary.json', 'variations_plot_1.png'
+          )
+        end
+      end
+
+      context 'when the zip entry names start with ./' do
+        let(:zip_entries) { { './result/summary.json' => '{"Output":[]}', './result/plot.png' => 'fake-png-bytes' } }
+
+        it 'stores them' do
+          expect(response).to have_http_status(:created)
+          expect(statistical_analyses.first.children.first.attachments.size).to eq 2
+        end
+      end
+
       context 'when the zip contains no xlsx, json or png file' do
         let(:zip_entries) { { 'tmp/RtmpAbc/notes.txt' => 'nothing to attach' } }
 

@@ -55,6 +55,8 @@ module ThirdPartyAppVariationsHelpers
     error!('Record not found', 404)
   end
 
+  # Serves the variations selected for this token, spending one download.
+  #
   # @return [Hash] the selected variations with the identity envelope, for the third-party app
   def download_variations_to_third_party_app
     check_counter!(:download)
@@ -114,6 +116,8 @@ module ThirdPartyAppVariationsHelpers
     @reaction.container.children.find_or_create_by!(container_type: 'analyses')
   end
 
+  # Stores the uploaded archive as a new analysis, answering 422 if it is rejected.
+  #
   # @param file [Hash] the uploaded +result.zip+ as Grape passes it
   # @return [Usecases::Reactions::Variations::StoreStatisticsResult]
   def store_variations_result_files(file)
@@ -142,6 +146,8 @@ module ThirdPartyAppVariationsHelpers
     Rails.logger.error("Variations result notification failed: #{e.class}: #{e.message}")
   end
 
+  # Builds the callback URL handed to the third-party app.
+  #
   # @return [URI] the public reaction-variations endpoint for +@token+
   def variations_token_uri
     url = URI.parse Rails.application.config.root_url

@@ -42,12 +42,18 @@ export default class ThirdPartyAppFetcher {
       body: {
         reactionID, appID, variationUuids, columnOrder
       },
-      handleResponseSuccess: (response) => response.json().then((json) => {
-        if (!response.ok) {
-          throw new Error(json?.error ?? `Request failed with status ${response.status}`);
+      // An error answer may be an HTML page (a proxy's 502 or 413): report its status then.
+      handleResponseSuccess: (response) => {
+        if (response.ok) {
+          // A login page served with 200 after the session expired is not JSON either.
+          return response.json().catch(() => {
+            throw new Error('Unexpected answer from the server. Reload the page and try again.');
+          });
         }
-        return json;
-      }),
+        return response.json().catch(() => ({})).then((json) => {
+          throw new Error(json?.error ?? `Request failed with status ${response.status}`);
+        });
+      },
       handleResponseError: (error) => { throw error; },
     });
   }

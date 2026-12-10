@@ -105,7 +105,10 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
   useEffect(() => {
     const ids = attachmentIds ? attachmentIds.split(',') : [];
     if (ids.length === 0) {
+      // A fetch cancelled by this change never resets these itself.
       setSummariesById({});
+      setLoading(false);
+      setError(null);
       return undefined;
     }
 
@@ -113,7 +116,8 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
     setLoading(true);
     setError(null);
 
-    Promise.all(
+    // allSettled: one summary that fails to load must not hide the others.
+    Promise.allSettled(
       ids.map((id) => AttachmentFetcher
         .fetchAttachmentText(id)
         .then((text) => {
@@ -121,8 +125,16 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
           return [id, typeof data === 'string' ? JSON.parse(data) : data];
         }))
     )
-      .then((entries) => { if (!cancelled) setSummariesById(Object.fromEntries(entries)); })
-      .catch(() => { if (!cancelled) setError('Could not load the statistics summary.'); })
+      .then((results) => {
+        if (cancelled) {
+          return;
+        }
+        const loaded = results.filter((result) => result.status === 'fulfilled');
+        setSummariesById(Object.fromEntries(loaded.map((result) => result.value)));
+        if (loaded.length < results.length) {
+          setError('Could not load the statistics summary.');
+        }
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
 
     return () => { cancelled = true; };
@@ -144,7 +156,8 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
       setError(null);
       ReactionsFetcher.fetchContainer(reaction.id)
         .then((container) => { if (active) onContainerFetched(container); })
-        .catch(() => setError('Could not reload the reaction.'))
+        .catch(() => { if (active) setError('Could not reload the reaction.'); })
+        // Unguarded: a re-run of this effect cancels the fetch but never clears the spinner itself.
         .finally(() => setRefreshing(false));
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -199,8 +212,8 @@ export default function ReactionVariationsSummary({ reaction, awaitingResult, on
           </div>
           {group.attachments.flatMap((attachment) => {
             const summary = summariesById[attachment.id];
-            return (summary?.Output ?? []).map((table) => (
-              <SummaryTable key={`${attachment.id}-${table.id}`} table={table} />
+            return (summary?.Output ?? []).map((table, index) => (
+              <SummaryTable key={`${attachment.id}-${table.id ?? index}`} table={table} />
             ));
           })}
           <PlotsSection plots={group.plots} />

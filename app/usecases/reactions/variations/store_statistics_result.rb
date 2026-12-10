@@ -10,8 +10,12 @@ module Usecases
         class InvalidResult < StandardError; end
 
         ANALYSIS_NAME = 'Statistical Analysis'
+        SUMMARY_FILENAME = 'variations_summary.json'
         EXCEL_EXTENSIONS = %w[.xlsx .xls].freeze
         MAX_ENTRIES = 100
+        PATH_STEPS = %w[. ..].freeze
+        # The messages Attachment#attach_file and #check_file_size raise for size and quota limits.
+        ATTACHMENT_LIMIT_ERROR = /\AFile to large\z|\AUser quota exceeded\z|cannot be uploaded/.freeze
 
         attr_reader :dataset, :excel
 
@@ -76,12 +80,21 @@ module Usecases
           raise InvalidResult, 'Result archive is larger than allowed' if files.sum(&:size) > max_bytes
         end
 
+        # Skips macOS metadata (+__MACOSX/+, +._*+), which would otherwise be stored as another
+        # +variations_summary.json+ that does not parse.
         def named_entries(files)
           plot_index = 0
-          files.filter_map do |entry|
+          files.reject { |entry| hidden_entry?(entry) }.filter_map do |entry|
             filename = target_filename(entry, plot_index)
             plot_index += 1 if filename&.end_with?('.png')
             [entry, filename] if filename
+          end
+        end
+
+        # A +./+ or +../+ segment is a path step, not a hidden file.
+        def hidden_entry?(entry)
+          entry.name.split('/').any? do |part|
+            part == '__MACOSX' || (part.start_with?('.') && PATH_STEPS.exclude?(part))
           end
         end
 
@@ -89,7 +102,7 @@ module Usecases
           extension = File.extname(entry.name).downcase
           case extension
           when *EXCEL_EXTENSIONS then "statistical_analysis#{extension}"
-          when '.json' then 'variations_summary.json'
+          when '.json' then SUMMARY_FILENAME
           when '.png' then "variations_plot_#{plot_index + 1}.png"
           end
         end
@@ -109,8 +122,11 @@ module Usecases
           @attachments << attachment
           attachment.save!
           attachment
-        # Attachment#attach_file / #check_file_size signal size and quota limits with plain RuntimeErrors.
+        # Attachment#attach_file / #check_file_size signal size and quota limits with plain
+        # RuntimeErrors; any other RuntimeError is a fault, not a rejected archive.
         rescue RuntimeError => e
+          raise unless e.message.match?(ATTACHMENT_LIMIT_ERROR)
+
           raise InvalidResult, e.message
         ensure
           tempfile&.close

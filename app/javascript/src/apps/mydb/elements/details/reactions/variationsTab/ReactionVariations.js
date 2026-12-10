@@ -1,5 +1,6 @@
 /* eslint-disable react/display-name, no-param-reassign, react-hooks/immutability */
 import { AgGridReact } from 'ag-grid-react';
+import ReactDOM from 'react-dom';
 import React, {
   useRef, useState, useCallback, useEffect, useMemo
 } from 'react';
@@ -43,6 +44,11 @@ import { rootStore } from 'src/stores/mobx/RootStore';
 import ThirdPartyAppFetcher from 'src/fetchers/ThirdPartyAppFetcher';
 
 const OPENSTATS_TPA_NAME = 'OpenStats';
+
+const findOpenStatsApp = () => {
+  const { thirdPartyApps = [] } = UIStore.getState() ?? {};
+  return thirdPartyApps.find((tpa) => tpa.name === OPENSTATS_TPA_NAME);
+};
 
 const notify = ({ title, message, level }) => rootStore.notificationsStore.add({
   title,
@@ -135,6 +141,13 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
   */
   const [pendingAutofill, setPendingAutofill] = useState(null);
   const [awaitingOpenStatsResult, setAwaitingOpenStatsResult] = useState(false);
+  // The registered apps reach UIStore only once the UI has initialised, possibly after this mounts.
+  const [openStatsApp, setOpenStatsApp] = useState(findOpenStatsApp);
+  useEffect(() => {
+    const onUIStoreChange = () => setOpenStatsApp(findOpenStatsApp());
+    UIStore.listen(onUIStoreChange);
+    return () => UIStore.unlisten(onUIStoreChange);
+  }, []);
   // OpenStats stores its result server-side. Its analyses are hung into the open reaction's
   // container rather than reloading the reaction, which would throw away unsaved edits.
   const handleOpenStatsContainerFetched = useCallback((fetchedContainer) => {
@@ -143,13 +156,16 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     if (added.length === 0) {
       return;
     }
-    onReactionChange(reaction);
     // The added analyses are already saved; marking them as an edit would block sending and
-    // ask to save on close. updateChecksum runs before ReactionDetails re-renders.
-    if (!hadUnsavedChanges) {
-      reaction.updateChecksum();
-    }
-    setAwaitingOpenStatsResult(false);
+    // ask to save on close. Called from a promise, React 17 would render onReactionChange's
+    // setState at once, before updateChecksum; batching holds the render until both ran.
+    ReactDOM.unstable_batchedUpdates(() => {
+      onReactionChange(reaction);
+      if (!hadUnsavedChanges) {
+        reaction.updateChecksum();
+      }
+      setAwaitingOpenStatsResult(false);
+    });
   }, [reaction, onReactionChange]);
 
   const {
@@ -779,8 +795,7 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
       return;
     }
 
-    const { thirdPartyApps = [] } = UIStore.getState() ?? {};
-    const openStats = thirdPartyApps.find((tpa) => tpa.name === OPENSTATS_TPA_NAME);
+    const openStats = findOpenStatsApp();
     if (!openStats) {
       notify({
         title: 'OpenStats not configured',
@@ -795,7 +810,15 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
         if (typeof url !== 'string') {
           throw new Error('OpenStats did not return a link.');
         }
-        window.open(url, '_blank');
+        // Opened after the token round-trip, outside the click, so a pop-up blocker may refuse it.
+        // Still wait for a result then: the user may open the link by hand.
+        if (!window.open(url, '_blank')) {
+          notify({
+            title: 'OpenStats window blocked',
+            message: `Allow pop-ups for this site and send again, or copy this link into a new tab: ${url}`,
+            level: 'warning',
+          });
+        }
         setAwaitingOpenStatsResult(true);
       })
       .catch((error) => notify({
@@ -871,7 +894,8 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
     </OverlayTrigger>
   );
 
-  const sendToTPA = () => (
+  // Without a registered OpenStats app the button could only ever answer "not configured".
+  const sendToTPA = () => (openStatsApp && (
     <OverlayTrigger
       placement="bottom"
       overlay={(
@@ -890,7 +914,7 @@ const ReactionVariations = ({ reaction, onReactionChange }) => {
         </Button>
       </span>
     </OverlayTrigger>
-  );
+  ));
 
   const exportTable = () => (
     <Button
