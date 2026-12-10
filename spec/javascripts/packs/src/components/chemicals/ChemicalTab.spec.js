@@ -1245,6 +1245,26 @@ describe('ChemicalTab extraction mode picker', () => {
     expect(button.children().map((c) => c.text()).join('')).toContain('Extracting with AI');
   });
 
+  it('offers only the built-in reader on an SBMM sample, and never queues the AI job for one', async () => {
+    instance = shallow(React.createElement(ChemicalTab, {
+      sample: { id: 7, xref: {} },
+      type: 'SBMM',
+      saveInventory: false,
+      editChemical: sinon.spy(),
+      setSaveInventory: sinon.spy(),
+    })).instance();
+    instance.setState({ llmAvailable: true });
+    const queue = sinon.stub(ChemicalFetcher, 'extractSds').resolves({});
+    const read = sinon.stub(ChemicalFetcher, 'extractFromSds').returns(new Promise(() => {}));
+
+    expect(render().find(OverlayTrigger).filterWhere((o) => o.prop('trigger') === 'click').exists()).toBe(false);
+    render().find('#extract-sds').simulate('click');
+    await instance.extractWithAi(sheetPath);
+
+    expect(read.calledOnceWith(sheetPath)).toBe(true);
+    expect(queue.called).toBe(false);
+  });
+
   it('resets the row when the job cannot be queued', async () => {
     sinon.stub(ChemicalFetcher, 'extractSds').rejects(new Error('No LLM extraction service is configured.'));
 

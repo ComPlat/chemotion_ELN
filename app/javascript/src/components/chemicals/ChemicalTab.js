@@ -568,10 +568,16 @@ export default class ChemicalTab extends React.Component {
       }));
   };
 
+  // The AI job looks the id up as a Sample, so an SBMM sample has only the built-in reader.
+  aiAllowedForType = () => {
+    const { type } = this.props;
+    return type !== 'SBMM';
+  };
+
   extractWithAi = (sheetPath) => {
     const { sample } = this.props;
     const { loadingExtractSds, extractingSheet } = this.state;
-    if (loadingExtractSds || extractingSheet) return Promise.resolve();
+    if (!this.aiAllowedForType() || loadingExtractSds || extractingSheet) return Promise.resolve();
 
     this.setState({ warningMessage: '', loadingExtractSds: true, aiExtractingSheet: sheetPath });
 
@@ -2046,6 +2052,7 @@ export default class ChemicalTab extends React.Component {
     const {
       loadingQuerySafetySheets, extractingSheet, loadingExtractSds, aiExtractingSheet, llmAvailable, modePickerSheet
     } = this.state;
+    const offersAi = llmAvailable && this.aiAllowedForType();
     const extracted = !!this.extractedPropertiesFor(sheetPath) || !!this.aiExtractionFor(sheetPath);
     const isSaved = EXTRACTABLE_SHEET.test(sheetPath || '');
     const isReading = extractingSheet === sheetPath;
@@ -2065,7 +2072,7 @@ export default class ChemicalTab extends React.Component {
         variant="light"
         size="sm"
         className="border"
-        onClick={llmAvailable ? undefined : () => this.extractFromSheet(sheetPath)}
+        onClick={offersAi ? undefined : () => this.extractFromSheet(sheetPath)}
         disabled={!isSaved || busy}
       >
         <i className={`fa ${isReading || isAiRunning ? 'fa-spinner fa-pulse' : 'fa-file-text-o'} fa-fw me-1`} />
@@ -2076,7 +2083,7 @@ export default class ChemicalTab extends React.Component {
     return (
       <ButtonGroup size="sm" className="sds-extract">
         {/* Same trigger while busy: swapping it out mid-close leaves the Overlay without a target. */}
-        {llmAvailable && isSaved ? (
+        {offersAi && isSaved ? (
           <OverlayTrigger
             trigger="click"
             placement="bottom-end"
