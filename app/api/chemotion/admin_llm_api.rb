@@ -15,6 +15,11 @@ module Chemotion
           end
         end
 
+        # A gate with no row shows the default the resolver applies to it.
+        def gate_enabled?(matrice, name)
+          matrice ? matrice.enabled : LlmProviderResolver::GATE_DEFAULTS.fetch(name)
+        end
+
         # Apply enabled/include_ids/exclude_ids changes to a named Matrice gate.
         # +attrs+ only contains the keys the admin actually supplied. Self-healing:
         # creates the gate row if it is missing so the toggle can never no-op.
@@ -62,12 +67,12 @@ module Chemotion
             exclude_users: llm_users_for_ids(ai_matrice&.exclude_ids),
 
             # aiGlobalProvider gate — may the user use the institution providers
-            institution_enabled: institution_matrice&.enabled || false,
+            institution_enabled: gate_enabled?(institution_matrice, 'aiGlobalProvider'),
             institution_include_users: llm_users_for_ids(institution_matrice&.include_ids),
             institution_exclude_users: llm_users_for_ids(institution_matrice&.exclude_ids),
 
             # aiUserApiKey gate — may the user configure a personal API key
-            custom_key_enabled: custom_key_matrice&.enabled || false,
+            custom_key_enabled: gate_enabled?(custom_key_matrice, 'aiUserApiKey'),
             custom_key_include_users: llm_users_for_ids(custom_key_matrice&.include_ids),
             custom_key_exclude_users: llm_users_for_ids(custom_key_matrice&.exclude_ids),
           }

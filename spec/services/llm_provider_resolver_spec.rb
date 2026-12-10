@@ -201,6 +201,8 @@ RSpec.describe LlmProviderResolver do
   end
 
   describe '.resolve with the user’s own providers' do
+    before { Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: true, include_ids: [], exclude_ids: []) }
+
     let!(:institution) { create(:llm_provider, default_model: 'inst-model') }
     let!(:mine) do
       create(:llm_provider, :personal, user: user, name: 'My Claude',
@@ -305,9 +307,9 @@ RSpec.describe LlmProviderResolver do
   # ── SF-03 access gate helpers ────────────────────────────────────────────────
 
   describe '.ai_features_enabled? / .user_api_key_allowed? / .institution_provider_allowed?' do
-    it 'is permissive when the Matrice gate is absent' do
+    it 'answers the seeded default when the Matrice gate is absent' do
       expect(described_class.ai_features_enabled?(user)).to be true
-      expect(described_class.user_api_key_allowed?(user)).to be true
+      expect(described_class.user_api_key_allowed?(user)).to be false
       expect(described_class.institution_provider_allowed?(user)).to be true
     end
 
