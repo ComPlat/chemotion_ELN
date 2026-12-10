@@ -11,7 +11,7 @@ export default function CollectionManagementButton({ isCollapsed }) {
 
   return (
     <>
-      <ErrorBoundary onHide={() => setShowModal(false)}>
+      <ErrorBoundary show={showModal} onHide={() => setShowModal(false)}>
         <CollectionManagementModal
           show={showModal}
           onHide={() => setShowModal(false)}

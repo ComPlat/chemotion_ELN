@@ -538,20 +538,20 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
         </Dropdown.Menu>
       </Dropdown>
 
-      <ErrorBoundary onHide={() => setShowModal(false)}>
+      <ErrorBoundary show={showModal} onHide={() => setShowModal(false)}>
         {renderModal()}
       </ErrorBoundary>
       <ErrorBoundary onHide={handleSettingsHide}>
         {renderSettings()}
       </ErrorBoundary>
-      <ErrorBoundary onHide={() => setShowLabelModal(false)}>
+      <ErrorBoundary show={showLabelModal} onHide={() => setShowLabelModal(false)}>
         <UserLabelModal
           showLabelModal={showLabelModal}
           onHide={() => setShowLabelModal(false)}
         />
       </ErrorBoundary>
       {showSubscription && renderSubscribeModal()}
-      <ErrorBoundary onHide={handleDeviceMetadataModalClose}>
+      <ErrorBoundary show={showDeviceMetadataModal} onHide={handleDeviceMetadataModalClose}>
         {renderDeviceMetadataModal()}
       </ErrorBoundary>
     </>

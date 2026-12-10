@@ -152,6 +152,38 @@ describe('ErrorBoundary', () => {
       expect(wrapper.find('Modal').exists()).toBe(false);
       wrapper.unmount();
     });
+
+    // A dialog that stays mounted while closed can throw while closed too (it builds its content
+    // before handing show to the Modal); closing the error dialog must not render it again at once.
+    it('keeps the error dialog closed once closed, and shows it again when the dialog is opened again', () => {
+      function EagerDialog() {
+        throw new Error('cannot read title');
+      }
+      function AlwaysMountedHost() {
+        const [open, setOpen] = React.useState(true);
+        return (
+          <div className="host">
+            <button type="button" className="reopen" onClick={() => setOpen(true)}>open</button>
+            <ErrorBoundary show={open} onHide={() => setOpen(false)}>
+              <EagerDialog show={open} />
+            </ErrorBoundary>
+          </div>
+        );
+      }
+      const shownModal = (w) => w.find('Modal').filterWhere((n) => n.prop('show'));
+      const wrapper = mount(<AlwaysMountedHost />);
+      expect(shownModal(wrapper).exists()).toBe(true);
+
+      wrapper.find('button.btn-close').simulate('click');
+      wrapper.update();
+      expect(shownModal(wrapper).exists()).toBe(false);
+
+      wrapper.find('button.reopen').simulate('click');
+      wrapper.update();
+      expect(shownModal(wrapper).exists()).toBe(true);
+      expect(document.body.textContent).toContain('cannot read title');
+      wrapper.unmount();
+    });
   });
 
   it('renders its children when nothing throws', () => {

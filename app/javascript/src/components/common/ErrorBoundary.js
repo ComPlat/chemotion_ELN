@@ -8,7 +8,8 @@ import AppModal from 'src/components/common/AppModal';
 // Give the boundary a key (e.g. the element type and id) so it starts over for another element,
 // or pass resetKeys: when any of them changes, a shown error is cleared.
 // Around a dialog, pass onHide: the error is then shown in a dialog of its own, and closing it
-// closes the dialog that failed.
+// closes the dialog that failed. A dialog that stays mounted while closed can throw while closed
+// too: pass its show as well, and the error dialog then follows it instead of coming back at once.
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -26,9 +27,10 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
-    const { resetKeys } = this.props;
+    const { resetKeys, show } = this.props;
     const { error } = this.state;
-    if (error && resetKeys.some((key, index) => key !== prevProps.resetKeys[index])) {
+    const reopened = show === true && prevProps.show === false;
+    if (error && (reopened || resetKeys.some((key, index) => key !== prevProps.resetKeys[index]))) {
       this.reset();
     }
   }
@@ -38,20 +40,20 @@ export default class ErrorBoundary extends React.Component {
   }
 
   hide() {
-    const { onHide } = this.props;
+    const { onHide, show } = this.props;
     onHide();
-    this.reset();
+    if (show === null) this.reset();
   }
 
   render() {
     const { error } = this.state;
-    const { children, onHide } = this.props;
+    const { children, onHide, show } = this.props;
     if (!error) return children;
 
     const message = error.message || String(error);
     if (onHide) {
       return (
-        <AppModal show onHide={this.hide} title="This dialog could not be displayed.">
+        <AppModal show={show !== false} onHide={this.hide} title="This dialog could not be displayed.">
           <p className="small text-muted mb-0">{message}</p>
         </AppModal>
       );
@@ -73,10 +75,12 @@ ErrorBoundary.propTypes = {
   children: PropTypes.node,
   resetKeys: PropTypes.arrayOf(PropTypes.oneOfType([PropTypes.string, PropTypes.number])),
   onHide: PropTypes.func,
+  show: PropTypes.bool,
 };
 
 ErrorBoundary.defaultProps = {
   children: null,
   resetKeys: [],
   onHide: null,
+  show: null,
 };

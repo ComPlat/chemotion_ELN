@@ -3,6 +3,7 @@ import React from 'react';
 import expect from 'expect';
 import sinon from 'sinon';
 import { configure, mount } from 'enzyme';
+import { act } from 'react-dom/test-utils';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 import { DndProvider } from 'react-dnd';
@@ -37,6 +38,10 @@ const dialogs = {
   notifications: Notifications,
   workshopGuide: WorkshopGuideDrawer,
 };
+const openers = {
+  sampleTasks: () => rootStore.sampleTasks.toggleSampleTaskInbox(),
+  calendar: () => rootStore.calendar.showCalendar(),
+};
 
 describe('error boundaries around the app-level dialogs', () => {
   let stubs;
@@ -59,6 +64,8 @@ describe('error boundaries around the app-level dialogs', () => {
     wrapper = null;
     stubs.forEach((s) => s.restore());
     applySnapshot(rootStore.userStore, userSnapshot);
+    rootStore.sampleTasks.hideSampleTaskInbox();
+    rootStore.calendar.closeCalendar();
   });
 
   Object.keys(dialogs).forEach((broken) => {
@@ -67,12 +74,35 @@ describe('error boundaries around the app-level dialogs', () => {
         stubs.push(sinon.stub(module, 'default').value(name === broken ? Broken : named(name)));
       });
       wrapper = mount(<DndProvider backend={HTML5Backend}><App /></DndProvider>);
+      if (openers[broken]) act(openers[broken]);
+      wrapper.update();
 
       expect(`${wrapper.text()} ${document.body.textContent}`).toMatch(/This (dialog|panel) could not be displayed\./);
       Object.keys(dialogs).filter((name) => name !== broken).forEach((name) => {
         expect(wrapper.find(`.item-${name}`).exists()).toBe(true);
       });
       expect(wrapper.find('.item-loading').exists()).toBe(true);
+    });
+  });
+
+  // The calendar and the weighing tasks stay mounted while closed, and the calendar builds its
+  // entries before handing show to the Modal: closing the error dialog must keep it closed.
+  Object.keys(openers).forEach((broken) => {
+    it(`keeps the ${broken} error dialog closed once closed`, () => {
+      Object.entries(dialogs).forEach(([name, module]) => {
+        stubs.push(sinon.stub(module, 'default').value(name === broken ? Broken : named(name)));
+      });
+      wrapper = mount(<DndProvider backend={HTML5Backend}><App /></DndProvider>);
+      const shownModal = () => wrapper.find('Modal').filterWhere((n) => n.prop('show'));
+      expect(shownModal().exists()).toBe(false);
+
+      act(openers[broken]);
+      wrapper.update();
+      expect(shownModal().exists()).toBe(true);
+
+      shownModal().find('button.btn-close').first().simulate('click');
+      wrapper.update();
+      expect(shownModal().exists()).toBe(false);
     });
   });
 });

@@ -179,7 +179,7 @@ const CollectionSubtreeFunctions = ({
         </Dropdown.Menu>
       </Dropdown>
 
-      <ErrorBoundary onHide={hideImportModal}>
+      <ErrorBoundary show={showImportModal} onHide={hideImportModal}>
         <ModalImport
           show={showImportModal}
           collectionId={collection.id}
@@ -189,7 +189,7 @@ const CollectionSubtreeFunctions = ({
       </ErrorBoundary>
 
       {isLiteratureModalMounted && (
-        <ErrorBoundary onHide={hideLiteratureModal}>
+        <ErrorBoundary show={showLiteratureModal} onHide={hideLiteratureModal}>
           <LiteratureModal
             collectionId={collection.id}
             show={showLiteratureModal}

@@ -66,8 +66,28 @@ const loadCollection = (currentRoute) => {
     });
 };
 
+// The weighing tasks and the calendar stay mounted while closed, so their boundaries follow the
+// show flag; it is read here, not in App, so that opening one does not render the app again.
+const SampleTaskInboxBoundary = observer(() => {
+  const { sampleTasks } = useContext(StoreContext);
+  return (
+    <ErrorBoundary show={sampleTasks.inboxVisible} onHide={sampleTasks.hideSampleTaskInbox}>
+      <SampleTaskInbox />
+    </ErrorBoundary>
+  );
+});
+
+const CalendarBoundary = observer(() => {
+  const { calendar } = useContext(StoreContext);
+  return (
+    <ErrorBoundary show={calendar.show_calendar} onHide={() => calendar.closeCalendar()}>
+      <Calendar />
+    </ErrorBoundary>
+  );
+});
+
 const App = () => {
-  const { userStore, sampleTasks, calendar } = useContext(StoreContext);
+  const { userStore } = useContext(StoreContext);
   const patchExternalLibraries = () => {
     const { plugins } = require('@citation-js/core');
     plugins.input.add('@doi/api', {
@@ -141,12 +161,8 @@ const App = () => {
       <ErrorBoundary onHide={InboxActions.toggleInboxModal}>
         <InboxModal />
       </ErrorBoundary>
-      <ErrorBoundary onHide={sampleTasks.hideSampleTaskInbox}>
-        <SampleTaskInbox />
-      </ErrorBoundary>
-      <ErrorBoundary onHide={() => calendar.closeCalendar()}>
-        <Calendar />
-      </ErrorBoundary>
+      <SampleTaskInboxBoundary />
+      <CalendarBoundary />
       <ErrorBoundary><WorkshopGuideDrawer /></ErrorBoundary>
     </>
   );

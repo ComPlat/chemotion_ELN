@@ -86,6 +86,28 @@ describe('error boundaries around the collection tree and its dialogs', () => {
     });
   });
 
+  // LiteratureModal stays mounted once opened and builds the report from its references in render,
+  // whether it is shown or not: closing its error dialog must not bring the error dialog back.
+  it('keeps the reference report error dialog closed once closed, though the report throws while closed', () => {
+    stubs.push(sinon.stub(LiteratureModal, 'default').value(() => {
+      throw new Error('cannot read stored data');
+    }));
+    wrapper = mount(<CollectionSubtreeFunctions collection={{ id: 1, label: 'Own' }} />);
+    const shownModal = () => wrapper.find('Modal').filterWhere((n) => n.prop('show'));
+
+    clickItem(wrapper, 'Reference Report');
+    wrapper.update();
+    expect(shownModal().exists()).toBe(true);
+
+    wrapper.find('button.btn-close').simulate('click');
+    wrapper.update();
+    expect(shownModal().exists()).toBe(false);
+
+    clickItem(wrapper, 'Reference Report');
+    wrapper.update();
+    expect(shownModal().exists()).toBe(true);
+  });
+
   it('keeps the Manage Collections button when the collection management dialog throws', () => {
     breakComponent(CollectionManagementModal);
     wrapper = mount(<CollectionManagementButton />);
