@@ -20,9 +20,10 @@ module Usecases
 
           store_combined_image!(dataset_container, params[:front_spectra_idx], extras, current_user)
 
-          existing_compare_entries = indexed_compare_entries(dataset_container)
+          comparison = comparison_analysis(dataset_container)
+          existing_compare_entries = indexed_compare_entries(comparison)
           analyses_compared = build_analyses_compared(dataset_container, existing_compare_entries)
-          update_comparison_metadata!(dataset_container, analyses_compared)
+          update_comparison_metadata!(comparison, analyses_compared)
 
           dataset_json = Entities::ContainerEntity.represent(dataset_container).as_json
           {
@@ -180,11 +181,18 @@ module Usecases
           end
         end
 
-        def update_comparison_metadata!(dataset_container, analyses_compared)
+        # analyses_compared (with each entry's layout, source and names) belongs to the comparison
+        # analysis; the modal may address its generated dataset instead.
+        def comparison_analysis(dataset_container)
+          parent = dataset_container.parent
+          parent&.container_type == 'analysis' ? parent : dataset_container
+        end
+
+        def update_comparison_metadata!(comparison, analyses_compared)
           # bulk update of JSON metadata; validations not required here
-          dataset_container.update_column( # rubocop:disable Rails/SkipsModelValidations
+          comparison.update_column( # rubocop:disable Rails/SkipsModelValidations
             :extended_metadata,
-            (dataset_container.extended_metadata || {}).merge(
+            (comparison.extended_metadata || {}).merge(
               'is_comparison' => 'true',
               'analyses_compared' => analyses_compared,
             ),

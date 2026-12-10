@@ -68,10 +68,10 @@ RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
         expect(result[:analyses_compared]).not_to be_empty
       end
 
-      it 'sets is_comparison on the dataset' do
+      it 'sets is_comparison on the comparison analysis' do
         described_class.execute!(params, current_user: user)
 
-        expect(dataset_container.reload.extended_metadata['is_comparison']).to eq('true')
+        expect(analysis_container.reload.extended_metadata['is_comparison']).to eq('true')
       end
 
       it 'stores combined_image.png as thumbnail' do
@@ -80,6 +80,44 @@ RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
         combined = Attachment.find_by(filename: 'combined_image.png', attachable_id: dataset_container.id)
         expect(combined).to be_present
         expect(combined.thumb).to be true
+      end
+    end
+
+    context 'when the modal saves through the generated dataset' do
+      let(:analysis_container) { create(:analysis_container, parent: sample.container.analyses_container) }
+      let!(:dataset_container) do
+        create(:container, parent: analysis_container, container_type: 'dataset', name: 'Comparison dataset')
+      end
+      let!(:copy) do
+        create(:attachment, :with_spectra_file, attachable: dataset_container,
+                                                created_by: user.id, created_for: user.id)
+      end
+      let(:saved_entry) do
+        {
+          'file' => { 'id' => copy.id, 'name' => 'a.peak.jdx' },
+          'source' => { 'file' => { 'id' => 4711 } },
+          'layout' => 'Type: 1H NMR',
+        }
+      end
+      let(:params) { { container_id: dataset_container.id, spectra_ids: [copy.id], front_spectra_idx: 0 } }
+
+      before do
+        metadata = analysis_container.extended_metadata.merge('analyses_compared' => [saved_entry])
+        analysis_container.update_column(:extended_metadata, metadata) # rubocop:disable Rails/SkipsModelValidations
+      end
+
+      it 'keeps layout, source and names of each entry on the comparison analysis' do
+        result = described_class.execute!(params, current_user: user)
+
+        stored = described_class.send(:indexed_compare_entries, analysis_container.reload)
+        expect(stored[copy.id]).to include('layout' => 'Type: 1H NMR', 'source' => { 'file' => { 'id' => 4711 } })
+        expect(result[:analyses_compared].first).to include('layout' => 'Type: 1H NMR')
+      end
+
+      it 'leaves the dataset metadata alone' do
+        described_class.execute!(params, current_user: user)
+
+        expect(dataset_container.reload.extended_metadata.to_h).not_to include('analyses_compared')
       end
     end
 
