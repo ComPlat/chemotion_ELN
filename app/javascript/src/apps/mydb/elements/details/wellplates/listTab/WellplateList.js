@@ -65,10 +65,12 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
   };
 
   // A well can have fewer readouts than the plate has titles (e.g. wells created with readouts: []),
-  // so a cell edit first gives the well a blank readout at that index.
+  // so a cell edit first gives the well blank readouts up to that index; leaving holes would save them as null.
   const readoutAt = (well, index) => {
     if (!Array.isArray(well.readouts)) { well.readouts = []; }
-    if (!well.readouts[index]) { well.readouts[index] = { value: '', unit: '' }; }
+    for (let i = 0; i <= index; i += 1) {
+      if (!well.readouts[i]) { well.readouts[i] = { value: '', unit: '' }; }
+    }
     return well.readouts[index];
   };
 

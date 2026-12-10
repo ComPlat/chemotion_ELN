@@ -56,4 +56,16 @@ describe('WellplateList with incomplete records', () => {
     expect(() => unitColumn.valueSetter({ data: wells[0], newValue: '%' })).not.toThrow();
     expect(wells[0].readouts[0]).toEqual({ value: '', unit: '%' });
   });
+
+  // A hole would be saved as null, which the readout readers (e.g. ImportWellplateAsTable) do not expect.
+  it('gives the readouts before an edited one a blank entry instead of leaving a hole', () => {
+    const wells = [{ id: 1, readouts: [], sample: { id: 9 } }];
+    const grid = gridOf(wells, ['Yield', 'Purity', 'Conversion']);
+    const valueColumn = column(grid, 'Conversion Value');
+
+    grid.prop('onCellEditRequest')({ data: wells[0], colDef: valueColumn, newValue: '7' });
+    expect(JSON.parse(JSON.stringify(wells[0].readouts))).toEqual([
+      { value: '', unit: '' }, { value: '', unit: '' }, { value: '7', unit: '' },
+    ]);
+  });
 });
