@@ -73,6 +73,13 @@ export default class Sample extends Element {
     argsNew = prepareRangeBound(argsNew, 'boiling_point');
     argsNew = prepareRangeBound(argsNew, 'melting_point');
     super(argsNew);
+    // the API stores a residue sent without custom_info with custom_info NULL
+    const incomplete = (Array.isArray(this.residues) ? this.residues : [])
+      .filter((residue) => residue && (!residue.custom_info || typeof residue.custom_info !== 'object'));
+    if (incomplete.length > 0) {
+      incomplete.forEach((residue) => { residue.custom_info = {}; });
+      this.updateChecksum();
+    }
   }
 
   cleanBoilingMelting() {
