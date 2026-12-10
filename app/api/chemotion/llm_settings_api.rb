@@ -85,13 +85,13 @@ module Chemotion
           provider if provider&.grants_access_to?(current_user)
         end
 
-        # The institution providers this user may actually reach — the gate, then
-        # each provider's own rule. A provider they may not use has no business
-        # in their settings form, let alone in the Task → Provider dropdown.
+        # The institution providers that admit this user. Those that leave them a
+        # model come first, so the first is the one the resolver falls back to.
         def institution_providers_for_user
           return [] unless LlmProviderResolver.institution_provider_allowed?(current_user)
 
-          LlmProvider.global_providers.select { |p| p.grants_access_to?(current_user) }
+          reachable = LlmProvider.global_providers.select { |p| p.grants_access_to?(current_user) }
+          reachable.partition { |p| LlmProviderResolver.institution_serves?(current_user, p) }.flatten
         end
 
         # The institution provider's own reply can name its account, so a user is
