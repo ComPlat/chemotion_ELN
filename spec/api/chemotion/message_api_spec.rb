@@ -43,6 +43,18 @@ describe Chemotion::MessageAPI do
       end
     end
 
+    context 'when an instance Admin targets a group' do
+      let(:user) { create(:admin) }
+      let(:channel) { create(:channel, channel_type: 8) }
+      let(:target_ids) { [group_a.id] }
+
+      it 'notifies the members of that group', :aggregate_failures do
+        expect { execute_request }.to change(Message, :count).by(1)
+        expect(Notification.where(message: Message.last).pluck(:user_id))
+          .to contain_exactly(group_admin_a.id, member_a.id)
+      end
+    end
+
     context 'when a group admin targets members of another group' do
       let(:user) { group_admin_a }
       let(:target_ids) { [member_b.id] }
