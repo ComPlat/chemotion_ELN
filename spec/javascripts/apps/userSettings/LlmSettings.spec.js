@@ -99,6 +99,44 @@ describe('LlmSettings after a provider edit', () => {
     expect(peekModels(providerModelsKey(7))).toEqual(null);
   });
 
+  it('keeps unsaved task routing and the picked default across a provider reload', async () => {
+    const second = { id: 9, name: 'Second', api_protocol: 'openai', enabled: true };
+    settings.providers.push(second);
+    await act(() => providerList().prop('onChanged')());
+    await settle();
+    wrapper.update();
+
+    act(() => providerList().prop('onMakeDefault')(9));
+    wrapper.update();
+    const routing = () => wrapper.find('tbody select').first();
+    routing().simulate('change', { target: { value: '7' } });
+    expect(routing().prop('value')).toEqual('7');
+
+    await act(() => providerList().prop('onChanged')());
+    await settle();
+    wrapper.update();
+    settings.providers.pop();
+
+    expect(routing().prop('value')).toEqual('7');
+    expect(providerList().prop('defaultProviderId')).toEqual(9);
+  });
+
+  it('falls back to the server default once the picked default is deleted', async () => {
+    settings.providers.push({ id: 9, name: 'Second', api_protocol: 'openai', enabled: true });
+    await act(() => providerList().prop('onChanged')());
+    await settle();
+    wrapper.update();
+    act(() => providerList().prop('onMakeDefault')(9));
+    wrapper.update();
+
+    settings.providers.pop();
+    await act(() => providerList().prop('onChanged')());
+    await settle();
+    wrapper.update();
+
+    expect(providerList().prop('defaultProviderId')).toEqual(7);
+  });
+
   it('keeps the list when the edit is refused', async () => {
     UsersFetcher.updateLlmProvider.rejects(new Error('base_url is not allowed'));
 

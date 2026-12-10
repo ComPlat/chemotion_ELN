@@ -277,18 +277,28 @@ const LlmSettings = ({ userId }) => {
       .catch(() => {});
   }, []);
 
-  // Re-read the provider list after an add / edit / delete, and pick up the model
-  // list of whatever was just saved. The server owns the default-provider
-  // pointer (adding the first provider sets it), so the whole settings payload is
-  // re-read rather than patched locally.
+  // After an add, edit or delete only the providers are taken over, so unsaved routing and choices stay.
+  // The default follows the server's only when none is picked or the picked one is gone.
   const reloadProviders = useCallback(() => (
     UsersFetcher.fetchLlmSettings()
       .then((data) => {
-        const { providers: own } = applySettings(data);
+        const own = data.providers || [];
+        const { defaultProviderId: serverDefault } = effectiveProviderChoice(data.setting || {}, own, {
+          personal: !!data.ai_user_api_key_allowed, institutionOk: !!data.ai_global_provider_allowed,
+        });
+        setProviders(own);
+        setDefaultProviderId((current) => (own.some((p) => p.id === current) ? current : serverDefault));
+        setSavedDefaultProviderId(serverDefault);
+        const known = new Set([...own, ...(data.institution_providers || [])].map((p) => p.id));
+        const dropGone = (rows) => rows.map((m) => (
+          m.llm_provider_id && !known.has(m.llm_provider_id) ? { ...m, llm_provider_id: null, model: '' } : m
+        ));
+        setTaskMappings(dropGone);
+        setSavedTaskMappings(dropGone);
         own.forEach((p) => loadProviderModels(p.id, { force: true }));
       })
       .catch(() => setStatus({ variant: 'danger', message: 'Failed to reload your providers.' }))
-  ), [applySettings, loadProviderModels]);
+  ), [loadProviderModels]);
 
   const providerApi = useMemo(() => ({
     create:    (params)     => UsersFetcher.createLlmProvider(params),
