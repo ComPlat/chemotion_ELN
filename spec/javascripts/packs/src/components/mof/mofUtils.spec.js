@@ -69,12 +69,9 @@ describe('MOF details edits', () => {
   });
 
   [
-    ['topology', 'pcu', '[Cu][Cu].O=C=O MOFid-v1.pcu.cat0'],
-    ['cat', 'cat1', '[Cu][Cu].O=C=O MOFid-v1.tbo.cat1'],
     ['format_id', 'MOFid-v2', '[Cu][Cu].O=C=O MOFid-v2.tbo.cat0'],
     ['fragments', [{ smiles: 'O' }], 'O MOFid-v1.tbo.cat0'],
     ['topology', '', '[Cu][Cu].O=C=O MOFid-v1.cat0'],
-    ['cat', '', '[Cu][Cu].O=C=O MOFid-v1.tbo'],
   ].forEach(([field, value, identifier]) => {
     it(`preserves the name and clears MOFkey when setting ${field} to ${JSON.stringify(value)}`, () => {
       const mof = mofResultFromAnalysis(response);
@@ -86,6 +83,83 @@ describe('MOF details edits', () => {
       expect(mof.mofid).toEqual(response.mofid);
       expect(mof.mofkey).toEqual(response.mofkey);
     });
+  });
+
+  [
+    ['cat1', '[Cu][Cu].O=C=O MOFid-v1.tbo.cat1;P1-Cu-BTC'],
+    ['cat2', '[Cu][Cu].O=C=O MOFid-v1.tbo.cat2;P1-Cu-BTC'],
+    ['cat3', '[Cu][Cu].O=C=O MOFid-v1.tbo.cat3;P1-Cu-BTC'],
+    ['', '[Cu][Cu].O=C=O MOFid-v1.tbo;P1-Cu-BTC'],
+  ].forEach(([cat, mofid]) => {
+    it(`updates MOFid but preserves the entire MOFkey when setting catenation to ${JSON.stringify(cat)}`, () => {
+      const mof = mofResultFromAnalysis(response);
+      const next = patchMofDetails(mof, { cat });
+      expect(next.cat).toEqual(cat);
+      expect(next.mofid).toEqual(mofid);
+      expect(next.mofkey).toEqual(response.mofkey);
+      expect(next.topology).toEqual(mof.topology);
+      expect(mof.cat).toEqual('cat0');
+    });
+  });
+
+  it('keeps identifiers consistent through consecutive catenation and topology selections', () => {
+    const mof = mofResultFromAnalysis({ ...response, mofkey: 'Cu.X.MOFkey-v1.tbo.NO_REF' });
+    const first = patchMofDetails(mof, { cat: 'cat1' });
+    const second = patchMofDetails(first, { topology: 'pcu', cat: 'cat2' });
+    const third = patchMofDetails(second, { cat: 'cat3' });
+    expect(third.mofid).toEqual('[Cu][Cu].O=C=O MOFid-v1.pcu.cat3;P1-Cu-BTC');
+    expect(third.mofkey).toEqual('Cu.X.MOFkey-v1.pcu.NO_REF');
+    const fourth = patchMofDetails(third, { cat: 'cat0' });
+    expect(fourth.mofid).toEqual('[Cu][Cu].O=C=O MOFid-v1.pcu.cat0;P1-Cu-BTC');
+    expect(fourth.mofkey).toEqual('Cu.X.MOFkey-v1.pcu.NO_REF');
+  });
+
+  it('clears the key when catenation changes together with fragment structure', () => {
+    const mof = mofResultFromAnalysis(response);
+    expect(patchMofDetails(mof, { cat: 'cat2', fragments: [{ smiles: 'O' }] }).mofkey).toEqual('');
+  });
+
+  [
+    ['Cu.X.MOFkey-v1.tbo', 'Cu.X.MOFkey-v1.pcu'],
+    ['Cu.X.MOFkey-v1.tbo.NO_REF', 'Cu.X.MOFkey-v1.pcu.NO_REF'],
+    ['Cu.X.MOFkey-v1.tbo.reference.extra', 'Cu.X.MOFkey-v1.pcu.reference.extra'],
+    [response.mofkey, 'Cu.X.MOFkey-v1.pcu.mofidwrapper0.1.0-mofid36873683'],
+  ].forEach(([mofkey, expected]) => {
+    it(`updates only the topology token in MOFkey ${mofkey}`, () => {
+      const mof = { ...mofResultFromAnalysis(response), mofkey };
+      const next = patchMofDetails(mof, { topology: 'pcu' });
+      expect(next.mofkey).toEqual(expected);
+      expect(next.mofid).toEqual('[Cu][Cu].O=C=O MOFid-v1.pcu.cat0;P1-Cu-BTC');
+      expect(next.format_key).toEqual(mof.format_key);
+      expect(mof.mofkey).toEqual(mofkey);
+    });
+  });
+
+  it('updates the key through repeated topology selections, including variant codes', () => {
+    const mof = mofResultFromAnalysis({ ...response, mofkey: 'Cu.X.MOFkey-v1.tbo.NO_REF' });
+    const first = patchMofDetails(mof, { topology: 'pcu' });
+    const second = patchMofDetails(first, { topology: 'nbo-a' });
+    expect(second.mofkey).toEqual('Cu.X.MOFkey-v1.nbo-a.NO_REF');
+    expect(second.mofid).toEqual('[Cu][Cu].O=C=O MOFid-v1.nbo-a.cat0;P1-Cu-BTC');
+  });
+
+  [undefined, '', 'not-a-mofkey', 'Cu.X.MOFkey-v1'].forEach((mofkey) => {
+    it(`does not invent a key when the existing MOFkey is missing or unsupported: ${mofkey}`, () => {
+      const mof = { ...mofResultFromAnalysis(response), mofkey };
+      expect(patchMofDetails(mof, { topology: 'pcu' }).mofkey).toEqual('');
+    });
+  });
+
+  ['pcu.extra', 'pcu extra', 'pcu;extra'].forEach((topology) => {
+    it(`does not insert delimiter-containing topology ${topology} into a MOFkey`, () => {
+      const mof = mofResultFromAnalysis(response);
+      expect(patchMofDetails(mof, { topology }).mofkey).toEqual('');
+    });
+  });
+
+  it('clears the key when topology changes together with fragment structure', () => {
+    const mof = mofResultFromAnalysis(response);
+    expect(patchMofDetails(mof, { topology: 'pcu', fragments: [{ smiles: 'O' }] }).mofkey).toEqual('');
   });
 
   it('retains the identifiers when the same structural values are selected again', () => {

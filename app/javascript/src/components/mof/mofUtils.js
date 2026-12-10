@@ -71,8 +71,8 @@ export const buildMofid = (mof = {}) => {
   return [smiles, suffix].filter(Boolean).join(' ');
 };
 
-// Metadata edits preserve both identifiers. Structural edits keep the name but
-// invalidate the converter's MOFkey, which cannot be regenerated here.
+// Metadata edits preserve both identifiers. Topology edits update the MOFkey's
+// topology token; catenation is only in MOFid. Other structural edits invalidate the key.
 export const patchMofDetails = (mof = {}, patch = {}) => {
   const next = { ...mof, ...patch };
   const identifier = buildMofid(next);
@@ -81,6 +81,16 @@ export const patchMofDetails = (mof = {}, patch = {}) => {
     const nameIndex = originalId.indexOf(';');
     next.mofid = identifier + (nameIndex === -1 ? '' : originalId.slice(nameIndex));
     next.mofkey = '';
+    const onlyTopologyOrCat = identifier === buildMofid({ ...mof, topology: next.topology, cat: next.cat });
+    const topology = `${next.topology ?? ''}`.trim();
+    const keyParts = `${mof.mofkey || ''}`.split('.');
+    const formatIndex = keyParts.findIndex((part) => /^MOFkey-v\d+$/i.test(part));
+    if (onlyTopologyOrCat && next.topology === mof.topology) {
+      next.mofkey = mof.mofkey || '';
+    } else if (onlyTopologyOrCat && /^[a-z0-9_-]+$/i.test(topology) && formatIndex > 0 && keyParts[formatIndex + 1]) {
+      keyParts[formatIndex + 1] = topology;
+      next.mofkey = keyParts.join('.');
+    }
   }
   return next;
 };

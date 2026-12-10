@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Button, Col, Form, OverlayTrigger, Popover, Row, Table
 } from 'react-bootstrap';
-import { CreatableSelect, Select } from 'src/components/common/Select';
+import { Select } from 'src/components/common/Select';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import { patchMofDetails } from 'src/components/mof/mofUtils';
 
@@ -14,6 +14,37 @@ import { patchMofDetails } from 'src/components/mof/mofUtils';
 const SUBSTRATE_OPTIONS = ['Silicon', 'Glass', 'Aluminium oxide'].map((v) => ({ label: v, value: v }));
 const COATING_OPTIONS = ['Gold', 'Platinum'].map((v) => ({ label: v, value: v }));
 const CATENATION_OPTIONS = ['cat0', 'cat1', 'cat2', 'cat3'].map((v) => ({ label: v, value: v }));
+const TOPOLOGY_OPTIONS = [
+  ['pcu', 'Primitive cubic net; commonly represented by 6-connected nodes.'],
+  ['fcu', 'Face-centred cubic net; commonly represented by 12-connected nodes.'],
+  ['bcu', 'Body-centred cubic topology.'],
+  ['dia', 'Diamond-like 4-connected network.'],
+  ['sod', 'Sodalite-type cage network.'],
+  ['rho', 'RHO-type cage-based network.'],
+  ['rtl', 'Three-dimensional net with rtl connectivity.'],
+  ['pts', 'Three-dimensional net with pts connectivity.'],
+  ['sql', 'Two-dimensional square-grid topology.'],
+  ['hcb', 'Two-dimensional honeycomb topology.'],
+  ['kgm', 'Two-dimensional kagome topology.'],
+  ['fes', 'Three-dimensional framework topology.'],
+  ['lon', 'Three-dimensional net with lon connectivity.'],
+  ['nbo', 'Niobium-oxide-type net.'],
+  ['acs', 'Three-dimensional net with acs connectivity.'],
+  ['tbo', 'Truncated-bipyramidal / cubic-type network (topology label).'],
+  ['ith', 'Three-dimensional net identified by the symbol ith.'],
+  ['srs', 'Three-connected chiral three-dimensional network.'],
+  ['nbo-a', 'Variant/related net associated with nbo.'],
+  ['rtl-a', 'Variant/related net associated with rtl.'],
+  ['pts-a', 'Variant/related net associated with pts.'],
+  ['mtn', 'Net associated with the MFI zeolite framework family.'],
+  ['zeo', 'Broad zeolite-related framework designation; not a single unique net symbol in all contexts.'],
+  ['bnn', 'Boron-nitride-related network.'],
+  ['qtz', 'Quartz-type network.'],
+  ['utp', 'Three-dimensional uninodal net with 3-connected nodes.'],
+  ['cds', 'Cadmium-sulfide-type network.'],
+  ['ths', 'ThSi₂-type network.'],
+  ['sod-a', 'Variant/related net associated with sod.'],
+].map(([value, description]) => ({ label: value, value, description }));
 
 const toOption = (value) => (value ? { label: value, value } : null);
 
@@ -29,6 +60,7 @@ const emptyDefect = () => ({
  */
 const MofDetails = ({ mof, onChange, disabled }) => {
   const data = mof || {};
+  const topologyOption = TOPOLOGY_OPTIONS.find((option) => option.value === data.topology);
   const surfaceCoated = data.surface_coated ?? Boolean(data.substrate || data.coating || data.dimensions);
   const fragments = useMemo(() => (mof?.fragments || []), [mof]);
   const defects = useMemo(() => (mof?.defects || []), [mof]);
@@ -279,12 +311,13 @@ const MofDetails = ({ mof, onChange, disabled }) => {
         <Col md={3}>
           <Form.Group>
             <Form.Label>Topology Code(s)</Form.Label>
-            <CreatableSelect
+            <Select
               name="mofTopology"
               isClearable
-              isDisabled={disabled || Boolean(data.filename)}
+              isDisabled={disabled}
               value={toOption(data.topology)}
-              options={data.topology ? [toOption(data.topology)] : []}
+              options={TOPOLOGY_OPTIONS}
+              aria-describedby={topologyOption ? 'mofTopologyDescription' : undefined}
               onChange={(opt) => update({ topology: opt?.value || '' })}
             />
           </Form.Group>
@@ -295,7 +328,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <Select
               name="mofCatenation"
               isClearable
-              isDisabled={disabled || Boolean(data.filename)}
+              isDisabled={disabled}
               value={toOption(data.cat)}
               options={CATENATION_OPTIONS}
               onChange={(opt) => update({ cat: opt?.value || '' })}
@@ -303,6 +336,13 @@ const MofDetails = ({ mof, onChange, disabled }) => {
           </Form.Group>
         </Col>
       </Row>
+
+      {topologyOption && (
+        <p id="mofTopologyDescription" className="small text-muted mb-0" aria-live="polite">
+          <strong>{topologyOption.value}</strong>
+          {`: ${topologyOption.description}`}
+        </p>
+      )}
 
       <hr className="my-4" />
       <section className="mof-defects-section" aria-label="Defects">

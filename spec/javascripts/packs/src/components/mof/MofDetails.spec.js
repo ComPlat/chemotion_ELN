@@ -101,6 +101,53 @@ describe('MofDetails', () => {
     sinon.assert.notCalled(onChange);
   });
 
+  it('offers all supplied topology codes even before a topology is selected', () => {
+    wrapper.setProps({ mof: { ...mof, topology: '' } });
+    const options = wrapper.find('[name="mofTopology"]').prop('options');
+    expect(options.map((option) => option.value)).toEqual([
+      'pcu', 'fcu', 'bcu', 'dia', 'sod', 'rho', 'rtl', 'pts', 'sql', 'hcb', 'kgm', 'fes', 'lon', 'nbo',
+      'acs', 'tbo', 'ith', 'srs', 'nbo-a', 'rtl-a', 'pts-a', 'mtn', 'zeo', 'bnn', 'qtz', 'utp', 'cds', 'ths', 'sod-a',
+    ]);
+    expect(options.every((option) => option.label === option.value)).toBe(true);
+    sinon.assert.notCalled(onChange);
+  });
+
+  it('updates the descriptive text when selecting a topology without storing the description', () => {
+    expect(wrapper.find('#mofTopologyDescription').text())
+      .toBe('pcu: Primitive cubic net; commonly represented by 6-connected nodes.');
+    wrapper.find('[name="mofTopology"]').simulate('change', { value: 'dia', label: 'dia' });
+    const updated = onChange.firstCall.args[0];
+    expect(updated).toEqual({
+      ...mof, topology: 'dia', mofid: 'C MOFid-v1.dia.cat0;structure', mofkey: 'Cu.X.MOFkey-v1.dia',
+    });
+    wrapper.setProps({ mof: updated });
+    expect(wrapper.find('#mofTopologyDescription').text()).toBe('dia: Diamond-like 4-connected network.');
+    expect(wrapper.find('[name="mofTopology"]').prop('aria-describedby')).toBe('mofTopologyDescription');
+  });
+
+  it('removes the description when clearing the topology', () => {
+    wrapper.find('[name="mofTopology"]').simulate('change', null);
+    wrapper.setProps({ mof: onChange.firstCall.args[0] });
+    expect(wrapper.find('#mofTopologyDescription').exists()).toBe(false);
+    expect(wrapper.find('[name="mofTopology"]').prop('aria-describedby')).toBeUndefined();
+  });
+
+  it('displays existing unlisted topology codes without showing a stale description', () => {
+    wrapper.setProps({ mof: { ...mof, topology: 'custom-net' } });
+    expect(wrapper.find('[name="mofTopology"]').prop('value')).toEqual({ value: 'custom-net', label: 'custom-net' });
+    expect(wrapper.find('#mofTopologyDescription').exists()).toBe(false);
+    sinon.assert.notCalled(onChange);
+  });
+
+  it('shows descriptions for extracted CIF codes and read-only samples without changing the saved MOF', () => {
+    wrapper.setProps({ disabled: true, mof: { ...mof, topology: 'tbo', filename: 'framework.cif' } });
+    expect(wrapper.find('[name="mofTopology"]').prop('isDisabled')).toBe(true);
+    expect(wrapper.find('[name="mofCatenation"]').prop('isDisabled')).toBe(true);
+    expect(wrapper.find('#mofTopologyDescription').text())
+      .toBe('tbo: Truncated-bipyramidal / cubic-type network (topology label).');
+    sinon.assert.notCalled(onChange);
+  });
+
   [
     ['mofTopology', 'topology', 'tbo', 'C MOFid-v1.tbo.cat0'],
     ['mofCatenation', 'cat', 'cat2', 'C MOFid-v1.pcu.cat2'],
@@ -108,14 +155,18 @@ describe('MofDetails', () => {
     it(`allows editing ${field} while preserving format fields and fragments`, () => {
       expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(false);
       wrapper.find(`[name="${name}"]`).simulate('change', { value });
-      expect(onChange.firstCall.args[0]).toEqual({ ...mof, [field]: value, mofid: `${mofid};structure`, mofkey: '' });
+      expect(onChange.firstCall.args[0]).toEqual({
+        ...mof, [field]: value, mofid: `${mofid};structure`,
+        mofkey: field === 'topology' ? 'Cu.X.MOFkey-v1.tbo' : mof.mofkey,
+      });
       expect(mof[field]).toBe(field === 'topology' ? 'pcu' : 'cat0');
     });
 
     it(`allows clearing ${field}`, () => {
       wrapper.find(`[name="${name}"]`).simulate('change', null);
       expect(onChange.firstCall.args[0]).toMatchObject({
-        [field]: '', format_id: mof.format_id, format_key: mof.format_key, fragments: mof.fragments, mofkey: '',
+        [field]: '', format_id: mof.format_id, format_key: mof.format_key, fragments: mof.fragments,
+        mofkey: field === 'topology' ? '' : mof.mofkey,
       });
       expect(onChange.firstCall.args[0].mofid).toMatch(/;structure$/);
       wrapper.setProps({ mof: onChange.firstCall.args[0] });
@@ -123,20 +174,41 @@ describe('MofDetails', () => {
     });
   });
 
-  it('locks topology and catenation for a CIF result and unlocks them when the filename is removed', () => {
+  it('allows topology and catenation selection for a CIF result', () => {
     wrapper.setProps({ mof: { ...mof, filename: 'framework.cif' } });
-    ['mofTopology', 'mofCatenation'].forEach((name) => {
-      expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(true);
-    });
+    expect(wrapper.find('[name="mofTopology"]').prop('isDisabled')).toBe(false);
+    expect(wrapper.find('[name="mofCatenation"]').prop('isDisabled')).toBe(false);
     expect(wrapper.find('[name="mofTopology"]').prop('value').value).toBe(mof.topology);
     expect(wrapper.find('[name="mofCatenation"]').prop('value').value).toBe(mof.cat);
     sinon.assert.notCalled(onChange);
+  });
 
-    wrapper.setProps({ mof: { ...mof, filename: null } });
-    ['mofTopology', 'mofCatenation'].forEach((name) => {
-      expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(false);
+  it('updates CIF catenation and MOFid while preserving the MOFkey and topology description', () => {
+    wrapper.setProps({ mof: { ...mof, filename: 'framework.cif' } });
+    expect(wrapper.find('[name="mofCatenation"]').prop('options').map((option) => option.value))
+      .toEqual(['cat0', 'cat1', 'cat2', 'cat3']);
+    wrapper.find('[name="mofCatenation"]').simulate('change', { value: 'cat2', label: 'cat2' });
+    const updated = onChange.firstCall.args[0];
+    expect(updated).toEqual({
+      ...mof, filename: 'framework.cif', cat: 'cat2', mofid: 'C MOFid-v1.pcu.cat2;structure',
     });
-    sinon.assert.notCalled(onChange);
+    wrapper.setProps({ mof: updated });
+    expect(wrapper.find('[name="mofCatenation"]').prop('value').value).toBe('cat2');
+    expect(wrapper.find('#mofTopologyDescription').text())
+      .toBe('pcu: Primitive cubic net; commonly represented by 6-connected nodes.');
+  });
+
+  it('updates the description and identifiers when correcting a CIF topology', () => {
+    wrapper.setProps({ mof: { ...mof, filename: 'framework.cif' } });
+    wrapper.find('[name="mofTopology"]').simulate('change', { value: 'fcu', label: 'fcu' });
+    const updated = onChange.firstCall.args[0];
+    expect(updated).toEqual({
+      ...mof, filename: 'framework.cif', topology: 'fcu', mofid: 'C MOFid-v1.fcu.cat0;structure',
+      mofkey: 'Cu.X.MOFkey-v1.fcu',
+    });
+    wrapper.setProps({ mof: updated });
+    expect(wrapper.find('#mofTopologyDescription').text())
+      .toBe('fcu: Face-centred cubic net; commonly represented by 12-connected nodes.');
   });
 
   it('disables the topology and catenation dropdowns for a read-only sample', () => {
