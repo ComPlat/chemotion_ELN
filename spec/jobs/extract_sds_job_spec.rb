@@ -217,6 +217,14 @@ RSpec.describe ExtractSdsJob do
         expect(marker_during_run).to be_nil
       end
 
+      it 'does not depend on the job status store' do
+        allow(ActiveJob::Status.store).to receive(:write).and_raise(StandardError, 'store down')
+        job = described_class.new
+        job.perform(sample_id: sample.id, user_id: user.id)
+
+        expect(job.instance_variable_get(:@notification_level)).to eq('info')
+      end
+
       it 'sets success notification' do
         job = described_class.new
         job.perform(sample_id: sample.id, user_id: user.id)
