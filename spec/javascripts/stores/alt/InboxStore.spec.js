@@ -347,10 +347,14 @@ describe('Move-to-analysis assignment results', () => {
         let attachment;
         let button;
         let fetch;
+        let originalFetch;
+        let hadFetch;
         const sourceAttachments = () => (sourceType === DragDropItemTypes.DATA
           ? firstDataset().attachments : InboxStore.getState().inbox.unlinked_attachments);
 
         beforeEach(() => {
+          hadFetch = Object.prototype.hasOwnProperty.call(global, 'fetch');
+          originalFetch = global.fetch;
           alt.recycle(InboxStore);
           loadInbox();
           [attachment] = sourceAttachments();
@@ -358,7 +362,13 @@ describe('Move-to-analysis assignment results', () => {
           sinon.stub(button, 'toggleTooltip');
           sinon.spy(button, 'removeAttachment');
           sinon.stub(console, 'log');
-          fetch = sinon.stub(global, 'fetch');
+          fetch = sinon.stub();
+          global.fetch = fetch;
+        });
+
+        afterEach(() => {
+          if (hadFetch) global.fetch = originalFetch;
+          else delete global.fetch;
         });
 
         it('sends the correct IDs and removes the file once, only after confirmed success', async () => {
@@ -455,6 +465,12 @@ describe('InboxStore cache cleanup after element saves', () => {
     ['updateResearchPlan', false],
     ['createGenericEl', false],
     ['updateGenericEl', true],
+    ['createCellLine', false],
+    ['updateCellLine', false],
+    ['createDeviceDescription', false],
+    ['updateDeviceDescription', false],
+    ['createSequenceBasedMacromoleculeSample', false],
+    ['updateSequenceBasedMacromoleculeSample', false],
   ].forEach(([actionName, wrapped]) => {
     it(`clears only persisted assignments after ${actionName} and keeps counts correct across refreshes`, () => {
       const inbox = inboxPayload();

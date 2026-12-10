@@ -58,6 +58,9 @@ class InboxStore {
       handleUpdateCreateElementDict: [
         ElementActions.createSample,
         ElementActions.updateSample,
+        ElementActions.createSampleForReaction,
+        ElementActions.updateSampleForReaction,
+        ElementActions.updateSampleForWellplate,
         ElementActions.createReaction,
         ElementActions.updateReaction,
         ElementActions.createWellplate,
@@ -68,6 +71,16 @@ class InboxStore {
         ElementActions.updateResearchPlan,
         ElementActions.createGenericEl,
         ElementActions.updateGenericEl,
+        ElementActions.createCellLine,
+        ElementActions.updateCellLine,
+        ElementActions.createDeviceDescription,
+        ElementActions.updateDeviceDescription,
+        ElementActions.createSequenceBasedMacromoleculeSample,
+        ElementActions.updateSequenceBasedMacromoleculeSample,
+        ElementActions.createVessel,
+        ElementActions.updateVessel,
+        ElementActions.createVesselTemplate,
+        ElementActions.updateVesselTemplate,
       ],
       handleUpdateContainer: ContainerActions.updateContainerWithFiles,
       handleClose: DetailActions.close,
@@ -387,7 +400,15 @@ class InboxStore {
   }
 
   handleUpdateCreateElementDict(payload) {
-    const element = payload?.element ?? payload;
+    const saved = payload?.element ?? payload?.newSample ?? payload?.sample ?? payload;
+    // Template responses contain the template first, followed by its saved vessel instances.
+    const [element, ...instances] = Array.isArray(saved) ? saved : [saved];
+    instances.forEach((instance) => {
+      this.updateCache(this.getAttachments(instance.container?.children, []));
+    });
+    (element?.products || []).forEach((product) => {
+      this.updateCache(this.getAttachments(product.container?.children, []));
+    });
     this.handleUpdateContainer(element?.container);
   }
 

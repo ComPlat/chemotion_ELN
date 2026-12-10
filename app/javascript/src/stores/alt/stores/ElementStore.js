@@ -583,7 +583,7 @@ class ElementStore {
     this.handleUpdateElement(element);
   }
 
-  handleUpdateSampleForWellplate(wellplate) {
+  handleUpdateSampleForWellplate({ wellplate }) {
     // UserActions.fetchCurrentUser()
     this.state.currentElement = null;
     this.handleRefreshElements('sample');
