@@ -272,7 +272,7 @@ const analysesContent = (products) => {
 };
 
 const dangContent = (el) => {
-  if (el.dangerous_products.length === 0) return [];
+  if (!el.dangerous_products || el.dangerous_products.length === 0) return [];
   let content = [{ attributes: { bold: 'true' }, insert: 'Attention! ' },
   {
     insert: 'The reaction includes the use of dangerous ' +
