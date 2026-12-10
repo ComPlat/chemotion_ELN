@@ -13,7 +13,9 @@ class Versioning::Fetchers::ReactionFetcher
     versions = Versioning::Serializers::ReactionSerializer.call(reaction)
 
     reaction.reactions_samples.with_deleted.with_log_data.each do |reactions_sample|
-      sample = Sample.with_log_data.with_deleted.find(reactions_sample.sample_id)
+      sample = Sample.with_log_data.with_deleted.find_by(id: reactions_sample.sample_id)
+      # the sample of an old material row may be purged for good
+      next unless sample
 
       sample_type = label_for_sample_type(reactions_sample.type)
       sample_name = (!sample_type.in?(%w[Reactant

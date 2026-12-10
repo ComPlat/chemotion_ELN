@@ -43,6 +43,20 @@ describe Chemotion::VersionAPI do
     end
   end
 
+  describe 'GET /api/v1/versions/reactions/:id with a material whose sample is gone' do
+    let(:reaction) { create(:reaction) }
+
+    before do
+      create(:reactions_starting_material_sample, reaction: reaction, sample: create(:sample))
+        .update_columns(sample_id: 0) # rubocop:disable Rails/SkipsModelValidations
+      get "/api/v1/versions/reactions/#{reaction.id}"
+    end
+
+    it 'returns the history of the reaction' do
+      expect(response.status).to eq 200
+    end
+  end
+
   describe 'GET /api/v1/versions/research_plans/:id' do
     let(:research_plan) { create(:research_plan) }
 
