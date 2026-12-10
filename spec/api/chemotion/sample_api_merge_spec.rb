@@ -120,14 +120,12 @@ describe Chemotion::SampleAPI do
     end
   end
 
-  describe 'PUT /api/v1/reactions from a tab opened before a merge' do
+  describe 'PUT /api/v1/reactions after a merge' do
     let(:source) { product(2.0, 'mol', molecule) }
     let(:target) { product(3.0, 'mol', molecule) }
 
-    before do
-      post '/api/v1/samples/merge',
-           params: { source_sample_id: source.id, target_sample_id: target.id, reaction_id: reaction.id }, as: :json
-      stale_product = lambda do |s|
+    def save_products(samples)
+      products = samples.map do |s|
         { 'id' => s.id, 'real_amount_value' => 3.0, 'real_amount_unit' => 'mol', 'is_new' => false }
       end
       put "/api/v1/reactions/#{reaction.id}",
@@ -137,15 +135,27 @@ describe Chemotion::SampleAPI do
                              'containable_type' => 'Reaction', 'containable_id' => reaction.id,
                              'description' => '', 'container_type' => 'root', 'extended_metadata' => {},
                              'children' => [] },
-            'materials' => { 'products' => [stale_product.call(target), stale_product.call(source)] },
+            'materials' => { 'products' => products },
           },
           as: :json
     end
 
-    it 'rejects the save and keeps the merge' do
+    before do
+      post '/api/v1/samples/merge',
+           params: { source_sample_id: source.id, target_sample_id: target.id, reaction_id: reaction.id }, as: :json
+    end
+
+    it 'rejects a save from a tab opened before the merge and keeps the merge' do
+      save_products([target, source])
       expect(response).to have_http_status(:conflict)
       expect(target.reload.real_amount_value).to eq(5.0)
       expect(ReactionsSample.exists?(reaction_id: reaction.id, sample_id: source.id)).to be false
+    end
+
+    it 'rejects removing the merged target and keeps it in the reaction' do
+      save_products([])
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(ReactionsSample.exists?(reaction_id: reaction.id, sample_id: target.id)).to be true
     end
   end
 end

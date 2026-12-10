@@ -379,6 +379,13 @@ export default class ReactionDetailsScheme extends React.Component {
   deleteMaterial(material, materialGroup) {
     const { reaction, onReactionChange } = this.props;
 
+    if (material.merged_sources?.length) {
+      this.context.notifications.add({
+        message: 'Unmerge its samples before removing this material.', level: 'warning', position: 'tr',
+      });
+      return;
+    }
+
     // Check if this is an SBMM sample and delete from the correct array
     if (materialGroup === 'reactants' && isSbmmSample(material)) {
       reaction.deleteMaterial(material, 'reactant_sbmm_samples');

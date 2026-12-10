@@ -245,6 +245,9 @@ module Chemotion
           if Sample.exists?(id: sent_ids, is_legacy: true)
             error!('This reaction was changed elsewhere (a sample was merged). Please reload it.', 409)
           end
+          if SampleMerge.where(reaction_id: reaction.id).where.not(target_sample_id: sent_ids).exists?
+            error!('Unmerge its samples before removing a merged material.', 422)
+          end
           # Omitted readings and units stay intact; a supplied unit requires its value.
           if attributes.key?(:environment)
             environment_patch = attributes[:environment].deep_stringify_keys
