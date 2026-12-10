@@ -155,12 +155,10 @@ class User < ApplicationRecord
   before_destroy :delete_data
 
   scope :by_name, lambda { |query|
-    q = "#{sanitize_sql_like(query.downcase)}%"
-    where(
-      'LOWER(first_name) ILIKE ? OR LOWER(last_name) ILIKE ? ' \
-      "OR LOWER(first_name || ' ' || last_name) ILIKE ? OR LOWER(name_abbreviation) ILIKE ?",
-      q, q, q, q
-    )
+    where("LOWER(first_name) ILIKE ? OR LOWER(last_name) ILIKE ? OR LOWER(first_name || ' ' || last_name) ILIKE ?",
+          "#{sanitize_sql_like(query.downcase)}%",
+          "#{sanitize_sql_like(query.downcase)}%",
+          "#{sanitize_sql_like(query.downcase)}%")
   }
   scope :persons, -> { where(type: 'Person') }
 
