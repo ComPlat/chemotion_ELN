@@ -47,5 +47,15 @@ RSpec.describe ResearchPlan, type: :model do
       research_plan.update_column(:body, nil) # rubocop:disable Rails/SkipsModelValidations
       expect(research_plan.reload.svg_files).to eq([])
     end
+
+    # PUT /api/v1/research_plans takes body as an Array of anything: null entries and fields without a value.
+    it 'lists the svg files of a body with null entries and ketcher fields without a value' do
+      research_plan.update_column(:body, [ # rubocop:disable Rails/SkipsModelValidations
+        nil,
+        { 'id' => 'f1', 'type' => 'ketcher', 'value' => nil },
+        { 'id' => 'f2', 'type' => 'ketcher', 'value' => { 'svg_file' => 'k.svg' } },
+      ])
+      expect(research_plan.reload.svg_files).to eq(['k.svg'])
+    end
   end
 end
