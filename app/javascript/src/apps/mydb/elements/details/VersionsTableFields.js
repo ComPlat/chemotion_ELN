@@ -135,7 +135,8 @@ function VersionsTableFields(props) {
         {' '}
         {input.valueUnit}
       </p>
-      {Array.isArray(input.data) && input.data.length > 0 && (
+      {/* PUT /reactions stores temperature data as sent: data can hold null points */}
+      {Array.isArray(input.data) && input.data.some(Boolean) && (
         <Table style={{ marginTop: '1em', backgroundColor: 'transparent' }}>
           <thead>
             <tr>
@@ -150,7 +151,7 @@ function VersionsTableFields(props) {
             </tr>
           </thead>
           <tbody>
-            {input.data.map(({ time, value }, index) => (
+            {input.data.filter(Boolean).map(({ time, value }, index) => (
               // eslint-disable-next-line react/no-array-index-key
               <tr key={index}>
                 <td>{time}</td>

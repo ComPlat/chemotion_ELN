@@ -44,3 +44,29 @@ describe('VersionsTableFields with research plan body values of another shape', 
     expect(cell.text()).toContain('x1');
   });
 });
+
+// PUT /reactions takes temperature as a Hash without a schema, so its data points can be null (the reaction
+// detail skips them, see Reaction#temperature_display).
+describe('VersionsTableFields with a reaction temperature whose data holds null points', () => {
+  const renderTemperature = (value) => {
+    const wrapper = shallow(
+      <VersionsTableFields fields={[]} renderRevertView={false} setCheckboxTick={() => {}} />
+    );
+    const column = wrapper.find(AgGridReact).prop('columnDefs').find(({ field }) => field === 'newValue');
+    return mount(<div>{column.cellRenderer({ value, data: { kind: 'temperature', label: 'Temperature' } })}</div>);
+  };
+
+  it('shows the other points', () => {
+    const cell = renderTemperature({
+      userText: '', valueUnit: '°C', data: [null, { time: '00:01:00', value: '21' }],
+    });
+    expect(cell.text()).toContain('00:01:00');
+    expect(cell.text()).toContain('21');
+  });
+
+  it('shows a temperature with only null points as its text', () => {
+    const cell = renderTemperature({ userText: '25', valueUnit: '°C', data: [null] });
+    expect(cell.text()).toContain('25');
+    expect(cell.find('table').exists()).toBe(false);
+  });
+});
