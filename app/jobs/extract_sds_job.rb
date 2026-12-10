@@ -19,8 +19,6 @@
 # reporting through the notification channel. Splitting it purely for line count
 # would scatter one sequence across several files.
 class ExtractSdsJob < ApplicationJob
-  include ActiveJob::Status
-
   queue_as :extract_sds
   # Read when the job is enqueued; a lower number runs earlier in Delayed::Job.
   queue_with_priority(-10)
@@ -246,12 +244,7 @@ class ExtractSdsJob < ApplicationJob
 
   # SF-05: extract text from the SDS PDF and run it through LlmTaskRunner on +resolution+.
   def run_with_provider(chemical, user, file_path, resolution)
-    progress.progress = 10
-    status[:stage] = 'extracting_text'
     pdf_text = SdsPdfTextExtractor.extract(file_path)
-
-    progress.progress = 20
-    status[:stage] = 'calling_llm'
     runner = @runner = LlmTaskRunner.new(
       task_name: 'sds_extraction',
       user: user,
@@ -259,9 +252,6 @@ class ExtractSdsJob < ApplicationJob
       resolution: resolution,
     )
     extraction_result = runner.run
-
-    progress.progress = 90
-    status[:stage] = 'updating_record'
     written = update_chemical_data(
       chemical,
       extraction_result,
