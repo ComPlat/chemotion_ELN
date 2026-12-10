@@ -64,6 +64,53 @@ require 'rails_helper'
 require Rails.root.join 'spec/concerns/taggable.rb'
 
 RSpec.describe Sample do
+  describe 'MOF molecule validation' do
+    let(:sample) do
+      build(:sample, sample_type: described_class::SAMPLE_TYPE_MOF, creator: build_stubbed(:user),
+                     collections: [build_stubbed(:collection)], molecule: nil, molfile: nil)
+    end
+
+    it 'rejects a missing molecule before the create callbacks run' do
+      allow(sample).to receive(:check_molecule_name).and_call_original
+
+      expect { sample.save! }.to raise_error(ActiveRecord::RecordInvalid, /Molecule can't be blank/)
+      expect(sample).not_to have_received(:check_molecule_name)
+    end
+
+    it 'requires a resolved molecule even when a molfile is supplied' do
+      sample.molfile = build(:molfile, type: :water)
+
+      expect(sample).not_to be_valid
+      expect(sample.errors[:molecule]).to include("can't be blank")
+    end
+
+    it 'rejects a nonexistent molecule reference' do
+      sample.molecule_id = -1
+
+      expect(sample).not_to be_valid
+      expect(sample.errors[:molecule]).to include("can't be blank")
+    end
+
+    it 'accepts a resolved molecule without requiring a redundant sample molfile' do
+      sample.molecule = build_stubbed(:molecule)
+
+      expect(sample).to be_valid
+    end
+
+    it 'also requires a molecule when validating an update' do
+      expect(sample.valid?(:update)).to be(false)
+      expect(sample.errors[:molecule]).to include("can't be blank")
+    end
+
+    [Sample::SAMPLE_TYPE_MICROMOLECULE, Sample::SAMPLE_TYPE_MIXTURE].each do |sample_type|
+      it "does not add the MOF molecule requirement to #{sample_type}" do
+        sample.sample_type = sample_type
+
+        expect(sample).to be_valid
+      end
+    end
+  end
+
   describe 'creation' do
     let(:sample) { create(:sample) }
 

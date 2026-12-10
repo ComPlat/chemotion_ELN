@@ -905,6 +905,35 @@ describe Chemotion::SampleAPI do
 
     before { post '/api/v1/samples', params: params, as: :json }
 
+    context 'when a MOF has no resolved molecule' do
+      let(:params) do
+        super().merge(sample_type: Sample::SAMPLE_TYPE_MOF, molfile: nil, collection_id: collection.id,
+                      sample_details: { mof: { mofid: 'C MOFid-v1.pcu.cat0' } })
+      end
+
+      it 'returns a controlled validation error' do
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to include("Molecule can't be blank")
+      end
+
+      it 'does not create the invalid sample' do
+        expect(Sample.find_by(name: params[:name])).to be_nil
+      end
+    end
+
+    context 'when a MOF has a resolved molecule' do
+      let(:molecule) { create(:molecule) }
+      let(:params) do
+        super().merge(sample_type: Sample::SAMPLE_TYPE_MOF, molecule_id: molecule.id, collection_id: collection.id,
+                      sample_details: { mof: { mofid: 'C MOFid-v1.pcu.cat0' } })
+      end
+
+      it 'creates the MOF with that molecule' do
+        expect(response).to have_http_status(:created)
+        expect(Sample.find_by(name: params[:name]).molecule).to eq(molecule)
+      end
+    end
+
     it 'is able to create a new sample' do
       s = Sample.find_by(name: 'test')
       expect(s).not_to be_nil

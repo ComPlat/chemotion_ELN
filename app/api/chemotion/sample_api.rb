@@ -15,6 +15,10 @@ module Chemotion
     helpers ProfileHelpers
     helpers UserLabelHelpers
 
+    rescue_from ActiveRecord::RecordInvalid do |error|
+      error!(error.record.errors.full_messages.join(', '), 422)
+    end
+
     resource :samples do
       desc 'Batch refresh multiple sample SVGs'
       params do

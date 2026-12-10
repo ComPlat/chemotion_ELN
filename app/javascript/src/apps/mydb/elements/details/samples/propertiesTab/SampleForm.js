@@ -156,7 +156,12 @@ export default class SampleForm extends React.Component {
       this.mofMoleculeRequest = null;
       this.props.setMoleculeLoading(false);
       this.setState({ mofMoleculeError: null });
-      if (sample.isMof()) sample.clearMoleculeData();
+      if (sample.isMof()) {
+        sample.decoupled = false;
+        sample.sum_formula = '';
+        sample.molecular_mass = 0;
+        sample.clearMoleculeData();
+      }
     }
 
     // If switching to Mixture, create component(s) from the current sample
@@ -167,7 +172,9 @@ export default class SampleForm extends React.Component {
     // Leaving MOF: discard the CIF-derived identifiers and their CIF so they do
     // not linger on a Micromolecule/Mixture sample.
     if (wasMof && !sample.isMof() && sample.sample_details) {
-      delete sample.sample_details.mof;
+      const details = { ...sample.sample_details };
+      delete details.mof;
+      sample.sample_details = details;
       detachMofCif(sample, true);
     }
 

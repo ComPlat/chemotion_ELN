@@ -8,6 +8,8 @@ import Dropzone from 'src/components/common/Dropzone';
 import MofFetcher from 'src/fetchers/MofFetcher';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import Utils from 'src/utilities/Functions';
+import Sample from 'src/models/Sample';
+import { attachMofCif, pendingMofCif, savedMofCif } from 'src/components/mof/mofUtils';
 
 configure({ adapter: new Adapter() });
 const originalFileReader = global.FileReader;
@@ -42,6 +44,76 @@ describe('MofGenerator request lifecycle', () => {
   const cifFile = { name: 'framework.cif' };
   const dropFile = (editor) => editor.find(Dropzone).prop('onDropAccepted')([cifFile]);
 
+  it('allows uploading a CIF to a real sample copy whose source attachment was not copied', async () => {
+    const source = Sample.buildEmpty(0);
+    source.sample_type = 'MOF';
+    source.sample_details = { mof: {
+      filename: 'original.cif', mofid: 'original identifier', mofkey: 'original key',
+      fragments: [{ smiles: 'C' }], surface_coated: true, substrate: 'Glass',
+    } };
+    attachMofCif(source, new File(['original'], 'original.cif'));
+    const attachment = pendingMofCif(source, 'original.cif');
+    attachment.is_new = false;
+    attachment.id = 7;
+    const original = JSON.parse(JSON.stringify(source.serialize()));
+    const copy = source.buildCopy();
+    expect(copy.sample_details.mof.filename).toBe('original.cif');
+    expect(pendingMofCif(copy, 'original.cif')).toBeUndefined();
+    expect(savedMofCif(copy, 'original.cif')).toBeUndefined();
+    wrapper.setProps({ initialResult: copy.sample_details.mof });
+
+    expect(wrapper.find(Dropzone).exists()).toBe(true);
+    expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
+    sinon.assert.notCalled(onResult);
+    const pending = dropFile(wrapper);
+    await Promise.resolve();
+    wrapper.update();
+    expect(wrapper.find('[role="status"]').text()).toBe('Analyzing CIF');
+    finish({ mofid: 'new identifier', mofkey: 'new key' });
+    await pending;
+    wrapper.update();
+
+    expect(wrapper.find(Dropzone).exists()).toBe(false);
+    expect(wrapper.text()).toContain(cifFile.name);
+    sinon.assert.calledOnceWithExactly(onResult, {
+      result: { mofid: 'new identifier', mofkey: 'new key', filename: cifFile.name }, file: cifFile,
+    });
+    expect(JSON.parse(JSON.stringify(source.serialize()))).toEqual(original);
+    expect(savedMofCif(source, 'original.cif')).toBe(attachment);
+  });
+
+  [false, true].forEach((cancel) => {
+    const outcome = cancel ? 'cancelled' : 'failed';
+    it(`retains MOF details and upload access after ${outcome} analysis without an attachment`, async () => {
+      const originalResult = { filename: 'missing.cif', mofid: 'original identifier', mofkey: 'original key' };
+      wrapper.setProps({ initialResult: originalResult });
+      const pending = dropFile(wrapper);
+      await Promise.resolve();
+      wrapper.update();
+      if (cancel) wrapper.find('button[aria-label="Cancel CIF analysis"]').simulate('click');
+      finish(cancel ? { mofid: 'ignored identifier' } : { error: 'Analysis failed' });
+      await pending;
+      wrapper.update();
+
+      expect(wrapper.find(Dropzone).exists()).toBe(true);
+      expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
+      expect(wrapper.prop('initialResult')).toEqual(originalResult);
+      sinon.assert.notCalled(onResult);
+      sinon.assert.notCalled(onDetailsChange);
+    });
+  });
+
+  it('does not allow uploading a missing CIF on a read-only sample', () => {
+    wrapper.setProps({
+      disabled: true, initialResult: { filename: 'missing.cif', mofid: 'original identifier' },
+    });
+
+    expect(wrapper.find(Dropzone).exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Remove CIF"]').exists()).toBe(false);
+    sinon.assert.notCalled(fetchMof);
+    sinon.assert.notCalled(onResult);
+  });
+
   it('hides CCDC fields during analysis and shows three columns when analysis completes', async () => {
     const pending = dropFile(wrapper);
     await Promise.resolve();
@@ -68,7 +140,10 @@ describe('MofGenerator request lifecycle', () => {
   });
 
   it('updates the generated CCDC link when its reference number is edited', () => {
-    wrapper.setProps({ initialResult: { filename: 'stored.cif', ccdc_no: '755080' } });
+    wrapper.setProps({
+      initialResult: { filename: 'stored.cif', ccdc_no: '755080' },
+      storedCif: <button type="button">stored.cif</button>,
+    });
     wrapper.find('input#mof-ccdc-no').simulate('change', { target: { value: '1234567' } });
     expect(wrapper.find('input#mof-ccdc-link').prop('value'))
       .toBe('https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:1234567');
@@ -78,7 +153,10 @@ describe('MofGenerator request lifecycle', () => {
   });
 
   it('keeps an edited CCDC link when the reference changes and allows clearing the link', () => {
-    wrapper.setProps({ initialResult: { filename: 'stored.cif', ccdc_no: '755080' } });
+    wrapper.setProps({
+      initialResult: { filename: 'stored.cif', ccdc_no: '755080' },
+      storedCif: <button type="button">stored.cif</button>,
+    });
     const customLink = 'https://www.ccdc.cam.ac.uk/structures/Search?pid=ccdc:1234567';
     wrapper.find('input#mof-ccdc-link').simulate('change', { target: { value: customLink } });
     wrapper.find('input#mof-ccdc-no').simulate('change', { target: { value: '7654321' } });
@@ -91,7 +169,10 @@ describe('MofGenerator request lifecycle', () => {
   });
 
   it('disables Open for incomplete URLs and executable URL schemes', () => {
-    wrapper.setProps({ initialResult: { filename: 'stored.cif' } });
+    wrapper.setProps({
+      initialResult: { filename: 'stored.cif' },
+      storedCif: <button type="button">stored.cif</button>,
+    });
     ['https://', 'javascript:alert(1)', 'data:text/html,test'].forEach((value) => {
       wrapper.find('input#mof-ccdc-link').simulate('change', { target: { value } });
       expect(wrapper.find('a[aria-label="Open CCDC record"]').prop('href')).toBe(undefined);

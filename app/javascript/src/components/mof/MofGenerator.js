@@ -129,7 +129,7 @@ const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, d
 
   const dropDisabled = disabled || !hasMof;
   const filename = selectedFile?.name || result?.filename;
-  const hasCif = !!(selectedFile || result?.filename || storedCif);
+  const hasCif = !!(selectedFile || storedCif);
   const savedDownload = !submitting && storedCif;
   const ccdcNo = result?.ccdc_no ?? result?.ccdc_number ?? '';
   const ccdcNumber = `${ccdcNo}`.trim().match(/^(?:CCDC[\s:-]*)?(\d+)$/i)?.[1];

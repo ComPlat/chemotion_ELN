@@ -375,7 +375,63 @@ describe('SampleForm leaving MOF', () => {
     sinon.assert.calledOnceWithExactly(onChange, sample);
   });
 
+  it('uses the resolved MOF formula and mass after converting a decoupled sample', async () => {
+    sample.sample_type = 'Micromolecule';
+    sample.decoupled = true;
+    sample.sum_formula = 'C8H18N2';
+    sample.molecular_mass = 142.24;
+    expect(sample.molecule_formula).toBe('C8H18N2');
+    expect(sample.molecule_molecular_weight).toBe(142.24);
+
+    instance.handleSampleTypeChanged({ value: 'MOF' });
+
+    expect(sample.decoupled).toBe(false);
+    expect(sample.sum_formula).toBe('');
+    expect(sample.molecular_mass).toBe(0);
+    expect(sample.isValid).toBe(false);
+
+    sample.sample_details.mof = {
+      mofid: 'CCO MOFid-v1.pcu.cat0', fragments: [{ smiles: 'CCO' }],
+    };
+    sinon.stub(MoleculesFetcher, 'fetchBySmi').resolves({
+      id: 4, inchikey: 'ETHANOL-KEY', cano_smiles: 'CCO', molfile: 'new molfile',
+      sum_formular: 'C2H6O', molecular_weight: 46.07,
+    });
+    await instance.attachMofMolecule(sample);
+
+    expect(sample.isValid).toBe(true);
+    expect(sample.molecule_formula).toBe('C2H6O');
+    expect(sample.molecule_molecular_weight).toBe(46.07);
+    expect(sample.serialize()).toMatchObject({
+      decoupled: false, sum_formula: '', molecular_mass: 0, molecule_id: 4,
+    });
+  });
+
   ['Micromolecule', 'Mixture'].forEach((sampleType) => {
+    it(`preserves the original MOF details when converting a copy to ${sampleType}`, () => {
+      sample.sample_details.mof = {
+        mofid: 'C MOFid-v1.pcu.cat0', mofkey: 'Cu.X.MOFkey-v1.pcu',
+        fragments: [{ smiles: 'C', ratio: 1, comment: 'Original fragment' }],
+        surface_coated: true, substrate: 'Glass',
+      };
+      const originalDetails = sample.sample_details;
+      const originalSnapshot = JSON.parse(JSON.stringify(originalDetails));
+      const copy = sample.buildCopy();
+      instance.props = { ...instance.props, sample: copy };
+
+      instance.handleSampleTypeChanged({ value: sampleType });
+
+      expect(sample.sample_type).toBe('MOF');
+      expect(sample.sample_details).toBe(originalDetails);
+      expect(sample.sample_details).toEqual(originalSnapshot);
+      expect(sample.serialize().sample_details).toEqual(originalSnapshot);
+      expect(copy.sample_type).toBe(sampleType);
+      expect(copy.sample_details).not.toBe(originalDetails);
+      expect(copy.sample_details).toEqual({ unrelated: 'retained' });
+      expect(copy.serialize().sample_details).toEqual({ unrelated: 'retained' });
+      sinon.assert.calledOnceWithExactly(onChange, copy);
+    });
+
     it(`drops a pending CIF when changing to ${sampleType} without touching analyses`, () => {
       attachMofCif(sample, { name: 'pending.cif' });
       const analyses = JSON.parse(JSON.stringify(sample.analysesContainers()));

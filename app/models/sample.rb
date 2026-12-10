@@ -288,6 +288,7 @@ class Sample < ApplicationRecord
 
   validates :purity,
             numericality: { greater_than_or_equal_to: 0.0, less_than_or_equal_to: 1.0, allow_nil: true }
+  validates :molecule, presence: true, if: -> { sample_type == SAMPLE_TYPE_MOF }
   validate :has_collections
 
   delegate :computed_props, to: :molecule, prefix: true
