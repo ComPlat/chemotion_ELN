@@ -305,15 +305,6 @@ RSpec.describe LlmProviderResolver do
     end
   end
 
-  describe '.client_for' do
-    before { create(:llm_provider, enabled: true) }
-
-    it 'returns an LlmClient instance' do
-      client = described_class.client_for(user: user, task_name: 'sds_extraction')
-      expect(client).to be_a(LlmClient)
-    end
-  end
-
   # ── SF-03 access gate helpers ────────────────────────────────────────────────
 
   describe '.ai_features_enabled? / .user_api_key_allowed? / .institution_provider_allowed?' do

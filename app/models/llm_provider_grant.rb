@@ -44,7 +44,6 @@ class LlmProviderGrant < ApplicationRecord
 
   # The rule about the provider itself, as opposed to one of its models.
   scope :provider_rules, -> { where(model: nil) }
-  scope :model_rules,    -> { where.not(model: nil) }
 
   def provider_rule?
     model.nil?

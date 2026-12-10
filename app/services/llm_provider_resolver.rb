@@ -48,19 +48,6 @@ class LlmProviderResolver
       resolution
     end
 
-    # Build an LlmClient directly from a resolved provider/model pairing
-    def client_for(user:, task_name: nil, timeout: 120, skip_feature_flags: false)
-      resolution = resolve(user: user, task_name: task_name, skip_feature_flags: skip_feature_flags)
-      LlmClient.new(
-        base_url: resolution.base_url,
-        api_key: resolution.api_key,
-        model: resolution.model,
-        timeout: timeout,
-        protocol: resolution.protocol || 'openai',
-        restrict_endpoint: resolution.provider&.personal?,
-      )
-    end
-
     # ── Feature access checks (SF-03) ─────────────────────────────────────────
 
     # Whether the user may use AI features at all.
@@ -182,9 +169,6 @@ class LlmProviderResolver
       else
         model_only_override(user, mapping)
       end
-    rescue NameError
-      # UserTaskModelMapping model not present in this deployment — no override.
-      nil
     rescue StandardError => e
       # Degrade gracefully to the user/global default if the task-mapping lookup
       # errors — but LOG it.
@@ -273,9 +257,6 @@ class LlmProviderResolver
       # stale 'custom' preference remains from before the permission was revoked.
       return nil unless user_api_key_allowed?(user)
 
-      # Reference UserLlmSetting directly (Zeitwerk autoload) rather than gating on
-      # `defined?(UserLlmSetting)` — see resolve_task_override. A missing model
-      # is handled by the `rescue StandardError` below (NameError degrades to nil).
       setting = UserLlmSetting.find_by(user_id: user.id, enabled: true)
       # A user the institution gate denies is served by their own default whatever the type says.
       return nil if setting.nil? || (setting.use_global? && institution_provider_allowed?(user))
