@@ -69,18 +69,22 @@ module Chemotion
           provider = LlmProvider.new(
             declared(params, include_missing: false).merge(scope: 'user', user: current_user, enabled: true),
           )
-          provider.save!
-
           # The first provider a user adds becomes the one their tasks default to.
           # Their institution-vs-own choice is deliberately NOT changed here —
           # adding a provider is not the same as switching to it.
-          setting = current_user.user_llm_setting || UserLlmSetting.new(user: current_user)
-          setting.update!(default_llm_provider: provider) if setting.default_llm_provider_id.blank?
+          # One transaction, so a failed default leaves no provider behind.
+          ActiveRecord::Base.transaction do
+            provider.save!
+            setting = current_user.user_llm_setting || UserLlmSetting.new(user: current_user)
+            setting.update!(default_llm_provider: provider) if setting.default_llm_provider_id.blank?
+          end
 
           LlmModelCatalog.invalidate(**llm_catalog_identity(provider))
           { success: true, provider: present_llm_provider(provider) }
         rescue ActiveRecord::RecordInvalid => e
           error!(e.message, 422)
+        rescue ActiveRecord::RecordNotUnique
+          error!({ error: 'Your AI settings were saved from elsewhere at the same time. Reload and try again.' }, 409)
         end
 
         route_param :id, type: Integer do
