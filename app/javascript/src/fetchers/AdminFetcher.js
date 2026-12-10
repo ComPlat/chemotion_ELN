@@ -162,10 +162,8 @@ export default class AdminFetcher {
   // same shape, scoped 'global' instead of to one user.
 
   static fetchInstitutionLlmProviders() {
-    return fetch('/api/v1/admin/llm_providers', { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : { providers: [] }))
-      .then((d) => d.providers || [])
-      .catch(() => []);
+    return AdminFetcher.llmProviderRequest('/api/v1/admin/llm_providers', 'GET')
+      .then((d) => d.providers || []);
   }
 
   static createInstitutionLlmProvider(params = {}) {

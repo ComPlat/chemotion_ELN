@@ -3,7 +3,7 @@ import React, {
 } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Card, Form, Button, Spinner, Tabs, Tab,
+  Alert, Card, Form, Button, Spinner, Tabs, Tab,
 } from 'react-bootstrap';
 import { AsyncSelect } from 'src/components/common/Select';
 import CopyableAlert from 'src/components/common/CopyableAlert';
@@ -146,6 +146,7 @@ const AdminLlmConfig = () => {
   const [providers, setProviders]         = useState([]);
   const [profiles, setProfiles]           = useState([]);
   const [loading, setLoading]             = useState(true);
+  const [loadError, setLoadError]         = useState(null);
   const [topStatus, setTopStatus]         = useState(null);
 
   const applyConfig = useCallback((cfg) => {
@@ -171,16 +172,24 @@ const AdminLlmConfig = () => {
       .catch(() => setTopStatus({ variant: 'danger', message: 'Failed to reload the provider list.' }))
   ), []);
 
-  // The gates and the provider list are two resources; both are needed before
-  // the page can render either tab.
-  useEffect(() => {
+  // Both resources are needed before either tab renders: a gate form with empty
+  // defaults would wipe the stored include and exclude lists on save.
+  const loadAll = useCallback(() => {
     Promise.all([
       AdminFetcher.fetchLlmConfig().then(applyConfig),
-      reloadProviders(),
+      AdminFetcher.fetchInstitutionLlmProviders().then(setProviders),
     ])
-      .catch(() => setTopStatus({ variant: 'danger', message: 'Failed to load LLM configuration.' }))
+      .catch((err) => setLoadError(err.message || 'unknown error'))
       .finally(() => setLoading(false));
-  }, [applyConfig, reloadProviders]);
+  }, [applyConfig]);
+
+  useEffect(() => { loadAll(); }, [loadAll]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError(null);
+    loadAll();
+  };
 
   useEffect(() => {
     AdminFetcher.fetchLlmProviderProfiles()
@@ -223,6 +232,18 @@ const AdminLlmConfig = () => {
         <Spinner animation="border" />
         {' '}
         Loading AI configuration…
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div>
+        <h4 className="mb-3">AI / LLM Configuration</h4>
+        <Alert variant="danger" className="d-flex align-items-center gap-2">
+          <span className="me-auto">{`Failed to load the AI configuration: ${loadError}`}</span>
+          <Button size="sm" variant="outline-danger" onClick={retryLoad}>Retry</Button>
+        </Alert>
       </div>
     );
   }
