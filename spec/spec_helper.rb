@@ -15,7 +15,6 @@ require 'webmock/rspec'
 require 'factory_bot_rails'
 require 'faker'
 require 'capybara'
-require 'webdrivers'
 # require 'capybara/rspec'
 require 'rails_helper'
 
@@ -45,22 +44,21 @@ Capybara.register_driver :selenium do |app|
   options.add_argument('--disable-gpu')
   options.add_argument('--headless') unless ENV['USE_HEAD']
   options.add_argument('--no-sandbox')
+  options.add_option('goog:loggingPrefs', { browser: 'ALL', driver: 'ALL' })
 
-  Selenium::WebDriver::Remote::Capabilities.chrome(
-    loggingPrefs: {
-      browser: 'ALL',
-      client: 'ALL',
-      driver: 'ALL',
-      server: 'ALL',
-    },
-  )
+  # Without this chromedriver waits out its own default of 300 s per navigation, so a server that
+  # stops answering costs hours before it shows up as a failure.
+  options.timeouts = { page_load: 60_000 }
+
+  # A chromedriver given by path keeps Selenium Manager from downloading one (no network in tests).
+  service = Selenium::WebDriver::Service.chrome(path: ENV['SE_CHROMEDRIVER']) if ENV['SE_CHROMEDRIVER'].present?
 
   Capybara::Selenium::Driver.new(
     app,
     browser: :chrome,
     http_client: http_client,
     options: options,
-    # desired_capabilities: capabilities
+    service: service,
   )
 end
 
