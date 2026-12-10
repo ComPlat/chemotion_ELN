@@ -81,7 +81,7 @@ const LlmProviderEditor = ({
 
   // The protocol is not an independent field: endpoint, model, key and preset all
   // describe ONE provider, so changing it clears the rest rather than leaving a
-  // mix of two (a Gemini protocol still pointing at the KI-Toolbox URL).
+  // mix of two (a Gemini protocol still pointing at another provider's URL).
   const changeProtocol = (value) => {
     onChange({
       api_protocol: value, base_url: '', default_model: '', api_key: '',
@@ -153,7 +153,7 @@ const LlmProviderEditor = ({
           <Col className="col-8">
             <Form.Control
               type="text"
-              placeholder="e.g. KIT KI-Toolbox"
+              placeholder="e.g. Institute LLM service"
               value={draft.name}
               onChange={(e) => onChange({ name: e.target.value })}
             />
@@ -200,7 +200,7 @@ const LlmProviderEditor = ({
           <Col className="col-8">
             <Form.Control
               type="text"
-              placeholder="e.g. kit.qwen3.5-397b-A17b"
+              placeholder="The model id your provider lists"
               value={draft.default_model}
               onChange={(e) => onChange({ default_model: e.target.value })}
             />
