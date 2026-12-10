@@ -10,6 +10,9 @@ describe Chemotion::LlmSettingsAPI do
 
   let(:headers) { { 'CONTENT_TYPE' => 'application/json', 'ACCEPT' => 'application/json' } }
 
+  # Personal providers are off until an admin opens them.
+  before { Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: true, include_ids: [], exclude_ids: []) }
+
   describe 'GET /api/v1/users/llm_settings' do
     context 'when the user has no settings saved yet' do
       it 'returns global defaults' do

@@ -22,6 +22,9 @@ class LlmProviderResolver
   # Value object returned by resolve()
   LlmResolution = Struct.new(:provider, :model, :api_key, :base_url, :protocol, keyword_init: true)
 
+  # What a gate answers while it has no Matrice row. Cf. MatriceAiGates::GATES.
+  GATE_DEFAULTS = { 'aiGlobalProvider' => true, 'aiUserApiKey' => false }.freeze
+
   class << self
     # @param user                [User]        The current user
     # @param task_name           [String, nil] Optional task identifier
@@ -134,15 +137,13 @@ class LlmProviderResolver
 
     # Shared Matrice gate evaluation. Reads the Matrice directly rather
     # than the pre-computed user bitmask (which may be stale). An absent Matrice
-    # is treated as permissive — the feature has simply not been configured yet.
+    # answers the default its migration seeds.
     # Semantics mirror MatrixManagement:
     #   enabled: true  → everyone except exclude_ids
     #   enabled: false → only include_ids
     def feature_gate_allows?(user, matrice_name)
-      # Matrice is referenced directly so Zeitwerk loads it in every process,
-      # background workers included. A gate with no Matrice row is permissive.
       matrice = Matrice.find_by(name: matrice_name)
-      return true if matrice.nil?
+      return GATE_DEFAULTS.fetch(matrice_name, false) if matrice.nil?
 
       # Mirrors generate_users_matrix in db/schema.rb: a gate reaches the user
       # directly or through one of their groups, and an exclusion always wins.
@@ -153,8 +154,6 @@ class LlmProviderResolver
     rescue NoMethodError => e
       Rails.logger.error("[LlmProviderResolver] #{matrice_name} gate check failed: #{e.message}")
       false
-    rescue NameError
-      true
     end
 
     # ── Level 1: The task's own override ──────────────────────────────────────

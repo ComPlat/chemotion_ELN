@@ -46,6 +46,14 @@ describe Chemotion::AdminLlmAPI do
         end
       end
 
+      it 'shows a gate with no row at the default the resolver applies' do
+        get '/api/v1/admin/llm_config', headers: headers
+
+        body = JSON.parse(response.body)
+        expect(body['institution_enabled']).to be true
+        expect(body['custom_key_enabled']).to be false
+      end
+
       context 'when aiFeatures Matrice is enabled' do
         before { Matrice.find_or_create_by(name: 'aiFeatures').update!(enabled: true) }
         after  { Matrice.find_by(name: 'aiFeatures')&.update!(enabled: false) }

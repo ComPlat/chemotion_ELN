@@ -20,13 +20,8 @@ RSpec.describe LlmTaskRunner do
            default_model: default_model)
   end
 
-  # Give the user access to AI features
-  before do
-    Matrice.find_or_create_by(name: 'aiFeatures')
-           .update!(enabled: true, exclude_ids: [])
-  end
-
-  after { Matrice.find_by(name: 'aiFeatures')&.destroy }
+  # Personal providers are off until an admin opens them.
+  before { Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: true, include_ids: [], exclude_ids: []) }
 
   # ── JSON-output task: sds_extraction ──────────────────────────────────────
 
