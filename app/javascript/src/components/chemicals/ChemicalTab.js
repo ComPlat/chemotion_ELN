@@ -2105,7 +2105,7 @@ export default class ChemicalTab extends React.Component {
     );
 
     return (
-      <ButtonGroup size="sm" className="sds-extract">
+      <ButtonGroup size="sm">
         {/* Same trigger while busy: swapping it out mid-close leaves the Overlay without a target. */}
         {offersAi && isSaved ? (
           <OverlayTrigger
