@@ -26,6 +26,21 @@ describe('CompareSpectraHeader', () => {
     expect(comparedSpectraNames(container)).toEqual(['a.peak.jdx', 'b.peak.jdx']);
   });
 
+  it('prefers the names of the compared files, without the combined image', () => {
+    const saved = {
+      extended_metadata: { analyses_compared: [{ file: { id: 10 } }, { file: { id: 11 } }] },
+      comparable_info: {
+        list_attachments: [
+          { id: 10, filename: 'a_compared_2026.jdx' },
+          { id: 11, filename: 'b_compared_2026.jdx' },
+          { id: 12, filename: 'combined_image.png' },
+        ],
+      },
+    };
+
+    expect(comparedSpectraNames(saved)).toEqual(['a_compared_2026.jdx', 'b_compared_2026.jdx']);
+  });
+
   it('returns no names without a comparison', () => {
     expect(comparedSpectraNames(null)).toEqual([]);
     expect(comparedSpectraNames({ extended_metadata: {} })).toEqual([]);

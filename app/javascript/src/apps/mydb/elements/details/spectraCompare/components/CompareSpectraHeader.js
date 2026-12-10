@@ -2,10 +2,15 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { Badge } from 'react-bootstrap';
 
+import { compareFileNames } from 'src/apps/mydb/elements/details/spectraCompare/utils/compareInfos';
+
 export const titleFromContainer = (container) => container?.name || 'Compare spectra';
 
-// Names of the compared spectra, in curve order.
+// Names of the compared spectra, in curve order: the compared files' names (as the editor labels
+// its curves), else the names stored with the selection.
 export const comparedSpectraNames = (container) => {
+  const fileNames = (compareFileNames(container) || []).filter(Boolean);
+  if (fileNames.length > 0) return fileNames;
   const entries = container?.extended_metadata?.analyses_compared;
   if (!Array.isArray(entries)) return [];
   return entries.map((entry) => entry?.file?.name).filter(Boolean);
