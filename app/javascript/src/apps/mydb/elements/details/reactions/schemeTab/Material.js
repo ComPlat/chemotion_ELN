@@ -1067,9 +1067,10 @@ class Material extends Component {
     const yld = `${Math.round(m.equivalent * 100)}%`;
 
     if (m.gas_type === 'gas') {
-      const ton = `TON: ${validDigit(m.gas_phase_data.turnover_number, 3)}, `;
-      const tofUnit = (m.gas_phase_data.turnover_frequency.unit).split('TON')[1];
-      const tofValue = m.gas_phase_data.turnover_frequency.value;
+      const ton = `TON: ${validDigit(m.gas_phase_data?.turnover_number, 3)}, `;
+      const turnoverFrequency = m.gas_phase_data?.turnover_frequency || {};
+      const tofUnit = (turnoverFrequency.unit || '').split('TON')[1] || '';
+      const tofValue = turnoverFrequency.value;
       const tof = `TOF: ${validDigit(tofValue, 3)}${tofUnit}, `;
       return `${molName} (${mol}${ton}${tof}${yld})`;
     }
