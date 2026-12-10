@@ -71,6 +71,26 @@ RSpec.describe Device do
     end
   end
 
+  describe 'novnc password on later saves' do
+    before { device_with_novnc.update!(novnc_password: 'testen') }
+
+    it 'keeps the password when the device is saved without changing it' do
+      device_with_novnc.update!(name: 'Renamed device')
+      expect(device_with_novnc.reload.decrypted_novnc_password).to eq('testen')
+    end
+
+    it 'keeps the password when the record is saved twice' do
+      2.times { device_with_novnc.reload.save! }
+      expect(device_with_novnc.reload.decrypted_novnc_password).to eq('testen')
+    end
+
+    it 'encrypts a newly assigned password' do
+      device_with_novnc.update!(novnc_password: 'changed')
+      expect(device_with_novnc.reload.novnc_password).not_to eq('changed')
+      expect(device_with_novnc.decrypted_novnc_password).to eq('changed')
+    end
+  end
+
   describe '#destroy' do
     it 'keeps the soft-deleted record but releases its unique fields' do
       device.destroy

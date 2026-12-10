@@ -67,7 +67,7 @@ module Entities
   end
 
   class ProductMaterialEntity < ApplicationEntity
-    IS_GAS = ->(object, _) { (object[:aux][:gasType] == 'gas') }.freeze
+    IS_GAS = ->(object, _) { object.dig(:aux, :gasType) == 'gas' }.freeze
 
     expose :mass, using: 'Entities::ReactionVariationMaterialEntryEntity'
     expose :amount, using: 'Entities::ReactionVariationMaterialEntryEntity'

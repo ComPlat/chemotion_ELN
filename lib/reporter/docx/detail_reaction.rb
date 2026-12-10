@@ -81,20 +81,35 @@ module Reporter
         "#{value} #{unit}" if value && unit
       end
 
+      # Formats one material group of a variation, one text block per material.
+      #
+      # Stored variations may hold +nil+ in place of a material or of one of its
+      # +{ value:, unit: }+ entries; such data is skipped rather than rendered.
+      #
+      # @param variation [Hash] a deep-symbolized variation
+      # @param type [Symbol] the material group, e.g. +:startingMaterials+
+      # @return [Array<String>]
       def variation_materials(variation, type)
-        variation[type].map do |_, vi|
-          result = "#{vi[:aux][:sumFormula]}:\n"
+        materials = variation[type]
+        return [] unless materials.is_a?(Hash)
 
-          meta_data = [vi[:aux][:isReference] ? 'Ref' : '', vi[:aux][:gasType] == 'off' ? '' : vi[:aux][:gasType]]
-          meta_data = meta_data.reject(&:empty?).join(', ')
-          result += "(#{meta_data})\n" if meta_data.present?
+        materials.values.grep(Hash).map { |material| variation_material(material) }
+      end
 
-          result + vi.map do |k, vj|
-            next if k == :aux
+      def variation_material(material)
+        aux = material[:aux].is_a?(Hash) ? material[:aux] : {}
+        result = "#{aux[:sumFormula]}:\n"
+        meta_data = variation_material_meta_data(aux)
+        result += "(#{meta_data})\n" if meta_data.present?
 
-            "#{k.to_s.gsub(/([A-Z])/, ' \1').downcase.strip}: #{vj[:value]} #{vj[:unit]};\n"
-          end.join
-        end
+        result + material.except(:aux).select { |_, entry| entry.is_a?(Hash) }.map do |key, entry|
+          "#{key.to_s.gsub(/([A-Z])/, ' \1').downcase.strip}: #{entry[:value]} #{entry[:unit]};\n"
+        end.join
+      end
+
+      def variation_material_meta_data(aux)
+        gas_type = aux[:gasType].to_s
+        [aux[:isReference] ? 'Ref' : '', gas_type == 'off' ? '' : gas_type].reject(&:empty?).join(', ')
       end
 
       def title
