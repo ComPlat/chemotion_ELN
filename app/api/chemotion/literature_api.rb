@@ -110,6 +110,7 @@ module Chemotion
               else
                 Literature.find_by(id: params[:ref][:id])
               end
+        error!('404 Not Found', 404) unless lit
 
         lit.update!(refs: (lit.refs || {}).merge(declared(params)[:ref][:refs])) if params[:ref][:refs]
         attributes = {
