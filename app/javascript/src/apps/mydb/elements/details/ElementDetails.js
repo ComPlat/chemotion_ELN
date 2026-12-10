@@ -26,6 +26,7 @@ import ExplorerContainer from 'src/apps/mydb/elements/details/explorer/ExplorerC
 import LiteratureDetails from 'src/apps/mydb/elements/details/literature/LiteratureDetails';
 import ElementIcon from 'src/components/common/ElementIcon';
 import CreateElementButton from 'src/components/navigation/CreateElementButton';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 const tabInfoHash = {
   metadata: {
@@ -274,7 +275,9 @@ export default class ElementDetails extends Component {
           unmountOnExit
           title={this.tabTitle(el)}
         >
-          {this.content(el)}
+          <ErrorBoundary key={`${el.type}-${el.id}`}>
+            {this.content(el)}
+          </ErrorBoundary>
         </Tab>
       ));
 
