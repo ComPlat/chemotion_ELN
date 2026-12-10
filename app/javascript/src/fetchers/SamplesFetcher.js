@@ -7,7 +7,7 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
 import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import Literature from 'src/models/Literature';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class SamplesFetcher {
   static fetchByCollectionId(id, params = {}, moleculeSort = false) {
@@ -16,7 +16,7 @@ export default class SamplesFetcher {
     return ApiClient.getJson(`/api/v1/samples?${preparedCollectionParams(id, updatedParams)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.samples.map((sample) => (new Sample(sample))),
+          elements: buildListElements(json.samples, (sample) => new Sample(sample)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),
