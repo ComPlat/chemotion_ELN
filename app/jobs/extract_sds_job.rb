@@ -142,6 +142,14 @@ class ExtractSdsJob < ApplicationJob
 
   # A run started before this is dead or has overrun; a late write from it is
   # refused by #owns_run?, so a new run may claim the sample.
+  # Whether an extraction for the sample waits in the queue: no run is stamped on the
+  # chemical until a worker picks the job up. A row older than a run may live is ignored.
+  def self.queued?(sample_id)
+    Delayed::Job.where(queue: queue_name, failed_at: nil)
+                .where('created_at > ?', stale_before)
+                .exists?(['handler LIKE ?', "%job_class: #{name}\n%- sample_id: #{sample_id.to_i}\n%"])
+  end
+
   def self.stale_before
     [Delayed::Worker.max_run_time, RUN_DEADLINE].min.ago
   end

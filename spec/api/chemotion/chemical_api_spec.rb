@@ -999,6 +999,13 @@ describe Chemotion::ChemicalAPI do
                                               headers: { 'CONTENT_TYPE' => 'application/json' }
       end
 
+      # A row as the delayed_job adapter writes it.
+      def queue_job(sample_id)
+        job = ExtractSdsJob.new(sample_id: sample_id, user_id: user.id, sheet_path: nil)
+        wrapper = ActiveJob::QueueAdapters::DelayedJobAdapter::JobWrapper.new(job.serialize)
+        Delayed::Job.enqueue(wrapper, queue: 'extract_sds')
+      end
+
       def record_run(times)
         run = { 'job_id' => 'earlier-job', 'token' => 'earlier-run', **times }
         Chemical.find_by(sample_id: own_sample.id).update!(chemical_data: [{ 'extraction_run' => run }])
@@ -1034,6 +1041,27 @@ describe Chemotion::ChemicalAPI do
         expect { extract({}) }.not_to have_enqueued_job(ExtractSdsJob)
         expect(response).to have_http_status(:conflict)
         expect(JSON.parse(response.body)).to eq('error' => 'An extraction is already running for this sample.')
+      end
+
+      it 'refuses a second extraction while the first still waits in the queue' do
+        queue_job(own_sample.id)
+
+        expect { extract({}) }.not_to have_enqueued_job(ExtractSdsJob)
+        expect(response).to have_http_status(:conflict)
+      end
+
+      it 'accepts an extraction while another sample waits in the queue' do
+        queue_job("#{own_sample.id}0".to_i)
+
+        expect { extract({}) }.to have_enqueued_job(ExtractSdsJob)
+        expect(response).to have_http_status(:accepted)
+      end
+
+      it 'accepts an extraction when the queued one is too old to be alive' do
+        queue_job(own_sample.id).update!(created_at: (Delayed::Worker.max_run_time + 1.minute).ago)
+
+        expect { extract({}) }.to have_enqueued_job(ExtractSdsJob)
+        expect(response).to have_http_status(:accepted)
       end
 
       it 'accepts an extraction once the last run has finished' do
