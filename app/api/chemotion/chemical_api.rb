@@ -214,7 +214,7 @@ module Chemotion
           optional :path, type: String, desc: 'safetySheetPath link of the sheet to read; the last saved one if omitted'
         end
 
-        # 202 once queued; 409 while a run for the sample is in flight; 500 for anything unexpected.
+        # 202 once queued; 409 while a run for the sample is queued or in flight; 500 for anything unexpected.
         post do
           # The job writes back to the sample's chemical record, so reaching it
           # takes the same permission as editing the sample itself.
@@ -234,7 +234,7 @@ module Chemotion
           if params[:path].present? && Chemotion::SdsExtractor.saved_sheet_path(params[:path]).nil?
             error!({ error: Chemotion::SdsExtractor::NOT_A_SAVED_SHEET }, 400)
           end
-          if ExtractSdsJob.in_flight?(chemical)
+          if ExtractSdsJob.in_flight?(chemical) || ExtractSdsJob.queued?(sample.id)
             error!({ error: 'An extraction is already running for this sample.' }, 409)
           end
 
