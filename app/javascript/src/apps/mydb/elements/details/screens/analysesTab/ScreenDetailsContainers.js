@@ -27,7 +27,9 @@ export default class ScreenDetailsContainers extends Component {
       commentBoxVisible: hasComment,
       mode: 'edit',
     };
-    this.analysesContainer = screen.container.children.filter(element => ~element.container_type.indexOf('analyses'));
+    // a screen stored without container (older rows) has no analyses
+    this.analysesContainer = (screen.container?.children || [])
+      .filter((element) => ~element.container_type.indexOf('analyses'));
     this.handleToggleMode = this.handleToggleMode.bind(this);
     this.handleMove = this.handleMove.bind(this);
   }
