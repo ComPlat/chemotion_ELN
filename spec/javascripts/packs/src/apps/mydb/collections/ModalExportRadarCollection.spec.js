@@ -38,3 +38,32 @@ describe('ModalExportRadarCollection with people without affiliations', () => {
     expect(body).toContain('Babbage');
   });
 });
+
+// An agent clears a field by writing null into the stored metadata; Metadata keeps null as it is.
+describe('ModalExportRadarCollection with fields stored as null', () => {
+  afterEach(() => sinon.restore());
+
+  ['title', 'subjectAreas', 'creators', 'rightsHolders', 'rights'].forEach((field) => {
+    it(`opens with ${field} null and keeps the publish button disabled`, () => {
+      const metadata = new Metadata({
+        collection_id: 5,
+        type: 'metadata',
+        metadata: {
+          title: 'A collection',
+          subjectAreas: [{ controlledSubjectAreaName: 'CHEMISTRY' }],
+          creators: [{ givenName: 'Ada', familyName: 'Lovelace' }],
+          rightsHolders: ['KIT'],
+          rights: [{ controlledRights: 'CC_BY_4_0_ATTRIBUTION' }],
+          [field]: null,
+        },
+      });
+      sinon.stub(MetadataFetcher, 'fetch').returns(new Promise(() => {}));
+      const wrapper = shallow(
+        <ModalExportRadarCollection collectionId={5} onHide={() => {}} editAction={() => {}} />
+      );
+
+      expect(() => wrapper.setState({ metadata: metadata.metadata })).not.toThrow();
+      expect(wrapper.instance().isDisabled()).toBe(true);
+    });
+  });
+});

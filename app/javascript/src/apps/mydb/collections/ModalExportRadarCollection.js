@@ -64,12 +64,13 @@ export default class ModalExportRadarCollection extends React.Component {
 
   isDisabled() {
     const { metadata } = this.state;
+    // the metadata is stored as the API or an agent sent it, so a field can be null
     return metadata === null || (
-      metadata.title === undefined || metadata.title.length < 1
-      || metadata.subjectAreas === undefined || metadata.subjectAreas.length < 1
-      || metadata.creators === undefined || metadata.creators.length < 1
-      || metadata.rightsHolders === undefined || metadata.rightsHolders.length < 1
-      || metadata.rights === undefined || metadata.rights.length < 1
+      !metadata.title?.length
+      || !metadata.subjectAreas?.length
+      || !metadata.creators?.length
+      || !metadata.rightsHolders?.length
+      || !metadata.rights?.length
     );
   }
 
