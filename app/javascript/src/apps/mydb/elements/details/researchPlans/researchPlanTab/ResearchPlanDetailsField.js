@@ -74,7 +74,16 @@ export default class ResearchPlanDetailsField extends Component {
         );
         break;
       case 'table':
-        (field.value?.columns || []).forEach((item) => {
+        // columns and rows are lists of objects; the API stores them as sent
+        if (!field.value || typeof field.value !== 'object') { field.value = {}; }
+        ['columns', 'rows'].forEach((key) => {
+          if (Array.isArray(field.value[key])) {
+            field.value[key] = field.value[key].filter((item) => item && typeof item === 'object');
+          } else if (field.value[key] !== undefined) {
+            field.value[key] = [];
+          }
+        });
+        (field.value.columns || []).forEach((item) => {
           item.cellEditor = 'agTextCellEditor';
           return item;
         });
