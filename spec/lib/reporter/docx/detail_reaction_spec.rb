@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 # rubocop:disable RSpec/MultipleMemoizedHelpers, RSpec/IndexedLet, Style/OpenStructUse
-# rubocop:disable RSpec/BeforeAfterAll, RSpec/MultipleExpectations
+# rubocop:disable RSpec/BeforeAfterAll, RSpec/MultipleExpectations, RSpec/NestedGroups
 describe 'Reporter::Docx::DetailReaction' do
   include_context 'reaction report setup'
   let(:svg_fixt_path) { Rails.root.join('spec/fixtures/images/molecule.svg') }
@@ -486,6 +486,24 @@ describe 'Reporter::Docx::DetailReaction' do
         end
       end
 
+      describe 'Quill ops that are not text inserts' do
+        let(:ops) { [{ 'insert' => { 'formula' => 'x' } }, 'text', nil, { 'insert' => 5 }, { 'insert' => "a\n" }] }
+
+        it 'keeps them out of the newline cleanup' do
+          expect(detail.send(:rm_redundant_newline, ops.deep_dup)).to include({ 'insert' => 'a' })
+        end
+
+        it 'keeps them out of the one-line cleanup' do
+          expect(detail.send(:remove_redundant_space_break, ops.deep_dup)).to include({ 'insert' => 'a ' })
+        end
+
+        it 'keeps them out of the head and tail trimming' do
+          trimmed = detail.send(:rm_head_tail_space, [{ 'insert' => { 'formula' => 'x' } }, { 'insert' => 5 }])
+
+          expect(trimmed).to eq([{ 'insert' => { 'formula' => 'x' } }, { 'insert' => 5 }])
+        end
+      end
+
       describe '#calculate_mixture_amount_mol' do
         it 'divides by a numeric-string relative_molecular_weight without raising' do
           sample = mixture_sample(rel_mol_weight: '150.0')
@@ -509,5 +527,5 @@ describe 'Reporter::Docx::DetailReaction' do
     end
   end
 end
-# rubocop:enable RSpec/BeforeAfterAll, RSpec/MultipleExpectations
+# rubocop:enable RSpec/BeforeAfterAll, RSpec/MultipleExpectations, RSpec/NestedGroups
 # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/IndexedLet, Style/OpenStructUse
