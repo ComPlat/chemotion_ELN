@@ -1,91 +1,42 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
-import { Button } from 'react-bootstrap';
-import { TreeSelect } from 'antd';
-
-import {
-  buildSelectionTree,
-  limitMenuToSelection,
-} from '../utils/compareSelectionTree';
+import { Badge } from 'react-bootstrap';
 
 export const titleFromContainer = (container) => container?.name || 'Compare spectra';
 
-const CompareSpectraHeader = ({
-  sample,
-  container,
-  originalAnalyses,
-  showUndo,
-  onSelectionChange,
-  onUndo,
-}) => {
-  const { menuItems, selectedFiles } = useMemo(
-    () => buildSelectionTree(sample, container),
-    [sample, container],
-  );
+// Names of the compared spectra, in curve order.
+export const comparedSpectraNames = (container) => {
+  const entries = container?.extended_metadata?.analyses_compared;
+  if (!Array.isArray(entries)) return [];
+  return entries.map((entry) => entry?.file?.name).filter(Boolean);
+};
 
-  const refAnalyses = useMemo(
-    () => originalAnalyses || container?.extended_metadata?.analyses_compared,
-    [originalAnalyses, container],
-  );
-
-  const allowedIds = useMemo(() => (
-    Array.isArray(refAnalyses)
-      ? refAnalyses.map((entry) => entry?.file?.id).filter((id) => id != null)
-      : []
-  ), [refAnalyses]);
-
-  const filteredMenu = useMemo(
-    () => limitMenuToSelection(menuItems, allowedIds),
-    [menuItems, allowedIds],
-  );
-
-  const handleChange = (value, _label, info) => {
-    onSelectionChange?.(filteredMenu, value, info);
-  };
+// Read-only list of the compared spectra. The selection is changed in the analysis' inline
+// editor: spectra can be added there, and removing one needs a Reset.
+const CompareSpectraHeader = ({ container }) => {
+  const names = comparedSpectraNames(container);
 
   return (
-    <div className="d-flex gap-1 align-items-center mb-3">
-      <TreeSelect
-        style={{ width: 800 }}
-        placeholder="Select spectra to compare"
-        treeCheckable
-        treeDefaultExpandAll
-        treeData={filteredMenu}
-        value={selectedFiles}
-        onChange={handleChange}
-        maxTagCount={2}
-        getPopupContainer={(triggerNode) => triggerNode.parentNode}
-        // Native scrolling: the virtual list draws a faint custom scrollbar and, estimating
-        // unrendered row heights, can stop short of the last entries.
-        virtual={false}
-      />
-      <Button
-        className="ms-auto"
-        size="sm"
-        variant="danger"
-        onClick={onUndo}
-        style={{ display: showUndo ? 'inline-block' : 'none' }}
-        title="Undo unsaved changes"
-      >
-        <i className="fa fa-undo" />
-      </Button>
+    <div className="d-flex flex-wrap gap-1 align-items-center mb-3">
+      <span className="me-1">Compared spectra:</span>
+      {names.length === 0
+        ? <span className="text-muted">none</span>
+        : names.map((name, idx) => (
+          // eslint-disable-next-line react/no-array-index-key
+          <Badge key={`${name}-${idx}`} bg="light" text="dark" className="border fw-normal">
+            {name}
+          </Badge>
+        ))}
     </div>
   );
 };
 
 CompareSpectraHeader.propTypes = {
-  sample: PropTypes.object.isRequired,
   container: PropTypes.object,
-  originalAnalyses: PropTypes.array,
-  showUndo: PropTypes.bool,
-  onSelectionChange: PropTypes.func.isRequired,
-  onUndo: PropTypes.func.isRequired,
 };
 
 CompareSpectraHeader.defaultProps = {
   container: null,
-  originalAnalyses: null,
-  showUndo: false,
 };
 
 export default CompareSpectraHeader;

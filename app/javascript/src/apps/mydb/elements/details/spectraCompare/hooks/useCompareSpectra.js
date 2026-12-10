@@ -19,7 +19,6 @@ const initialState = {
   failures: [],
   error: null,
   container: null,
-  originalAnalyses: null,
   saveError: null,
 };
 
@@ -33,18 +32,10 @@ const sameInfos = (a, b) => {
   return true;
 };
 
-const cloneAnalyses = (analyses) => (
-  Array.isArray(analyses) ? analyses.map((entry) => ({ ...entry })) : null
-);
-
 function reducer(state, action) {
   switch (action.type) {
     case 'INIT_CONTAINER':
-      return {
-        ...state,
-        container: action.container,
-        originalAnalyses: cloneAnalyses(action.container?.extended_metadata?.analyses_compared),
-      };
+      return { ...state, container: action.container };
     case 'SET_CONTAINER':
       return { ...state, container: action.container };
     case 'LOAD_START':
@@ -74,16 +65,10 @@ function reducer(state, action) {
         container: action.container,
         spectra: action.spectra || state.spectra,
         failures: action.failures || state.failures,
-        originalAnalyses: cloneAnalyses(action.container?.extended_metadata?.analyses_compared),
         saveError: null,
       };
     case 'SAVE_FAIL':
       return { ...state, status: STATUS.READY, saveError: action.error };
-    case 'UNDO':
-      return {
-        ...state,
-        container: action.container,
-      };
     case 'RESET':
       return { ...initialState };
     default:
@@ -175,19 +160,6 @@ export const useCompareSpectra = ({ sample, container }, deps = {}) => {
     dispatch({ type: 'SET_CONTAINER', container: nextContainer });
   }, []);
 
-  const undo = useCallback(() => {
-    if (!state.container || !state.originalAnalyses) return null;
-    const next = {
-      ...state.container,
-      extended_metadata: {
-        ...(state.container.extended_metadata || {}),
-        analyses_compared: state.originalAnalyses.map((entry) => ({ ...entry })),
-      },
-    };
-    dispatch({ type: 'UNDO', container: next });
-    return next;
-  }, [state.container, state.originalAnalyses]);
-
   const persist = useCallback(async ({
     payloads,
     frontCurveIdx = 0,
@@ -227,12 +199,6 @@ export const useCompareSpectra = ({ sample, container }, deps = {}) => {
 
   const reset = useCallback(() => dispatch({ type: 'RESET' }), []);
 
-  const showUndo = useMemo(() => {
-    const original = state.originalAnalyses?.length || 0;
-    const current = state.container?.extended_metadata?.analyses_compared?.length || 0;
-    return current < original;
-  }, [state.originalAnalyses, state.container]);
-
   return {
     status: state.status,
     spectra: state.spectra,
@@ -240,11 +206,8 @@ export const useCompareSpectra = ({ sample, container }, deps = {}) => {
     error: state.error,
     saveError: state.saveError,
     container: state.container,
-    originalAnalyses: state.originalAnalyses,
     multiEntities,
-    showUndo,
     setContainer,
-    undo,
     persist,
     reset,
   };

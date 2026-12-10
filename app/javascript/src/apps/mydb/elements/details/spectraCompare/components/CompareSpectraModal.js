@@ -9,8 +9,6 @@ import SpectraActions from 'src/stores/alt/actions/SpectraActions';
 
 import useCompareSpectra, { COMPARE_STATUS } from '../hooks/useCompareSpectra';
 import useSpectraStoreSlice from '../hooks/useSpectraStoreSlice';
-import { resolveSelection } from '../utils/compareSelectionTree';
-import { cleanLayoutLabel } from '../utils/containerLayout';
 import { compareFileNames } from 'src/apps/mydb/elements/details/spectraCompare/utils/compareInfos';
 import CompareSpectraHeader, { titleFromContainer } from './CompareSpectraHeader';
 import CompareSpectraBody, { formatPksOps, formatMpyOps } from './CompareSpectraBody';
@@ -29,19 +27,6 @@ const resolveActiveContainer = (sample, preferred) => {
     if (found) return found;
   }
   return preferred || sample?.container || null;
-};
-
-const computeNextContainerFromSelection = (container, selection) => {
-  if (!container) return container;
-  const layoutLabel = cleanLayoutLabel(selection?.[0]?.layout);
-  return {
-    ...container,
-    extended_metadata: {
-      ...(container.extended_metadata || {}),
-      analyses_compared: selection,
-      kind: layoutLabel || container.extended_metadata?.kind || null,
-    },
-  };
 };
 
 const writeContentOps = (container, ops) => {
@@ -145,28 +130,6 @@ const CompareSpectraModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCompareModal]);
 
-  const handleSelectionChange = useCallback((treeData, selectedFiles, info) => {
-    const currentCompare = compareRef.current;
-    if (!currentCompare.container) return;
-    const selection = resolveSelection({
-      treeData,
-      selectedFiles,
-      info,
-    });
-    const nextContainer = computeNextContainerFromSelection(currentCompare.container, selection);
-    setCurrentContainer(nextContainer);
-  }, [setCurrentContainer]);
-
-  const handleUndo = useCallback(() => {
-    const next = compareRef.current.undo();
-    if (next) {
-      compareRef.current = {
-        ...compareRef.current,
-        container: next,
-      };
-    }
-  }, []);
-
   const persistOps = useCallback(async (params, opsToWrite = null) => {
     const currentCompare = compareRef.current;
     if (!currentCompare.container) return;
@@ -254,14 +217,7 @@ const CompareSpectraModal = ({
       showFooter
       closeLabel="Close without Save"
     >
-      <CompareSpectraHeader
-        sample={sample}
-        container={compare.container}
-        originalAnalyses={compare.originalAnalyses}
-        showUndo={compare.showUndo}
-        onSelectionChange={handleSelectionChange}
-        onUndo={handleUndo}
-      />
+      <CompareSpectraHeader container={compare.container} />
       <CompareSpectraBody
         status={compare.status === COMPARE_STATUS.IDLE ? COMPARE_STATUS.LOADING : compare.status}
         multiEntities={compare.multiEntities}
