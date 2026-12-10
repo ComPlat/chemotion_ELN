@@ -95,7 +95,8 @@ const handleNotification = (nots, act, context, needCallback = true, isFirstBatc
         suppressToast = count > 3;
       }
       const infoTimeString = formatDate(n.created_at);
-      const convertedData = convertCalendarNotificationToLocal(n.content.data);
+      // a message can be stored without text (POST /messages/new takes content null)
+      const convertedData = convertCalendarNotificationToLocal(n.content.data ?? '');
 
       // mb-1: a message that arrives as a headline plus
       // bulleted notes reads as one block, and a full 1rem gap between each line pulls it apart.
@@ -446,7 +447,7 @@ const NoticeButton = () => {
   const filteredNotices = allNotices.filter((not) => (
     not.subject.toLowerCase().includes(search)
   || not.sender_name.toLowerCase().includes(search)
-  || not.content.data.toLowerCase().includes(search)
+  || (not.content.data ?? '').toLowerCase().includes(search)
   ));
 
   const totalPages = Math.ceil(filteredNotices.length / perPage);
@@ -481,7 +482,7 @@ const NoticeButton = () => {
         </Row>
         {filteredNotices.slice(start, end).map((not, index) => {
           const infoTimeString = formatDate(not.created_at);
-          const convertedData = convertCalendarNotificationToLocal(not.content.data);
+          const convertedData = convertCalendarNotificationToLocal(not.content.data ?? '');
 
           const newText = convertedData
             .split('\n')

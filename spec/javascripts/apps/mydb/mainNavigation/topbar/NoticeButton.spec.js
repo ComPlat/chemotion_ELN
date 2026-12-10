@@ -276,4 +276,24 @@ describe('NoticeButton#handleNotification', () => {
       expect(context.collections.fetchCollections.callCount).toBe(0);
     });
   });
+
+  // POST /api/v1/messages/new takes content null and stores the message as { data: null }; rows written
+  // without data at all exist too. The notifications are fetched on every page.
+  describe('a notification without text', () => {
+    it('shows the toast of a notification whose data is null', () => {
+      const context = buildContext();
+      const n = buildNotification({ content: { data: null } });
+
+      expect(() => handleNotification([n], 'add', context)).not.toThrow();
+      expect(addCallCount()).toBe(1);
+    });
+
+    it('shows the toast of a notification without data', () => {
+      const context = buildContext();
+      const n = { ...buildNotification(), content: {} };
+
+      expect(() => handleNotification([n], 'add', context)).not.toThrow();
+      expect(addCallCount()).toBe(1);
+    });
+  });
 });
