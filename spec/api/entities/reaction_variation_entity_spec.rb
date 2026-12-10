@@ -22,4 +22,24 @@ describe Entities::ReactionVariationEntity do
     expect { represented }.not_to raise_error
     expect(represented[:products]).to have_key(:'42')
   end
+
+  context 'with cells that are null or not a hash' do
+    let(:row) do
+      {
+        id: 2,
+        uuid: 'f0e1d2c3-0000-4000-8000-000000000002',
+        properties: { temperature: nil, duration: { value: 1, unit: 'Hour(s)' } },
+        metadata: {},
+        products: { '42': nil, '43': { mass: { value: 1.0, unit: 'g' }, aux: nil } },
+        startingMaterials: { '7': nil },
+        reactants: { '8': 'x' },
+        solvents: { '9': nil },
+      }
+    end
+
+    it 'represents the cells it can read' do
+      expect { represented }.not_to raise_error
+      expect(represented[:products]).to have_key(:'43')
+    end
+  end
 end

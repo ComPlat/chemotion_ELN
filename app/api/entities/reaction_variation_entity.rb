@@ -31,6 +31,9 @@ module Entities
     def materials(material_type, entity)
       {}.tap do |materials|
         object[material_type]&.each do |k, v|
+          # PUT /reactions takes variations as free-form hashes, so a cell can be null or another value
+          next unless v.is_a?(Hash)
+
           materials[k] = entity.represent(v)
         end
       end
