@@ -24,6 +24,7 @@ module Chemotion
         unless %r{doi/metadata|ui_state|collection}.match?(request.url)
           klass = API::ELEMENT_CLASS[params[:element_type]]
           element = klass.find_by(id: params[:element_id])
+          error!('404 Not Found', 404) unless element
           @element_policy = ElementPolicy.new(current_user, element)
 
           #################################
