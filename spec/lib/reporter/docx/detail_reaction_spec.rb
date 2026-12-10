@@ -479,6 +479,12 @@ describe 'Reporter::Docx::DetailReaction' do
           expect { detail.send(:material_hash, product_material('***'), true) }.not_to raise_error
         end
 
+        it 'reports a material without molecule' do
+          hash = detail.send(:material_hash, product_material(0.85).merge(molecule: nil), true)
+
+          expect(hash[:iupac_name]).to eq('p')
+        end
+
         it 'uses the default units for a material without metrics' do
           hash = detail.send(:material_hash, product_material(0.85).merge(metrics: nil), true)
 
