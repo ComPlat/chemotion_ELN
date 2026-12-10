@@ -336,10 +336,16 @@ describe('SampleForm leaving MOF', () => {
   let sample;
   let instance;
   let onChange;
-  let confirmChange;
 
   const cifContainer = () => sample.container.children
     .find((child) => child.container_type === MOF_CIF_CONTAINER_TYPE);
+
+  const selectAndConfirm = (sampleType) => {
+    instance.handleSampleTypeChanged({ value: sampleType });
+    const input = shallow(instance.sampleTypeInput());
+    input.find('Button').filterWhere((button) => button.text() === 'Confirm').prop('onClick')();
+    input.unmount();
+  };
 
   beforeEach(async () => {
     sample = await SampleFactory.build('empty');
@@ -347,14 +353,43 @@ describe('SampleForm leaving MOF', () => {
     sample.sample_details = { unrelated: 'retained', mof: { mofid: 'original identifier' } };
     instance = buildInstance(sample);
     onChange = sinon.spy(instance.props, 'handleSampleChanged');
-    sinon.stub(instance, 'setState').callsFake((patch) => {
+    sinon.stub(instance, 'setState').callsFake((patch, callback) => {
       instance.state = { ...instance.state, ...patch };
+      callback?.();
     });
     sinon.stub(instance, 'createComponentsFromCurrentSample');
-    confirmChange = sinon.stub(window, 'confirm').returns(true);
   });
 
   afterEach(() => sinon.restore());
+
+  it('anchors the confirmation to the start of the sample type field and applies only when confirmed', () => {
+    const nativeConfirm = sinon.stub(window, 'confirm');
+    instance.handleSampleTypeChanged({ value: 'Micromolecule', label: 'Single molecule' });
+    const element = instance.sampleTypeInput();
+    const input = shallow(element);
+
+    expect(input.find('Tooltip').text()).toContain('Changing to Single molecule will remove the CIF');
+    const overlay = input.find('Overlay');
+    expect(overlay.prop('show')).toBe(true);
+    expect(overlay.prop('placement')).toBe('bottom-start');
+    expect(overlay.prop('rootClose')).toBe(true);
+    expect(element.ref).toBe(instance.sampleTypeRef);
+    const target = document.createElement('div');
+    instance.sampleTypeRef.current = target;
+    expect(overlay.prop('target')()).toBe(target);
+    expect(input.find('[name="sampleType"]').prop('value').value).toBe('MOF');
+    expect(sample.sample_type).toBe('MOF');
+    sinon.assert.notCalled(onChange);
+    sinon.assert.notCalled(nativeConfirm);
+
+    input.find('Button').filterWhere((button) => button.text() === 'Confirm').prop('onClick')();
+    instance.confirmSampleTypeChange();
+
+    expect(sample.sample_type).toBe('Micromolecule');
+    expect(instance.state.pendingTypeChange).toBe(null);
+    sinon.assert.calledOnceWithExactly(onChange, sample);
+    input.unmount();
+  });
 
   [
     ['Micromolecule', 'MOF'],
@@ -379,18 +414,25 @@ describe('SampleForm leaving MOF', () => {
       instance.mofAnalysisRequest = analysis;
       instance.mofMoleculeRequest = lookup;
       const loading = sinon.spy(instance.props, 'setMoleculeLoading');
-      confirmChange.returns(false);
 
       instance.handleSampleTypeChanged({ value: to });
+      const input = shallow(instance.sampleTypeInput());
+      expect(input.find('Overlay').prop('show')).toBe(true);
+      expect(JSON.parse(JSON.stringify(sample.serializeMaterial()))).toEqual(original);
+      if (from === 'MOF') {
+        input.find('Overlay').prop('onHide')();
+      } else {
+        input.find('Button').filterWhere((button) => button.text() === 'Discard').prop('onClick')();
+      }
 
       expect(JSON.parse(JSON.stringify(sample.serializeMaterial()))).toEqual(original);
-      expect(instance.state).toBe(previousState);
+      expect(instance.state).toEqual(previousState);
       expect(instance.mofAnalysisRequest).toBe(analysis);
       expect(instance.mofMoleculeRequest).toBe(lookup);
-      sinon.assert.calledOnce(confirmChange);
       sinon.assert.notCalled(loading);
       sinon.assert.notCalled(onChange);
       sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
+      input.unmount();
     });
   });
 
@@ -404,7 +446,7 @@ describe('SampleForm leaving MOF', () => {
       sample.sample_svg_file = 'mof.svg';
       sample.components = [{ name: 'Stale component' }];
 
-      instance.handleSampleTypeChanged({ value: sampleType });
+      selectAndConfirm(sampleType);
 
       expect(sample.sample_type).toBe(sampleType);
       expect(sample.molecule).toBe(null);
@@ -417,7 +459,6 @@ describe('SampleForm leaving MOF', () => {
       expect(sample.sample_details).toEqual({ unrelated: 'retained' });
       expect(sample.serialize().molecule_id).toBeUndefined();
       expect(sample.serializeMaterial().components).toEqual([]);
-      sinon.assert.calledOnce(confirmChange);
       sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
       sinon.assert.calledOnceWithExactly(onChange, sample);
     });
@@ -428,13 +469,12 @@ describe('SampleForm leaving MOF', () => {
     const components = [{ name: 'Original component' }];
     sample.components = components;
 
-    instance.handleSampleTypeChanged({ value: 'MOF' });
+    selectAndConfirm('MOF');
 
     expect(sample.components).toEqual([]);
     expect(sample.serializeMaterial().components).toEqual([]);
     expect(components).toEqual([{ name: 'Original component' }]);
     expect(sample.isValid).toBe(false);
-    sinon.assert.calledOnce(confirmChange);
     sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
   });
 
@@ -446,7 +486,7 @@ describe('SampleForm leaving MOF', () => {
     instance.handleSampleTypeChanged({ value: 'Mixture' });
 
     sinon.assert.calledOnceWithExactly(instance.createComponentsFromCurrentSample, sample);
-    sinon.assert.notCalled(confirmChange);
+    expect(instance.state.pendingTypeChange).toBe(null);
     expect(sample.molfile).toBe('original molfile');
   });
 
@@ -459,7 +499,7 @@ describe('SampleForm leaving MOF', () => {
     sample.showed_name = 'Water';
     sample.sample_svg_file = 'old.svg';
 
-    instance.handleSampleTypeChanged({ value: 'MOF' });
+    selectAndConfirm('MOF');
 
     expect(sample.molecule).toBe(null);
     expect(sample.molecule_id).toBe(null);
@@ -479,7 +519,7 @@ describe('SampleForm leaving MOF', () => {
     expect(sample.molecule_formula).toBe('C8H18N2');
     expect(sample.molecule_molecular_weight).toBe(142.24);
 
-    instance.handleSampleTypeChanged({ value: 'MOF' });
+    selectAndConfirm('MOF');
 
     expect(sample.decoupled).toBe(false);
     expect(sample.sum_formula).toBe('');
@@ -515,7 +555,7 @@ describe('SampleForm leaving MOF', () => {
       const copy = sample.buildCopy();
       instance.props = { ...instance.props, sample: copy };
 
-      instance.handleSampleTypeChanged({ value: sampleType });
+      selectAndConfirm(sampleType);
 
       expect(sample.sample_type).toBe('MOF');
       expect(sample.sample_details).toBe(originalDetails);
@@ -532,7 +572,7 @@ describe('SampleForm leaving MOF', () => {
       attachMofCif(sample, { name: 'pending.cif' });
       const analyses = JSON.parse(JSON.stringify(sample.analysesContainers()));
 
-      instance.handleSampleTypeChanged({ value: sampleType });
+      selectAndConfirm(sampleType);
 
       expect(sample.sample_type).toBe(sampleType);
       expect(sample.sample_details).toEqual({ unrelated: 'retained' });
@@ -548,7 +588,7 @@ describe('SampleForm leaving MOF', () => {
       const saved = container.attachments[0];
       saved.is_new = false;
       saved.id = 7;
-      instance.handleSampleTypeChanged({ value: sampleType });
+      selectAndConfirm(sampleType);
 
       expect(container.attachments).toEqual([saved]);
       expect(saved.serialize()).toMatchObject({ filename: 'saved.cif', is_deleted: true });
@@ -565,7 +605,45 @@ describe('SampleForm leaving MOF', () => {
 
     expect(JSON.parse(JSON.stringify(sample.serialize()))).toEqual(stored);
     sinon.assert.calledOnceWithExactly(onChange, sample);
-    sinon.assert.notCalled(confirmChange);
+    expect(instance.state.pendingTypeChange).toBe(null);
+  });
+
+  it('dismisses the pending change when the original sample type is selected again', () => {
+    const original = JSON.parse(JSON.stringify(sample.serializeMaterial()));
+    instance.handleSampleTypeChanged({ value: 'Mixture' });
+
+    instance.handleSampleTypeChanged({ value: 'MOF' });
+
+    expect(instance.state.pendingTypeChange).toBe(null);
+    expect(JSON.parse(JSON.stringify(sample.serializeMaterial()))).toEqual(original);
+    expect(shallow(instance.sampleTypeInput()).find('Overlay').prop('show')).toBe(false);
+  });
+
+  it('discards a pending confirmation when the form changes to a different sample', async () => {
+    instance.handleSampleTypeChanged({ value: 'Micromolecule' });
+    const previousProps = instance.props;
+    const nextSample = await SampleFactory.build('empty');
+    nextSample.sample_type = 'Mixture';
+    instance.props = { ...instance.props, sample: nextSample };
+    instance.componentDidUpdate(previousProps);
+
+    instance.confirmSampleTypeChange();
+
+    expect(instance.state.pendingTypeChange).toBe(null);
+    expect(sample.sample_type).toBe('MOF');
+    expect(nextSample.sample_type).toBe('Mixture');
+    sinon.assert.notCalled(onChange);
+  });
+
+  it('does not apply a confirmation after the sample becomes read-only', () => {
+    instance.handleSampleTypeChanged({ value: 'Micromolecule' });
+    sample.can_update = false;
+
+    instance.confirmSampleTypeChange();
+
+    expect(sample.sample_type).toBe('MOF');
+    expect(sample.sample_details.mof.mofid).toBe('original identifier');
+    sinon.assert.notCalled(onChange);
   });
 });
 
@@ -586,10 +664,10 @@ describe('SampleForm MOF analysis', () => {
     sample = await SampleFactory.build('empty');
     sample.sample_type = 'MOF';
     sample.sample_details = { mof: { mofid: 'C MOFid-v1.pcu.cat0', fragments: [{ smiles: 'C', ratio: 1 }] } };
-    sinon.stub(window, 'confirm').returns(true);
     instance = buildInstance(sample);
-    sinon.stub(instance, 'setState').callsFake((patch) => {
+    sinon.stub(instance, 'setState').callsFake((patch, callback) => {
       instance.state = { ...instance.state, ...patch };
+      callback?.();
     });
     notify = sinon.spy();
     instance.context = { notifications: { add: notify } };
@@ -846,6 +924,7 @@ describe('SampleForm MOF analysis', () => {
     sample.sample_details.mof = { mofid: 'N MOFid-v1.pcu.cat0', fragments: [{ smiles: 'N' }] };
     await instance.attachMofMolecule(sample);
     instance.handleSampleTypeChanged({ value: 'Micromolecule' });
+    instance.confirmSampleTypeChange();
     expect(instance.state.mofMoleculeError).toBe(null);
     expect(shallow(instance.render()).find('Alert').length).toBe(0);
   });
@@ -1056,6 +1135,7 @@ describe('SampleForm MOF analysis', () => {
     fetchMolecule.returns(lookup.promise);
     const pending = instance.attachMofMolecule(sample);
     instance.handleSampleTypeChanged({ value: 'Micromolecule' });
+    instance.confirmSampleTypeChange();
     expect(loading.lastCall.args).toEqual([false]);
     lookup.resolve({ id: 4, inchikey: 'KEY', molfile: 'old molfile' });
     await pending;

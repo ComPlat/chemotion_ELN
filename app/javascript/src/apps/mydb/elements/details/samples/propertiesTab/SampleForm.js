@@ -6,8 +6,8 @@ import PropTypes from 'prop-types';
 import { pick } from 'lodash';
 import {
   Alert, Button, Form, InputGroup,
-  OverlayTrigger, Tooltip, Popover, Row, Col,
-  ButtonGroup
+  Overlay, OverlayTrigger, Tooltip, Popover, Row, Col,
+  ButtonGroup, ButtonToolbar
 } from 'react-bootstrap';
 import { Select, CreatableSelect } from 'src/components/common/Select';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
@@ -36,6 +36,8 @@ export default class SampleForm extends React.Component {
   constructor(props) {
     super(props);
 
+    this.sampleTypeRef = React.createRef();
+
     const selectedOption = SampleTypesOptions.find(
       (option) => option.value === props.sample.sample_type
     );
@@ -47,6 +49,7 @@ export default class SampleForm extends React.Component {
       sumFormula: null,
       densityMolarity: props.sample.molarity_value !== 0 ? 'molarity' : 'density',
       selectedSampleType: selectedOption || SampleTypesOptions[0],
+      pendingTypeChange: null,
       enableComponentLabel: false,
       enableComponentPurity: false,
       mofMoleculeError: null,
@@ -74,6 +77,9 @@ export default class SampleForm extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
+    if (this.props.sample !== prevProps.sample && this.state.pendingTypeChange) {
+      this.cancelSampleTypeChange();
+    }
     const { isMolNameLoading } = this.state;
     if (this.props !== prevProps && isMolNameLoading) {
       this.setState({ isMolNameLoading: false });
@@ -145,22 +151,38 @@ export default class SampleForm extends React.Component {
   }
 
   handleSampleTypeChanged(sampleType) {
+    const { sample } = this.props;
+    if (sample.isMof() !== (sampleType.value === 'MOF')) {
+      this.setState({ pendingTypeChange: { sample, sampleType } });
+      return;
+    }
+    this.applySampleTypeChange(sampleType);
+  }
+
+  confirmSampleTypeChange = () => {
+    const { pendingTypeChange } = this.state;
+    this.setState({ pendingTypeChange: null }, () => {
+      if (pendingTypeChange?.sample === this.props.sample && this.props.sample.can_update) {
+        this.applySampleTypeChange(pendingTypeChange.sampleType);
+      }
+    });
+  };
+
+  cancelSampleTypeChange = () => {
+    this.setState({ pendingTypeChange: null });
+  };
+
+  applySampleTypeChange(sampleType) {
     const { sample, handleSampleChanged } = this.props;
 
     const wasMof = sample.isMof();
     const changingMofType = wasMof !== (sampleType.value === 'MOF');
-    if (changingMofType) {
-      const message = wasMof
-        ? 'Switching from MOF will remove its CIF, MOF configuration, and structure. Continue?'
-        : 'Switching to MOF will clear the current structure and any mixture components. Continue?';
-      if (!window.confirm(message)) return;
-      // Clear while still a MOF so its molecule ID, name, and SVG are reset too.
-      if (wasMof) sample.clearMoleculeData();
-    }
+    // Clear while still a MOF so its molecule ID, name, and SVG are reset too.
+    if (changingMofType && wasMof) sample.clearMoleculeData();
 
     // selectedSampleType = {label: 'Single molecule', value: 'Micromolecule'}
     sample.updateSampleType(sampleType.value);
-    this.setState({ selectedSampleType: sampleType });
+    this.setState({ selectedSampleType: sampleType, pendingTypeChange: null });
 
     if (changingMofType) {
       this.mofAnalysisRequest = {};
@@ -1600,14 +1622,14 @@ export default class SampleForm extends React.Component {
    */
   sampleTypeInput() {
     const { sample } = this.props;
-    const { selectedSampleType } = this.state;
+    const { selectedSampleType, pendingTypeChange } = this.state;
     const { hasMof } = UIStore.getState();
     const options = SampleTypesOptions.filter((option) => (
       option.value !== 'MOF' || hasMof || sample.sample_type === 'MOF'
     ));
 
     return (
-      <Form.Group>
+      <Form.Group ref={this.sampleTypeRef}>
         <Form.Label>Sample type</Form.Label>
         <Select
           name="sampleType"
@@ -1617,6 +1639,29 @@ export default class SampleForm extends React.Component {
           onChange={(value) => this.handleSampleTypeChanged(value)}
           options={options}
         />
+        <Overlay
+          target={() => this.sampleTypeRef.current}
+          show={!!(pendingTypeChange?.sample === sample && sample.can_update)}
+          placement="bottom-start"
+          rootClose
+          onHide={this.cancelSampleTypeChange}
+        >
+          <Tooltip placement="bottom" className="in" id="sample-type-change-confirm-tooltip">
+            Changing to <strong>{pendingTypeChange?.sampleType.label || pendingTypeChange?.sampleType.value}</strong>
+            {sample.isMof()
+              ? ' will remove the CIF, MOF configuration, and current structure.'
+              : ' will clear the current structure and any mixture components.'}
+            <br />
+            <ButtonToolbar className="justify-content-center mt-1">
+              <Button variant="danger" size="xxsm" onClick={this.confirmSampleTypeChange}>
+                Confirm
+              </Button>
+              <Button variant="warning" size="xxsm" onClick={this.cancelSampleTypeChange}>
+                Discard
+              </Button>
+            </ButtonToolbar>
+          </Tooltip>
+        </Overlay>
       </Form.Group>
     );
   }
