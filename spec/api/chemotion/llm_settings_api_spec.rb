@@ -107,6 +107,18 @@ describe Chemotion::LlmSettingsAPI do
       expect(JSON.parse(response.body)['institution_providers'].pluck('id')).to eq([second.id])
     end
 
+    it 'lists first the provider the resolver falls back to' do
+      first.update!(restrict_models: true)
+      create(:llm_provider_grant, llm_provider: first, model: first.default_model,
+                                  enabled: false, include_ids: [create(:person).id])
+      allow(LlmModelCatalog).to receive(:fetch).and_return([first.default_model])
+
+      get '/api/v1/users/llm_settings', headers: headers
+
+      expect(JSON.parse(response.body)['institution_providers'].pluck('id')).to eq([second.id, first.id])
+      expect(LlmProviderResolver.resolve(user: user).provider).to eq(second)
+    end
+
     it 'saves a new institution choice' do
       put '/api/v1/users/llm_settings',
           params: { provider_type: 'global', institution_llm_provider_id: second.id }.to_json,

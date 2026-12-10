@@ -87,16 +87,24 @@ class LlmProviderResolver
     end
 
     # Which of the institution's providers serves this user: the one they picked,
-    # or the first one open to them. Nil when the gate denies them or no
-    # institution provider admits them.
+    # or else the first that leaves them a model, or else the first they may reach.
+    # Nil when the gate denies them or no institution provider admits them.
     #
     # The pick is re-checked on every call — a provider can be disabled, deleted,
     # or have its access rules narrowed long after it was chosen.
     def institution_provider_for(user)
       return nil unless institution_provider_allowed?(user)
 
-      chosen_institution_provider(user) ||
-        LlmProvider.global_providers.find { |provider| provider.grants_access_to?(user) }
+      candidates = [chosen_institution_provider(user), *LlmProvider.global_providers].compact.uniq
+      candidates = candidates.select { |provider| provider.grants_access_to?(user) }
+      return candidates.first if candidates.size < 2 # nothing to choose, so no catalogue lookup
+
+      candidates.find { |provider| institution_serves?(user, provider) } || candidates.first
+    end
+
+    # Whether +provider+ admits this user and leaves them at least one model.
+    def institution_serves?(user, provider)
+      provider.grants_access_to?(user) && institution_model_for(user, provider).present?
     end
 
     # The models of +provider+ this user may pick, filtered from what the

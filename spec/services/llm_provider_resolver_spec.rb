@@ -78,6 +78,16 @@ RSpec.describe LlmProviderResolver do
       let!(:open_provider)   { create(:llm_provider) }
       let!(:closed_provider) { create(:llm_provider, base_url: 'https://closed.example/api') }
 
+      it 'skips a provider whose model rules leave the user no model' do
+        open_provider.update!(restrict_models: true)
+        create(:llm_provider_grant, llm_provider: open_provider, model: open_provider.default_model,
+                                    enabled: false, include_ids: [create(:person).id])
+        allow(LlmModelCatalog).to receive(:fetch).and_return([open_provider.default_model])
+
+        expect(described_class.resolve(user: user, task_name: 'sds_extraction').provider).to eq(closed_provider)
+        expect(described_class.institution_provider_for(user)).to eq(closed_provider)
+      end
+
       it 'skips a provider whose rule shuts the user out' do
         create(:llm_provider_grant, llm_provider: open_provider, exclude_ids: [user.id])
 
