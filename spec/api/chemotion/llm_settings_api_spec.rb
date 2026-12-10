@@ -490,6 +490,17 @@ describe Chemotion::LlmSettingsAPI do
         expect(user.reload.user_llm_setting.default_llm_provider_id).to eq(first_id)
       end
 
+      it 'keeps no provider when a concurrent save created the settings row first' do
+        setting = UserLlmSetting.new(user: user)
+        allow(UserLlmSetting).to receive(:new).and_return(setting)
+        allow(setting).to receive(:update!).and_raise(ActiveRecord::RecordNotUnique)
+
+        post '/api/v1/users/llm_providers', params: create_params.to_json, headers: headers
+
+        expect(response).to have_http_status(:conflict)
+        expect(LlmProvider.for_user(user)).to be_empty
+      end
+
       it 'rejects a provider with no model' do
         post '/api/v1/users/llm_providers',
              params: create_params.merge(default_model: '').to_json, headers: headers
