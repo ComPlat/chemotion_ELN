@@ -189,11 +189,7 @@ export default class UsersFetcher {
   // ── AI / LLM Settings ──────────────────────────────────────────────────────
 
   static fetchLlmSettings() {
-    return fetch('/api/v1/users/llm_settings', {
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    })
-      .then((response) => response.json())
+    return UsersFetcher.llmProviderRequest('/api/v1/users/llm_settings', 'GET')
       .catch((error) => {
         console.error('fetchLlmSettings error:', error);
         throw error;
@@ -231,7 +227,7 @@ export default class UsersFetcher {
     })
       .then((response) => {
         if (!response.ok) {
-          return response.json().then((body) => {
+          return response.json().catch(() => ({})).then((body) => {
             throw new Error(body.error || body.message || `HTTP ${response.status}`);
           });
         }
@@ -252,8 +248,8 @@ export default class UsersFetcher {
     })
       .then((response) => {
         if (!response.ok) {
-          return response.json().then((body) => {
-            throw new Error(body.error || body.message || 'Verification failed');
+          return response.json().catch(() => ({})).then((body) => {
+            throw new Error(body.error || body.message || `Verification failed (HTTP ${response.status})`);
           });
         }
         return response.json();

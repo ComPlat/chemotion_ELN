@@ -163,6 +163,7 @@ const LlmSettings = ({ userId }) => {
   const [verifyStatus, setVerifyStatus] = useState(null); // institution test result
   const [verifyingId, setVerifyingId]   = useState(null);
   const [loading, setLoading]           = useState(true);
+  const [loadError, setLoadError]       = useState(null);
   const [knownTasks, setKnownTasks]     = useState(FALLBACK_TASKS);
   // Counts of in-flight lookups, not booleans: several provider lists can be
   // loading at once, and a boolean would let the first one to finish hide the
@@ -239,7 +240,8 @@ const LlmSettings = ({ userId }) => {
     return { type, institution: institution || [], providers: ownProviders || [] };
   }, []);
 
-  useEffect(() => {
+  // Without the stored settings the forms would show empty defaults, and saving them would wipe the stored ones.
+  const loadSettings = useCallback(() => {
     UsersFetcher.fetchLlmSettings()
       .then((data) => {
         const { institution, providers: own } = applySettings(data);
@@ -250,11 +252,18 @@ const LlmSettings = ({ userId }) => {
         institution.forEach((p) => loadInstitutionModels(p.id));
         own.forEach((p) => loadProviderModels(p.id));
       })
-      .catch(() => setStatus({ variant: 'danger', message: 'Failed to load AI settings.' }))
+      .catch((err) => setLoadError(err.message || 'unknown error'))
       .finally(() => setLoading(false));
-    // The loaders are stable — this must stay a mount-only effect.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [applySettings, loadInstitutionModels, loadProviderModels]);
+
+  // The loaders are stable, so this runs once on mount.
+  useEffect(() => { loadSettings(); }, [loadSettings]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError(null);
+    loadSettings();
+  };
 
   // Fetch task definitions from the server-side Task Registry (SF-04)
   useEffect(() => {
@@ -418,6 +427,20 @@ const LlmSettings = ({ userId }) => {
           <Spinner animation="border" size="sm" />
           {' '}
           Loading…
+        </Card.Body>
+      </Card>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Card>
+        <Card.Header>AI / LLM Settings</Card.Header>
+        <Card.Body>
+          <Alert variant="danger" className="d-flex align-items-center gap-2 mb-0">
+            <span className="me-auto">{`Failed to load AI settings: ${loadError}`}</span>
+            <Button size="sm" variant="outline-danger" onClick={retryLoad}>Retry</Button>
+          </Alert>
         </Card.Body>
       </Card>
     );

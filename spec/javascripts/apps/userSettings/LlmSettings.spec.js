@@ -190,3 +190,42 @@ describe('LlmSettings once personal providers are switched off', () => {
     expect(list.find('input[type="radio"]').exists()).toBe(false);
   });
 });
+
+describe('LlmSettings when the settings cannot be loaded', () => {
+  let wrapper;
+  const settle = async () => {
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    wrapper.update();
+  };
+
+  beforeEach(async () => {
+    sinon.stub(UsersFetcher, 'fetchLlmSettings').rejects(new Error('HTTP 502'));
+    sinon.stub(UsersFetcher, 'fetchLlmTasks').resolves([]);
+    sinon.stub(UsersFetcher, 'fetchLlmProviderProfiles').resolves([]);
+    sinon.stub(UsersFetcher, 'fetchLlmProviderModels').resolves([]);
+    wrapper = mount(<LlmSettings userId={1} />);
+    await settle();
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    sinon.restore();
+    clearModelCache();
+  });
+
+  it('shows the error and a retry instead of forms with empty defaults', () => {
+    expect(wrapper.text()).toContain('Failed to load AI settings: HTTP 502');
+    expect(wrapper.find('form').exists()).toBe(false);
+  });
+
+  it('shows the forms once a retry succeeds', async () => {
+    UsersFetcher.fetchLlmSettings.resolves({
+      setting: {}, providers: [], task_mappings: [], institution_providers: [],
+      ai_user_api_key_allowed: true, ai_global_provider_allowed: true,
+    });
+    wrapper.find('button').filterWhere((b) => b.text() === 'Retry').simulate('click');
+    await settle();
+
+    expect(wrapper.find('form').exists()).toBe(true);
+  });
+});
