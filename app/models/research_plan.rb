@@ -99,7 +99,7 @@ class ResearchPlan < ApplicationRecord
   end
 
   def svg_files
-    fields = body.select { |field| field['type'] == 'ketcher' }
+    fields = Array(body).select { |field| field['type'] == 'ketcher' }
     svg_files = []
     fields.each do |field|
       svg_files << field['value']['svg_file']

@@ -38,4 +38,14 @@ RSpec.describe ResearchPlan, type: :model do
       expect(research_plan.short_label).to eq(expected_label)
     end
   end
+
+  # POST /api/v1/research_plans takes body as optional, so a plan can be saved with body NULL.
+  describe '#svg_files' do
+    let(:research_plan) { create(:research_plan) }
+
+    it 'lists no svg files for a plan without a body' do
+      research_plan.update_column(:body, nil) # rubocop:disable Rails/SkipsModelValidations
+      expect(research_plan.reload.svg_files).to eq([])
+    end
+  end
 end

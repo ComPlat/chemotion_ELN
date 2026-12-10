@@ -31,7 +31,7 @@ module Export
       # them before Pandoc/HTML rendering reads the paths.
       @png_tempfiles = []
 
-      research_plan.body.each { |field| add_field(field) }
+      Array(research_plan.body).each { |field| add_field(field) }
     end
 
     # Rasterize an SVG to PNG with an export canvas that matches the SVG's
