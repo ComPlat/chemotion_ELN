@@ -129,6 +129,29 @@ RSpec.describe Reaction, type: :model do
     end
   end
 
+  describe '#auto_format_temperature!' do
+    {
+      'a temperature without data' => { 'userText' => '25', 'valueUnit' => '°C' },
+      'a data point with a numeric value' => { 'userText' => '', 'data' => [{ 'time' => '00:10:00', 'value' => 25 }] },
+      'a data point without value' => { 'userText' => '', 'data' => [{ 'time' => '00:10:00', 'value' => nil }] },
+      'a null temperature' => nil,
+    }.each do |description, temperature|
+      it "saves a reaction with #{description}" do
+        reaction = create(:reaction)
+        reaction.temperature = temperature
+
+        expect { reaction.save! }.not_to raise_error
+      end
+    end
+
+    it 'keeps the digits of a numeric data point' do
+      reaction = create(:reaction)
+      reaction.update!(temperature: { 'data' => [{ 'time' => '00:10:00', 'value' => 25 }] })
+
+      expect(reaction.reload.temperature['data'].first['value']).to eq('25')
+    end
+  end
+
   describe '#temperature_display_with_unit' do
     test_cases = [
       {

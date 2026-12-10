@@ -211,13 +211,15 @@ class Reaction < ApplicationRecord
   end
 
   def auto_format_temperature!
+    return if temperature.nil?
+
     valueUnitCheck = (temperature['valueUnit'] =~ /^(°C|°F|K)$/).present?
     temperature['valueUnit'] = '°C' unless valueUnitCheck
 
-    temperature['data'].each do |t|
+    Array(temperature['data']).each do |t|
       valid_time = (t['time'] =~ /^((?:\d\d):[0-5]\d:[0-5]\d$)/i).present?
       t['time'] = '00:00:00' unless valid_time
-      t['value'] = t['value'].gsub(/[^0-9.-]/, '')
+      t['value'] = t['value'].to_s.gsub(/[^0-9.-]/, '')
     end
   end
 
