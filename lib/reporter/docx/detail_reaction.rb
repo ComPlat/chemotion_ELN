@@ -453,7 +453,7 @@ module Reporter
       end
 
       def assigned_metric_pref(material, index, metric_prefixes = %w[m n u])
-        metrics = material.metrics
+        metrics = material.metrics.to_s
 
         (metrics.length > index) && (metric_prefixes.include? metrics[index]) ? metrics[index] : 'm'
       end

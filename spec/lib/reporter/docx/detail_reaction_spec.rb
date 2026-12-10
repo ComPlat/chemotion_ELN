@@ -478,6 +478,12 @@ describe 'Reporter::Docx::DetailReaction' do
         it 'does not raise on a redacted placeholder equivalent' do
           expect { detail.send(:material_hash, product_material('***'), true) }.not_to raise_error
         end
+
+        it 'uses the default units for a material without metrics' do
+          hash = detail.send(:material_hash, product_material(0.85).merge(metrics: nil), true)
+
+          expect(hash.values_at(:mass_unit, :vol_unit, :mmol_unit)).to eq(%w[mg ml mmol])
+        end
       end
 
       describe '#calculate_mixture_amount_mol' do
