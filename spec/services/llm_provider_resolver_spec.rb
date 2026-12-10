@@ -256,6 +256,20 @@ RSpec.describe LlmProviderResolver do
       expect(resolution.provider).to eq(institution)
     end
 
+    context 'when the institution gate denies the user' do
+      before do
+        Matrice.find_or_create_by(name: 'aiGlobalProvider').update!(enabled: false, include_ids: [], exclude_ids: [])
+      end
+
+      after { Matrice.find_by(name: 'aiGlobalProvider')&.destroy }
+
+      it 'uses their own default provider even when the preference still says global' do
+        UserLlmSetting.create!(user: user, provider_type: 'global', default_llm_provider: mine)
+
+        expect(described_class.resolve(user: user, task_name: 'sds_extraction').provider).to eq(mine)
+      end
+    end
+
     it 'never resolves another user’s provider' do
       theirs = create(:llm_provider, :personal, user: create(:person), api_key: 'sk-not-yours')
       # Bypasses the model-level validation on purpose: the resolver is the last

@@ -270,7 +270,8 @@ class LlmProviderResolver
       # `defined?(UserLlmSetting)` — see resolve_task_override. A missing model
       # is handled by the `rescue StandardError` below (NameError degrades to nil).
       setting = UserLlmSetting.find_by(user_id: user.id, enabled: true)
-      return nil if setting.nil? || setting.use_global?
+      # A user the institution gate denies is served by their own default whatever the type says.
+      return nil if setting.nil? || (setting.use_global? && institution_provider_allowed?(user))
 
       provider = default_personal_provider(user, setting)
       return nil unless provider
