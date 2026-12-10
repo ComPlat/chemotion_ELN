@@ -68,6 +68,51 @@ describe Entities::ContainerEntity do
       end
     end
 
+    context 'when analyses_compared lists spectra of the same element' do
+      let(:sample) { create(:sample) }
+      let(:container) do
+        create(:analysis_container, parent: sample.container.analyses_container).tap do |analysis|
+          dataset = create(:container, parent: analysis, container_type: 'dataset', name: 'Comparison')
+          spectrum = create(:attachment, attachable: dataset, filename: 'compared.txt')
+          entry = { 'file' => { 'id' => spectrum.id }, 'dataset' => { 'id' => dataset.id },
+                    'analysis' => { 'id' => analysis.id }, 'layout' => '1H NMR' }
+          analysis.update!(extended_metadata: { 'is_comparison' => 'true', 'analyses_compared' => [entry].to_json })
+        end
+      end
+
+      it 'lists only the ids and names of the compared files and containers' do
+        info = grape_entity_as_hash[:comparable_info]
+
+        expect(info[:list_attachments]).to eq([{ id: Attachment.last.id, filename: 'compared.txt' }])
+        expect(info[:list_dataset].map(&:keys)).to eq([%i[id name]])
+        expect(info[:list_analyses]).to eq([{ id: container.id, name: container.name }])
+      end
+    end
+
+    context 'when analyses_compared names files and containers of another element' do
+      let(:other_dataset) do
+        other = create(:sample)
+        create(:container, parent: create(:analysis_container, parent: other.container.analyses_container),
+                           container_type: 'dataset')
+      end
+      let(:other_spectrum) { create(:attachment, attachable: other_dataset) }
+      let(:container) do
+        entry = { 'file' => { 'id' => other_spectrum.id }, 'dataset' => { 'id' => other_dataset.id },
+                  'analysis' => { 'id' => other_dataset.parent_id } }
+        create(:analysis_container, parent: create(:sample).container.analyses_container).tap do |analysis|
+          analysis.update!(extended_metadata: { 'is_comparison' => 'true', 'analyses_compared' => [entry].to_json })
+        end
+      end
+
+      it 'does not resolve them' do
+        expect(grape_entity_as_hash[:comparable_info]).to include(
+          list_attachments: [],
+          list_dataset: [nil],
+          list_analyses: [nil],
+        )
+      end
+    end
+
     context 'when analyses_compared holds a malformed entry missing file/dataset/analysis ids' do
       let(:container) do
         create(

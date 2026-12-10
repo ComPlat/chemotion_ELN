@@ -189,31 +189,36 @@ module Entities
     end
 
     def build_comparable_info_from_compared(is_comparison)
-      raw_ac = object.extended_metadata['analyses_compared']
-      analyses_compared = parse_analyses_compared_raw(raw_ac)
+      analyses_compared = parse_analyses_compared_raw(object.extended_metadata['analyses_compared'])
       analyses_compared = [] unless analyses_compared.is_a?(Array)
-
-      list_attachments = []
-      list_dataset = []
-      list_analyses = []
-      layout = ''
-      analyses_compared.each do |attachment_info|
-        layout = attachment_info['layout']
-        attachment = Attachment.find_by(id: attachment_info.dig('file', 'id'))
-        dataset = Container.find_by(id: attachment_info.dig('dataset', 'id'))
-        analysis = Container.find_by(id: attachment_info.dig('analysis', 'id'))
-        list_attachments << attachment if attachment
-        list_dataset.push(dataset)
-        list_analyses.push(analysis)
-      end
+      attachments, containers = compared_records(analyses_compared)
 
       {
         is_comparison: is_comparison,
-        list_attachments: list_attachments,
-        list_dataset: list_dataset,
-        list_analyses: list_analyses,
-        layout: layout,
+        list_attachments: analyses_compared.filter_map { |e| attachments[compared_id(e, 'file')] },
+        list_dataset: analyses_compared.map { |e| containers[compared_id(e, 'dataset')] },
+        list_analyses: analyses_compared.map { |e| containers[compared_id(e, 'analysis')] },
+        layout: (analyses_compared.last.is_a?(Hash) && analyses_compared.last['layout']) || '',
       }
+    end
+
+    # Summaries of the compared files and their containers, looked up only within this element's
+    # container tree and keyed by id.
+    def compared_records(analyses_compared)
+      tree_ids = object.root.self_and_descendant_ids
+      file_ids = analyses_compared.filter_map { |e| compared_id(e, 'file') }
+      container_ids = analyses_compared.flat_map { |e| [compared_id(e, 'dataset'), compared_id(e, 'analysis')] }.compact
+
+      attachments = Attachment.where(id: file_ids, attachable_type: 'Container', attachable_id: tree_ids)
+                              .to_h { |att| [att.id, { id: att.id, filename: att.filename }] }
+      containers = Container.where(id: container_ids & tree_ids)
+                            .to_h { |con| [con.id, { id: con.id, name: con.name }] }
+      [attachments, containers]
+    end
+
+    def compared_id(entry, key)
+      ref = entry[key] if entry.is_a?(Hash)
+      Integer(ref['id'].to_s, exception: false) if ref.is_a?(Hash)
     end
   end
 end
