@@ -7,7 +7,7 @@ const JcampIds = (container) => {
   let editedJcampsIds = [];
 
   container.children.forEach((dt) => {
-    dt.attachments.forEach((att) => {
+    (dt.attachments || []).forEach((att) => {
       try {
         const fns = att.filename.split('.');
         const ext = fns[fns.length - 1];
@@ -44,7 +44,7 @@ const JcampIds = (container) => {
 const extractJcampFiles = (container) => {
   let files = [];
   container.children.forEach((dt) => {
-    dt.attachments.forEach((att) => {
+    (dt.attachments || []).forEach((att) => {
       try {
         const fns = att.filename.split('.');
         const ext = fns[fns.length - 1];
@@ -71,7 +71,7 @@ const extractJcampFiles = (container) => {
 const extractJcampWithFailedFiles = (container) => {
   let files = [];
   container.children.forEach((dt) => {
-    dt.attachments.forEach((att) => {
+    (dt.attachments || []).forEach((att) => {
       try {
         const fns = att.filename.split('.');
         const ext = fns[fns.length - 1];
@@ -97,7 +97,7 @@ const extractJcampWithFailedFiles = (container) => {
 const extractNMRiumFiles = (container) => {
   let files = [];
   container.children.forEach((dt) => {
-    dt.attachments.forEach((att) => {
+    (dt.attachments || []).forEach((att) => {
       try {
         const fns = att.filename.split('.');
         const ext = fns[fns.length - 1];
