@@ -399,6 +399,17 @@ describe Chemotion::CalendarEntryAPI do
       expect(response.header['Content-Type']).to include 'text/calendar'
       expect(response.body).to include("BEGIN:VCALENDAR\r\n")
     end
+
+    context 'when the entry has no description' do
+      before { calendar_entry.update_columns(description: nil) } # rubocop:disable Rails/SkipsModelValidations
+
+      it 'returns an ical file' do
+        get '/api/v1/calendar_entries/ical', params: params
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include("BEGIN:VCALENDAR\r\n")
+      end
+    end
   end
 end
 # rubocop:enable RSpec/MultipleMemoizedHelpers

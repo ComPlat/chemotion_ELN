@@ -112,7 +112,7 @@ class CalendarEntry < ApplicationRecord
 
   def html_content_for(user)
     [
-      description.gsub('\n', '<br>'),
+      description.to_s.gsub('\n', '<br>'),
       "Link: <a href=#{link_to_element_for(user)}>Show details</a>",
     ].compact.join('<br>')
   end
