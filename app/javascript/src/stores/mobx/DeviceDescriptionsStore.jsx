@@ -6,6 +6,20 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import DeviceDescription from 'src/models/DeviceDescription';
 import Container from 'src/models/Container';
 
+// The root container is stored as the API was sent it (e.g. container {}): give it the analyses container it lacks.
+const analysesContainerOf = (element) => {
+  if (!element.container) { element.container = Container.init(); }
+  const root = element.container;
+  if (!Array.isArray(root.children)) { root.children = []; }
+  if (!root.children[0]) {
+    const analyses = Container.buildEmpty();
+    analyses.container_type = 'analyses';
+    root.children.push(analyses);
+  }
+  if (!Array.isArray(root.children[0].children)) { root.children[0].children = []; }
+  return root.children[0];
+};
+
 const toggableContents = {
   'general': true,
   'version_specific': true,
@@ -177,18 +191,18 @@ export const DeviceDescriptionsStore = types
       const container = Container.buildEmpty();
       container.container_type = "analysis"
       let device_description = { ...self.device_description };
-      device_description.container.children[0].children.push(container);
+      analysesContainerOf(device_description).children.push(container);
       self.setDeviceDescription(device_description);
     },
     changeAnalysisContainerContent(container) {
       let device_description = { ...self.device_description };
-      const index = device_description.container.children[0].children.findIndex((c) => c.id === container.id);
+      const index = analysesContainerOf(device_description).children.findIndex((c) => c.id === container.id);
       device_description.container.children[0].children[index] = container;
       self.setDeviceDescription(device_description);
     },
     changeAnalysisContainer(children) {
       let device_description = { ...self.device_description };
-      device_description.container.children[0].children = children;
+      analysesContainerOf(device_description).children = children;
       self.setDeviceDescription(device_description);
     },
     toggleAnalysisCommentBox() {
