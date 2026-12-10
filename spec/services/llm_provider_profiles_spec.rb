@@ -37,6 +37,14 @@ RSpec.describe LlmProviderProfiles do
       expect(described_class.all).to eq([])
     end
 
+    it 'returns [] when the top level of the file is a list' do
+      allow(File).to receive(:exist?).and_call_original
+      allow(File).to receive(:exist?).with(described_class::CONFIG_PATH).and_return(true)
+      allow(File).to receive(:read).and_call_original
+      allow(File).to receive(:read).with(described_class::CONFIG_PATH).and_return("- key: kit\n  label: KIT\n")
+      expect(described_class.all).to eq([])
+    end
+
     it 'normalises an unknown protocol to openai' do
       allow(File).to receive(:exist?).and_call_original
       allow(File).to receive(:exist?).with(described_class::CONFIG_PATH).and_return(true)
