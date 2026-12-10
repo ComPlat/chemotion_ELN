@@ -62,7 +62,7 @@ const FeatureGatePane = ({
           isMulti
           value={include_users}
           matchProp="name"
-          placeholder="Search by name or abbreviation…"
+          placeholder="Search by name…"
           loadOptions={loadUserByName}
           onChange={(val) => onChange({ include_users: val || [] })}
           menuPosition="fixed"
@@ -76,7 +76,7 @@ const FeatureGatePane = ({
           isMulti
           value={exclude_users}
           matchProp="name"
-          placeholder="Search by name or abbreviation…"
+          placeholder="Search by name…"
           loadOptions={loadUserByName}
           onChange={(val) => onChange({ exclude_users: val || [] })}
           menuPosition="fixed"
