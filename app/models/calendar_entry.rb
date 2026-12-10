@@ -82,7 +82,7 @@ class CalendarEntry < ApplicationRecord
         data_args: {
           creator_name: creator.name,
           type: type,
-          kind: kind.capitalize,
+          kind: kind.to_s.capitalize,
           range: range,
           title: title,
         },
