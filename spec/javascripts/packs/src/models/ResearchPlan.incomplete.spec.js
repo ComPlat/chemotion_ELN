@@ -14,4 +14,10 @@ describe('ResearchPlan with incomplete records', () => {
     const researchPlan = new ResearchPlan({ id: 1, name: 'rp', body: [{ id: 'f1', type: 'ketcher', value: null }] });
     expect(() => researchPlan.svgPath).not.toThrow();
   });
+
+  it('adds a field to a plan whose body is null', () => {
+    const researchPlan = new ResearchPlan({ id: 1, name: 'rp', body: null });
+    researchPlan.addBodyField('richtext');
+    expect(researchPlan.body.map((field) => field.type)).toEqual(['richtext']);
+  });
 });

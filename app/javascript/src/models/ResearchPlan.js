@@ -84,6 +84,8 @@ export default class ResearchPlan extends Element {
   }
 
   addBodyField(type) {
+    // a plan created through the API without a body has none to add to
+    if (!Array.isArray(this.body)) { this.body = []; }
     switch (type) {
       case 'richtext':
         this.body.push({
