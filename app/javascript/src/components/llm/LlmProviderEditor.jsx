@@ -116,6 +116,7 @@ const LlmProviderEditor = ({
   };
 
   const canDeleteKey = editing && !!draft.api_key_masked && !!onDeleteKey;
+  const keyDropped = editing && !draft.api_key && llmEndpointChanged(draft);
 
   return (
     <Card className="mb-3 border-primary">
@@ -212,14 +213,26 @@ const LlmProviderEditor = ({
         <Row className="mb-3">
           <Form.Label column className="col-4">API key</Form.Label>
           <Col className="col-8">
-            {editing && draft.api_key_masked && !draft.api_key && (
-              <p className="mb-1 text-muted small">
-                Current:
-                {' '}
-                <code>{draft.api_key_masked}</code>
-                {' '}
-                — leave blank to keep it
-              </p>
+            {editing && draft.api_key_masked && (
+              // Both lines share one grid cell, so the row keeps the taller one's height when they swap.
+              <div className="d-grid mb-1 small" aria-live="polite">
+                <p
+                  className="mb-0 text-muted"
+                  style={{ gridArea: '1 / 1', visibility: draft.api_key || keyDropped ? 'hidden' : 'visible' }}
+                >
+                  Current:
+                  {' '}
+                  <code>{draft.api_key_masked}</code>
+                  {' '}
+                  — leave blank to keep it
+                </p>
+                <p
+                  className="mb-0 text-danger"
+                  style={{ gridArea: '1 / 1', visibility: keyDropped ? 'visible' : 'hidden' }}
+                >
+                  A new protocol or URL removes the stored key on save. Enter the key again.
+                </p>
+              </div>
             )}
             <InputGroup>
               <Form.Control
