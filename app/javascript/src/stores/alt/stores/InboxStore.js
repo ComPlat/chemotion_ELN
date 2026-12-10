@@ -396,26 +396,24 @@ class InboxStore {
   }
 
   updateCache(attachments) {
-    this.state.cache = _.differenceBy(this.state.cache, attachments, 'id')
+    const previousLength = this.state.cache.length;
+    this.state.cache = _.differenceBy(this.state.cache, attachments, 'id');
+    return this.state.cache.length < previousLength;
   }
 
   handleUpdateCreateElementDict(payload) {
     const saved = payload?.element ?? payload?.newSample ?? payload?.sample ?? payload;
     // Template responses contain the template first, followed by its saved vessel instances.
     const [element, ...instances] = Array.isArray(saved) ? saved : [saved];
-    instances.forEach((instance) => {
-      this.updateCache(this.getAttachments(instance.container?.children, []));
-    });
-    (element?.products || []).forEach((product) => {
-      this.updateCache(this.getAttachments(product.container?.children, []));
-    });
-    this.handleUpdateContainer(element?.container);
+    const children = [element, ...instances, ...(element?.products || [])]
+      .flatMap((item) => item?.container?.children || []);
+    this.handleUpdateContainer({ children });
   }
 
   handleUpdateContainer(container) {
     if (!Array.isArray(container?.children)) return;
 
-    this.updateCache(this.getAttachments(container.children, []));
+    if (!this.updateCache(this.getAttachments(container.children, []))) return;
     const { currentPage, itemsPerPage, activeDeviceBoxId } = this.state;
     InboxActions.fetchInbox({ currentPage, itemsPerPage, activeDeviceBoxId });
   }
