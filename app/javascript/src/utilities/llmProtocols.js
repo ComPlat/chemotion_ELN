@@ -6,7 +6,7 @@
  * Each option names the *API* a provider speaks, not the company that invented it:
  * an endpoint is chosen here because of the request/response format it accepts, and
  * for `openai` that format is spoken by a long list of services that have nothing
- * to do with OpenAI (KIT KI-Toolbox, vLLM, Ollama, LM Studio, Azure, …). Naming the
+ * to do with OpenAI (vLLM, Ollama, LM Studio, Azure, …). Naming the
  * option after the vendor would tell those users, wrongly, that it is not for them;
  * "OpenAI-compatible" only says what it is compatible *with*, which is the same
  * problem one step removed. So the protocol is named after its endpoint —
@@ -21,7 +21,7 @@ export const LLM_PROTOCOL_OPTIONS = [
   {
     value:      'openai',
     shortLabel: 'Chat Completions API',
-    label:      'Chat Completions API (OpenAI, KI-Toolbox, vLLM, Ollama, LM Studio, Azure, …)',
+    label:      'Chat Completions API (OpenAI, vLLM, Ollama, LM Studio, Azure, …)',
   },
   {
     value:      'anthropic',
