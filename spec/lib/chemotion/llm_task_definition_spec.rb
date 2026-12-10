@@ -77,6 +77,13 @@ RSpec.describe Chemotion::LlmTaskDefinition do
         config = { 'name' => 'test', 'prompts' => 'bad' }
         expect { described_class.new(config) }.to raise_error(ArgumentError, /must be a Hash/)
       end
+
+      it 'raises ArgumentError for an unknown output_format or execution_mode' do
+        expect { described_class.new(base_config.merge('output_format' => 'jsn')) }
+          .to raise_error(ArgumentError, /output_format/)
+        expect { described_class.new(base_config.merge('execution_mode' => 'background')) }
+          .to raise_error(ArgumentError, /execution_mode/)
+      end
     end
   end
 

@@ -28,6 +28,7 @@ module Chemotion
 
       assign_identity(config)
       assign_execution(config)
+      validate_choices!
 
       @prompts = config.fetch('prompts', {})
     end
@@ -100,6 +101,16 @@ module Chemotion
       @max_tokens      = config['max_tokens']&.to_i
       @timeout_seconds = config.fetch('timeout_seconds', 120).to_i
       @validator_class = config['validator_class'].presence
+    end
+
+    # A typo such as `output_format: jsn` would otherwise skip JSON parsing and validation.
+    def validate_choices!
+      unless VALID_EXEC_MODES.include?(@execution_mode)
+        raise ArgumentError, "LLM task 'execution_mode' must be one of #{VALID_EXEC_MODES.join(', ')}"
+      end
+      return if VALID_OUTPUT_FORMATS.include?(@output_format)
+
+      raise ArgumentError, "LLM task 'output_format' must be one of #{VALID_OUTPUT_FORMATS.join(', ')}"
     end
 
     def validate_config!(config)
