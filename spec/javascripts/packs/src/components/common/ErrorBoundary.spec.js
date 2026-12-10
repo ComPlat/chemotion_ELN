@@ -111,6 +111,49 @@ describe('ErrorBoundary', () => {
     wrapper.unmount();
   });
 
+  describe('around a dialog (onHide)', () => {
+    function Dialog() {
+      if (shouldThrow) throw new Error('cannot read title');
+      return <p className="dialog-content">dialog</p>;
+    }
+    function Host({ onClose }) {
+      const [open, setOpen] = React.useState(true);
+      const close = () => { setOpen(false); onClose(); };
+      return (
+        <div className="host">
+          <span className="sibling">still here</span>
+          <ErrorBoundary onHide={close}>
+            {open && <Dialog />}
+          </ErrorBoundary>
+        </div>
+      );
+    }
+
+    it('shows the error in a dialog of its own, and keeps the rest of the tree', () => {
+      const wrapper = mount(<Host onClose={() => {}} />);
+
+      expect(wrapper.find('.sibling').text()).toEqual('still here');
+      expect(document.body.textContent).toContain('This dialog could not be displayed.');
+      expect(document.body.textContent).toContain('cannot read title');
+      expect(wrapper.find('.dialog-content').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('closes the dialog that failed when the error dialog is closed', () => {
+      const onClose = sinon.spy();
+      const wrapper = mount(<Host onClose={onClose} />);
+
+      wrapper.find('button.btn-close').simulate('click');
+      wrapper.update();
+
+      expect(onClose.calledOnce).toBe(true);
+      expect(wrapper.find('.dialog-content').exists()).toBe(false);
+      expect(wrapper.find('.sibling').text()).toEqual('still here');
+      expect(wrapper.find('Modal').exists()).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
   it('renders its children when nothing throws', () => {
     shouldThrow = false;
     const wrapper = mount(<Page panelKey="sample-3" />);

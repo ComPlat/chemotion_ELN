@@ -6,6 +6,7 @@ import {
 import ModalImport from 'src/apps/mydb/collections/importSamples/ModalImport';
 import LiteratureModal from 'src/apps/mydb/collections/LiteratureModal';
 import ModalExportRadarCollection from 'src/apps/mydb/collections/ModalExportRadarCollection';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import { PermissionConst } from 'src/utilities/PermissionConst';
 import { collectionShow, elementShowOrNew, aviatorNavigationToApp } from 'src/utilities/routesUtils';
 
@@ -178,27 +179,33 @@ const CollectionSubtreeFunctions = ({
         </Dropdown.Menu>
       </Dropdown>
 
-      <ModalImport
-        show={showImportModal}
-        collectionId={collection.id}
-        collectionName={collectionName}
-        onHide={hideImportModal}
-      />
+      <ErrorBoundary onHide={hideImportModal}>
+        <ModalImport
+          show={showImportModal}
+          collectionId={collection.id}
+          collectionName={collectionName}
+          onHide={hideImportModal}
+        />
+      </ErrorBoundary>
 
       {isLiteratureModalMounted && (
-        <LiteratureModal
-          collectionId={collection.id}
-          show={showLiteratureModal}
-          onHide={hideLiteratureModal}
-        />
+        <ErrorBoundary onHide={hideLiteratureModal}>
+          <LiteratureModal
+            collectionId={collection.id}
+            show={showLiteratureModal}
+            onHide={hideLiteratureModal}
+          />
+        </ErrorBoundary>
       )}
 
       {showRadarModal && (
-        <ModalExportRadarCollection
-          collectionId={collection.id}
-          onHide={hideRadarModal}
-          editAction={editMetadata}
-        />
+        <ErrorBoundary onHide={hideRadarModal}>
+          <ModalExportRadarCollection
+            collectionId={collection.id}
+            onHide={hideRadarModal}
+            editAction={editMetadata}
+          />
+        </ErrorBoundary>
       )}
     </>
   );

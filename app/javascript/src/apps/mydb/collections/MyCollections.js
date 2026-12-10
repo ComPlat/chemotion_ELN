@@ -6,6 +6,7 @@ import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import AppModal from 'src/components/common/AppModal';
 import CollectionTabsEditorModal from 'src/apps/mydb/collections/CollectionTabsEditorModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import UserInfosTooltip from 'src/apps/mydb/collections/UserInfosTooltip';
 import useCollectionShares from 'src/apps/mydb/collections/useCollectionShares';
 
@@ -292,11 +293,13 @@ const MyCollections = () => {
         </AppModal>
       )}
       {tabsEditorCollection != null && (
-        <CollectionTabsEditorModal
-          collection={tabsEditorCollection}
-          show
-          onHide={() => setTabsEditorCollection(null)}
-        />
+        <ErrorBoundary onHide={() => setTabsEditorCollection(null)}>
+          <CollectionTabsEditorModal
+            collection={tabsEditorCollection}
+            show
+            onHide={() => setTabsEditorCollection(null)}
+          />
+        </ErrorBoundary>
       )}
     </div>
   );

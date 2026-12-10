@@ -3,6 +3,7 @@ import { Button } from 'react-bootstrap';
 
 import ModalExportCollection from 'src/apps/mydb/collections/ModalExportCollection';
 import ModalImportCollection from 'src/apps/mydb/collections/importSamples/ModalImportCollection';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 function CollectionManagementMenu() {
   const [modal, showModal] = useState(null);
@@ -33,7 +34,9 @@ function CollectionManagementMenu() {
         Import collections
       </Button>
 
-      {modalContent}
+      <ErrorBoundary onHide={hideModal}>
+        {modalContent}
+      </ErrorBoundary>
     </div>
   );
 }
