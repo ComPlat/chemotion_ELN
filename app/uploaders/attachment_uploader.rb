@@ -59,18 +59,20 @@ class AttachmentUploader < Shrine
     file_extension = AttachmentUploader.get_file_extension(original) if file_extension.nil?
 
     file_basename = File.basename(file.metadata['filename'], '.*')
-    file_path = AttachmentUploader.create_tmp_file(file_basename, file_extension, file)
-
-    result = AttachmentUploader.create_derivatives(file_extension, file_path, original, @context[:record].id, record)
-
-    result
+    # Hold the Tempfile itself: a GC run would otherwise delete the file under the builders
+    tmp = AttachmentUploader.create_tmp_file(file_basename, file_extension, file)
+    begin
+      AttachmentUploader.create_derivatives(file_extension, tmp.path, original, @context[:record].id, record)
+    ensure
+      tmp.close!
+    end
   end
 
   def self.create_tmp_file(file_basename, file_extension, file)
     tmp = Tempfile.new([file_basename, file_extension], encoding: 'ascii-8bit')
     file.open { |io| IO.copy_stream(io, tmp) } # closes the IO it opens on the stored file
     tmp.flush
-    tmp.path
+    tmp
   end
 
   def self.get_file_extension(file_name)

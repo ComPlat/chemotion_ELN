@@ -105,6 +105,17 @@ describe Chemotion::GroupAPI do
     end
   end
 
+  describe 'GET /api/v1/groups as a system Admin' do
+    let(:user) { admin_user }
+
+    it 'answers with an empty list instead of failing', :aggregate_failures do
+      get '/api/v1/groups'
+
+      expect(response).to have_http_status(:ok)
+      expect(parsed_json_response['currentGroups']).to eq([])
+    end
+  end
+
   describe 'DELETE /api/v1/groups/:id' do
     subject(:execute_request) { delete "/api/v1/groups/#{group.id}" }
 
