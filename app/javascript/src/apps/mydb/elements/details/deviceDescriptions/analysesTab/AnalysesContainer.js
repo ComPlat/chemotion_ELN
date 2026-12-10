@@ -20,8 +20,9 @@ import AnalysesSortableContainer from 'src/apps/mydb/elements/details/deviceDesc
 function AnalysesContainer({ readonly }) {
   const deviceDescriptionsStore = useContext(StoreContext).deviceDescriptions;
   const deviceDescription = deviceDescriptionsStore.device_description;
-  // a root container stored without children has no analyses container yet
-  const containers = ArrayUtils.sortArrByIndex(deviceDescription.container.children[0]?.children || []);
+  // a root container stored without children has no analyses container yet, and an element stored without
+  // container (through the API) none at all
+  const containers = ArrayUtils.sortArrByIndex(deviceDescription.container?.children?.[0]?.children || []);
   const mode = deviceDescriptionsStore.analysis_mode;
 
   useEffect(() => {
