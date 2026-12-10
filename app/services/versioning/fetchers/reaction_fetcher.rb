@@ -34,8 +34,7 @@ class Versioning::Fetchers::ReactionFetcher
                                                                      - Elemental composition"])
       end
 
-      analyses_container = sample.container.children.where(container_type: :analyses).first
-      analyses_container.children.where(container_type: :analysis).with_deleted.with_log_data.each do |analysis|
+      Container.analyses_of(sample.container).with_deleted.with_log_data.each do |analysis|
         versions += Versioning::Serializers::ContainerSerializer.call(analysis,
                                                                       ["#{sample_type}: #{sample_name}",
                                                                        "Analysis: #{analysis.name}"])

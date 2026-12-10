@@ -93,6 +93,27 @@ describe Chemotion::VersionAPI do
     end
   end
 
+  describe 'GET /api/v1/versions/device_descriptions/:id' do
+    let(:device_description) { create(:device_description, creator: create(:person)) }
+
+    it 'returns the history of a device description without container' do
+      device_description.container.destroy!
+      get "/api/v1/versions/device_descriptions/#{device_description.id}"
+
+      expect(response.status).to eq 200
+    end
+  end
+
+  describe 'GET /api/v1/versions/screens/:id without container' do
+    let(:screen) { create(:screen) }
+
+    it 'returns the history of a screen without container' do
+      get "/api/v1/versions/screens/#{screen.id}"
+
+      expect(response.status).to eq 200
+    end
+  end
+
   describe 'POST /api/v1/versions/revert' do
     let(:old_name) { 'Sample 1' }
     let(:sample) { create(:sample, name: old_name) }

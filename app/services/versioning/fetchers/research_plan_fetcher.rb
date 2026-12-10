@@ -24,8 +24,7 @@ class Versioning::Fetchers::ResearchPlanFetcher
       versions += Versioning::Serializers::AttachmentSerializer.call(attachment, [prefix, "Attachment: #{attachment.filename}"].compact)
     end
 
-    analyses_container = research_plan.container.children.where(container_type: :analyses).first
-    analyses_container.children.where(container_type: :analysis).with_deleted.with_log_data.each do |analysis|
+    Container.analyses_of(research_plan.container).with_deleted.with_log_data.each do |analysis|
       versions += Versioning::Serializers::ContainerSerializer.call(analysis, [prefix, "Analysis: #{analysis.name}"].compact)
 
       analysis.children.with_deleted.with_log_data.each do |dataset|
