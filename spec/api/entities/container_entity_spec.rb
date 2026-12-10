@@ -27,6 +27,14 @@ describe Entities::ContainerEntity do
       end
     end
 
+    context 'with a container stored without a type or metadata' do
+      let(:container) { create(:container, container_type: nil, extended_metadata: nil) }
+
+      it 'gives an empty type and empty metadata' do
+        expect(grape_entity_as_hash).to include(container_type: '', extended_metadata: {})
+      end
+    end
+
     context 'with a dataset container entry' do
       let(:container) { create(:analysis_container, container_type: 'dataset') }
 

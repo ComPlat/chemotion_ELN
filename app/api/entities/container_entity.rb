@@ -20,9 +20,15 @@ module Entities
                                                                   }
     expose :dataset, using: 'Labimotion::DatasetEntity', if: ->(object, _options) { object.container_type == 'dataset' }
 
+    # The ELN stores containers without a type or metadata when a client sends none
+    # (Usecases::Containers::UpdateDatamodel), and the analyses views read both as a string and a hash.
+    def container_type
+      object.container_type || ''
+    end
+
     # rubocop:disable Metrics/AbcSize
     def extended_metadata
-      return unless object.extended_metadata
+      return {} unless object.extended_metadata
 
       report = object.extended_metadata['report'] == 'true' || object.extended_metadata == 'true'
 
