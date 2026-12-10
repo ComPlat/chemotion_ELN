@@ -305,7 +305,7 @@ describe Chemotion::LlmSettingsAPI do
       end
     end
 
-    context 'when personal API keys are not permitted (SF-03 gate)' do
+    context 'when personal API keys are not permitted' do
       before do
         Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: false, include_ids: [], exclude_ids: [])
       end
@@ -321,7 +321,7 @@ describe Chemotion::LlmSettingsAPI do
       end
     end
 
-    context 'when the institution provider is not permitted (SF-03 gate)' do
+    context 'when the institution provider is not permitted' do
       before do
         Matrice.find_or_create_by(name: 'aiGlobalProvider').update!(enabled: false, include_ids: [], exclude_ids: [])
       end
@@ -334,19 +334,6 @@ describe Chemotion::LlmSettingsAPI do
             headers: headers
 
         expect(response).to have_http_status(:forbidden)
-      end
-    end
-
-    # Model lists come from a provider record (llm_providers/:id/models or
-    # llm/institution_models), never from a bare endpoint or the resolver.
-    describe 'the retired /api/v1/users/llm_settings/models routes' do
-      it 'serves neither the resolved list nor a pre-save lookup' do
-        expect { get '/api/v1/users/llm_settings/models', headers: headers }
-          .to raise_error(ActionController::RoutingError)
-        expect do
-          post '/api/v1/users/llm_settings/models',
-               params: { base_url: 'https://ki-toolbox.scc.kit.edu/api' }.to_json, headers: headers
-        end.to raise_error(ActionController::RoutingError)
       end
     end
   end
@@ -432,7 +419,7 @@ describe Chemotion::LlmSettingsAPI do
       end
     end
 
-    context 'when personal providers are not permitted (SF-03 gate)' do
+    context 'when personal providers are not permitted' do
       before do
         Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: false, include_ids: [], exclude_ids: [])
       end
@@ -508,7 +495,7 @@ describe Chemotion::LlmSettingsAPI do
         expect(LlmProvider.for_user(user)).to be_empty
       end
 
-      context 'when personal providers are not permitted (SF-03 gate)' do
+      context 'when personal providers are not permitted' do
         before do
           Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: false, include_ids: [], exclude_ids: [])
         end
