@@ -1174,6 +1174,18 @@ describe('ChemicalTab when the store hands back a new sample', () => {
 
     expect(ChemicalFetcher.fetchChemical.calledTwice).toBe(true);
   });
+
+  it('keeps an edit typed while the refetch was on its way', async () => {
+    let answer;
+    ChemicalFetcher.fetchChemical.callsFake(() => new Promise((resolve) => { answer = resolve; }));
+    wrapper.setProps({ sample: savedSample() });
+    wrapper.instance().handleFieldChanged('status', 'Out of stock');
+
+    answer(serverChemical());
+    await flush();
+
+    expect(wrapper.state('chemical')._chemical_data[0].status).toEqual('Out of stock');
+  });
 });
 
 describe('ChemicalTab reopened while an AI run is going', () => {

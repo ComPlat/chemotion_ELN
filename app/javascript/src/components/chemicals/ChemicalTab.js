@@ -164,7 +164,7 @@ export default class ChemicalTab extends React.Component {
     // A finished SDS job refetches the sample (cf. NoticeButton); pick up its chemical data too.
     // Not over unsaved edits: the built-in reader saves the sample while its phrases are still unsaved.
     if (prevProps.sample !== sample && sample && !sample.is_new && !chemical?.isEdited) {
-      this.fetchChemical(sample);
+      this.fetchChemical(sample, false, true);
     }
   }
 
@@ -888,12 +888,17 @@ export default class ChemicalTab extends React.Component {
       });
     });
 
-  fetchChemical(sample, resumeRun = false) {
+  // +keepEdits+: an edit typed while the request ran is not replaced by its answer.
+  fetchChemical(sample, resumeRun = false, keepEdits = false) {
     const { type } = this.props;
     if (sample === undefined || sample.is_new) {
       return;
     }
     ChemicalFetcher.fetchChemical(sample.id, type).then((chemical) => {
+      if (keepEdits && chemical !== null && !this.unmounted) {
+        this.showFetchedChemical(chemical, {});
+        return;
+      }
       if (chemical !== null && !this.unmounted) {
         this.setState({ chemical });
         if (resumeRun) this.resumeExtraction(sample.id, chemical);
