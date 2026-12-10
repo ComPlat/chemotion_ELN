@@ -512,6 +512,38 @@ RSpec.describe ExtractSdsJob do
         expect(LlmTaskRunner).not_to have_received(:new)
         expect(job.instance_variable_get(:@notification_message)).to include('may not edit')
       end
+
+      it 'leaves no failure marker on the chemical' do
+        described_class.perform_now(sample_id: sample.id, user_id: outsider.id)
+
+        expect(chemical.reload.chemical_data[0]).not_to have_key('extraction_error')
+      end
+    end
+
+    context 'when the run fails before it claims the sample' do
+      def stamp_run(run)
+        data = chemical.chemical_data.deep_dup
+        data[0]['extraction_run'] = run
+        chemical.update!(chemical_data: data)
+      end
+
+      def fail_without_sheet
+        described_class.perform_now(sample_id: sample.id, user_id: user.id, sheet_path: '/safety_sheets/merck/gone.pdf')
+        chemical.reload.chemical_data[0]
+      end
+
+      it 'leaves a live run of another job alone' do
+        stamp_run('job_id' => 'other', 'token' => 'live', 'started_at' => 1.minute.ago.iso8601)
+
+        expect(fail_without_sheet).not_to have_key('extraction_error')
+      end
+
+      it 'records the failure when no run is live' do
+        stamp_run('job_id' => 'other', 'token' => 'done', 'started_at' => 1.minute.ago.iso8601,
+                  'finished_at' => 1.minute.ago.iso8601)
+
+        expect(fail_without_sheet['extraction_error']).to be_present
+      end
     end
 
     context 'when the chemical has no chemical_data yet' do

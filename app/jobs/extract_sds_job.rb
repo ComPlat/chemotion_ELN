@@ -93,7 +93,9 @@ class ExtractSdsJob < ApplicationJob
 
     # Checked again here: access can be withdrawn while the job waits in the queue.
     user = User.find_by(id: user_id)
-    return fail_with(NOT_PERMITTED_MESSAGE) unless ElementPolicy.new(user, Sample.find_by(id: sample_id)).update?
+    # No marker: the user may no longer write to this chemical.
+    permitted = ElementPolicy.new(user, Sample.find_by(id: sample_id)).update?
+    return fail_with(NOT_PERMITTED_MESSAGE, mark: false) unless permitted
 
     file_path = sds_file_for(chemical, sheet_path)
     return fail_with('SDS extraction failed: no SDS file found for this chemical.') unless file_path
@@ -148,6 +150,7 @@ class ExtractSdsJob < ApplicationJob
     @notification_message = 'SDS extraction did not complete.'
     @notification_level   = 'error'
     @notification_action  = nil
+    @mark_failure         = true
   end
 
   # Stamp this execution on the chemical, and answer whether it may proceed: one
@@ -206,9 +209,10 @@ class ExtractSdsJob < ApplicationJob
 
   # Record a failure for after_perform to surface, and return nil so callers can
   # `return fail_with(...)` as a guard.
-  def fail_with(message)
+  def fail_with(message, mark: true)
     @notification_message = message
     @notification_level   = 'error'
+    @mark_failure         = mark
     nil
   end
 
@@ -387,7 +391,7 @@ class ExtractSdsJob < ApplicationJob
   # Failure marker for ChemicalTab's polling, which watches +failed_at+. One statement,
   # so it overwrites neither a concurrent write nor a newer run's claim.
   def persist_extraction_failure
-    return unless @sample_id
+    return unless @sample_id && @mark_failure
 
     now     = Time.current.iso8601
     scope   = Chemical.where(sample_id: @sample_id).where("jsonb_typeof(chemical_data -> 0) = 'object'")
@@ -397,6 +401,11 @@ class ExtractSdsJob < ApplicationJob
       scope   = scope.where("COALESCE(#{RUN_SQL} ->> 'token', ?) = ?", @run_token, @run_token)
       updated = "jsonb_set(#{updated}, '{0,extraction_run,finished_at}', to_jsonb(?::text))"
       binds << now
+    else
+      # Unclaimed: only while no live run holds the sample, whose user would read a failure.
+      scope = scope.where("#{RUN_SQL} ->> 'finished_at' IS NOT NULL OR " \
+                          "COALESCE((#{RUN_SQL} ->> 'started_at')::timestamptz < CAST(? AS timestamptz), true)",
+                          self.class.stale_before.iso8601)
     end
     # rubocop:disable Rails/SkipsModelValidations -- deliberate: this writes only a
     # failure marker the frontend polls for, and must not fire validations or
