@@ -8,10 +8,10 @@ require 'json'
 # by +protocol+:
 #
 #   'openai'    — the Chat Completions API: POST /v1/chat/completions with a Bearer
-#                 key. Named after the endpoint rather than a vendor, because that
-#                 is what it identifies: OpenAI, KIT KI-Toolbox, Azure (key proxy),
-#                 vLLM, Ollama, LM Studio all serve it, as do the compatibility
-#                 endpoints Anthropic and Google expose alongside their own APIs.
+#                 key. Named after the endpoint rather than a vendor: OpenAI, KIT
+#                 KI-Toolbox, Azure (key proxy), vLLM, Ollama, LM Studio and Anthropic's
+#                 compatibility endpoint serve it. Google's (/v1beta/openai) does not
+#                 fit this path; use 'gemini' there.
 #   'anthropic' — native Anthropic Messages API: POST /v1/messages with the
 #                 x-api-key + anthropic-version headers.
 #   'gemini'    — native Google Gemini API: POST /v1beta/models/{model}:generateContent

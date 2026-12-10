@@ -73,7 +73,7 @@ RSpec.describe ExtractSdsJob do
   end
 
   describe '#perform' do
-    context 'when user has an LLM provider configured (SF-05 path)' do
+    context 'when user has an LLM provider configured' do
       before do
         # Stub the resolver to succeed (provider available)
         allow(LlmProviderResolver).to receive(:resolve)

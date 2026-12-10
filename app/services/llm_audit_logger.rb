@@ -4,7 +4,7 @@
 #
 # Writes a structured log entry for every LLM task invocation. The interface
 # is intentionally simple so it can be backed by a database table later
-# (SF-05 or similar) without callers needing to change.
+# without callers needing to change.
 #
 # Current backend: Rails.logger (tagged, structured JSON-like lines)
 #

@@ -20,13 +20,7 @@
 #     context:   sds_text,
 #   )
 #
-#   # Call with extra template variables
-#   result = LlmTaskRunner.run(
-#     task_name: 'research_assistant',
-#     user:      current_user,
-#     context:   reaction_summary,
-#     question:  'What reagent should I use to protect this amine?',
-#   )
+#   # Extra keyword arguments fill the task's other {{placeholders}}.
 #
 # Error handling:
 #   Errors::LlmNotConfiguredError  — no provider found for user

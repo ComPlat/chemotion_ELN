@@ -265,7 +265,7 @@ class ExtractSdsJob < ApplicationJob
     nil
   end
 
-  # SF-05: extract text from the SDS PDF and run it through LlmTaskRunner on +resolution+.
+  # Extract text from the SDS PDF and run it through LlmTaskRunner on +resolution+.
   def run_with_provider(chemical, user, file_path, resolution)
     pdf_text = SdsPdfTextExtractor.extract(file_path)
     runner = @runner = LlmTaskRunner.new(
