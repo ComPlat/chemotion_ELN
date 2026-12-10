@@ -110,6 +110,9 @@ class ExtractSdsJob < ApplicationJob
     run_with_provider(chemical, user, file_path, resolution)
   rescue StandardError => e
     handle_perform_error(e)
+  rescue SignalException
+    record_interrupted_run
+    raise
   end
 
   def max_attempts
@@ -386,6 +389,11 @@ class ExtractSdsJob < ApplicationJob
     end
 
     metadata.compact
+  end
+
+  # A stopped worker skips after_perform; without the marker the sample stays "running".
+  def record_interrupted_run
+    persist_extraction_failure if @notification_level == 'error'
   end
 
   # Failure marker for ChemicalTab's polling, which watches +failed_at+. One statement,

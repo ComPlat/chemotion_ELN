@@ -474,6 +474,24 @@ RSpec.describe ExtractSdsJob do
       end
     end
 
+    context 'when the worker is stopped mid-run' do
+      before do
+        allow(LlmProviderResolver).to receive(:resolve).and_return(resolution)
+        allow(SdsPdfTextExtractor).to receive(:extract).and_return('SDS text')
+        allow(LlmTaskRunner).to receive(:new).and_return(runner)
+        allow(runner).to receive(:run).and_raise(SignalException, 'TERM')
+      end
+
+      it 'records the failure and finishes its run before the signal goes on' do
+        expect { described_class.perform_now(sample_id: sample.id, user_id: user.id) }
+          .to raise_error(SignalException)
+
+        entry = chemical.reload.chemical_data[0]
+        expect(entry['extraction_error']).to be_present
+        expect(entry['extraction_run']['finished_at']).to be_present
+      end
+    end
+
     context 'when a newer extraction claims the sample while the model answers' do
       before do
         allow(LlmProviderResolver).to receive(:resolve).and_return(resolution)
