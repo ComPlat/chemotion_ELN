@@ -17,7 +17,7 @@ import { llmProtocolShortLabel, CHAT_COMPLETIONS_PROTOCOL } from 'src/utilities/
 
 const LlmProviderRow = ({
   provider, isDefault, onMakeDefault, onEdit, onDelete, onTest, testing,
-  confirmingDelete, onConfirmDelete, deleteHint, radioName, manageable,
+  confirmingDelete, onConfirmDelete, removing, deleteHint, radioName, manageable,
 }) => (
   <div className="border rounded p-2 mb-2">
     <div className="d-flex align-items-start gap-2">
@@ -88,7 +88,9 @@ const LlmProviderRow = ({
           {deleteHint}
         </span>
         <Button size="sm" variant="outline-secondary" onClick={() => onDelete(null)}>Cancel</Button>
-        <Button size="sm" variant="danger" onClick={() => onConfirmDelete(provider.id)}>Delete provider</Button>
+        <Button size="sm" variant="danger" onClick={() => onConfirmDelete(provider.id)} disabled={removing}>
+          Delete provider
+        </Button>
       </div>
     )}
   </div>
@@ -111,6 +113,7 @@ LlmProviderRow.propTypes = {
   testing: PropTypes.bool.isRequired,
   confirmingDelete: PropTypes.bool.isRequired,
   onConfirmDelete: PropTypes.func.isRequired,
+  removing: PropTypes.bool.isRequired,
   deleteHint: PropTypes.node.isRequired,
   radioName: PropTypes.string.isRequired,
   manageable: PropTypes.bool.isRequired,
@@ -130,6 +133,7 @@ const LlmProviderList = ({
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [removingId, setRemovingId] = useState(null);
   const [status, setStatus] = useState(null);
 
   const patchDraft = useCallback((patch) => setDraft((prev) => ({ ...prev, ...patch })), []);
@@ -201,6 +205,8 @@ const LlmProviderList = ({
   };
 
   const handleDelete = (id) => {
+    if (removingId) return;
+    setRemovingId(id);
     setStatus(null);
     api.remove(id)
       .then(() => {
@@ -208,7 +214,8 @@ const LlmProviderList = ({
         setStatus({ variant: 'success', message: 'Provider deleted.' });
         return onChanged();
       })
-      .catch((err) => setStatus({ variant: 'danger', message: err.message || 'Could not delete the provider.' }));
+      .catch((err) => setStatus({ variant: 'danger', message: err.message || 'Could not delete the provider.' }))
+      .finally(() => setRemovingId(null));
   };
 
   // Removing a key changes what the list shows for that provider, so the row has
@@ -243,6 +250,7 @@ const LlmProviderList = ({
           testing={testingId === provider.id}
           confirmingDelete={deletingId === provider.id}
           onConfirmDelete={handleDelete}
+          removing={removingId === provider.id}
           deleteHint={deleteHint}
           radioName={radioName}
           manageable={manageable}
