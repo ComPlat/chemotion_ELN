@@ -5,6 +5,8 @@ module Usecases
     # Handles spectra comparison container updates (dataset + combined image) when
     # `analyses_compared` changes. Extracted to keep `UpdateDatamodel` within RuboCop limits.
     class ComparisonDatamodelSupport
+      IMAGE_EXTENSIONS = %w[.png .jpg .jpeg .gif .tif .tiff .svg].freeze
+
       class << self
         def parse_analyses_compared(raw)
           case raw
@@ -19,35 +21,25 @@ module Usecases
           end
         end
 
+        # True when the comparison's generated dataset holds exactly the listed spectra, so there is
+        # nothing to regenerate. A subset (spectra removed) or superset (spectra added) is regenerated.
         def analyses_already_in_same_dataset?(container, analyses_compared)
-          file_ids = analyses_compared.filter_map { |e| e.dig('file', 'id') }
+          file_ids = analyses_compared.filter_map { |e| Integer(e.dig('file', 'id').to_s, exception: false) }
           return false if file_ids.empty?
 
-          first_dataset_id = nil
-          file_ids.each do |fid|
-            parent = dataset_child_parent_for_file(container, fid)
-            return false unless parent
-
-            if first_dataset_id.nil?
-              first_dataset_id = parent.id
-            elsif first_dataset_id != parent.id
-              return false
-            end
-          end
-
-          true
+          spectra_by_dataset = generated_spectra_ids_by_dataset(container)
+          spectra_by_dataset.size == 1 && spectra_by_dataset.values.first.sort == file_ids.uniq.sort
         end
 
-        def dataset_child_parent_for_file(container, file_id)
-          att = Attachment.find_by(id: file_id)
-          return nil unless att&.attachable_type == 'Container'
-
-          parent = Container.find_by(id: att.attachable_id)
-          return nil unless parent && parent.container_type == 'dataset' && parent.parent_id == container.id
-
-          parent
+        def generated_spectra_ids_by_dataset(container)
+          Attachment.where(attachable_type: 'Container',
+                           attachable_id: container.children.where(container_type: 'dataset').select(:id))
+                    .pluck(:id, :attachable_id, :filename)
+                    .reject { |_, _, filename| IMAGE_EXTENSIONS.include?(File.extname(filename.to_s).downcase) }
+                    .group_by { |_, dataset_id, _| dataset_id }
+                    .transform_values { |rows| rows.map(&:first) }
         end
-        private :dataset_child_parent_for_file
+        private :generated_spectra_ids_by_dataset
 
         # Only spectra stored in the same element's containers that the user may read are compared.
         def comparable_sources(container, analyses_compared, current_user)

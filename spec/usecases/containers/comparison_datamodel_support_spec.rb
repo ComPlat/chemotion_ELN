@@ -47,6 +47,33 @@ RSpec.describe Usecases::Containers::ComparisonDatamodelSupport do
     allow(Chemotion::Jcamp::CombineImg).to receive(:combine).and_return([nil, combined_image])
   end
 
+  describe '.analyses_already_in_same_dataset?' do
+    let(:generated) { create(:container, parent: analysis_container, container_type: 'dataset') }
+    let!(:copies) { Array.new(2) { attach_spectrum(generated) } }
+
+    before { create(:attachment, attachable: generated, filename: 'combined_image.png') }
+
+    def entries(*attachments)
+      attachments.map { |att| { 'file' => { 'id' => att.id } } }
+    end
+
+    it 'is true when the generated dataset holds exactly the listed spectra' do
+      expect(described_class.analyses_already_in_same_dataset?(analysis_container, entries(*copies.reverse)))
+        .to be(true)
+    end
+
+    it 'is false when spectra were removed from the comparison' do
+      expect(described_class.analyses_already_in_same_dataset?(analysis_container, entries(copies.first)))
+        .to be(false)
+    end
+
+    it 'is false when a spectrum was added to the comparison' do
+      listed = entries(*copies, attach_spectrum)
+
+      expect(described_class.analyses_already_in_same_dataset?(analysis_container, listed)).to be(false)
+    end
+  end
+
   describe '.generate_comparison_dataset!' do
     it 'creates exactly one dataset child' do
       attachment = attach_spectrum
