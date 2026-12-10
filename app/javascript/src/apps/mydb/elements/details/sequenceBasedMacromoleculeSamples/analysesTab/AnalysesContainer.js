@@ -20,7 +20,8 @@ import AnalysesSortableContainer from 'src/apps/mydb/elements/details/sequenceBa
 function AnalysesContainer({ readonly }) {
   const sbmmStore = useContext(StoreContext).sequenceBasedMacromoleculeSamples;
   const sbmmSample = sbmmStore.sequence_based_macromolecule_sample;
-  const containers = ArrayUtils.sortArrByIndex(sbmmSample.container.children[0].children);
+  // a root container stored without children has no analyses container yet
+  const containers = ArrayUtils.sortArrByIndex(sbmmSample.container.children[0]?.children || []);
 
   useEffect(() => {
     TextTemplateActions.fetchTextTemplates('sbmmSample');
