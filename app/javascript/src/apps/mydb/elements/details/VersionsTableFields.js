@@ -166,7 +166,9 @@ function VersionsTableFields(props) {
   ));
 
   const table = (input) => {
-    const { columns, rows } = input;
+    // body fields are stored as the API was sent them: columns or rows can be missing or hold null entries
+    const columns = (Array.isArray(input.columns) ? input.columns : []).filter(Boolean);
+    const rows = (Array.isArray(input.rows) ? input.rows : []).filter(Boolean);
 
     // eslint-disable-next-line react/no-array-index-key
     const th = columns.map((column, index) => <th key={index}>{column.headerName}</th>);
@@ -237,7 +239,7 @@ function VersionsTableFields(props) {
       // eslint-disable-next-line react/no-array-index-key
       <div key={i}>
         {Array.isArray(jsonObject) ? jsonObject.map((object, j) => {
-          const { title, content, kind } = object;
+          const { title, content, kind } = object || {};
 
           return (
             // eslint-disable-next-line react/no-array-index-key
@@ -245,7 +247,7 @@ function VersionsTableFields(props) {
               <strong>{title}</strong>
               <br />
               <div>
-                {(formatters[kind] || formatters.string)(content, title)}
+                {content == null ? '' : (formatters[kind] || formatters.string)(content, title)}
               </div>
             </React.Fragment>
           );
