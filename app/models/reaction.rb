@@ -324,9 +324,9 @@ class Reaction < ApplicationRecord
     # We need to return raw.values because the frontend expects the variations to be an array of objects.
     # The jsonb hash is keyed by uuid, so its order is arbitrary: sort by the sequential variation id (creation order).
     raw = self[:variations]
-    return raw.values.sort_by { |variation| variation['id'].to_i } if raw.is_a?(Hash)
+    return raw.values.grep(Hash).sort_by { |variation| variation['id'].to_i } if raw.is_a?(Hash)
 
-    raw || []
+    raw.is_a?(Array) ? raw.grep(Hash) : []
   end
 
   def assign_attachment_to_variation(variation_id, analysis_id)
