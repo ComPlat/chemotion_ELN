@@ -182,7 +182,7 @@ const Label = types.model(
     user_id: types.maybeNull(types.integer), // must be adapted when switching to uuids eventually
     access_level: types.integer,
     title: types.string,
-    description: types.optional(types.string, ''),
+    description: types.optional(types.maybeNull(types.string), ''), // null when saved without one
     color: types.string
   }
 );

@@ -4,6 +4,7 @@ import UserStore, { signedOutElsewhere, tokenUserId } from 'src/stores/mobx/User
 import { SIGN_OUT_KEY, broadcastSignOut } from 'src/utilities/signOutBroadcast';
 import { loadedUser } from 'src/api_clients/ChemotionApiClient';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
+import UserLabelsFetcher from 'src/fetchers/UserLabelsFetcher';
 import { addMiddleware, destroy } from 'mobx-state-tree';
 
 // stores created by a spec; destroyed after each one
@@ -335,5 +336,26 @@ describe('UserStore#fetchCurrentUser with a reaction name prefix stored as null'
     await store.fetchCurrentUser();
 
     expect(store.currentUser.id).toBe(7);
+  });
+});
+
+// PUT /user_labels/save_label stores the description as sent, null when the API call or the MCP save_label tool
+// leaves it out.
+describe('UserStore#fetchUserLabels with a label without description', () => {
+  afterEach(destroyCreatedStores);
+  afterEach(() => sinon.restore());
+
+  it('loads the labels', async () => {
+    sinon.stub(UserLabelsFetcher, 'listUserLabels').resolves({
+      labels: [
+        { id: 1, user_id: 7, access_level: 0, title: 'Urgent', description: null, color: '#ff0000' },
+        { id: 2, user_id: 7, access_level: 1, title: 'Done', description: 'finished', color: '#00ff00' },
+      ],
+    });
+    const store = createStore();
+
+    await store.fetchUserLabels();
+
+    expect(store.labels.map(({ title }) => title)).toEqual(['Urgent', 'Done']);
   });
 });
