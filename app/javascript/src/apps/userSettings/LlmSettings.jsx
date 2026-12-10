@@ -528,7 +528,7 @@ const LlmSettings = ({ userId }) => {
         </Form>
 
         {/* Outside the settings forms: Enter or an invalid URL in the provider editor must not submit them. */}
-        {customKeyAllowed && (
+        {(customKeyAllowed || providers.length > 0) && (
           <Row className="mb-3">
             <Col className="col-7 offset-4">
               <LlmProviderList
@@ -541,12 +541,13 @@ const LlmSettings = ({ userId }) => {
                   and send different tasks to different ones."
                 deleteHint={DELETE_HINT}
                 keyHelp={KEY_HELP}
-                defaultProviderId={defaultProviderId}
-                onMakeDefault={(id) => {
+                defaultProviderId={customKeyAllowed ? defaultProviderId : null}
+                onMakeDefault={customKeyAllowed ? (id) => {
                   setDefaultProviderId(id);
                   setProviderType('custom');
-                }}
+                } : null}
                 onChanged={reloadProviders}
+                manageable={customKeyAllowed}
               />
             </Col>
           </Row>
