@@ -17,7 +17,7 @@ import { llmProtocolShortLabel, CHAT_COMPLETIONS_PROTOCOL } from 'src/utilities/
 
 const LlmProviderRow = ({
   provider, isDefault, onMakeDefault, onEdit, onDelete, onTest, testing,
-  confirmingDelete, onConfirmDelete, deleteHint, radioName,
+  confirmingDelete, onConfirmDelete, deleteHint, radioName, manageable,
 }) => (
   <div className="border rounded p-2 mb-2">
     <div className="d-flex align-items-start gap-2">
@@ -51,18 +51,22 @@ const LlmProviderRow = ({
         </div>
       </div>
       <div className="d-flex gap-1 flex-shrink-0">
-        <Button
-          size="sm"
-          variant="outline-primary"
-          onClick={() => onTest(provider.id)}
-          disabled={testing}
-          title="Test this provider with its stored key"
-        >
-          {testing ? <Spinner size="sm" animation="border" /> : 'Test'}
-        </Button>
-        <Button size="sm" variant="outline-secondary" onClick={() => onEdit(provider)} title="Edit">
-          <i className="fa fa-pencil" />
-        </Button>
+        {manageable && (
+          <>
+            <Button
+              size="sm"
+              variant="outline-primary"
+              onClick={() => onTest(provider.id)}
+              disabled={testing}
+              title="Test this provider with its stored key"
+            >
+              {testing ? <Spinner size="sm" animation="border" /> : 'Test'}
+            </Button>
+            <Button size="sm" variant="outline-secondary" onClick={() => onEdit(provider)} title="Edit">
+              <i className="fa fa-pencil" />
+            </Button>
+          </>
+        )}
         <OverlayTrigger
           placement="top"
           overlay={<Tooltip id={`llm-delete-provider-${provider.id}`}>{deleteHint}</Tooltip>}
@@ -109,6 +113,7 @@ LlmProviderRow.propTypes = {
   onConfirmDelete: PropTypes.func.isRequired,
   deleteHint: PropTypes.node.isRequired,
   radioName: PropTypes.string.isRequired,
+  manageable: PropTypes.bool.isRequired,
 };
 
 LlmProviderRow.defaultProps = {
@@ -119,7 +124,7 @@ LlmProviderRow.defaultProps = {
 
 const LlmProviderList = ({
   providers, profiles, api, title, addLabel, emptyText, deleteHint, keyHelp,
-  defaultProviderId, onMakeDefault, onChanged, radioName,
+  defaultProviderId, onMakeDefault, onChanged, radioName, manageable,
 }) => {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -216,10 +221,12 @@ const LlmProviderList = ({
     <div>
       <div className="d-flex align-items-center mb-2">
         <span className="fw-bold">{title}</span>
-        <Button size="sm" variant="outline-primary" className="ms-auto" onClick={startAdd} disabled={!!draft}>
-          <i className="fa fa-plus me-1" />
-          {addLabel}
-        </Button>
+        {manageable && (
+          <Button size="sm" variant="outline-primary" className="ms-auto" onClick={startAdd} disabled={!!draft}>
+            <i className="fa fa-plus me-1" />
+            {addLabel}
+          </Button>
+        )}
       </div>
 
       {providers.length === 0 && !draft && <p className="text-muted small">{emptyText}</p>}
@@ -238,6 +245,7 @@ const LlmProviderList = ({
           onConfirmDelete={handleDelete}
           deleteHint={deleteHint}
           radioName={radioName}
+          manageable={manageable}
         />
       ))}
 
@@ -247,7 +255,7 @@ const LlmProviderList = ({
         </CopyableAlert>
       )}
 
-      {draft && (
+      {draft && manageable && (
         <LlmProviderEditor
           draft={draft}
           profiles={profiles}
@@ -290,12 +298,15 @@ LlmProviderList.propTypes = {
   // Reload the providers from the server after an add / edit / delete.
   onChanged: PropTypes.func.isRequired,
   radioName: PropTypes.string,
+  // False leaves only delete, for providers kept after their owner lost the right to add any.
+  manageable: PropTypes.bool,
 };
 
 LlmProviderList.defaultProps = {
   defaultProviderId: null,
   onMakeDefault: null,
   radioName: 'llm-default-provider',
+  manageable: true,
 };
 
 export default LlmProviderList;

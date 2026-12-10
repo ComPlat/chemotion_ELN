@@ -150,3 +150,43 @@ describe('LlmSettings after a provider edit', () => {
     expect(peekModels(providerModelsKey(7))).toEqual(['gpt-4o', 'gpt-4o-mini']);
   });
 });
+
+describe('LlmSettings once personal providers are switched off', () => {
+  let wrapper;
+
+  beforeEach(async () => {
+    clearModelCache();
+    sinon.stub(UsersFetcher, 'fetchLlmSettings').resolves({
+      setting: { provider_type: 'custom', default_llm_provider_id: 7 },
+      providers: [{ id: 7, name: 'Mine', api_protocol: 'openai', enabled: true }],
+      task_mappings: [],
+      institution_providers: [],
+      ai_user_api_key_allowed: false,
+      ai_global_provider_allowed: true,
+    });
+    sinon.stub(UsersFetcher, 'fetchLlmTasks').resolves([]);
+    sinon.stub(UsersFetcher, 'fetchLlmProviderProfiles').resolves([]);
+    sinon.stub(UsersFetcher, 'fetchLlmProviderModels').resolves([]);
+    sinon.stub(UsersFetcher, 'fetchInstitutionLlmModels').resolves([]);
+    wrapper = mount(<LlmSettings userId={1} />);
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    wrapper.update();
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    sinon.restore();
+    clearModelCache();
+  });
+
+  it('still lists a stored provider so it can be deleted, but offers nothing else', () => {
+    const list = wrapper.find(LlmProviderList);
+    const buttonTitles = list.find('button').map((b) => b.prop('title'));
+
+    expect(list.prop('manageable')).toBe(false);
+    expect(buttonTitles).toContain('Delete');
+    expect(buttonTitles).not.toContain('Edit');
+    expect(list.find('button').filterWhere((b) => /Test|Add provider/.test(b.text())).exists()).toBe(false);
+    expect(list.find('input[type="radio"]').exists()).toBe(false);
+  });
+});
