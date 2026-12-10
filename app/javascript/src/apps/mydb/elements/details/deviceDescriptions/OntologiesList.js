@@ -12,9 +12,10 @@ import OntologySelect from 'src/apps/mydb/elements/details/deviceDescriptions/On
 import OntologySortableList from 'src/apps/mydb/elements/details/deviceDescriptions/OntologySortableList';
 import AppModal from 'src/components/common/AppModal';
 import ButtonGroupToggleButton from 'src/components/common/ButtonGroupToggleButton';
+import { listedOntologies } from 'src/models/DeviceDescription';
 
 function OntologiesList({ store, element }) {
-  const ontologies = element.ontologies || [];
+  const ontologies = listedOntologies(element);
 
   const editOntologyForm = (index) => {
     store.toggleOntologyModal();

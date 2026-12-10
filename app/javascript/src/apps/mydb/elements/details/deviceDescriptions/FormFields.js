@@ -245,7 +245,8 @@ const deleteComponentButton = (element, store, field, type, i) => {
 const componentInput = (element, store, label, field, type, rowFields, info) => {
   let components = [];
 
-  if (element[field] !== null && Object.keys(element[field]).length > 0 && element[field][type]) {
+  // setup_descriptions is stored as the API was sent it: only a list of components is shown
+  if (element[field] && Array.isArray(element[field][type])) {
     element[field][type].forEach((row, i) => {
       let fields = [];
       rowFields.map((entry, j) => {
