@@ -1169,9 +1169,10 @@ export default class SampleDetails extends React.Component {
       const echa = pubchemLcss.Reference.filter((e) => e.SourceName
         === 'European Chemicals Agency (ECHA)').map((e) => e.ReferenceNumber);
       if (echa.length > 0) {
-        pubchemLcss = pubchemLcss.Section.find((e) => e.TOCHeading === 'Safety and Hazards') || [];
-        pubchemLcss = pubchemLcss.Section.find((e) => e.TOCHeading === 'Hazards Identification') || [];
-        pubchemLcss = pubchemLcss.Section[0].Information.filter((e) => echa.includes(e.ReferenceNumber)) || null;
+        // the record is stored as PubChem sent it: it can lack these sections
+        const hazards = pubchemLcss.Section?.find((e) => e.TOCHeading === 'Safety and Hazards')
+          ?.Section?.find((e) => e.TOCHeading === 'Hazards Identification');
+        pubchemLcss = hazards?.Section?.[0]?.Information?.filter((e) => echa.includes(e.ReferenceNumber)) || null;
       } else pubchemLcss = null;
     }
     const pubchemCid = sample.pubchem_tag && sample.pubchem_tag.pubchem_cid
