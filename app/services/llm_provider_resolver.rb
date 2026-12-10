@@ -82,9 +82,9 @@ class LlmProviderResolver
 
       catalogue = LlmModelCatalog.fetch(
         base_url: provider.base_url,
-        api_key:  provider.api_key,
+        api_key: provider.api_key,
         protocol: provider.api_protocol.presence || 'openai',
-        force:    force,
+        force: force,
       )
       provider.models_for(user, catalogue)
     end
@@ -193,8 +193,8 @@ class LlmProviderResolver
       asked = institution_model_for(user, base.provider, asked) if base.provider&.scope == 'global'
       LlmResolution.new(
         provider: base.provider,
-        model:    asked.presence || base.model,
-        api_key:  base.api_key,
+        model: asked.presence || base.model,
+        api_key: base.api_key,
         base_url: base.base_url,
         protocol: base.protocol,
       )
@@ -213,8 +213,8 @@ class LlmProviderResolver
     def resolution_for(provider, model = nil)
       LlmResolution.new(
         provider: provider,
-        model:    model.presence || provider.default_model,
-        api_key:  provider.api_key,
+        model: model.presence || provider.default_model,
+        api_key: provider.api_key,
         base_url: provider.base_url,
         protocol: provider.api_protocol,
       )

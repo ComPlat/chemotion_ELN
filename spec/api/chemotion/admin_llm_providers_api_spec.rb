@@ -47,11 +47,11 @@ describe Chemotion::AdminLlmProvidersAPI do
     describe 'POST /api/v1/admin/llm_providers' do
       let(:create_params) do
         {
-          name:          'Example AI',
-          api_protocol:  'openai',
-          base_url:      'https://ai.example.com',
+          name: 'Example AI',
+          api_protocol: 'openai',
+          base_url: 'https://ai.example.com',
           default_model: 'gpt-4o',
-          api_key:       'sk-new-key-1234',
+          api_key: 'sk-new-key-1234',
         }
       end
 
@@ -166,9 +166,9 @@ describe Chemotion::AdminLlmProvidersAPI do
         it 'tests connectivity with the supplied params without requiring a saved provider' do
           post '/api/v1/admin/llm_providers/test',
                params: {
-                 base_url:      'https://test-before-save.example.com/api',
+                 base_url: 'https://test-before-save.example.com/api',
                  default_model: 'gpt-4o',
-                 api_key:       'sk-test-key',
+                 api_key: 'sk-test-key',
                }.to_json,
                headers: headers
 
@@ -290,8 +290,8 @@ describe Chemotion::AdminLlmProvidersAPI do
 
       before do
         stub_request(:get, models_url).to_return(
-          status:  200,
-          body:    { 'data' => [{ 'id' => 'kit.llama3' }] }.to_json,
+          status: 200,
+          body: { 'data' => [{ 'id' => 'kit.llama3' }] }.to_json,
           headers: { 'Content-Type' => 'application/json' },
         )
       end
@@ -322,8 +322,8 @@ describe Chemotion::AdminLlmProvidersAPI do
 
         new_url = 'https://new-endpoint.example/api'
         stub_request(:get, "#{new_url}/v1/models").to_return(
-          status:  200,
-          body:    { 'data' => [{ 'id' => 'new-model' }] }.to_json,
+          status: 200,
+          body: { 'data' => [{ 'id' => 'new-model' }] }.to_json,
           headers: { 'Content-Type' => 'application/json' },
         )
         put "/api/v1/admin/llm_providers/#{provider.id}",

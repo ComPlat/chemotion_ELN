@@ -24,18 +24,18 @@ RSpec.describe ExtractSdsJob do
   let(:runner) do
     instance_double(
       LlmTaskRunner,
-      run:             extraction_result,
-      model_used:      'kit.qwen3.5-397b-A17b',
+      run: extraction_result,
+      model_used: 'kit.qwen3.5-397b-A17b',
       requested_model: nil,
-      fell_back?:      false,
-      resolution:      resolution,
+      fell_back?: false,
+      resolution: resolution,
     )
   end
   let(:resolution) do
     LlmProviderResolver::LlmResolution.new(
       provider: nil,
-      model:    'kit.qwen3.5-397b-A17b',
-      api_key:  'sk-test',
+      model: 'kit.qwen3.5-397b-A17b',
+      api_key: 'sk-test',
       base_url: 'https://ki-toolbox.scc.kit.edu/api',
       protocol: 'openai',
     )
@@ -85,9 +85,9 @@ RSpec.describe ExtractSdsJob do
 
         # Stub the task runner
         allow(LlmTaskRunner).to receive(:new).with(
-          task_name:  'sds_extraction',
-          user:       user,
-          context:    'SDS text content',
+          task_name: 'sds_extraction',
+          user: user,
+          context: 'SDS text content',
           resolution: resolution,
         ).and_return(runner)
       end
@@ -96,9 +96,9 @@ RSpec.describe ExtractSdsJob do
         described_class.new.perform(sample_id: sample.id, user_id: user.id)
 
         expect(LlmTaskRunner).to have_received(:new).with(
-          task_name:  'sds_extraction',
-          user:       user,
-          context:    'SDS text content',
+          task_name: 'sds_extraction',
+          user: user,
+          context: 'SDS text content',
           resolution: resolution,
         )
       end

@@ -14,7 +14,7 @@ module Chemotion
         def llm_catalog_identity(provider)
           {
             base_url: provider.base_url,
-            api_key:  provider.api_key,
+            api_key: provider.api_key,
             protocol: provider.api_protocol,
           }
         end
@@ -23,25 +23,25 @@ module Chemotion
         # server in readable form.
         def present_llm_provider(provider)
           {
-            id:              provider.id,
-            name:            provider.name,
-            api_protocol:    provider.api_protocol,
-            base_url:        provider.base_url,
-            default_model:   provider.default_model,
-            api_key_masked:  provider.api_key_masked,
-            enabled:         provider.enabled,
-            scope:           provider.scope,
+            id: provider.id,
+            name: provider.name,
+            api_protocol: provider.api_protocol,
+            base_url: provider.base_url,
+            default_model: provider.default_model,
+            api_key_masked: provider.api_key_masked,
+            enabled: provider.enabled,
+            scope: provider.scope,
             restrict_models: provider.restrict_models,
-            grants:          provider.llm_provider_grants.order(:model).map { |g| present_llm_grant(g) },
+            grants: provider.llm_provider_grants.order(:model).map { |g| present_llm_grant(g) },
           }
         end
 
         # One access rule, with its user lists resolved to pickable options.
         def present_llm_grant(grant)
           {
-            id:            grant.id,
-            model:         grant.model,
-            enabled:       grant.enabled,
+            id: grant.id,
+            model: grant.model,
+            enabled: grant.enabled,
             include_users: llm_users_for_ids(grant.include_ids),
             exclude_users: llm_users_for_ids(grant.exclude_ids),
           }
@@ -118,8 +118,8 @@ module Chemotion
         post :test do
           llm_test_call(
             base_url: params[:base_url].presence,
-            api_key:  params[:api_key].presence,
-            model:    params[:default_model].presence,
+            api_key: params[:api_key].presence,
+            model: params[:default_model].presence,
             protocol: params[:protocol].presence || 'openai',
           )
         rescue Errors::LlmNotConfiguredError => e
@@ -194,8 +194,8 @@ module Chemotion
             provider = find_institution_provider!(params[:id])
             llm_test_call(
               base_url: provider.base_url,
-              api_key:  provider.api_key,
-              model:    provider.default_model,
+              api_key: provider.api_key,
+              model: provider.default_model,
               protocol: provider.api_protocol.presence || 'openai',
             )
           rescue Errors::LlmNotConfiguredError => e
@@ -224,8 +224,8 @@ module Chemotion
               provider.llm_provider_grants.destroy_all
               params[:grants].each do |grant|
                 provider.llm_provider_grants.create!(
-                  model:       grant[:model].presence,
-                  enabled:     grant[:enabled],
+                  model: grant[:model].presence,
+                  enabled: grant[:enabled],
                   include_ids: grant[:include_ids] || [],
                   exclude_ids: grant[:exclude_ids] || [],
                 )

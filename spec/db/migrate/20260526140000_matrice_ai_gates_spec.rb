@@ -4,8 +4,7 @@ require 'rails_helper'
 
 load Rails.root.join('db/migrate/20260526140000_matrice_ai_gates.rb').to_s
 
-# rubocop:disable-next RSpec/DescribeClass
-RSpec.describe 'migration 20260526140000: MatriceAiGates' do
+RSpec.describe MatriceAiGates do
   let(:migration) { MatriceAiGates.new }
   let(:admin_pick) { create(:person) }
 

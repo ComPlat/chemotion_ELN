@@ -168,10 +168,10 @@ class LlmTaskRunner
     messages = build_messages(task)
     raw_output = without_database_connection do
       client.chat(
-        messages:    messages,
+        messages: messages,
         temperature: task.temperature,
-        max_tokens:  task.max_tokens,
-        json_mode:   task.json_output?,
+        max_tokens: task.max_tokens,
+        json_mode: task.json_output?,
       )
     end
 
@@ -183,10 +183,10 @@ class LlmTaskRunner
       )
       raw_output = without_database_connection do
         client.chat(
-          messages:    messages,
+          messages: messages,
           temperature: task.temperature,
-          max_tokens:  bumped,
-          json_mode:   task.json_output?,
+          max_tokens: bumped,
+          json_mode: task.json_output?,
         )
       end
     end

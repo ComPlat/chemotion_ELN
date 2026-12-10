@@ -30,14 +30,14 @@ module Chemotion
         # server in readable form.
         def present_llm_provider(provider)
           {
-            id:             provider.id,
-            name:           provider.name,
-            api_protocol:   provider.api_protocol,
-            base_url:       provider.base_url,
-            default_model:  provider.default_model,
+            id: provider.id,
+            name: provider.name,
+            api_protocol: provider.api_protocol,
+            base_url: provider.base_url,
+            default_model: provider.default_model,
             api_key_masked: provider.api_key_masked,
-            enabled:        provider.enabled,
-            scope:          provider.scope,
+            enabled: provider.enabled,
+            scope: provider.scope,
           }
         end
 
@@ -65,12 +65,12 @@ module Chemotion
         # exposed — users are shown where their requests go, not how to spend it.
         def present_institution_provider(provider)
           {
-            id:            provider.id,
-            name:          provider.name,
-            api_protocol:  provider.api_protocol,
-            base_url:      provider.base_url,
+            id: provider.id,
+            name: provider.name,
+            api_protocol: provider.api_protocol,
+            base_url: provider.base_url,
             default_model: provider.default_model,
-            enabled:       provider.enabled,
+            enabled: provider.enabled,
           }
         end
 
@@ -121,10 +121,10 @@ module Chemotion
 
           {
             setting: {
-              provider_type:               setting&.provider_type || 'global',
-              default_llm_provider_id:     setting&.default_llm_provider_id,
+              provider_type: setting&.provider_type || 'global',
+              default_llm_provider_id: setting&.default_llm_provider_id,
               institution_llm_provider_id: setting&.institution_llm_provider_id,
-              enabled:                     setting.nil? || setting.enabled,
+              enabled: setting.nil? || setting.enabled,
             },
             # The user's own providers — the list they can add to, edit and route
             # individual tasks at.
@@ -228,7 +228,7 @@ module Chemotion
             client = LlmClient.new(base_url: base_url, api_key: api_key, model: model, protocol: protocol,
                                    timeout: LlmClient::INTERACTIVE_TIMEOUT, restrict_endpoint: supplied)
             client.chat(
-              messages:   [{ role: 'user', content: 'Reply with a single word: OK' }],
+              messages: [{ role: 'user', content: 'Reply with a single word: OK' }],
               max_tokens: 64,
             )
 
