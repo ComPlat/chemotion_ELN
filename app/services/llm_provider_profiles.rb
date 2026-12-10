@@ -21,7 +21,7 @@ class LlmProviderProfiles
     # @return [Array<Hash>] validated profile hashes (possibly empty)
     def all
       raw = read_file
-      return [] unless raw
+      return [] unless raw.is_a?(Hash)
 
       profiles = raw['profiles']
       return [] unless profiles.is_a?(Array)
