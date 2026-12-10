@@ -825,7 +825,7 @@ class Sample < ApplicationRecord
   end
 
   def has_molarity
-    molarity_value.present? && molarity_value.positive? && density.zero?
+    molarity_value.present? && molarity_value.positive? && density.to_f.zero?
   end
 
   def has_density
