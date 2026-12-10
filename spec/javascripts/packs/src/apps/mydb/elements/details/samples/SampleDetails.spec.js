@@ -114,7 +114,9 @@ describe('SampleDetails chemical identifiers', () => {
       });
       expect(JSON.parse(JSON.stringify(sample.serialize()))).toEqual(stored);
     });
+  });
 
+  ['MOF', 'Mixture'].forEach((sampleType) => {
     it(`hides the ${sampleType} SMILES and Molfile rows without altering their data`, () => {
       sample.sample_type = sampleType;
       const previousMolfile = sample.molfile;
@@ -127,6 +129,47 @@ describe('SampleDetails chemical identifiers', () => {
       expect(sample.molfile).toBe(previousMolfile);
       expect(sample.molecule_cano_smiles).toBe(previousSmiles);
     });
+  });
+
+  it('shows stored SMILES and molfile values in the ordinary sample identifiers panel', () => {
+    sample.sample_type = 'Micromolecule';
+    const stored = JSON.parse(JSON.stringify(sample.serialize()));
+    const wrapper = shallow(instance.chemicalIdentifiersItem(sample));
+    const smiles = wrapper.find('FormControl').filterWhere((input) => input.prop('value') === 'C');
+    const molfile = wrapper.find('FormControl[as="textarea"]');
+    expect(wrapper.find('Button').first().text()).toBe('InChI');
+    expect(smiles.prop('readOnly')).toBe(true);
+    expect(molfile.prop('value')).toBe('retained molfile');
+    expect(molfile.prop('readOnly')).toBe(true);
+    expect(wrapper.find('#smile-create-molecule').exists()).toBe(true);
+    expect(wrapper.find('#molfile-upload').exists()).toBe(true);
+    expect(JSON.parse(JSON.stringify(sample.serialize()))).toEqual(stored);
+    wrapper.unmount();
+  });
+
+  it('exposes the existing SMILES, molfile paste and upload handlers for editable ordinary samples', () => {
+    sample.sample_type = 'Micromolecule';
+    instance.state.smileReadonly = false;
+    const createFromSmiles = sinon.stub(instance, 'handleMoleculeBySmile');
+    const pasteMolfile = sinon.stub(instance, 'handleMolfileInput');
+    const uploadMolfile = sinon.stub(instance, 'handleMolfileUpload');
+    const wrapper = shallow(instance.chemicalIdentifiersItem(sample));
+    const smiles = wrapper.find('FormControl[type="text"]').last();
+    expect(smiles.prop('disabled')).toBe(false);
+    smiles.simulate('change', { target: { value: 'CC' } });
+    expect(instance.state.smilesInput).toBe('CC');
+    wrapper.find('#smile-create-molecule').simulate('click');
+    sinon.assert.calledOnce(createFromSmiles);
+
+    const molfile = wrapper.find('FormControl[as="textarea"]');
+    expect(molfile.prop('disabled')).toBe(false);
+    molfile.simulate('change', { target: { value: 'pasted molfile' } });
+    sinon.assert.calledWithExactly(pasteMolfile, 'pasted molfile', 'What you pasted');
+    expect(wrapper.find('#molfile-upload').prop('disabled')).toBe(false);
+    const event = { target: { files: [] } };
+    wrapper.find('FormControl[type="file"]').simulate('change', event);
+    sinon.assert.calledWithExactly(uploadMolfile, event);
+    wrapper.unmount();
   });
 
   it('retains the two-state InChI switch for ordinary samples', () => {
