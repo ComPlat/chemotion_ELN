@@ -324,8 +324,8 @@ export default class SampleForm extends React.Component {
    * Build a single combined molecule from the MOF fragment SMILES (the same way
    * a mixture builds its combined molecule) and attach it as sample.molecule.
    * This gives the MOF real chemical identifiers (InChI / SMILES / molfile) and
-   * lets it save, since the backend requires a molecule. No-op when the building
-   * -block SMILES set is unchanged, so it is safe to call on every edit.
+   * lets it save, since the backend requires a molecule. Repeated requests for
+   * the same submitted building-block SMILES within an analysis are ignored.
    * @param {Sample} sample
    */
   async attachMofMolecule(sample) {
@@ -410,11 +410,15 @@ export default class SampleForm extends React.Component {
    */
   handleMofDetailsChanged(mof) {
     const { sample, handleSampleChanged } = this.props;
+    const structureChanged = !Sample.sameSmilesSet(
+      (sample.sample_details?.mof?.fragments || []).map((frag) => frag.smiles || '').join('.'),
+      (mof.fragments || []).map((frag) => frag.smiles || '').join('.'),
+    );
     sample.sample_details = { ...(sample.sample_details || {}), mof };
     sample.changed = true;
     handleSampleChanged(sample);
-    // Rebuild the attached molecule if the fragment SMILES changed (no-op otherwise).
-    this.attachMofMolecule(sample);
+    // Metadata edits must preserve the molecule even when raw and canonical SMILES differ.
+    if (structureChanged) this.attachMofMolecule(sample);
   }
 
   /**

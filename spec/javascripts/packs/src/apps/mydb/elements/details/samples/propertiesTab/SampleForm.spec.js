@@ -674,11 +674,62 @@ describe('SampleForm MOF analysis', () => {
   const editMetadata = () => {
     const { mof } = sample.sample_details;
     [
+      { topology: 'fcu' },
+      { cat: 'cat2' },
       { ccdc_no: '755080' },
       { defects: [{ description: 'Missing linker' }] },
       { fragments: mof.fragments.map((fragment) => ({ ...fragment, ratio: 2, comment: 'Edited' })) },
     ].forEach((patch) => instance.handleMofDetailsChanged({ ...sample.sample_details.mof, ...patch }));
   };
+
+  it('preserves a reopened MOF molecule on its first metadata edits despite different canonical SMILES', () => {
+    sample.sample_details.mof.fragments = [{ smiles: 'C(C)O', cano_smiles: 'CCO' }];
+    sample.molecule = { id: 4, inchikey: 'ETHANOL-KEY', cano_smiles: 'CCO', molfile: 'saved molfile' };
+    sample.molecule_id = 4;
+    sample.molfile = 'saved molfile';
+    const { molecule } = sample;
+    const clear = sinon.spy(sample, 'clearMoleculeData');
+    fetchMolecule.rejects(new Error('Service unavailable'));
+    expect(instance.mofMoleculeLookup).toBeUndefined();
+    expect(sample.isValid).toBe(true);
+
+    editMetadata();
+
+    sinon.assert.notCalled(fetchMolecule);
+    sinon.assert.notCalled(clear);
+    sinon.assert.notCalled(loading);
+    sinon.assert.notCalled(notify);
+    expect(sample.molecule).toBe(molecule);
+    expect(sample.molfile).toBe('saved molfile');
+    expect(sample.isValid).toBe(true);
+    expect(sample.serialize()).toMatchObject({ molecule_id: 4, molfile: 'saved molfile' });
+    expect(sample.serialize().sample_details.mof).toMatchObject({
+      topology: 'fcu', cat: 'cat2', ccdc_no: '755080',
+      defects: [{ description: 'Missing linker' }],
+      fragments: [{ smiles: 'C(C)O', cano_smiles: 'CCO', ratio: 2, comment: 'Edited' }],
+    });
+  });
+
+  it('looks up changed fragment SMILES and keeps Save blocked until the replacement resolves', async () => {
+    sample.molecule = { id: 3, inchikey: 'METHANE-KEY', cano_smiles: 'C' };
+    sample.molfile = 'saved molfile';
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+
+    instance.handleMofDetailsChanged({ ...sample.sample_details.mof, fragments: [{ smiles: 'O' }] });
+
+    sinon.assert.calledOnceWithExactly(fetchMolecule, 'O', null, null, 'ketcher');
+    expect(sample.molecule).toBe(null);
+    expect(sample.isValid).toBe(false);
+    sinon.assert.calledOnceWithExactly(loading, true);
+    lookup.resolve({ id: 4, inchikey: 'WATER-KEY', cano_smiles: 'O', molfile: 'replacement molfile' });
+    await lookup.promise;
+
+    expect(sample.isValid).toBe(true);
+    expect(sample.molecule.id).toBe(4);
+    expect(sample.molfile).toBe('replacement molfile');
+    expect(loading.lastCall.args).toEqual([false]);
+  });
 
   it('keeps one pending lookup and accepts its result after metadata edits', async () => {
     const lookup = deferred();
@@ -880,21 +931,62 @@ describe('SampleForm MOF analysis', () => {
     expect(sample.sample_details.mof).toEqual(undefined);
   });
 
-  it('keeps edited rows and metadata while enriching unchanged fragments', async () => {
+  it('enriches metadata-edited fragments without overwriting their current user fields', async () => {
     const lookup = deferred();
-    fetchMolecule.returns(lookup.promise);
+    fetchMolecule.withArgs('C', null, null, 'ketcher').returns(lookup.promise);
+    fetchMolecule.withArgs('O', null, null, 'ketcher').resolves({ id: 2, iupac_name: 'Water' });
     const otherFragment = { smiles: 'O', ratio: 2 };
     sample.sample_details.mof.fragments.push(otherFragment);
     const pending = instance.resolveMofFragments(sample);
-    const edited = { smiles: 'C', ratio: 6, iupac: 'User name' };
-    sample.sample_details.mof = {
-      ...sample.sample_details.mof, substrate: 'Glass', fragments: [edited, otherFragment],
+    const edited = {
+      smiles: 'C', type_function: 'custom role', ratio: 6, comment: 'Edited while loading', custom: 'Keep me',
     };
-    lookup.resolve({ id: 1, iupac_name: 'Resolved name' });
+    instance.handleMofDetailsChanged({
+      ...sample.sample_details.mof, substrate: 'Glass', fragments: [edited, otherFragment],
+    });
+    lookup.resolve({
+      id: 1, iupac_name: 'Methane', inchikey: 'METHANE-KEY', inchistring: 'InChI=1S/CH4/h1H4',
+      cano_smiles: 'C', sum_formular: 'CH4', molecule_svg_file: 'methane.svg',
+    });
     await pending;
+
     expect(sample.sample_details.mof.substrate).toEqual('Glass');
+    expect(sample.sample_details.mof.fragments[0]).toEqual({
+      ...edited, molecule_id: 1, iupac: 'Methane', inchikey: 'METHANE-KEY',
+      inchistring: 'InChI=1S/CH4/h1H4', cano_smiles: 'C', sum_formula: 'CH4', svg_file: 'methane.svg',
+    });
+    expect(sample.sample_details.mof.fragments[1].iupac).toEqual('Water');
+    expect(edited.iupac).toBeUndefined();
+    sinon.assert.calledTwice(fetchMolecule);
+  });
+
+  it('does not enrich a fragment whose SMILES changed while its lookup was pending', async () => {
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+    const pending = instance.resolveMofFragments(sample);
+    const changed = { smiles: 'N', type_function: 'linker', ratio: 3, comment: 'New structure' };
+    sample.sample_details.mof = { ...sample.sample_details.mof, fragments: [changed] };
+
+    lookup.resolve({ id: 1, iupac_name: 'Methane', inchikey: 'METHANE-KEY' });
+    await pending;
+
+    expect(sample.sample_details.mof.fragments[0]).toBe(changed);
+    expect(sample.sample_details.mof.fragments[0].iupac).toBeUndefined();
+  });
+
+  it('keeps edited metadata and existing identifiers when fragment enrichment fails', async () => {
+    const lookup = deferred();
+    fetchMolecule.returns(lookup.promise);
+    sample.sample_details.mof.fragments[0].iupac = 'Saved identifier';
+    const pending = instance.resolveMofFragments(sample);
+    const edited = { ...sample.sample_details.mof.fragments[0], ratio: 6, comment: 'Keep this edit' };
+    instance.handleMofDetailsChanged({ ...sample.sample_details.mof, fragments: [edited] });
+
+    lookup.resolve({});
+    await pending;
+
     expect(sample.sample_details.mof.fragments[0]).toEqual(edited);
-    expect(sample.sample_details.mof.fragments[1].iupac).toEqual('Resolved name');
+    sinon.assert.calledOnce(fetchMolecule);
   });
 
   it('ignores fragment lookups from an earlier analysis', async () => {
