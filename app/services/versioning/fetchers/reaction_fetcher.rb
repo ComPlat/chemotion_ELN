@@ -17,7 +17,7 @@ class Versioning::Fetchers::ReactionFetcher
 
       sample_type = label_for_sample_type(reactions_sample.type)
       sample_name = (!sample_type.in?(%w[Reactant
-                                         Solvent]) && sample.short_label).presence || sample.name.presence || sample.external_label.presence || sample.molecule.iupac_name || '-'
+                                         Solvent]) && sample.short_label).presence || sample.name.presence || sample.external_label.presence || sample.molecule&.iupac_name || '-'
 
       versions += Versioning::Serializers::ReactionsSampleSerializer.call(reactions_sample,
                                                                           ["#{sample_type}: #{sample_name}"])

@@ -104,6 +104,21 @@ describe Chemotion::VersionAPI do
     end
   end
 
+  describe 'GET /api/v1/versions/reactions/:id with a solvent without molecule or names' do
+    # POST /samples saves a sample without molecule when it has neither molfile nor molecule_id, and name and
+    # external label are optional; the history names a solvent by name, external label or molecule.
+    let(:reaction) { create(:reaction) }
+    let(:solvent) { create(:sample) }
+
+    it 'returns the history of the reaction' do
+      ReactionsSolventSample.create!(reaction: reaction, sample: solvent, equivalent: 1)
+      solvent.update_columns(molecule_id: nil, name: nil, external_label: nil) # rubocop:disable Rails/SkipsModelValidations
+      get "/api/v1/versions/reactions/#{reaction.id}"
+
+      expect(response.status).to eq 200
+    end
+  end
+
   describe 'GET /api/v1/versions/screens/:id without container' do
     let(:screen) { create(:screen) }
 
