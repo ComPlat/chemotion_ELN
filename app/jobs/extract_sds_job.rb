@@ -244,12 +244,7 @@ class ExtractSdsJob < ApplicationJob
     nil
   end
 
-  # SF-05: extract text from the SDS PDF and run it through LlmTaskRunner.
-  #
-  # LlmTaskRunner resolves the provider via LlmProviderResolver in this order:
-  #   1. User's task-specific model for 'sds_extraction' (Profile → AI Settings → Task table)
-  #   2. User's default provider
-  #   3. Global admin provider
+  # SF-05: extract text from the SDS PDF and run it through LlmTaskRunner on +resolution+.
   def run_with_provider(chemical, user, file_path, resolution)
     progress.progress = 10
     status[:stage] = 'extracting_text'
@@ -257,8 +252,6 @@ class ExtractSdsJob < ApplicationJob
 
     progress.progress = 20
     status[:stage] = 'calling_llm'
-    # task_name: 'sds_extraction' is passed so LlmProviderResolver picks the model
-    # the user assigned to this specific task in their AI Settings profile.
     runner = @runner = LlmTaskRunner.new(
       task_name: 'sds_extraction',
       user: user,
