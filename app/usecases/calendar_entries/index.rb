@@ -107,7 +107,10 @@ module Usecases
             next if type.nil?
 
             normalized_type = type.camelize
-            klass = normalized_type.constantize
+            klass = normalized_type.safe_constantize
+            # an entry may name a type that is not an element class (API clients write any string)
+            next unless klass.is_a?(Class) && klass < ActiveRecord::Base
+
             elements[type] = if normalized_type == 'Labimotion::Element'
                                klass.where(id: ids).includes(:element_klass, :collections).index_by(&:id)
                              else

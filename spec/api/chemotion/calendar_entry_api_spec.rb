@@ -147,6 +147,24 @@ describe Chemotion::CalendarEntryAPI do
       end
     end
 
+    context 'when an entry names an eventable type that is not an element class' do
+      let(:params) { { start_time: time, end_time: time + 1.hour, with_shared_collections: false } }
+
+      before do
+        entry = own_sample_calendar_entry_in_range
+        entry.update_columns(eventable_type: 'CellLine') # rubocop:disable Rails/SkipsModelValidations
+      end
+
+      it 'still returns the entries, that one without element' do
+        get '/api/v1/calendar_entries', params: params
+
+        expect(response).to have_http_status(:ok)
+        entry = parsed_json_response['entries'].find { |e| e['id'] == own_sample_calendar_entry_in_range.id }
+        expect(entry).to include('element_name' => nil)
+        expect(parsed_json_response['entries'].size).to eq 2
+      end
+    end
+
     context 'when another user shares a collection containing sample and reaction entries' do
       let(:collection_shared_to_user) do
         create(:collection, user: other_user).tap do |c|

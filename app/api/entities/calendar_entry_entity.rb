@@ -78,7 +78,12 @@ module Entities
       return if eventable_type.nil?
 
       @element ||= object.instance_variable_get(:@element) ||
-                   eventable_type.camelize.constantize.find_by(id: object.eventable_id)
+                   eventable_class&.find_by(id: object.eventable_id)
+    end
+
+    def eventable_class
+      klass = eventable_type.camelize.safe_constantize
+      klass if klass.is_a?(Class) && klass < ActiveRecord::Base
     end
 
     def element_klass
