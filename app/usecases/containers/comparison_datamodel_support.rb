@@ -59,17 +59,25 @@ module Usecases
         end
         private :in_tree?
 
+        # Removes the datasets with their copies and combined images; destroying a container alone
+        # leaves its attachments and their files in place.
+        def remove_generated_datasets!(datasets)
+          datasets.each do |dataset|
+            dataset.attachments.destroy_all
+            dataset.destroy!
+          end
+        end
+        private :remove_generated_datasets!
+
         def generate_comparison_dataset!(container, analyses_compared, current_user:) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
           list_file = []
           list_file_names = []
           combined_image_filename = 'combined_image.png'
           sources = comparable_sources(container, analyses_compared, current_user)
 
-          # A comparison container holds exactly one generated dataset at a time. Regeneration
-          # is triggered not just on first save but also when a spectrum is later added to an
-          # already-generated comparison, so the previous dataset (and its combined image) must
-          # be cleared here or it would linger as an orphaned duplicate child.
-          container.children.where(container_type: 'dataset').destroy_all
+          # A comparison container holds exactly one generated dataset at a time. The previous one
+          # is removed once the new copies exist, as they may be made from its files.
+          previous_datasets = container.children.where(container_type: 'dataset').to_a
 
           dataset_child = container.children.create(
             name: "Comparison #{Time.current.strftime('%Y-%m-%d %H:%M:%S')}",
@@ -118,6 +126,7 @@ module Usecases
             end
           end
 
+          remove_generated_datasets!(previous_datasets)
           container.extended_metadata['analyses_compared'] = new_analyses_compared_list
           # bulk update of JSON metadata; callbacks not required
           container.update_column(:extended_metadata, container.extended_metadata) # rubocop:disable Rails/SkipsModelValidations

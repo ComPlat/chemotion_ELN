@@ -84,6 +84,30 @@ RSpec.describe Usecases::Containers::ComparisonDatamodelSupport do
       expect(analysis_container.children.where(container_type: 'dataset').count).to eq(1)
     end
 
+    it 'removes the previous copies and combined image when regenerating' do
+      first = attach_spectrum
+      second = attach_spectrum
+      entries = [first, second].map { |att| { 'file' => { 'id' => att.id } } }
+      described_class.generate_comparison_dataset!(analysis_container, entries, current_user: user)
+      previous = compared_copies.to_a
+      previous_image = Attachment.find_by(filename: 'combined_image.png')
+
+      narrowed = [{ 'file' => { 'id' => previous.first.id } }]
+      described_class.generate_comparison_dataset!(analysis_container, narrowed, current_user: user)
+
+      expect(Attachment.where(id: previous.map(&:id) + [previous_image.id])).to be_empty
+    end
+
+    it 'can regenerate from the previous copies' do
+      entries = [{ 'file' => { 'id' => attach_spectrum.id } }]
+      described_class.generate_comparison_dataset!(analysis_container, entries, current_user: user)
+
+      again = [{ 'file' => { 'id' => compared_copies.first.id } }]
+      described_class.generate_comparison_dataset!(analysis_container, again, current_user: user)
+
+      expect(compared_copies.map { |att| File.exist?(att.abs_path) }).to eq([true])
+    end
+
     it 'records the copies as created by the saving user' do
       colleague = create(:person)
       attachment = attach_spectrum(source_dataset, colleague)
