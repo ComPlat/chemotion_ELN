@@ -45,8 +45,9 @@ const rulesKey = (rules, restrict) => JSON.stringify({
 
 // ── One rule ─────────────────────────────────────────────────────────────────
 
+// Every card stays mounted, so the radio ids and group name carry the provider id.
 const AccessRule = ({
-  rule, models, onChange, onRemove,
+  providerId, rule, models, onChange, onRemove,
 }) => (
   <div className="border rounded p-2 mb-2">
     <div className="d-flex align-items-center gap-2 mb-2">
@@ -73,16 +74,16 @@ const AccessRule = ({
     <div className="d-flex gap-3 mb-2">
       <Form.Check
         type="radio"
-        id={`rule-open-${rule.model || 'provider'}`}
-        name={`rule-mode-${rule.model || 'provider'}`}
+        id={`rule-open-${providerId}-${rule.model || 'provider'}`}
+        name={`rule-mode-${providerId}-${rule.model || 'provider'}`}
         label="Everyone, except…"
         checked={!!rule.enabled}
         onChange={() => onChange({ enabled: true })}
       />
       <Form.Check
         type="radio"
-        id={`rule-closed-${rule.model || 'provider'}`}
-        name={`rule-mode-${rule.model || 'provider'}`}
+        id={`rule-closed-${providerId}-${rule.model || 'provider'}`}
+        name={`rule-mode-${providerId}-${rule.model || 'provider'}`}
         label="Only these users"
         checked={!rule.enabled}
         onChange={() => onChange({ enabled: false })}
@@ -116,6 +117,7 @@ const AccessRule = ({
 );
 
 AccessRule.propTypes = {
+  providerId: PropTypes.number.isRequired,
   rule: PropTypes.shape({
     model: PropTypes.string,
     enabled: PropTypes.bool,
@@ -267,6 +269,7 @@ const ProviderAccessCard = ({ provider, expanded, onToggle, onChanged }) => {
                 // A rule is identified by what it targets; two rules can never share
                 // a target, so this is stable across reorders.
                 key={rule.model || 'the-provider'}
+                providerId={provider.id}
                 rule={rule}
                 models={models}
                 onChange={(patch) => patchRule(index, patch)}

@@ -82,3 +82,32 @@ describe('LlmProviderAccess model list', () => {
     expect(reloadButton().exists()).toBe(false);
   });
 });
+
+describe('LlmProviderAccess with two providers', () => {
+  const rule = {
+    model: null, enabled: true, include_users: [], exclude_users: [],
+  };
+  const providers = [3, 5].map((id) => ({
+    id, name: `P${id}`, restrict_models: false, grants: [rule],
+  }));
+  let wrapper;
+
+  beforeEach(() => {
+    sinon.stub(AdminFetcher, 'fetchInstitutionLlmModels').resolves([]);
+    wrapper = mount(<LlmProviderAccess providers={providers} onChanged={sinon.spy()} />);
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    sinon.restore();
+  });
+
+  it('gives each card its own radio ids and group', () => {
+    const radios = wrapper.find('input[type="radio"]');
+    const ids = radios.map((r) => r.prop('id'));
+    const groups = radios.map((r) => r.prop('name'));
+
+    expect(new Set(ids).size).toEqual(4);
+    expect(new Set(groups).size).toEqual(2);
+  });
+});
