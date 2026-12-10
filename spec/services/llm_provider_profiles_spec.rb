@@ -77,8 +77,19 @@ RSpec.describe LlmProviderProfiles do
     end
 
     it 'returns [] for a profile that curates no models' do
-      # kit_toolbox ships without a `models:` list, so its live catalogue is used.
-      expect(described_class.models_for(base_url: 'https://ki-toolbox.scc.kit.edu/api')).to eq([])
+      expect(described_class.models_for(base_url: 'https://llm.example.edu/api')).to eq([])
+    end
+  end
+
+  describe 'the shipped example file' do
+    before do
+      stub_const('LlmProviderProfiles::CONFIG_PATH', Rails.root.join('config/llm_provider_profiles.yml.example'))
+    end
+
+    it 'loads, and every preset names an endpoint and a default model' do
+      profiles = described_class.all
+      expect(profiles.pluck(:key)).to include('openai', 'anthropic', 'gemini', 'blablador')
+      expect(profiles).to all(include(base_url: be_present, default_model: be_present))
     end
   end
 end

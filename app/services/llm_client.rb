@@ -8,8 +8,8 @@ require 'json'
 # by +protocol+:
 #
 #   'openai'    — the Chat Completions API: POST /v1/chat/completions with a Bearer
-#                 key. Named after the endpoint rather than a vendor: OpenAI, KIT
-#                 KI-Toolbox, Azure (key proxy), vLLM, Ollama, LM Studio and Anthropic's
+#                 key. Named after the endpoint rather than a vendor: OpenAI,
+#                 Azure (key proxy), vLLM, Ollama, LM Studio and Anthropic's
 #                 compatibility endpoint serve it. Google's (/v1beta/openai) does not
 #                 fit this path; use 'gemini' there.
 #   'anthropic' — native Anthropic Messages API: POST /v1/messages with the
@@ -146,7 +146,7 @@ class LlmClient
   end
 
   # A blank model is a configuration mistake, not a provider failure, and asking
-  # the provider about it teaches the user nothing: KIT KI-Toolbox (Open WebUI)
+  # the provider about it teaches the user nothing: Open WebUI
   # answers a model-less request with HTTP 400 "Invalid input of type:
   # 'NoneType'. Convert to a bytes, string, int or float first." — an error from
   # deep inside its own internals that never mentions the field that is missing.
@@ -155,8 +155,7 @@ class LlmClient
     return if @model.present?
 
     raise Errors::LlmNotConfiguredError,
-          'No model is set for this provider. Enter a default model ' \
-          '(for example kit.qwen3.5-397b-A17b), then test the connection again.'
+          'No model is set for this provider. Enter a default model, then test the connection again.'
   end
 
   # ── Request building ────────────────────────────────────────────────────────
