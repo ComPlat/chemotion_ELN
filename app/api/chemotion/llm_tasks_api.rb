@@ -57,8 +57,8 @@ module Chemotion
           personal    = LlmProviderResolver.user_api_key_allowed?(current_user)
           {
             institution_allowed: institution,
-            personal_allowed:    personal,
-            any_allowed:         institution || personal,
+            personal_allowed: personal,
+            any_allowed: institution || personal,
           }
         end
       end

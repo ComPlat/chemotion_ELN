@@ -14,14 +14,14 @@ module Chemotion
         # server in readable form.
         def present_llm_provider(provider)
           {
-            id:             provider.id,
-            name:           provider.name,
-            api_protocol:   provider.api_protocol,
-            base_url:       provider.base_url,
-            default_model:  provider.default_model,
+            id: provider.id,
+            name: provider.name,
+            api_protocol: provider.api_protocol,
+            base_url: provider.base_url,
+            default_model: provider.default_model,
             api_key_masked: provider.api_key_masked,
-            enabled:        provider.enabled,
-            scope:          provider.scope,
+            enabled: provider.enabled,
+            scope: provider.scope,
           }
         end
 
@@ -29,7 +29,7 @@ module Chemotion
         def llm_catalog_identity(provider)
           {
             base_url: provider.base_url,
-            api_key:  provider.api_key,
+            api_key: provider.api_key,
             protocol: provider.api_protocol,
           }
         end

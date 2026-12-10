@@ -321,7 +321,7 @@ RSpec.describe LlmClient do
 
     it 'lifts the system role into the top-level system field' do
       anthropic_client.chat(
-        messages:   [{ role: 'system', content: 'sys' }, { role: 'user', content: 'q' }],
+        messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'q' }],
         max_tokens: 100,
       )
       expect(WebMock).to(have_requested(:post, 'https://api.anthropic.com/v1/messages')

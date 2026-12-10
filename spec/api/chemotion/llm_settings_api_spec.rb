@@ -443,11 +443,11 @@ describe Chemotion::LlmSettingsAPI do
     let(:base_url) { 'https://ki-toolbox.scc.kit.edu/api' }
     let(:create_params) do
       {
-        name:          'My KI-Toolbox',
-        api_protocol:  'openai',
-        base_url:      base_url,
+        name: 'My KI-Toolbox',
+        api_protocol: 'openai',
+        base_url: base_url,
         default_model: 'kit.qwen3.5-397b-A17b',
-        api_key:       'sk-mine-1234',
+        api_key: 'sk-mine-1234',
       }
     end
 

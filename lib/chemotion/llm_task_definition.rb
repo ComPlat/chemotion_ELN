@@ -74,12 +74,12 @@ module Chemotion
     # @return [Hash]
     def to_h
       {
-        name:           @name,
-        display_name:   @display_name,
-        description:    @description,
-        category:       @category,
+        name: @name,
+        display_name: @display_name,
+        description: @description,
+        category: @category,
         execution_mode: @execution_mode,
-        output_format:  @output_format,
+        output_format: @output_format,
       }
     end
 

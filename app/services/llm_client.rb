@@ -39,7 +39,7 @@ class LlmClient
   # Sensible default endpoints per protocol when the caller leaves base_url blank.
   DEFAULT_BASE_URLS = {
     'anthropic' => 'https://api.anthropic.com',
-    'gemini'    => 'https://generativelanguage.googleapis.com',
+    'gemini' => 'https://generativelanguage.googleapis.com',
   }.freeze
 
   ANTHROPIC_VERSION = '2023-06-01'

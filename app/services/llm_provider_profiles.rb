@@ -75,13 +75,13 @@ class LlmProviderProfiles
       models = models.is_a?(Array) ? models.map(&:to_s).compact_blank : []
 
       {
-        key:           key,
-        label:         label,
-        protocol:      protocol,
-        base_url:      entry['base_url'].to_s,
+        key: key,
+        label: label,
+        protocol: protocol,
+        base_url: entry['base_url'].to_s,
         default_model: entry['default_model'].to_s,
-        models:        models,
-        notes:         entry['notes'].to_s,
+        models: models,
+        notes: entry['notes'].to_s,
       }
     end
   end

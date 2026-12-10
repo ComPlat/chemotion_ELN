@@ -8,9 +8,9 @@ RSpec.describe Chemotion::LlmTaskDefinition do
   # Build a minimal valid config hash
   let(:base_config) do
     {
-      'name'    => 'test_task',
+      'name' => 'test_task',
       'prompts' => {
-        'system'        => 'You are a test assistant.',
+        'system' => 'You are a test assistant.',
         'user_template' => 'Answer this: {{context}}',
       },
     }
@@ -32,12 +32,12 @@ RSpec.describe Chemotion::LlmTaskDefinition do
 
     it 'accepts all explicit fields' do
       config = base_config.merge(
-        'display_name'    => 'Custom Name',
-        'category'        => 'extraction',
-        'execution_mode'  => 'async',
-        'output_format'   => 'text',
-        'temperature'     => 0.5,
-        'max_tokens'      => 2048,
+        'display_name' => 'Custom Name',
+        'category' => 'extraction',
+        'execution_mode' => 'async',
+        'output_format' => 'text',
+        'temperature' => 0.5,
+        'max_tokens' => 2048,
         'timeout_seconds' => 60,
         'validator_class' => 'LlmTaskValidators::SdsExtractionValidator',
       )

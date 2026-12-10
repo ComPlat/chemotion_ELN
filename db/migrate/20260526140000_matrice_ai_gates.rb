@@ -16,14 +16,14 @@ class MatriceAiGates < ActiveRecord::Migration[6.1]
   GATES = {
     'aiGlobalProvider' => {
       enabled: true,
-      label:   'AI — Institution provider access',
+      label: 'AI — Institution provider access',
       description: 'Controls whether users may use the institution global LLM provider ' \
                    '(configured by the admin) for AI features. When disabled, only users ' \
                    'in the Include list may use it.',
     },
     'aiUserApiKey' => {
       enabled: false,
-      label:   'AI — Personal API keys',
+      label: 'AI — Personal API keys',
       description: 'Controls whether users may configure their own personal API key / ' \
                    'custom endpoint in Profile → AI Settings. When disabled, users can ' \
                    'only use the institution global provider configured by the admin.',
@@ -36,11 +36,11 @@ class MatriceAiGates < ActiveRecord::Migration[6.1]
       next if matrice.persisted? # never clobber an existing admin configuration
 
       matrice.update!(
-        enabled:     meta[:enabled],
-        label:       meta[:label],
+        enabled: meta[:enabled],
+        label: meta[:label],
         include_ids: [],
         exclude_ids: [],
-        configs:     { description: meta[:description] },
+        configs: { description: meta[:description] },
       )
     end
 

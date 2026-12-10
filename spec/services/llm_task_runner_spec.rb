@@ -14,9 +14,9 @@ RSpec.describe LlmTaskRunner do
 
   let!(:provider) do
     create(:llm_provider,
-           enabled:       true,
-           base_url:      base_url,
-           api_key:       api_key,
+           enabled: true,
+           base_url: base_url,
+           api_key: api_key,
            default_model: default_model)
   end
 
@@ -364,10 +364,10 @@ RSpec.describe LlmTaskRunner do
 
     let(:text_task) do
       Chemotion::LlmTaskDefinition.new(
-        'name'          => 'report_generation',
+        'name' => 'report_generation',
         'output_format' => 'text',
-        'prompts'       => {
-          'system'        => 'You write concise experiment reports.',
+        'prompts' => {
+          'system' => 'You write concise experiment reports.',
           'user_template' => "Write a report for the following experiment:\n\n{{context}}",
         },
       )
@@ -377,8 +377,8 @@ RSpec.describe LlmTaskRunner do
       allow(Chemotion::LlmTaskRegistry).to receive(:find).with('report_generation').and_return(text_task)
       stub_request(:post, "#{base_url}/v1/chat/completions")
         .to_return(
-          status:  200,
-          body:    { 'choices' => [{ 'message' => { 'content' => report_text } }] }.to_json,
+          status: 200,
+          body: { 'choices' => [{ 'message' => { 'content' => report_text } }] }.to_json,
           headers: { 'Content-Type' => 'application/json' },
         )
     end
@@ -403,10 +403,10 @@ RSpec.describe LlmTaskRunner do
 
     let(:assistant_task) do
       Chemotion::LlmTaskDefinition.new(
-        'name'          => 'research_assistant',
+        'name' => 'research_assistant',
         'output_format' => 'text',
-        'prompts'       => {
-          'system'        => 'You are a synthesis assistant.',
+        'prompts' => {
+          'system' => 'You are a synthesis assistant.',
           'user_template' => "Experiment context:\n{{context}}\n\nQuestion:\n{{question}}",
         },
       )
@@ -416,8 +416,8 @@ RSpec.describe LlmTaskRunner do
       allow(Chemotion::LlmTaskRegistry).to receive(:find).with('research_assistant').and_return(assistant_task)
       stub_request(:post, "#{base_url}/v1/chat/completions")
         .to_return(
-          status:  200,
-          body:    { 'choices' => [{ 'message' => { 'content' => 'Use Boc protection.' } }] }.to_json,
+          status: 200,
+          body: { 'choices' => [{ 'message' => { 'content' => 'Use Boc protection.' } }] }.to_json,
           headers: { 'Content-Type' => 'application/json' },
         )
     end
@@ -425,9 +425,9 @@ RSpec.describe LlmTaskRunner do
     it 'substitutes both context and question in the user prompt' do
       described_class.run(
         task_name: 'research_assistant',
-        user:      user,
-        context:   'Amine synthesis experiment',
-        question:  question,
+        user: user,
+        context: 'Amine synthesis experiment',
+        question: question,
       )
       expect(WebMock).to(have_requested(:post, "#{base_url}/v1/chat/completions")
         .with do |req|
