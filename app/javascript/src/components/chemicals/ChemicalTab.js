@@ -30,6 +30,9 @@ const PRODUCT_PREVIEW_COUNT = 5;
 // chemical_data keys only ExtractSdsJob writes.
 const EXTRACTION_KEYS = ['aiExtraction', 'extractedProperties', 'extraction_run', 'extraction_error'];
 
+// Cf. ExtractSdsJob::RUN_DEADLINE: an unfinished run older than this is dead.
+const EXTRACTION_RUN_DEADLINE_MS = 20 * 60 * 1000;
+
 // Sheets per sample. Searching stays open at the limit; only saving is refused.
 const MAX_SAVED_SDS = 5;
 
@@ -133,7 +136,7 @@ export default class ChemicalTab extends React.Component {
 
   componentDidMount() {
     const { sample } = this.props;
-    this.fetchChemical(sample);
+    this.fetchChemical(sample, true);
     this.updateDisplayWell();
     ChemicalFetcher.llmAvailable().then((available) => {
       if (!this.unmounted) this.setState({ llmAvailable: available });
@@ -885,18 +888,35 @@ export default class ChemicalTab extends React.Component {
       });
     });
 
-  fetchChemical(sample) {
+  fetchChemical(sample, resumeRun = false) {
     const { type } = this.props;
     if (sample === undefined || sample.is_new) {
       return;
     }
     ChemicalFetcher.fetchChemical(sample.id, type).then((chemical) => {
-      if (chemical !== null) {
+      if (chemical !== null && !this.unmounted) {
         this.setState({ chemical });
+        if (resumeRun) this.resumeExtraction(sample.id, chemical);
       }
     }).catch((errorMessage) => {
       console.log(errorMessage);
     });
+  }
+
+  // Polling lives in this tab, so a run still going when the tab reopens is followed again.
+  resumeExtraction(sampleId, chemical) {
+    const data = chemical?._chemical_data?.[0];
+    const run = data?.extraction_run;
+    const startedAt = Date.parse(run?.started_at);
+    if (!run || run.finished_at || !(Date.now() - startedAt < EXTRACTION_RUN_DEADLINE_MS)) return;
+
+    this.setState({ loadingExtractSds: true, aiExtractingSheet: '' });
+    this.startExtractionPolling(
+      sampleId,
+      data.aiExtraction?.extracted_at ?? null,
+      data.extraction_error?.failed_at ?? null,
+      0
+    );
   }
 
   /* eslint-disable prefer-destructuring */
