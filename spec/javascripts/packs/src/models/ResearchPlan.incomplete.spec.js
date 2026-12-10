@@ -27,4 +27,14 @@ describe('ResearchPlan with incomplete records', () => {
       expect(() => researchPlan.convertTemporaryImageFieldsInBody()).not.toThrow();
     });
   });
+
+  // PUT /api/v1/research_plans/:id takes body as an Array of anything, so it can hold null entries.
+  it('reads a body that holds null entries', () => {
+    const researchPlan = new ResearchPlan({
+      id: 1, name: 'rp', body: [null, { id: 'f1', type: 'ketcher', value: { svg_file: 'k.svg' } }],
+    });
+    expect(researchPlan.svgPath).toEqual('/images/research_plans/k.svg');
+    expect(researchPlan.body.map((field) => field.id)).toEqual(['f1']);
+    expect(researchPlan.isPendingToSave).toBeFalsy();
+  });
 });

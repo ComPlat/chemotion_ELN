@@ -43,6 +43,11 @@ const columns = [
 export default class ResearchPlan extends Element {
   constructor(args) {
     super(args);
+    // the API stores the body as sent, so it can hold null entries
+    if (Array.isArray(this.body) && !this.body.every(Boolean)) {
+      this.body = this.body.filter(Boolean);
+      this.updateChecksum();
+    }
     this.mode = args.mode ? args.mode : 'view';
   }
 
