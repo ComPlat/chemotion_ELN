@@ -227,6 +227,8 @@ export default class ResearchPlanDetails extends Component {
   handleCopyToMetadata(id, fieldName) {
     const { researchPlan } = this.state;
     const researchPlanMetadata = researchPlan.research_plan_metadata;
+    if (!researchPlanMetadata) { return; }
+
     const args = { research_plan_id: researchPlanMetadata.research_plan_id };
     const body = researchPlan.body || [];
     const index = body.findIndex((field) => field.id === id);
