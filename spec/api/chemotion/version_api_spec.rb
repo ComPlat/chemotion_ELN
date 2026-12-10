@@ -107,6 +107,19 @@ describe Chemotion::VersionAPI do
     end
   end
 
+  describe 'GET /api/v1/versions/wellplates/:id with a well without position' do
+    let(:wellplate) { create(:wellplate, :with_wells) }
+
+    before do
+      wellplate.wells.first.update_columns(position_x: nil, position_y: nil) # rubocop:disable Rails/SkipsModelValidations
+      get "/api/v1/versions/wellplates/#{wellplate.id}"
+    end
+
+    it 'returns the history' do
+      expect(response.status).to eq 200
+    end
+  end
+
   describe 'GET /api/v1/versions/device_descriptions/:id' do
     let(:device_description) { create(:device_description, creator: create(:person)) }
 
