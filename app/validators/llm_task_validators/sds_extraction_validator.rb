@@ -72,13 +72,25 @@ module LlmTaskValidators
       return unless data[key].is_a?(Array)
 
       known = known_codes(phrase_file)
-      data[key] = data[key].filter_map do |entry|
-        next if entry.blank?
+      data[key] = data[key].flat_map do |entry|
+        next [] if entry.blank?
 
-        compact = entry.to_s.gsub(/\s+/, '')
-        match = compact.match(pattern)
-        known_code_prefix(compact, known) || (match ? match[1].upcase : entry.to_s.strip)
+        codes = resolve_codes(entry.to_s.gsub(/\s+/, ''), known, pattern)
+        codes.presence || [entry.to_s.strip]
       end.uniq
+    end
+
+    # The codes +compact+ starts with. A combined code missing from the table is split
+    # after its longest known part, and the rest resolved the same way.
+    def resolve_codes(compact, known, pattern)
+      prefix = known_code_prefix(compact, known)
+      unless prefix
+        match = compact.match(pattern)
+        return match ? [match[1].upcase] : []
+      end
+
+      rest = compact[prefix.length..]
+      rest.start_with?('+') ? [prefix, *resolve_codes(rest[1..], known, pattern)] : [prefix]
     end
 
     # The longest code in +known+ that +compact+ starts with. Longest wins so

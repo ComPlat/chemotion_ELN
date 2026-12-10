@@ -87,6 +87,14 @@ RSpec.describe LlmTaskValidators::SdsExtractionValidator do
       expect(result['precautionary_statements']).to eq(%w[P301+P312 P280])
     end
 
+    it 'splits a combined precautionary code missing from the table into its parts' do
+      result = validate({ 'signal_word' => 'Danger',
+                          'precautionary_statements' => %w[P305+P351+P338+P310 P301+P312+P330 P332+P317] })
+
+      expect(result['precautionary_statements'])
+        .to eq(%w[P305+P351+P338 P310 P301+P312 P330 P332 P317])
+    end
+
     it 'normalises GHS pictogram codes so the pictogram lookup can find them' do
       result = validate({ 'ghs_codes' => ['ghs06', 'GHS 08'] })
 
