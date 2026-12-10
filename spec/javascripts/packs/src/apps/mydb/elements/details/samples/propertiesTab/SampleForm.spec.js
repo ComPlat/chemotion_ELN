@@ -336,6 +336,7 @@ describe('SampleForm leaving MOF', () => {
   let sample;
   let instance;
   let onChange;
+  let confirmChange;
 
   const cifContainer = () => sample.container.children
     .find((child) => child.container_type === MOF_CIF_CONTAINER_TYPE);
@@ -350,9 +351,104 @@ describe('SampleForm leaving MOF', () => {
       instance.state = { ...instance.state, ...patch };
     });
     sinon.stub(instance, 'createComponentsFromCurrentSample');
+    confirmChange = sinon.stub(window, 'confirm').returns(true);
   });
 
   afterEach(() => sinon.restore());
+
+  [
+    ['Micromolecule', 'MOF'],
+    ['Mixture', 'MOF'],
+    ['MOF', 'Micromolecule'],
+    ['MOF', 'Mixture'],
+  ].forEach(([from, to]) => {
+    it(`preserves all data and pending requests when cancelling ${from} to ${to}`, () => {
+      sample.sample_type = from;
+      sample.molecule = { id: 8, inchikey: 'ORIGINAL-KEY', cano_smiles: 'C.O' };
+      sample.molecule_id = 8;
+      sample.molfile = 'original molfile';
+      sample.components = [{ name: 'Original component' }];
+      attachMofCif(sample, { name: 'original.cif' });
+      const attachment = cifContainer().attachments[0];
+      attachment.is_new = false;
+      attachment.id = 7;
+      const original = JSON.parse(JSON.stringify(sample.serializeMaterial()));
+      const previousState = instance.state;
+      const analysis = {};
+      const lookup = {};
+      instance.mofAnalysisRequest = analysis;
+      instance.mofMoleculeRequest = lookup;
+      const loading = sinon.spy(instance.props, 'setMoleculeLoading');
+      confirmChange.returns(false);
+
+      instance.handleSampleTypeChanged({ value: to });
+
+      expect(JSON.parse(JSON.stringify(sample.serializeMaterial()))).toEqual(original);
+      expect(instance.state).toBe(previousState);
+      expect(instance.mofAnalysisRequest).toBe(analysis);
+      expect(instance.mofMoleculeRequest).toBe(lookup);
+      sinon.assert.calledOnce(confirmChange);
+      sinon.assert.notCalled(loading);
+      sinon.assert.notCalled(onChange);
+      sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
+    });
+  });
+
+  ['Micromolecule', 'Mixture'].forEach((sampleType) => {
+    it(`clears the MOF structure before switching to ${sampleType} without creating components`, () => {
+      sample.molecule = { id: 8, inchikey: 'MOF-KEY', cano_smiles: 'C.O' };
+      sample.molecule_id = 8;
+      sample.molfile = 'MOF molfile';
+      sample.molecule_name = { label: 'MOF structure', value: 9 };
+      sample.showed_name = 'MOF structure';
+      sample.sample_svg_file = 'mof.svg';
+      sample.components = [{ name: 'Stale component' }];
+
+      instance.handleSampleTypeChanged({ value: sampleType });
+
+      expect(sample.sample_type).toBe(sampleType);
+      expect(sample.molecule).toBe(null);
+      expect(sample.molecule_id).toBe(null);
+      expect(sample.molfile).toBe('');
+      expect(sample.molecule_name).toBe(null);
+      expect(sample.showed_name).toBe('');
+      expect(sample.sample_svg_file).toBe(null);
+      expect(sample.components).toEqual([]);
+      expect(sample.sample_details).toEqual({ unrelated: 'retained' });
+      expect(sample.serialize().molecule_id).toBeUndefined();
+      expect(sample.serializeMaterial().components).toEqual([]);
+      sinon.assert.calledOnce(confirmChange);
+      sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
+      sinon.assert.calledOnceWithExactly(onChange, sample);
+    });
+  });
+
+  it('discards mixture components when entering MOF without mutating their original array', () => {
+    sample.sample_type = 'Mixture';
+    const components = [{ name: 'Original component' }];
+    sample.components = components;
+
+    instance.handleSampleTypeChanged({ value: 'MOF' });
+
+    expect(sample.components).toEqual([]);
+    expect(sample.serializeMaterial().components).toEqual([]);
+    expect(components).toEqual([{ name: 'Original component' }]);
+    expect(sample.isValid).toBe(false);
+    sinon.assert.calledOnce(confirmChange);
+    sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
+  });
+
+  it('keeps ordinary molecule-to-mixture conversion without a MOF confirmation', () => {
+    sample.sample_type = 'Micromolecule';
+    sample.molecule = { id: 8, inchikey: 'ORIGINAL-KEY', cano_smiles: 'C.O' };
+    sample.molfile = 'original molfile';
+
+    instance.handleSampleTypeChanged({ value: 'Mixture' });
+
+    sinon.assert.calledOnceWithExactly(instance.createComponentsFromCurrentSample, sample);
+    sinon.assert.notCalled(confirmChange);
+    expect(sample.molfile).toBe('original molfile');
+  });
 
   it('clears the previous structure and display data when switching into MOF', () => {
     sample.sample_type = 'Micromolecule';
@@ -469,6 +565,7 @@ describe('SampleForm leaving MOF', () => {
 
     expect(JSON.parse(JSON.stringify(sample.serialize()))).toEqual(stored);
     sinon.assert.calledOnceWithExactly(onChange, sample);
+    sinon.assert.notCalled(confirmChange);
   });
 });
 
@@ -489,6 +586,7 @@ describe('SampleForm MOF analysis', () => {
     sample = await SampleFactory.build('empty');
     sample.sample_type = 'MOF';
     sample.sample_details = { mof: { mofid: 'C MOFid-v1.pcu.cat0', fragments: [{ smiles: 'C', ratio: 1 }] } };
+    sinon.stub(window, 'confirm').returns(true);
     instance = buildInstance(sample);
     sinon.stub(instance, 'setState').callsFake((patch) => {
       instance.state = { ...instance.state, ...patch };

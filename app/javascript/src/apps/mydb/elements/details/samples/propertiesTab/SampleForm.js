@@ -147,26 +147,32 @@ export default class SampleForm extends React.Component {
     const { sample, handleSampleChanged } = this.props;
 
     const wasMof = sample.isMof();
+    const changingMofType = wasMof !== (sampleType.value === 'MOF');
+    if (changingMofType) {
+      const message = wasMof
+        ? 'Switching from MOF will remove its CIF, MOF configuration, and structure. Continue?'
+        : 'Switching to MOF will clear the current structure and any mixture components. Continue?';
+      if (!window.confirm(message)) return;
+      // Clear while still a MOF so its molecule ID, name, and SVG are reset too.
+      if (wasMof) sample.clearMoleculeData();
+    }
+
     // selectedSampleType = {label: 'Single molecule', value: 'Micromolecule'}
     sample.updateSampleType(sampleType.value);
     this.setState({ selectedSampleType: sampleType });
 
-    if (wasMof !== sample.isMof()) {
+    if (changingMofType) {
       this.mofAnalysisRequest = {};
       this.mofMoleculeRequest = null;
       this.props.setMoleculeLoading(false);
       this.setState({ mofMoleculeError: null });
+      sample.components = [];
       if (sample.isMof()) {
         sample.decoupled = false;
         sample.sum_formula = '';
         sample.molecular_mass = 0;
         sample.clearMoleculeData();
       }
-    }
-
-    // If switching to Mixture, create component(s) from the current sample
-    if (sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
-      this.createComponentsFromCurrentSample(sample);
     }
 
     // Leaving MOF: discard the CIF-derived identifiers and their CIF so they do
@@ -176,6 +182,11 @@ export default class SampleForm extends React.Component {
       delete details.mof;
       sample.sample_details = details;
       detachMofCif(sample, true);
+    }
+
+    // Convert ordinary molecule structures to components, never the combined MOF molecule.
+    if (!wasMof && sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
+      this.createComponentsFromCurrentSample(sample);
     }
 
     handleSampleChanged(sample);
