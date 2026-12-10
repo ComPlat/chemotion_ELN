@@ -166,7 +166,8 @@ export default class ResearchPlan extends Element {
 
   // returns the body element with the given id, or undefined if not found
   getBodyElementById(id) {
-    return this.body.find((el) => el.id === id);
+    // a plan created through the API without a body has no fields
+    return (this.body || []).find((el) => el.id === id);
   }
 
   get attachmentCount() {
