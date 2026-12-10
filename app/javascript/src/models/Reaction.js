@@ -199,7 +199,7 @@ export default class Reaction extends Element {
     if (!currentUser) { return 'New Reaction'; }
 
     const number = currentUser.reactions_count + 1;
-    const prefix = currentUser.reaction_name_prefix;
+    const prefix = currentUser.reaction_name_prefix ?? '';
     return `${currentUser.initials}-${prefix}${number}`;
   }
 

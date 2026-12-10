@@ -317,3 +317,23 @@ describe('tokenUserId', () => {
     expect(tokenUserId(null)).toBe(null);
   });
 });
+
+// PUT /users/reaction_short_label takes reaction_name_prefix: null (the param is required, not non-null), and the
+// column has no NOT NULL constraint; the current user must still load.
+describe('UserStore#fetchCurrentUser with a reaction name prefix stored as null', () => {
+  afterEach(destroyCreatedStores);
+  afterEach(() => sinon.restore());
+
+  it('loads the current user', async () => {
+    sinon.stub(UsersFetcher, 'fetchCurrentUser').resolves({
+      user: {
+        id: 7, name: 'Ada Lovelace', first_name: 'Ada', last_name: 'Lovelace', initials: 'AL', reaction_name_prefix: null,
+      },
+    });
+    const store = createStore();
+
+    await store.fetchCurrentUser();
+
+    expect(store.currentUser.id).toBe(7);
+  });
+});
