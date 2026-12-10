@@ -1,4 +1,5 @@
 import _ from 'lodash';
+import { truncateText } from 'src/utilities/textHelper';
 
 const contentToText = (content) => {
   if (typeof (content) === 'undefined' || !content ||
@@ -9,6 +10,19 @@ const contentToText = (content) => {
     if (typeof operation.insert !== 'string') { return txt + ' ' };
     return txt + operation.insert;
   }, '');
+};
+
+// The content of an analysis as one line, for its header; each text shortened to maxLength when given. Content
+// stored without ops (e.g. through the API) and inserts that are not text (embeds) count as empty text.
+const oneLineContent = (content, maxLength) => {
+  const ops = Array.isArray(content?.ops) ? content.ops : [{ insert: '' }];
+  return {
+    ops: ops.map((op) => {
+      if (typeof op?.insert !== 'string') { return { ...op, insert: '' }; }
+      const line = op.insert.replace(/\n/g, ' ');
+      return { ...op, insert: maxLength ? truncateText(line, maxLength) : line };
+    }),
+  };
 };
 
 const keepSupSub = (value) => {
@@ -84,6 +98,7 @@ const mapValueToGroupRegex = (content, matchedGroup) => {
 
 export {
   contentToText,
+  oneLineContent,
   keepSupSub,
   rmDeltaRedundantSpaceBreak,
   rmOpsRedundantSpaceBreak,

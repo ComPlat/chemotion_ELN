@@ -17,6 +17,7 @@ import SpectraActions from 'src/stores/alt/actions/SpectraActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import SpectraEditorButton from 'src/components/common/SpectraEditorButton';
 import AccordionHeaderWithButtons from 'src/components/common/AccordionHeaderWithButtons';
+import { oneLineContent } from 'src/utilities/quillFormat';
 
 const headerBtnGroup = (props) => {
   const {
@@ -106,13 +107,7 @@ const newHeader = (props) => {
   const content = container.extended_metadata.content || {
     ops: [{ insert: '' }],
   };
-  const contentOneLine = {
-    ops: content.ops.map((x) => {
-      const c = Object.assign({}, x);
-      if (c.insert) c.insert = c.insert.replace(/\n/g, ' ');
-      return c;
-    }),
-  };
+  const contentOneLine = oneLineContent(content);
   const onPreferredThumbnailChange = (preferredId) => {
     if (!fnChange) return;
     // eslint-disable-next-line no-param-reassign
