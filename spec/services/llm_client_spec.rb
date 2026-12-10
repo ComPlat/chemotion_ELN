@@ -280,6 +280,20 @@ RSpec.describe LlmClient do
     end
   end
 
+  describe '#list_models' do
+    { 'anthropic' => 'https://api.anthropic.com/v1/models?limit=1000',
+      'gemini' => 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000' }.each do |protocol, url|
+      it "asks #{protocol} for its largest page of models" do
+        stub_request(:get, url).to_return(status: 200, body: { 'data' => [{ 'id' => 'm1' }],
+                                                               'models' => [{ 'name' => 'models/m1' }] }.to_json)
+
+        listed = described_class.new(base_url: '', api_key: 'k', model: 'm', protocol: protocol).list_models
+
+        expect(listed).to eq(['m1'])
+      end
+    end
+  end
+
   describe '#chat with the anthropic protocol' do
     let(:anthropic_client) do
       described_class.new(base_url: 'https://api.anthropic.com', api_key: 'sk-ant',
