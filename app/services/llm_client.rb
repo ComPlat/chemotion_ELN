@@ -88,8 +88,11 @@ class LlmClient
     ensure_endpoint_present!
     ensure_api_key_present!
     ensure_model_present!
-    request = build_chat_request(messages, temperature, max_tokens, json_mode)
-    handle_response(*perform(request))
+    code, body = perform(build_chat_request(messages, temperature, max_tokens, json_mode))
+    if reasoning_parameters_refused?(code, body)
+      code, body = perform(build_openai_chat(messages, nil, max_tokens, json_mode, completion_tokens: true))
+    end
+    handle_response(code, body)
   rescue *TRANSPORT_ERRORS => e
     raise Errors::LlmTimeoutError, transport_failure_message(e)
   end
@@ -183,9 +186,11 @@ class LlmClient
 
   # ── Chat Completions adapter ────────────────────────────────────────────────
 
-  def build_openai_chat(messages, temperature, max_tokens, json_mode)
-    body = { model: @model, messages: messages, temperature: temperature }
-    body[:max_tokens]      = max_tokens if max_tokens
+  # +completion_tokens+ is the shape OpenAI reasoning models require; Cf. #reasoning_parameters_refused?.
+  def build_openai_chat(messages, temperature, max_tokens, json_mode, completion_tokens: false)
+    body = { model: @model, messages: messages }
+    body[:temperature] = temperature unless temperature.nil?
+    body[completion_tokens ? :max_completion_tokens : :max_tokens] = max_tokens if max_tokens
     body[:response_format] = { type: 'json_object' } if json_mode
 
     req = Net::HTTP::Post.new("#{@uri.path}/v1/chat/completions")
@@ -193,6 +198,13 @@ class LlmClient
     req['Content-Type']  = 'application/json'
     req.body = body.to_json
     req
+  end
+
+  # OpenAI reasoning models answer 400 to max_tokens and to a non-default temperature;
+  # many compatible servers know only max_tokens, so the request is adapted only then.
+  def reasoning_parameters_refused?(code, body)
+    @protocol == 'openai' && code == 400 && body.to_s.match?(/unsupported/i) &&
+      body.to_s.match?(/max_(?:completion_)?tokens|temperature/)
   end
 
   # ── Anthropic Messages adapter ──────────────────────────────────────────────

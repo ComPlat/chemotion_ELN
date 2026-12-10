@@ -34,6 +34,10 @@ RSpec.describe Chemotion::LlmTaskRegistry do
       expect(task.validator_class).to eq('LlmTaskValidators::SdsExtractionValidator')
     end
 
+    it 'caps sds_extraction below the 16384 output tokens of the OpenAI default models' do
+      expect(described_class.all['sds_extraction'].max_tokens).to be <= 16_384
+    end
+
     it 'loads the committed core task names' do
       # sds_extraction is the only task definition that ships with the LLM
       # infrastructure layer; the analysis tasks (nmr_structuring, ms_extraction,
