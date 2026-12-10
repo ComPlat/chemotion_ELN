@@ -1,5 +1,20 @@
 # frozen_string_literal: true
 
+# == Schema Information
+#
+# Table name: residues
+#
+#  id           :integer          not null, primary key
+#  custom_info  :hstore
+#  residue_type :string
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#  sample_id    :integer
+#
+# Indexes
+#
+#  index_residues_on_sample_id  (sample_id)
+#
 require 'rails_helper'
 
 RSpec.describe Residue do

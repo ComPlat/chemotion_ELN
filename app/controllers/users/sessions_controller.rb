@@ -14,6 +14,9 @@ module Users
     def create
       password = params[:user][:password]
       requested_user = find_requested_user
+      # devise.db_login_enabled: refused before Devise checks the password (no hint whether it was right),
+      # so the refused attempt does not count towards the account lock
+      return refuse_password_login unless requested_user&.password_login_allowed?
 
       # Only short-circuits here when no OTP code has been submitted yet -
       # must NOT validate one if it's present. validate_and_consume_otp! is a
@@ -38,6 +41,7 @@ module Users
 
           if resource.present? && !resource.active_for_authentication?
             # an account that cannot sign in leaves the session of this browser alone
+            audit_failed_login
             render json: { message: sign_in_error_message(resource.inactive_message) }, status: :bad_request
           elsif resource.present? && token.present?
             # another user signed in on this browser is signed out and the session reset,
@@ -57,9 +61,12 @@ module Users
             # would have caught it) that the strategy just rejected - render
             # the same otp_required prompt again; otp_wrong picks up from
             # otp_attempt being present.
+            audit_failed_login
             render_otp_required
           else
-            render json: { message: sign_in_error_message(strategy&.message) }, status: :bad_request
+            audit_failed_login
+            render json: { message: sign_in_error_message(credentials_error(strategy&.message)) },
+                   status: :bad_request
           end
         end
       end
@@ -77,6 +84,24 @@ module Users
     # Does NOT validate a submitted code - see the comment in create above.
     def otp_required_for_user?(user)
       user&.otp_required_for_login && params[:user][:otp_attempt].blank?
+    end
+
+    # warden.authenticate (without !) does not throw, so Warden's failure app and its
+    # before_failure audit hook (config/initializers/audit_warden.rb) never see this failure.
+    def audit_failed_login
+      AuditEvent.record_failed_login(params.dig(:user, :login))
+    end
+
+    def refuse_password_login
+      audit_failed_login
+      render json: { message: sign_in_error_message(:password_login_disabled) }, status: :bad_request
+    end
+
+    # same message for admins, so it does not reveal which logins are admins
+    def credentials_error(message)
+      return message unless message.nil? || %i[invalid not_found_in_database].include?(message)
+
+      AppConfig.get('devise.db_login_enabled') ? message : :password_login_disabled
     end
 
     def find_requested_user

@@ -3,7 +3,6 @@
 module DataCite
   class Syncer
     attr_reader :converter
-    DATA_CITE_PREFIX = ENV['DATA_CITE_PREFIX']
 
     class UnwriteableDoiPrefixError < StandardError; end
 
@@ -24,7 +23,7 @@ module DataCite
 
     def sync_to_data_cite!
       return false if @chemotion_metadata.doi.blank?
-      raise UnwriteableDoiPrefixError if @chemotion_metadata.data_cite_prefix != DATA_CITE_PREFIX
+      raise UnwriteableDoiPrefixError if @chemotion_metadata.data_cite_prefix != AppConfig.get('datacite.prefix')
 
       create_at_data_cite! unless fetch_from_data_cite
 

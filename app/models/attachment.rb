@@ -311,7 +311,7 @@ class Attachment < ApplicationRecord
   def editable_document?
     return false if file_extension.blank?
 
-    available_extensions = Rails.configuration.editors&.available_extensions
+    available_extensions = AppConfig.get('editors.docserver.ext')&.flatten(2)&.filter { |ext| ext.is_a?(String) }
     return false if available_extensions.blank?
 
     available_extensions.include?(file_extension.downcase)
@@ -415,10 +415,11 @@ class Attachment < ApplicationRecord
     return if file_path.nil?
     return unless File.exist?(file_path)
 
-    return unless File.size(file_path) > Rails.configuration.shrine_storage.maximum_size * 1024 * 1024
+    max_size = AppConfig.get('shrine.maximum_size')
+    return if File.size(file_path) < max_size * 1024 * 1024
 
     raise "File #{File.basename(file_path)}
-      cannot be uploaded. File size must be less than #{Rails.configuration.shrine_storage.maximum_size} MB"
+      cannot be uploaded. File size must be less than #{max_size} MB"
   end
 
   def inbox_auto_enabled?

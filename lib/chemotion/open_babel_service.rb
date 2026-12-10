@@ -3,7 +3,8 @@ require Rails.root.join('lib/chemotion/forked_timeout')
 module Chemotion::OpenBabelService
   # Wall-clock bound for svg_from_molfile: some organometallic molfiles make OpenBabel's
   # native SVG writer hang indefinitely (confirmed reproducer: CCDC record EKOWOR, a
-  # 193-atom/648-bond uranium complex). Env-overridable so it can be retuned without a deploy.
+  # 193-atom/648-bond uranium complex). Configurable (openbabel_svg_timeout_seconds) so it can
+  # be retuned without a deploy.
   #
   # 5s rather than the original 20s. What a caller gets from a hang is nil either way, so the
   # only question is how long it waits to find out — and the paths still asking for an SVG here
@@ -23,9 +24,9 @@ module Chemotion::OpenBabelService
   # organic structures that band is far narrower.
   #
   # Those 9 fall back to the rest of the chain, so they only end up with no image at all when
-  # Indigo and Ketcher are both unavailable too. Raise the env var if that combination is real
+  # Indigo and Ketcher are both unavailable too. Raise the setting if that combination is real
   # for a given deployment.
-  SVG_RENDER_TIMEOUT_SECONDS = Integer(ENV.fetch('OPENBABEL_SVG_TIMEOUT_SECONDS', 5))
+  SVG_RENDER_TIMEOUT_SECONDS = AppConfig.get('openbabel_svg_timeout_seconds')
 
   # Wall-clock bound for the canonical-SMILES ('can') writer in molecule_info_from_structure.
   # Unlike the SVG writer this one is not merely slow to time out -- on metal clusters its
@@ -34,7 +35,7 @@ module Chemotion::OpenBabelService
   # at all before this. Set well above the measured 12.06s worst case (across 6,355 records of a
   # metal-heavy stress file) so it only fires on a genuine outlier/hang, not on ordinary slow
   # structures.
-  CANONICAL_SMILES_TIMEOUT_SECONDS = Integer(ENV.fetch('OPENBABEL_CANONICAL_SMILES_TIMEOUT_SECONDS', 20))
+  CANONICAL_SMILES_TIMEOUT_SECONDS = AppConfig.get('openbabel_canonical_smiles_timeout_seconds')
 
   # mdl V3000
   MOLFILE_COUNT_LINE_START      = 'M  V30 COUNTS '

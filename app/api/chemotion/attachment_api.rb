@@ -286,7 +286,7 @@ module Chemotion
               dataset = match.container.analyses_container.create_analysis_with_dataset!(name: analysis_name)
               attach.update!(attachable: dataset)
               type = match.model_name.singular
-              @link = "#{Rails.application.config.root_url}/mydb/collection/all/#{type}/#{match.id}"
+              @link = "#{Tenant.root_uri}/mydb/collection/all/#{type}/#{match.id}"
               match.assign_attachment_to_variation(variation, dataset.parent_id) if match.is_a?(Reaction)
 
               Message.create_msg_notification(

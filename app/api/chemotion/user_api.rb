@@ -54,16 +54,13 @@ module Chemotion
       get 'list_editors' do
         editors = []
         %w[chemdrawEditor marvinjsEditor ketcherEditor].each do |str|
-          editors.push(str) if current_user.matrix_check_by_name(str)
+          if current_user.matrix_check_by_name(str)
+            key = str.remove('Editor')
+            editors.push({ label: "#{str} (#{key})", value: AppConfig.get("enabled_structure_editors.#{key}") })
+          end
         end
-        matrices = Matrice.where(name: editors)
-                          .order(:name)
 
-        present matrices,
-                with: Entities::MatriceEntity,
-                root: 'matrices',
-                unexpose_include_ids: true,
-                unexpose_exclude_ids: true
+        editors
       end
 
       namespace :omniauth_providers do
@@ -71,7 +68,7 @@ module Chemotion
         get do
           # Only the linked-provider ids are used by the frontend (OmniauthCredential.js); serializing
           # the full current_user leaked encrypted_otp_secret/otp_secret/otp_backup_codes.
-          { providers: Devise.omniauth_configs.keys, current_user: { providers: current_user.providers } }
+          { providers: Chemotion::OmniauthProviders.new.enabled, current_user: { providers: current_user.providers } }
         end
       end
 

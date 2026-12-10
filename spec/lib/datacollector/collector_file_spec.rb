@@ -6,7 +6,7 @@ RSpec.describe Datacollector::CollectorFile do
   let(:root_path) do
     build(
       :data_folder,
-      root: Rails.configuration.datacollectors.dig(:localcollectors, 0, :path),
+      root: AppConfig.get('datacollectors.localcollectors').dig(0, :path),
       name: '',
       mode: 0o755,
       mkdir: true,

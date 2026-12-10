@@ -96,19 +96,16 @@ module Chemotion
       desc 'Return the profile of the current_user'
       get do
         profile = current_user.profile
-        data = profile.data || {}
-        layout = {}
-        if Rails.configuration.respond_to?(:profile_default)
-          layout = Rails.configuration.profile_default&.layout&.deep_dup
-        end
+        # A copy: the defaults below are for the answer only and must not end up in the profile
+        # when something saves it later in the same request.
+        data = (profile.data || {}).deep_dup
         templates_list = []
 
-        layout&.each_key do |ll|
-          data[ll.to_s] = layout[ll] if layout[ll].present? && data[ll.to_s].nil?
-        end
-
-        layout&.fetch(:layout, {})&.dup&.each do |element, sorting|
-          data['layout'][element.to_s] = sorting if data['layout'][element.to_s].nil?
+        defaults = Profile.default_layouts
+        defaults.each { |name, layout| data[name] = layout if data[name].nil? }
+        data['layout'] ||= {}
+        (defaults['layout'] || {}).each do |element, sorting|
+          data['layout'][element] = sorting if data['layout'][element].nil?
         end
 
         data['layout'] ||= {}

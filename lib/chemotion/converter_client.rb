@@ -8,7 +8,7 @@ module Chemotion
   #
   # Base URI, basic-auth credentials and timeout are read back from
   # {Labimotion::Converter} so that this client and the gem always address the
-  # same converter-app instance configured in +config/converter.yml+.
+  # same converter-app instance configured in +config/app_config.yml+.
   class ConverterClient
     # Raised when converter-app answers with a non-success status.
     class RequestError < StandardError

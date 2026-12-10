@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# With config/sds_text_service.yml naming a url, the text layer comes from that service and
+# With sds_text_service.url (app_config.yml) naming a url, the text layer comes from that service and
 # ghostscript never runs in the app; without it, the app runs ghostscript itself.
 RSpec.describe Chemotion::SdsExtractor do
   include SdsSheetHelpers
@@ -27,7 +27,7 @@ RSpec.describe Chemotion::SdsExtractor do
     settings.url = url
     settings.timeout = timeout
     settings.misconfigured = misconfigured
-    allow(Rails.configuration).to receive(:sds_text_service).and_return(settings)
+    allow(Chemotion::SdsTextService).to receive(:settings).and_return(settings)
   end
 
   before { allow(Open3).to receive(:capture3).and_call_original }

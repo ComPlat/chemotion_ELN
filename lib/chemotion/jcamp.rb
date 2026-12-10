@@ -15,6 +15,13 @@ require 'net/http'
 module Chemotion
   # process Jcamp files
   module Jcamp
+    # Endpoint of the ChemSpectra service (spectra.chemspectra.url), read per call.
+    def self.chemspectra_endpoint(path)
+      url = AppConfig.get('spectra.chemspectra.url')
+      Rails.logger.warn('No endpoint url set for Chemspectra, it will not be available.') if url.blank?
+      "#{url}/#{path}"
+    end
+
     # Gen module
     module Gen
       def self.filename(filename_parts, addon = 'peak', target_ext = nil)
@@ -146,7 +153,7 @@ module Chemotion
           lcms_integrals_str: params[:lcms_integrals_str],
           lcms_polarity: params[:lcms_polarity],
           lcms_trigger: params[:lcms_trigger],
-          converter_url: Rails.configuration.try(:converter).try(:url),
+          converter_url: AppConfig.get('converter.url'),
         }
       end
 
@@ -164,8 +171,7 @@ module Chemotion
         file_path_or_paths, mol_path, is_regen = false, params = {}
       )
         response = nil
-        url = Rails.configuration.spectra.chemspectra.url
-        api_endpoint = "#{url}/zip_jcamp_n_img"
+        api_endpoint = Jcamp.chemspectra_endpoint('zip_jcamp_n_img')
         paths = Array(file_path_or_paths)
         if paths.length > 1
           files_to_read = paths.map { |p| File.open(p, 'rb') }
@@ -245,15 +251,14 @@ module Chemotion
 
       def self.stub_peak_in_image(path)
         response = nil
-        url = Rails.configuration.spectra.chemspectra.url
-        api_endpoint = "#{url}/zip_image"
-        
+        api_endpoint = Jcamp.chemspectra_endpoint('zip_image')
+
         File.open(path, 'rb') do |f|
           response = HTTParty.post(
             api_endpoint,
             body: {
               file: f,
-              converter_url: Rails.configuration.try(:converter).try(:url),
+              converter_url: AppConfig.get('converter.url'),
             },
             multipart: true,
           )
@@ -274,8 +279,7 @@ module Chemotion
 
       def self.stub_request(files, curve_idx, list_file_names, extras)
         response = nil
-        url = Rails.configuration.spectra.chemspectra.url
-        api_endpoint = "#{url}/combine_images"
+        api_endpoint = Jcamp.chemspectra_endpoint('combine_images')
 
         files_to_read = files.map { |fname| File.open(fname, 'rb') }
         begin
@@ -286,7 +290,7 @@ module Chemotion
               jcamp_idx: curve_idx,
               list_file_names: list_file_names,
               extras: extras,
-              converter_url: Rails.configuration.try(:converter).try(:url),
+              converter_url: AppConfig.get('converter.url'),
             },
             multipart: true,
           )
@@ -326,15 +330,14 @@ module Chemotion
             peaks: peaks,
             shift: shift,
             spectrum: spectrum,
-            converter_url: Rails.configuration.try(:converter).try(:url),
+            converter_url: AppConfig.get('converter.url'),
           }
         end
 
         def self.stub_request(molfile, layout, peaks, shift, spectrum)
           response = nil
-          url = Rails.configuration.spectra.chemspectra.url
-          api_endpoint = "#{url}/predict/by_peaks_form"
-          
+          api_endpoint = Jcamp.chemspectra_endpoint('predict/by_peaks_form')
+
           File.open(molfile.path, 'rb') do |file|
             body = build_body(file, layout, peaks, shift, spectrum)
             response = HTTParty.post(
@@ -360,14 +363,13 @@ module Chemotion
           {
             molfile: molfile,
             spectrum: spectrum,
-            converter_url: Rails.configuration.try(:converter).try(:url),
+            converter_url: AppConfig.get('converter.url'),
           }
         end
 
         def self.stub_request(molfile, spectrum)
           response = nil
-          url = Rails.configuration.spectra.chemspectra.url
-          api_endpoint = "#{url}/predict/infrared"
+          api_endpoint = Jcamp.chemspectra_endpoint('predict/infrared')
 
           File.open(molfile.path, 'rb') do |f_molfile|
             File.open(spectrum.path, 'rb') do |f_spectrum|
@@ -396,15 +398,14 @@ module Chemotion
           {
             molfile: molfile,
             spectrum: spectrum,
-            converter_url: Rails.configuration.try(:converter).try(:url),
+            converter_url: AppConfig.get('converter.url'),
           }
         end
 
         def self.stub_request(molfile, spectrum)
           response = nil
-          url = Rails.configuration.spectra.chemspectra.url
-          api_endpoint = "#{url}/predict/ms"
-          
+          api_endpoint = Jcamp.chemspectra_endpoint('predict/ms')
+
           File.open(molfile.path, 'rb') do |f_molfile|
             File.open(spectrum.path, 'rb') do |f_spectrum|
               body = build_body(f_molfile, f_spectrum)
@@ -442,7 +443,7 @@ module Chemotion
           file: file,
           molfile: molfile.size > 10 ? molfile : false,
           simulatenmr: true,
-          converter_url: Rails.configuration.try(:converter).try(:url),
+          converter_url: AppConfig.get('converter.url'),
         }
       end
 
@@ -450,9 +451,8 @@ module Chemotion
         file_path, mol_path
       )
         response = nil
-        url = Rails.configuration.spectra.chemspectra.url
-        api_endpoint = "#{url}/zip_jcamp_n_img"
-        
+        api_endpoint = Jcamp.chemspectra_endpoint('zip_jcamp_n_img')
+
         File.open(file_path, 'rb') do |file|
           File.open(mol_path, 'rb') do |molfile|
             body = build_body(file, molfile)
@@ -487,15 +487,14 @@ module Chemotion
 
       def self.convert_nmrium_data(path)
         response = nil
-        url = Rails.configuration.spectra.chemspectra.url
-        api_endpoint = "#{url}/nmrium"
-        
+        api_endpoint = Jcamp.chemspectra_endpoint('nmrium')
+
         File.open(path, 'rb') do |f|
           response = HTTParty.post(
             api_endpoint,
             body: {
               file: f,
-              converter_url: Rails.configuration.try(:converter).try(:url),
+              converter_url: AppConfig.get('converter.url'),
             },
             multipart: true,
           )

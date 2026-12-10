@@ -78,6 +78,12 @@ class User < ApplicationRecord
          authentication_keys: [:login],
          otp_secret_encryption_key: Rails.application.config.otp_secret_encryption_key
 
+  # Devise :confirmable reads this per check. devise.allow_unconfirmed is a tenant setting,
+  # so it is resolved per request instead of the boot-time Devise default (nil = unlimited).
+  def self.allow_unconfirmed_access_for
+    AppConfig.get('devise.allow_unconfirmed')&.days
+  end
+
   has_one :profile, dependent: :destroy
   has_one :container, as: :containable
 
@@ -120,6 +126,7 @@ class User < ApplicationRecord
   has_many :calendar_entries, foreign_key: :created_by, inverse_of: :creator, dependent: :destroy
   has_many :comments, foreign_key: :created_by, inverse_of: :creator, dependent: :destroy
   has_many :api_tokens, dependent: :destroy
+  has_many :user_roles, dependent: :destroy
 
   accepts_nested_attributes_for :affiliations, :profile
 
@@ -233,42 +240,25 @@ class User < ApplicationRecord
     super && account_active
   end
 
-  def name_abbr_config
-    @name_abbr_config ||=
-      Rails.configuration.respond_to?(:user_props) ? (Rails.configuration.user_props&.name_abbr || {}) : {}
-  end
-
   def name_abbreviation_reserved_list
-    return unless (name_abbr_config[:reserved_list] || []).include?(name_abbreviation)
+    return unless name_abbreviation.in?(AppConfig.get('user_props.name_abbreviation.reserved_list'))
 
     errors.add(:name_abbreviation, 'is reserved, please change')
   end
 
   def name_abbreviation_format
-    format_abbr_default = /\A[a-zA-Z][a-zA-Z0-9\-_]*[a-zA-Z0-9]\Z/
-    format_err_msg_default =
-      "can be alphanumeric, middle '_' and '-' are allowed, but leading digit, or trailing '-' and '_' are not."
 
-    format_abbr = name_abbr_config[:format_abbr].presence || format_abbr_default.presence
-    format_err_msg = name_abbr_config[:format_abbr_err_msg].presence || format_err_msg_default.presence
+    return if name_abbreviation&.match?(AppConfig.get('user_props.name_abbreviation.format'))
 
-    return if name_abbreviation&.match?(format_abbr)
-
-    errors.add(:name_abbreviation, format_err_msg)
+    errors.add(:name_abbreviation, AppConfig.get('user_props.name_abbreviation.format_error_message'))
   end
 
   def name_abbreviation_length
-    case type
-    when 'Group'
-      min_val = name_abbr_config[:length_group]&.first || 2
-      max_val = name_abbr_config[:length_group]&.last || 5
-    when 'Device'
-      min_val = name_abbr_config[:length_device]&.first || 2
-      max_val = name_abbr_config[:length_device]&.last || 5
-    else
-      min_val = name_abbr_config[:length_default]&.first || 2
-      max_val = name_abbr_config[:length_default]&.last || 3
-    end
+    min_val = AppConfig.get('user_props.name_abbreviation.minimum_length')
+    max_val = AppConfig.get('user_props.name_abbreviation.maximum_length')
+
+    min_val = AppConfig.get('user_props.name_abbreviation.minimum_length_for_group') if type == 'Group'
+    max_val = AppConfig.get('user_props.name_abbreviation.maximum_length_for_group') if type == 'Group'
 
     return if name_abbreviation.to_s.length.between?(min_val, max_val)
 
@@ -354,25 +344,55 @@ class User < ApplicationRecord
     ).order('ua.from DESC')
   end
 
+  # --- RBAC: first-class roles in user_roles ---------------------------------
+
+  # rubocop:disable Naming/PredicatePrefix -- has_role? is the specified query API
+  def has_role?(name, scope_type: nil, scope_id: nil)
+    user_roles.exists?(name: name, scope_type: scope_type, scope_id: scope_id)
+  end
+  # rubocop:enable Naming/PredicatePrefix
+
+  # Idempotent; `granted_by` is the acting user's id (nil = system, e.g. the backfill).
+  def grant_role!(name, scope_type: nil, scope_id: nil, granted_by: nil)
+    user_roles.find_or_create_by!(name: name, scope_type: scope_type, scope_id: scope_id) do |role|
+      role.granted_by = granted_by
+    end
+  end
+
+  def revoke_role!(name, scope_type: nil, scope_id: nil, revoked_by: nil)
+    user_roles.where(name: name, scope_type: scope_type, scope_id: scope_id).find_each do |role|
+      role.revoked_by = revoked_by
+      role.destroy!
+    end
+  end
+
+  # Facade over has_role?: the legacy flag readers keep their names and shapes (client contract in UserStore).
+  # rubocop:disable Naming/PredicateMethod, Naming/PredicatePrefix -- method names are the serialized client contract
   def is_templates_moderator
-    profile&.data&.fetch('is_templates_moderator', false)
+    has_role?(UserRole::TEMPLATES_MODERATOR)
   end
 
   def molecule_editor
-    profile&.data&.fetch('molecule_editor', false)
+    has_role?(UserRole::MOLECULE_EDITOR)
   end
 
+  # Same shape as the legacy profile.data['generic_admin']: readers (labimotion, frontend) test truthiness per key.
   def generic_admin
-    profile&.data&.fetch('generic_admin', {})
+    UserRole::GENERIC_ADMIN_SCOPES.each_with_object({}) do |scope, hash|
+      hash[scope] = true if has_role?(UserRole::GENERIC_ADMIN, scope_type: scope)
+    end
   end
 
   def converter_admin
-    profile&.data&.fetch('converter_admin', false)
+    has_role?(UserRole::CONVERTER_ADMIN)
   end
 
   def global_text_template_editor
-    profile&.data&.fetch('global_text_template_editor', false)
+    has_role?(UserRole::GLOBAL_TEXT_TEMPLATE_EDITOR)
   end
+  # rubocop:enable Naming/PredicateMethod, Naming/PredicatePrefix
+
+  # --- /RBAC ----------------------------------------------------------------
 
   def matrix_check_by_name(name)
     mx = Matrice.find_by(name: name)
@@ -447,15 +467,6 @@ class User < ApplicationRecord
       )
     end
 
-    if (params[:groups] || []).length&.positive?
-      (params[:groups] || []).each do |group|
-        name = group.split(':')
-        if name.size == 3
-          group = Group.find_by(first_name: name[2], last_name: name[1])
-          user.groups << group if group.present? && user.groups.exclude?(group)
-        end
-      end
-    end
     user
   end
 
@@ -469,8 +480,17 @@ class User < ApplicationRecord
     super && provider.blank?
   end
 
-  def extra_rules
-    Matrice.extra_rules || {}
+  # Password login (devise.db_login_enabled switches it off for everyone but admins, who must
+  # always be able to log in)
+  def password_login_allowed?
+    return true if is_a?(Admin)
+
+    AppConfig.get('devise.db_login_enabled')
+  end
+
+  # The check for every password login: the sessions controller, the token APIs, GraphQL
+  def valid_password_login?(password)
+    password_login_allowed? && valid_password?(password)
   end
 
   def self.default_admin
@@ -520,7 +540,7 @@ class User < ApplicationRecord
   end
 
   def set_account_active
-    self.account_active = ENV['DEVISE_NEW_ACCOUNT_INACTIVE'].presence != 'true'
+    self.account_active = AppConfig.get('devise.new_account_inactive') != true
   end
 
   def send_welcome_email
@@ -602,8 +622,11 @@ class Group < User
   around_save :update_allocated_space
   before_destroy :remove_from_matrices
 
+  # The single group-admin check: GroupPolicy and the Grape GroupAdminHelpers both funnel through here.
   def administrated_by?(user)
-    users_admins.where(admin: user).present?
+    return false if user.nil?
+
+    users_admins.exists?(admin: user)
   end
 
   # Single source of truth for "removing this admin would leave the group with none" —

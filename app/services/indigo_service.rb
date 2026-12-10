@@ -50,14 +50,29 @@ class IndigoService
       # others
       'render-margins' => '8,8',
     }
-    @service_url = Rails.configuration.indigo_service.indigo_service_url
+    @service_url = AppConfig.get('indigo_service.indigo_service_url')
   end
 
   # Checks if Indigo service is disabled
   #
   # @return [Boolean] True if service is disabled, false otherwise
   def self.disabled?
-    Rails.configuration.indigo_service&.disabled? || false
+    # TODO: build an ActiveModel object for validation (can be used for Admin GUI) and move validation there
+    uri = AppConfig.get('indigo_service.indigo_service_url')
+    return true if uri.nil? # uri not set
+    return true if uri.is_a?(String) && !%w[http https].any? { |protocol| uri.start_with?(protocol) } # uri uses wrong protocol
+
+    # uri malformed
+    valid_url = begin
+      URI.parse(uri)
+      true
+    rescue RuntimeError, NoMethodError, ArgumentError, URI::InvalidURIError => e
+      false
+    end
+    return true unless valid_url
+
+    # service explicitly disabled
+    AppConfig.get('indigo_service.disabled') == true
   end
 
   # Renders the chemical structure using the Indigo service.

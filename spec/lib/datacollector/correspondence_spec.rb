@@ -22,7 +22,7 @@ describe Datacollector::Correspondence do
 
     # rubocop:disable RSpec/BeforeAfterAll
     after(:all) do
-      Pathname.new(Rails.configuration.datacollectors.dig(:localcollectors, 0, :path)).rmtree
+      Pathname.new(AppConfig.get('datacollectors.localcollectors').dig(0, :path)).rmtree
     end
     # rubocop:enable RSpec/BeforeAfterAll
 

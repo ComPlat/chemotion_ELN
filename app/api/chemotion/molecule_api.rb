@@ -144,10 +144,13 @@ module Chemotion
         end
 
         post do
-          cconfig = Rails.configuration.compute_config
+          app_config = AppConfig.new
           uid = current_user.id
-          error!('No computation configuration!') if cconfig.nil?
-          error!('Unauthorized') unless cconfig.allowed_uids.include?(uid)
+          server = app_config.get_value('compute_config.server')
+          hmac_secret = app_config.get_value('compute_config.hmac_secret')
+          allowed_uids = app_config.get_value('compute_config.allowed_uids')
+          error!('Compute service is not configured', 503) if server.nil? || hmac_secret.nil?
+          error!('401 Unauthorized', 401) unless allowed_uids.include?(uid)
 
           sample = Sample.find(params[:sampleId])
           error!(204) if sample.nil?
@@ -164,13 +167,13 @@ module Chemotion
               timeout: 10,
               headers: { 'Content-Type' => 'application/json' },
               body: {
-                hmac_secret: cconfig.hmac_secret,
+                hmac_secret: hmac_secret,
                 smiles: sample.molecule_cano_smiles,
                 compute_id: cp.id
               }.to_json
             }
 
-            req = HTTParty.post(cconfig.server, options)
+            req = HTTParty.post(server, options)
             cp.task_id = req.parsed_response["taskID"] if req.created?
             cp.status = 'pending'
           end
@@ -390,8 +393,8 @@ module Chemotion
         # Save SVG to molecule's file path (updates molecule_svg_file)
         molecule.attach_svg(processed_svg)
         molecule.save
-        { 
-          success: true, 
+        {
+          success: true,
           molecule_svg_file: molecule.molecule_svg_file,
           svg_path: "/images/molecules/#{molecule.molecule_svg_file}",
         }

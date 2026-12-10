@@ -3,8 +3,6 @@
 module DataCite
   class Converter
     attr_reader :data_cite_device, :chemotion_metadata
-    DATA_CITE_DEVICE_PUBLISHER = ENV['DATA_CITE_DEVICE_PUBLISHER']
-    DATA_CITE_DEVICE_CREATOR = ENV['DATA_CITE_DEVICE_CREATOR']
 
     def initialize(chemotion_metadata)
       @chemotion_metadata = chemotion_metadata
@@ -23,14 +21,15 @@ module DataCite
             doi: @chemotion_metadata.doi,
             titles: [
               {
-                title: @chemotion_metadata.name
-              }
-            ]
-          }
-        }
+                title: @chemotion_metadata.name,
+              },
+            ],
+          },
+        },
       }
     end
 
+    # rubocop:disable Metrics/MethodLength
     def to_data_cite_for_update
       {
         data: {
@@ -38,38 +37,39 @@ module DataCite
           attributes: {
             titles: [
               {
-                title: tune(@chemotion_metadata.name)
-              }
+                title: tune(@chemotion_metadata.name),
+              },
             ],
-            publisher: DATA_CITE_DEVICE_PUBLISHER,
+            publisher: AppConfig.get('datacite.device_publisher'),
             descriptions: [
-              { description: tune(@chemotion_metadata.description) }
+              { description: tune(@chemotion_metadata.description) },
             ],
             publicationYear: tune(@chemotion_metadata.publication_year),
             url: tune(@chemotion_metadata.url),
             landingPage: { url: tune(@chemotion_metadata.landing_page) },
-            dates: (@chemotion_metadata.dates || []),
+            dates: @chemotion_metadata.dates || [],
             types: {
               resourceType: 'Service',
-              resourceTypeGeneral: 'Service'
+              resourceTypeGeneral: 'Service',
             },
             creators: [
               {
-                name: DATA_CITE_DEVICE_CREATOR
-              }
+                name: AppConfig.get('datacite.device_creator'),
+              },
             ],
             subjects: [
-              { subject: 'Chemistry' }
+              { subject: 'Chemistry' },
             ],
             language: 'en',
             geoLocations: [],
             rightsList: [],
             alternateIdentifiers: [],
-            contributors: []
-          }.merge(event_data_for_data_cite)
-        }
+            contributors: [],
+          }.merge(event_data_for_data_cite),
+        },
       }
     end
+    # rubocop:enable Metrics/MethodLength
 
     def event_data_for_data_cite
       case @chemotion_metadata.data_cite_state
@@ -104,7 +104,7 @@ module DataCite
         data_cite_created_at: @data_cite_device.created,
         data_cite_updated_at: @data_cite_device.updated,
         data_cite_version: @data_cite_device.metadata_version,
-        data_cite_state: @data_cite_device.state
+        data_cite_state: @data_cite_device.state,
       }
     end
 

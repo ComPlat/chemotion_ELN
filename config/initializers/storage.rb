@@ -1,9 +1,13 @@
-storage_config = Rails.application.config_for :storage
+# frozen_string_literal: true
+
+# labimotion reads Rails.configuration.storage.primary_store at call time and knows nothing of AppConfig;
+# this stand-in answers from AppConfig (storage.*) on every call.
+storage_settings = Class.new do
+  %w[stores primary_store secondary_store maximum_size].each do |name|
+    define_method(name) { AppConfig.get("storage.#{name}") }
+  end
+end
 
 Rails.application.configure do
-  config.storage = ActiveSupport::OrderedOptions.new
-  config.storage.stores = storage_config[:stores]
-  config.storage.primary_store = storage_config[:primary_store]
-  config.storage.secondary_store = storage_config[:secondary_store]
-  config.storage.maximum_size = storage_config[:maximum_size]
+  config.storage = storage_settings.new
 end

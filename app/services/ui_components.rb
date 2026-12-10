@@ -2,8 +2,8 @@
 
 # Helper to check whether an optional UI component is enabled.
 #
-# The configuration is loaded in config/initializers/ui_components.rb from
-# config/ui_components.yml and exposed to the frontend via /api/v1/ui/initialize.
+# The configuration comes from AppConfig (keys `ui_components.*` in
+# config/app_config.yml) and is exposed to the frontend via /api/v1/ui/initialize.
 #
 # Optional components are OPT-IN and fail closed: a component is enabled only
 # when its config value is explicitly `true`. Anything else - `false`, an
@@ -16,8 +16,6 @@ module UiComponents
   # @param name [Symbol, String] the component key, e.g. :weighing_tasks
   # @return [Boolean]
   def enabled?(name)
-    config = Rails.configuration.try(:ui_components).to_h
-
-    config[name.to_sym] == true
+    AppConfig.get("ui_components.#{name}") == true
   end
 end

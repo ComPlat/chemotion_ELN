@@ -7,8 +7,8 @@ describe DataCite::Syncer do
 
   let(:device) { create(:device, device_metadata: device_metadata) }
   let(:device_metadata) { create(:device_metadata, doi: doi, data_cite_prefix: data_cite_prefix) }
-  let(:doi) { "#{ENV['DATA_CITE_PREFIX']}/device-test-3" }
-  let(:data_cite_prefix) { ENV['DATA_CITE_PREFIX'] }
+  let(:data_cite_prefix) { AppConfig.get('datacite.prefix') }
+  let(:doi) { "#{data_cite_prefix}/device-test-3" }
 
   describe '#find_and_create_at_chemotion!' do
     let(:device_metadata) do
@@ -29,7 +29,7 @@ describe DataCite::Syncer do
         syncer.find_and_create_at_chemotion!
 
         expect(syncer.converter.chemotion_metadata).to have_attributes(
-          doi: "#{ENV['DATA_CITE_PREFIX']}/DEVICE-1",
+          doi: "#{data_cite_prefix}/DEVICE-1",
           data_cite_prefix: data_cite_prefix,
           name: nil,
           publisher: nil,
@@ -42,7 +42,7 @@ describe DataCite::Syncer do
           data_cite_version: nil,
           data_cite_last_response: {},
           data_cite_created_at: nil,
-          data_cite_updated_at: nil
+          data_cite_updated_at: nil,
         )
       end
     end
@@ -51,9 +51,7 @@ describe DataCite::Syncer do
       before do
         stub_request(:get, "https://api.test.datacite.org/dois/#{doi}")
           .to_return(status: 200,
-                     body: File.read(
-                       Rails.root.join('spec/fixtures/data_cite/get_doi_response.json')
-                     ),
+                     body: Rails.root.join('spec/fixtures/data_cite/get_doi_response.json').read,
                      headers: { 'Content-Type' => 'application/json' })
       end
 
@@ -75,7 +73,7 @@ describe DataCite::Syncer do
           data_cite_version: data_cite_device.metadata_version,
           data_cite_last_response: data_cite_device.raw_response,
           data_cite_created_at: data_cite_device.created,
-          data_cite_updated_at: data_cite_device.updated
+          data_cite_updated_at: data_cite_device.updated,
         )
       end
     end
@@ -85,9 +83,7 @@ describe DataCite::Syncer do
     before do
       stub_request(:put, "https://api.test.datacite.org/dois/#{doi}")
         .to_return(status: 200,
-                   body: File.read(
-                     Rails.root.join('spec/fixtures/data_cite/update_doi_response.json')
-                   ),
+                   body: Rails.root.join('spec/fixtures/data_cite/update_doi_response.json').read,
                    headers: { 'Content-Type' => 'application/json' })
     end
 
@@ -99,9 +95,7 @@ describe DataCite::Syncer do
 
         stub_request(:post, 'https://api.test.datacite.org/dois/')
           .to_return(status: 200,
-                     body: File.read(
-                       Rails.root.join('spec/fixtures/data_cite/create_doi_response.json')
-                     ),
+                     body: Rails.root.join('spec/fixtures/data_cite/create_doi_response.json').read,
                      headers: { 'Content-Type' => 'application/json' })
       end
 
@@ -116,7 +110,7 @@ describe DataCite::Syncer do
           publisher: device_metadata.publisher,
           description: device_metadata.description,
           url: device.device_metadata.url,
-          landing_page_url: device.device_metadata.landing_page
+          landing_page_url: device.device_metadata.landing_page,
         )
       end
 
@@ -128,7 +122,7 @@ describe DataCite::Syncer do
           data_cite_version: data_cite_device.metadata_version,
           data_cite_last_response: data_cite_device.raw_response,
           data_cite_created_at: data_cite_device.created,
-          data_cite_updated_at: data_cite_device.updated
+          data_cite_updated_at: data_cite_device.updated,
         )
       end
     end
@@ -137,9 +131,7 @@ describe DataCite::Syncer do
       before do
         stub_request(:get, "https://api.test.datacite.org/dois/#{doi}")
           .to_return(status: 200,
-                     body: File.read(
-                       Rails.root.join('spec/fixtures/data_cite/get_doi_response.json')
-                     ),
+                     body: Rails.root.join('spec/fixtures/data_cite/get_doi_response.json').read,
                      headers: { 'Content-Type' => 'application/json' })
       end
 
@@ -154,7 +146,7 @@ describe DataCite::Syncer do
           publisher: device_metadata.publisher,
           description: device_metadata.description,
           url: device.device_metadata.url,
-          landing_page_url: device.device_metadata.landing_page
+          landing_page_url: device.device_metadata.landing_page,
         )
       end
 
@@ -166,7 +158,7 @@ describe DataCite::Syncer do
           data_cite_version: data_cite_device.metadata_version,
           data_cite_last_response: data_cite_device.raw_response,
           data_cite_created_at: data_cite_device.created,
-          data_cite_updated_at: data_cite_device.updated
+          data_cite_updated_at: data_cite_device.updated,
         )
       end
     end

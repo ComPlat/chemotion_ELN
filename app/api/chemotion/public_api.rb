@@ -70,13 +70,10 @@ module Chemotion
       namespace :omniauth_providers do
         desc 'get omniauth providers'
         get do
-          res = {}
-          config = Devise.omniauth_configs
-          extra_rules = Matrice.extra_rules
-          config.each_key do |k|
-            res[k] = { icon: File.basename(config[k].options[:icon] || ''), label: config[k].options[:label] }
-          end
-          { omniauth_providers: res, extra_rules: extra_rules }
+          # With devise.db_login_enabled off the home page hides its password form; admins still use /users/sign_in.
+          { omniauth_providers: Chemotion::OmniauthProviders.new.buttons,
+            extra_rules: { signup_enabled: AppConfig.get('devise.sign_up_enabled'),
+                           db_login_enabled: AppConfig.get('devise.db_login_enabled') } }
         end
       end
 
@@ -158,7 +155,8 @@ module Chemotion
           optional :key, type: String, desc: 'token'
           optional :status, type: Integer, desc: 'status (see description)'
           optional :url, type: String, desc: 'file url', values: lambda { |v|
-            v.start_with?(Rails.configuration.editors.docserver[:uri])
+            docserver_uri = AppConfig.get('editors.docserver.uri')
+            docserver_uri.present? && v.start_with?(docserver_uri)
           }
         end
         get do
@@ -210,9 +208,12 @@ module Chemotion
         end
 
         post do
-          cconfig = Rails.configuration.compute_config
-          error!('No computation configuration!') if cconfig.nil?
-          error!('Unauthorized') unless cconfig.receiving_secret == params[:token]
+          secret = AppConfig.get('compute_config.receiving_secret')
+          error!('Compute service is not configured', 503) if secret.blank?
+          # compared in constant time
+          unless ActiveSupport::SecurityUtils.secure_compare(secret, params[:token].to_s)
+            error!('401 Unauthorized', 401)
+          end
 
           cp = ComputedProp.find(params[:compute_id])
           return if cp.nil?

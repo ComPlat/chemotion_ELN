@@ -3,21 +3,21 @@
   </div>
 </div>
 
-<script src="<%= Rails.configuration.editors.docserver_api %>" nonce="<%= content_security_policy_nonce %>"></script>
+<script src="<%= @editor_config.docserver_script_url %>" nonce="<%= content_security_policy_nonce %>"></script>
 
 
 <script type="text/javascript" language="javascript" nonce="<%= content_security_policy_nonce %>">
 
     var docEditor;
 
-    var info_address = "<%= Rails.configuration.editors.info[:address] %>";
-    var info_title = "<%= Rails.configuration.editors.info[:title] %>";
-    var info_name = "<%= Rails.configuration.editors.info[:name] %>";
-    var info_logo = "<%= Rails.configuration.editors.info[:logo] %>";
-    var info_mail = "<%= Rails.configuration.editors.info[:mail] %>";
-    var info_website = "<%= Rails.configuration.editors.info[:website] %>";
-    var feedbackurl = "<%= Rails.configuration.editors.info[:feedbackurl] %>";
-    var callback_server = "<%= Rails.configuration.editors.docserver[:callback_server] %>";
+    var info_address = "<%= @editor_config.info_address %>";
+    var info_title = "<%= @editor_config.info_title') %>";
+    var info_name = "<%= @editor_config.info_name') %>";
+    var info_logo = "<%= @editor_config.info_logo') %>";
+    var info_mail = "<%= @editor_config.info_mail') %>";
+    var info_website = "<%= @editor_config.info_website') %>";
+    var feedbackurl = "<%= @editor_config.info_feedback_url') %>";
+    var callback_server = "<%= @editor_config.callbackserver_url %>";
 
     var title = "<%= params[:title] %>";
     var docType = "<%= params[:docType] %>";

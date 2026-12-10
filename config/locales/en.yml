@@ -106,3 +106,7 @@ en:
             datacollector_key_name:
               blank: Use key file, please enter a key path
               not_found: No key file found
+        tenant_config_item:
+          attributes:
+            key:
+              key_unavailable_for_tenant: 'not available for tenant configuration'

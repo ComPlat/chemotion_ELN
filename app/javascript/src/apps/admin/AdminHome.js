@@ -17,6 +17,9 @@ import DevicesList from 'src/apps/admin/devices/DevicesList';
 import ThirdPartyApp from 'src/apps/admin/ThirdPartyApp';
 import InfoSupportLinks from 'src/apps/admin/InfoSupportLinks';
 import { StoreContext } from 'src/stores/mobx/RootStore';
+import TenantConfigs from 'src/apps/admin/tenantConfigs/TenantConfigs';
+import AuditEvents from 'src/apps/admin/AuditEvents';
+import ServiceStatus from 'src/apps/admin/ServiceStatus';
 
 const ADMIN_PAGES = [
   { key: 0, label: 'Dashboard', component: AdminDashboard },
@@ -31,6 +34,9 @@ const ADMIN_PAGES = [
   { key: 14, label: 'ChemSpectra Layouts', component: ChemSpectraLayouts },
   { key: 15, label: 'Third Party Apps', component: ThirdPartyApp },
   { key: 16, label: 'Info & Support Links', component: InfoSupportLinks },
+  { key: 17, label: 'Tenant Configs', component: TenantConfigs },
+  { key: 18, label: 'Audit Events', component: AuditEvents },
+  { key: 19, label: 'Service Status', component: ServiceStatus },
 ];
 
 const AdminHome = () => {

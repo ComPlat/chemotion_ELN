@@ -2,10 +2,6 @@
 
 require 'rails_helper'
 
-class StubConfig
-  class_attribute :url
-end
-
 describe Chemotion::UiAPI do
   let(:user) { create(:user) }
 
@@ -16,10 +12,19 @@ describe Chemotion::UiAPI do
   end
 
   context 'GET /api/v1/ui/initialize' do
+    def stub_config_keys(hash)
+      app_config = AppConfig.new
+      allow(AppConfig).to receive(:new).and_return(app_config)
+      allow(app_config).to receive(:get_value).and_call_original
+      hash.each do |key, value|
+        allow(app_config).to receive(:get_value).with(key).and_return(value)
+      end
+    end
+
     describe 'without spectra config' do
       before do
-        StubConfig.url = false
-        Rails.configuration.spectra.chemspectra = StubConfig
+        stub_config_keys('spectra.chemspectra.url' => nil)
+
         get '/api/v1/ui/initialize'
       end
 
@@ -31,8 +36,8 @@ describe Chemotion::UiAPI do
 
     describe 'with spectra config' do
       before do
-        StubConfig.url = true
-        Rails.configuration.spectra.chemspectra = StubConfig
+        stub_config_keys('spectra.chemspectra.url' => 'http://chemspectra')
+
         get '/api/v1/ui/initialize'
       end
 
@@ -42,17 +47,33 @@ describe Chemotion::UiAPI do
       end
     end
 
+    describe 'with empty service urls' do
+      before do
+        stub_config_keys('spectra.chemspectra.url' => '', 'converter.url' => '')
+
+        get '/api/v1/ui/initialize'
+      end
+
+      it 'reports both services as off', :aggregate_failures do
+        rsp = JSON.parse(response.body)
+        expect(rsp['has_chem_spectra']).to be(false)
+        expect(rsp['has_converter']).to be(false)
+      end
+    end
+
     describe 'ui_components config' do
       before do
-        allow(Rails.configuration).to receive(:ui_components).and_return(
-          ActiveSupport::OrderedOptions.new.merge(weighing_tasks: false),
+        stub_config_keys(
+          'ui_components.weighing_tasks' => true,
+          'ui_components.sample_explorer' => nil,
         )
+
         get '/api/v1/ui/initialize'
       end
 
       it 'returns the ui_components map' do
         rsp = JSON.parse(response.body)
-        expect(rsp['ui_components']).to eq('weighing_tasks' => false)
+        expect(rsp['ui_components']).to eq('weighing_tasks' => true, 'sample_explorer' => nil)
       end
     end
   end

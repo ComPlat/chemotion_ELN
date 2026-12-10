@@ -20,6 +20,7 @@
 #  index_text_templates_on_deleted_at  (deleted_at)
 #  index_text_templates_on_user_id     (user_id)
 #
+
 class PersonalTextTemplate < TextTemplate
   validates :name, presence: true, uniqueness: { scope: :user_id }
 end

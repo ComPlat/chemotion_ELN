@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # == Schema Information
 #
 # Table name: text_templates
@@ -20,4 +22,21 @@
 #
 
 class PredefinedTextTemplate < TextTemplate
+  def self.init_seeds
+    filepath = Rails.root.join('db/seeds/json/text_template_seeds.json')
+    predefined_template_seeds_path = File.join(filepath)
+    predefined_templates = JSON.parse(File.read(predefined_template_seeds_path))
+
+    predefined_templates.each do |template|
+      next if TextTemplate.where(name: template['name'], type: 'PredefinedTextTemplate').any?
+
+      template_name = template.delete('name')
+      TextTemplate.create!(
+        type: 'PredefinedTextTemplate',
+        name: template_name,
+        data: template,
+        user_id: Admin.default_admin&.id,
+      )
+    end
+  end
 end

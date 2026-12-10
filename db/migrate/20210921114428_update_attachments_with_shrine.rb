@@ -1,8 +1,9 @@
 # Gem shrine is now used to handle attachment files.
 #
 # This migration should create the shrine attachment_data for each attachment that has an existing file on the storage.
-# !! The location set for the primary_store in config/storage.yml should match the location
-#   set in config/shrine.yml store. !!
+# !! The data_folder of the primary store (storage.stores / storage.primary_store in
+#   config/app_config.yml, formerly config/storage.yml) should match shrine.store
+#   (formerly config/shrine.yml). !!
 # The migration will be skipped if the legacy store routines are not present.
 # Files in the legacy primary_store will not be moved but the attachment_data column of the attachments
 #   DB Table will be updated so that the ELN can handle the attachments uploaded with the legacy lib
@@ -16,12 +17,9 @@ class UpdateAttachmentsWithShrine < ActiveRecord::Migration[5.2]
   def change
     return unless MigrationAttachment.new.respond_to?(:store)
 
-    # compare shrine.yml with storage.yml
-    shrine_storage = Rails.application.config_for :shrine
-    legacy_storage = Rails.application.config_for :storage
-    primary_store = legacy_storage[:primary_store]&.to_sym
-    if shrine_storage[:store] != legacy_storage[:stores][primary_store][:data_folder]
-      raise 'Shrine store location does not match storage.yml primary_store location'
+    primary_store = AppConfig.get('storage.primary_store')&.to_sym
+    if AppConfig.get('shrine.store') != AppConfig.get('storage.stores')&.dig(primary_store, :data_folder)
+      raise 'Shrine store location does not match the primary_store location'
     end
 
     # move files from tmp to primary_store

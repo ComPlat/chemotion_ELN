@@ -34,9 +34,9 @@ module Chemotion
     # status, so a bare error!(401) would answer 500.
     helpers do
       def available?
-        @conf = Rails.configuration.try(:converter).try(:url)
-        @profile = Rails.configuration.try(:converter).try(:profile)
-        error!({ error: 'converter is not configured' }, 406) unless @conf && @profile
+        converter = ConverterConfig.new
+        @profile = converter.profile
+        error!({ error: 'converter is not configured' }, 406) unless converter.enabled? && @profile.present?
       end
 
       def converter_admin!

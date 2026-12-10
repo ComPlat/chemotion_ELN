@@ -28,8 +28,6 @@ variables:
 #    - mv vendor/bundle/  ~/shared/
     - cp config/database.yml.gitlab config/database.yml
     - cp -f config/storage.yml.example config/storage.yml
-    - cp -f config/profile_default.yml.example config/profile_default.yml
-    - touch config/datacollectors.yml
     - touch config/klasses.json
 
 stages:
@@ -69,7 +67,6 @@ building:
     - cp -f config/storage.yml.example config/storage.yml
     - cp -f config/profile_default.yml.example config/profile_default.yml
     - echo "$DOTENV" > .env
-    - touch config/datacollectors.yml
     - touch config/klasses.json
   script:
     - /bin/bash -l -c "bundle install"

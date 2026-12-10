@@ -28,9 +28,6 @@ Rails.application.configure do
   # Disable request forgery protection in test environment.
   config.action_controller.allow_forgery_protection = false
 
-  # Store uploaded files on the local file system in a temporary directory
-  # config.active_storage.service = :test
-
   # Using sql schema format to ensure additional schemas can be found
   # Alternately, we should be able to set 'SET search_path TO public,rdkit;' with schema_search_path
   # https://api.rubyonrails.org/v6.1/classes/ActiveRecord/ConnectionAdapters/PostgreSQL/SchemaStatements.html#method-i-schema_search_path # rubocop:disable Layout/LineLength

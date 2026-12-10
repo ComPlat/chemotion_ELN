@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # == Schema Information
 #
 # Table name: text_templates
@@ -20,6 +22,4 @@
 #
 
 class WellplateTextTemplate < TextTemplate
-  # STI: this file is only here because of rails model autoloading.
-  # place all code in app/models/text_template.rb.
 end
