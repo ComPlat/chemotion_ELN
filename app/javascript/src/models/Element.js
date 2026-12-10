@@ -120,9 +120,18 @@ export default class Element {
     // an element shared below full detail level, or an older one, can come without container
     if (!this.container) { return []; }
     if (this.container.children.length === 0) {
-      const analyses = Container.buildEmpty();
-      analyses.container_type = 'analyses';
-      this.container.children.push(analyses);
+      // Container.buildEmpty() as an analyses container: Container extends Element, so Element cannot import it
+      this.container.children.push({
+        id: Element.buildID(),
+        is_new: true,
+        name: 'new',
+        children: [],
+        attachments: [],
+        is_deleted: false,
+        description: '',
+        extended_metadata: { report: true },
+        container_type: 'analyses',
+      });
     }
     return this.container
       .children
