@@ -1,9 +1,9 @@
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Accordion, Button, Col, Form, OverlayTrigger, Popover, Row, Table
+  Button, Col, Form, OverlayTrigger, Popover, Row, Table
 } from 'react-bootstrap';
-import { Select, CreatableSelect } from 'src/components/common/Select';
+import { CreatableSelect, Select } from 'src/components/common/Select';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import { patchMofDetails } from 'src/components/mof/mofUtils';
 
@@ -11,11 +11,9 @@ import { patchMofDetails } from 'src/components/mof/mofUtils';
 // type is MOF. Persisted on sample_details.mof; see mofUtils.js for the field
 // shape and how identifiers are preserved while editing metadata.
 
-const FORMAT_ID_OPTIONS = [{ label: 'MOFid-v1', value: 'MOFid-v1' }];
-const FORMAT_KEY_OPTIONS = [{ label: 'MOFkey-v1', value: 'MOFkey-v1' }];
-const CATENATION_OPTIONS = ['cat0', 'cat1', 'cat2', 'cat3'].map((v) => ({ label: v, value: v }));
 const SUBSTRATE_OPTIONS = ['Silicon', 'Glass', 'Aluminium oxide'].map((v) => ({ label: v, value: v }));
 const COATING_OPTIONS = ['Gold', 'Platinum'].map((v) => ({ label: v, value: v }));
+const CATENATION_OPTIONS = ['cat0', 'cat1', 'cat2', 'cat3'].map((v) => ({ label: v, value: v }));
 
 const toOption = (value) => (value ? { label: value, value } : null);
 
@@ -104,191 +102,6 @@ const MofDetails = ({ mof, onChange, disabled }) => {
 
   return (
     <div className="mof-details">
-      <div className="d-flex align-items-center justify-content-between gap-3 mb-3">
-        <h5 className="mb-0">MOF configuration</h5>
-        <Form.Check
-          type="checkbox"
-          id="mof-surface-coated"
-          name="mofSurfaceCoated"
-          label="surface-coated MOF"
-          checked={surfaceCoated}
-          disabled={disabled}
-          onChange={(e) => update({ surface_coated: e.target.checked })}
-        />
-      </div>
-
-      <Accordion defaultActiveKey="mof-fragments" className="mof-fragments-section mb-4">
-        <Accordion.Item eventKey="mof-fragments">
-          <Accordion.Header>(ionic) MOF fragments</Accordion.Header>
-            <Accordion.Body>
-              <div className="d-flex justify-content-end align-items-center gap-2 mb-2">
-                <Button
-                  size="sm"
-                  variant={extraCols.smiles ? 'secondary' : 'outline-secondary'}
-                  active={extraCols.smiles}
-                  onClick={() => toggleCol('smiles')}
-                >
-                  SMILES
-                </Button>
-                <Button
-                  size="sm"
-                  variant={extraCols.inchikey ? 'secondary' : 'outline-secondary'}
-                  active={extraCols.inchikey}
-                  onClick={() => toggleCol('inchikey')}
-                >
-                  InChIKey
-                </Button>
-                <Button
-                  size="sm"
-                  variant={extraCols.comment ? 'secondary' : 'outline-secondary'}
-                  active={extraCols.comment}
-                  onClick={() => toggleCol('comment')}
-                >
-                  Comment
-                </Button>
-              </div>
-              <Table bordered size="sm" className="mof-fragments-table mb-0">
-        <thead>
-          <tr>
-            <th style={{ width: '11%' }}>Type/Function</th>
-            <th>Molecule</th>
-            {extraCols.smiles && <th>SMILES</th>}
-            {extraCols.inchikey && <th>InChIKey</th>}
-            <th style={{ width: '22%' }}>IUPAC</th>
-            <th style={{ width: '6%' }}>Ratio</th>
-            {extraCols.comment && <th>Comment</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {fragments.length === 0 && (
-            <tr>
-              <td
-                colSpan={4 + (extraCols.smiles ? 1 : 0) + (extraCols.inchikey ? 1 : 0)
-                  + (extraCols.comment ? 1 : 0)}
-                className="text-muted text-center py-3"
-              >
-                Fragments are populated from the CIF.
-              </td>
-            </tr>
-          )}
-          {fragments.map((frag, index) => {
-            const svgSrc = frag.svg_file ? `/images/molecules/${frag.svg_file}` : null;
-            const name = frag.sum_formula || frag.iupac || frag.smiles || '';
-            return (
-              // eslint-disable-next-line react/no-array-index-key
-              <tr key={index}>
-                <td>{cell(index, 'type_function')}</td>
-                <td className="align-middle text-start">
-                  {svgSrc ? (
-                    <OverlayTrigger
-                      trigger={['hover', 'focus']}
-                      placement="right"
-                      overlay={(
-                        <Popover id={`mof-fragment-${index}`}>
-                          <Popover.Header as="h3" className="text-break font-monospace">
-                            {frag.smiles}
-                          </Popover.Header>
-                          <Popover.Body>
-                            <img
-                              src={svgSrc}
-                              alt={frag.smiles}
-                              style={{ maxWidth: '32vw', maxHeight: '26vh' }}
-                            />
-                          </Popover.Body>
-                        </Popover>
-                      )}
-                    >
-                      <span className="text-break" role="button" tabIndex={0}>{name}</span>
-                    </OverlayTrigger>
-                  ) : (
-                    <span className="text-break">
-                      {name || <span className="text-muted">(no structure)</span>}
-                    </span>
-                  )}
-                </td>
-                {extraCols.smiles && (
-                  <td className="align-middle text-start text-break">{frag.smiles || ''}</td>
-                )}
-                {extraCols.inchikey && (
-                  <td className="align-middle text-break font-monospace small">{frag.inchikey || ''}</td>
-                )}
-                <td className="align-middle text-start text-break">{frag.iupac || ''}</td>
-              <td>
-                <Form.Control
-                  size="sm"
-                  type="number"
-                  min={0}
-                  step="any"
-                  aria-label="Fragment ratio"
-                  placeholder="Unknown"
-                  value={frag.ratio ?? ''}
-                  disabled={disabled}
-                  onChange={(e) => updateRatio(index, e.target.value)}
-                />
-              </td>
-              {extraCols.comment && <td>{cell(index, 'comment')}</td>}
-            </tr>
-            );
-          })}
-        </tbody>
-              </Table>
-            </Accordion.Body>
-          </Accordion.Item>
-        </Accordion>
-
-      <Row className="mb-4 align-items-start">
-        <Col md={3}>
-          <Form.Group>
-            <Form.Label>Format ID</Form.Label>
-            <Select
-              name="mofFormatId"
-              isDisabled={disabled}
-              value={toOption(data.format_id)}
-              options={FORMAT_ID_OPTIONS}
-              onChange={(opt) => update({ format_id: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={3}>
-          <Form.Group>
-            <Form.Label>Format Key</Form.Label>
-            <Select
-              name="mofFormatKey"
-              isDisabled={disabled}
-              value={toOption(data.format_key)}
-              options={FORMAT_KEY_OPTIONS}
-              onChange={(opt) => update({ format_key: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={3}>
-          <Form.Group>
-            <Form.Label>Topology Code(s)</Form.Label>
-            <CreatableSelect
-              name="mofTopology"
-              isClearable
-              isDisabled={disabled}
-              value={toOption(data.topology)}
-              options={data.topology ? [toOption(data.topology)] : []}
-              onChange={(opt) => update({ topology: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={3}>
-          <Form.Group>
-            <Form.Label>Catenation</Form.Label>
-            <Select
-              name="mofCatenation"
-              isClearable
-              isDisabled={disabled}
-              value={toOption(data.cat)}
-              options={CATENATION_OPTIONS}
-              onChange={(opt) => update({ cat: opt?.value || '' })}
-            />
-          </Form.Group>
-        </Col>
-      </Row>
-
       {surfaceCoated && (
         <Row className="mb-4">
           <Col md={4}>
@@ -331,58 +144,215 @@ const MofDetails = ({ mof, onChange, disabled }) => {
         </Row>
       )}
 
-      <Accordion defaultActiveKey="mof-defects" className="mof-defects-section mt-4">
-        <Accordion.Item eventKey="mof-defects">
-          <Accordion.Header>Defects</Accordion.Header>
-          <Accordion.Body>
-            {!disabled && (
-              <div className="d-flex justify-content-end mb-2">
-                <Button size="sm" variant="primary" onClick={addDefect} aria-label="Add defect">
-                  <i className="fa fa-plus" />
-                </Button>
-              </div>
+      <hr className="my-4" />
+      <section className="mof-fragments-section mb-4" aria-label="MOF configuration">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h5 className="mb-0">MOF configuration</h5>
+          <div className="d-flex align-items-center gap-2">
+            <Button
+              size="sm"
+              variant={extraCols.smiles ? 'secondary' : 'outline-secondary'}
+              active={extraCols.smiles}
+              onClick={() => toggleCol('smiles')}
+            >
+              SMILES
+            </Button>
+            <Button
+              size="sm"
+              variant={extraCols.inchikey ? 'secondary' : 'outline-secondary'}
+              active={extraCols.inchikey}
+              onClick={() => toggleCol('inchikey')}
+            >
+              InChIKey
+            </Button>
+            <Button
+              size="sm"
+              variant={extraCols.comment ? 'secondary' : 'outline-secondary'}
+              active={extraCols.comment}
+              onClick={() => toggleCol('comment')}
+            >
+              Comment
+            </Button>
+          </div>
+        </div>
+        <Table bordered size="sm" className="mof-fragments-table mb-0">
+          <thead>
+            <tr>
+              <th style={{ width: '11%' }}>Type/Function</th>
+              <th>Molecule</th>
+              {extraCols.smiles && <th>SMILES</th>}
+              {extraCols.inchikey && <th>InChIKey</th>}
+              <th style={{ width: '22%' }}>IUPAC</th>
+              <th style={{ width: '6%' }}>Ratio</th>
+              {extraCols.comment && <th>Comment</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {fragments.length === 0 && (
+              <tr>
+                <td
+                  colSpan={4 + (extraCols.smiles ? 1 : 0) + (extraCols.inchikey ? 1 : 0)
+                    + (extraCols.comment ? 1 : 0)}
+                  className="text-muted text-center py-3"
+                >
+                  Fragments are populated from the CIF.
+                </td>
+              </tr>
             )}
-            <Table bordered size="sm" className="mof-defects-table mb-0">
-              <thead>
-                <tr>
-                  <th style={{ width: '30%' }}>Type of defect</th>
-                  <th>Description</th>
-                  {!disabled && <th style={{ width: '48px', whiteSpace: 'nowrap' }} aria-label="Actions" />}
-                </tr>
-              </thead>
-              <tbody>
-                {defects.length === 0 && (
-                  <tr>
-                    <td colSpan={2 + (disabled ? 0 : 1)} className="text-muted text-center py-3">
-                      No defects yet.
-                      {!disabled && ' Use the + button to add one.'}
-                    </td>
-                  </tr>
-                )}
-                {defects.map((defect, index) => (
-                  // eslint-disable-next-line react/no-array-index-key
-                  <tr key={index}>
-                    <td>{defectCell(index, 'defect_type')}</td>
-                    <td>{defectCell(index, 'description')}</td>
-                    {!disabled && (
-                      <td className="text-center align-middle" style={{ width: '48px', whiteSpace: 'nowrap' }}>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => removeDefect(index)}
-                          aria-label="Remove defect"
-                        >
-                          <i className="fa fa-minus" />
-                        </Button>
-                      </td>
+            {fragments.map((frag, index) => {
+              const svgSrc = frag.svg_file ? `/images/molecules/${frag.svg_file}` : null;
+              const name = frag.sum_formula || frag.iupac || frag.smiles || '';
+              return (
+                // eslint-disable-next-line react/no-array-index-key
+                <tr key={index}>
+                  <td>{cell(index, 'type_function')}</td>
+                  <td className="align-middle text-start">
+                    {svgSrc ? (
+                      <OverlayTrigger
+                        trigger={['hover', 'focus']}
+                        placement="right"
+                        overlay={(
+                          <Popover id={`mof-fragment-${index}`}>
+                            <Popover.Header as="h3" className="text-break font-monospace">
+                              {frag.smiles}
+                            </Popover.Header>
+                            <Popover.Body>
+                              <img
+                                src={svgSrc}
+                                alt={frag.smiles}
+                                style={{ maxWidth: '32vw', maxHeight: '26vh' }}
+                              />
+                            </Popover.Body>
+                          </Popover>
+                        )}
+                      >
+                        <span className="text-break" role="button" tabIndex={0}>{name}</span>
+                      </OverlayTrigger>
+                    ) : (
+                      <span className="text-break">
+                        {name || <span className="text-muted">(no structure)</span>}
+                      </span>
                     )}
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </Accordion.Body>
-        </Accordion.Item>
-      </Accordion>
+                  </td>
+                  {extraCols.smiles && (
+                    <td className="align-middle text-start text-break">{frag.smiles || ''}</td>
+                  )}
+                  {extraCols.inchikey && (
+                    <td className="align-middle text-break font-monospace small">{frag.inchikey || ''}</td>
+                  )}
+                  <td className="align-middle text-start text-break">{frag.iupac || ''}</td>
+                  <td>
+                    <Form.Control
+                      size="sm"
+                      type="number"
+                      min={0}
+                      step="any"
+                      aria-label="Fragment ratio"
+                      placeholder="Unknown"
+                      value={frag.ratio ?? ''}
+                      disabled={disabled}
+                      onChange={(e) => updateRatio(index, e.target.value)}
+                    />
+                  </td>
+                  {extraCols.comment && <td>{cell(index, 'comment')}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </section>
+
+      <hr className="my-4" />
+      <Row className="mb-4 align-items-start">
+        <Col md={3}>
+          <Form.Group controlId="mofFormatId">
+            <Form.Label>Format ID</Form.Label>
+            <Form.Control type="text" value={data.format_id || ''} disabled readOnly />
+          </Form.Group>
+        </Col>
+        <Col md={3}>
+          <Form.Group controlId="mofFormatKey">
+            <Form.Label>Format Key</Form.Label>
+            <Form.Control type="text" value={data.format_key || ''} disabled readOnly />
+          </Form.Group>
+        </Col>
+        <Col md={3}>
+          <Form.Group>
+            <Form.Label>Topology Code(s)</Form.Label>
+            <CreatableSelect
+              name="mofTopology"
+              isClearable
+              isDisabled={disabled}
+              value={toOption(data.topology)}
+              options={data.topology ? [toOption(data.topology)] : []}
+              onChange={(opt) => update({ topology: opt?.value || '' })}
+            />
+          </Form.Group>
+        </Col>
+        <Col md={3}>
+          <Form.Group>
+            <Form.Label>Catenation</Form.Label>
+            <Select
+              name="mofCatenation"
+              isClearable
+              isDisabled={disabled}
+              value={toOption(data.cat)}
+              options={CATENATION_OPTIONS}
+              onChange={(opt) => update({ cat: opt?.value || '' })}
+            />
+          </Form.Group>
+        </Col>
+      </Row>
+
+      <hr className="my-4" />
+      <section className="mof-defects-section" aria-label="Defects">
+        <div className="d-flex justify-content-between align-items-center mb-2">
+          <h5 className="mb-0">Defects</h5>
+          {!disabled && (
+            <Button size="sm" variant="primary" onClick={addDefect} aria-label="Add defect">
+              <i className="fa fa-plus" />
+            </Button>
+          )}
+        </div>
+        <Table bordered size="sm" className="mof-defects-table mb-0">
+          <thead>
+            <tr>
+              <th style={{ width: '30%' }}>Type of defect</th>
+              <th>Description</th>
+              {!disabled && <th style={{ width: '48px', whiteSpace: 'nowrap' }} aria-label="Actions" />}
+            </tr>
+          </thead>
+          <tbody>
+            {defects.length === 0 && (
+              <tr>
+                <td colSpan={2 + (disabled ? 0 : 1)} className="text-muted text-center py-3">
+                  No defects yet.
+                  {!disabled && ' Use the + button to add one.'}
+                </td>
+              </tr>
+            )}
+            {defects.map((defect, index) => (
+              // eslint-disable-next-line react/no-array-index-key
+              <tr key={index}>
+                <td>{defectCell(index, 'defect_type')}</td>
+                <td>{defectCell(index, 'description')}</td>
+                {!disabled && (
+                  <td className="text-center align-middle" style={{ width: '48px', whiteSpace: 'nowrap' }}>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => removeDefect(index)}
+                      aria-label="Remove defect"
+                    >
+                      <i className="fa fa-minus" />
+                    </Button>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </section>
     </div>
   );
 };

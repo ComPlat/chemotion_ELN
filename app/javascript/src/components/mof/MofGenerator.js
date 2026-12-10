@@ -144,6 +144,7 @@ const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, d
 
   return (
     <div className="mof-generator position-relative">
+      {(!hasCif || submitting) && <h5>MOF structure (CIF)</h5>}
       {!hasCif && !submitting && (
         <div className="text-muted small mb-3 pe-5 d-flex align-items-center gap-1">
           <span>Upload a CIF to generate a MOFid and MOFkey.</span>
@@ -192,9 +193,10 @@ const MofGenerator = ({ onResult, onDetailsChange, initialResult, initialFile, d
             </div>
           )}
           {hasCif && (
-            <Row className={`g-3 align-items-end${submitting ? ' mt-0' : ''}`}>
-              <Col xs={12} md={submitting ? 12 : 4}>
-                <div className="d-flex align-items-center gap-2">
+            <Row className={`g-3 ${submitting ? 'align-items-end mt-0' : 'align-items-stretch'}`}>
+              <Col xs={12} md={submitting ? 12 : 4} className={submitting ? undefined : 'd-flex flex-column'}>
+                {!submitting && <Form.Label as="div">MOF structure (CIF)</Form.Label>}
+                <div className={`d-flex align-items-center gap-2${submitting ? '' : ' flex-grow-1'}`}>
                   <div className="min-w-0 text-break">
                     {savedDownload || (selectedFile && (
                       <Button

@@ -20,6 +20,7 @@ describe('MofDetails', () => {
         type_function: 'node', ratio: null, comment: '',
       }],
       format_id: 'MOFid-v1',
+      format_key: 'MOFkey-v1',
       topology: 'pcu',
       cat: 'cat0',
     };
@@ -39,58 +40,89 @@ describe('MofDetails', () => {
     expect(labels).not.toContain('CCDC No');
   });
 
-  it('hides the surface fields by default and shows them when checked', () => {
-    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(false);
+  it('hides the surface fields by default and shows them when enabled by the sample form', () => {
     expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(false);
     expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(false);
     expect(wrapper.find('FormLabel').someWhere((label) => label.text() === 'dimensions')).toEqual(false);
 
-    wrapper.find('[name="mofSurfaceCoated"]').simulate('change', { target: { checked: true } });
-    wrapper.setProps({ mof: onChange.firstCall.args[0] });
+    wrapper.setProps({ mof: { ...mof, surface_coated: true } });
 
-    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(true);
     expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(true);
     expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(true);
     expect(wrapper.find('FormLabel').someWhere((label) => label.text() === 'dimensions')).toEqual(true);
-    expect(onChange.firstCall.args[0].mofid).toEqual(mof.mofid);
+    wrapper.find('[name="mofSubstrate"]').simulate('change', { value: 'Glass' });
+    expect(onChange.firstCall.args[0]).toMatchObject({ substrate: 'Glass', mofid: mof.mofid });
   });
 
   it('retains the surface values when unchecked and restores them when checked again', () => {
     const surface = { substrate: 'Glass', coating: 'Gold', dimensions: '2 x 3 mm' };
     wrapper.setProps({ mof: { ...mof, ...surface, surface_coated: true } });
-    wrapper.find('[name="mofSurfaceCoated"]').simulate('change', { target: { checked: false } });
-    const unchecked = onChange.firstCall.args[0];
-    expect(unchecked).toMatchObject({ ...surface, surface_coated: false, mofid: mof.mofid });
-    wrapper.setProps({ mof: unchecked });
+    wrapper.setProps({ mof: { ...mof, ...surface, surface_coated: false } });
     expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(false);
     expect(wrapper.find('[name="mofCoating"]').exists()).toEqual(false);
 
-    wrapper.find('[name="mofSurfaceCoated"]').simulate('change', { target: { checked: true } });
-    wrapper.setProps({ mof: onChange.secondCall.args[0] });
+    wrapper.setProps({ mof: { ...mof, ...surface, surface_coated: true } });
     expect(wrapper.find('[name="mofSubstrate"]').prop('value').value).toEqual(surface.substrate);
     expect(wrapper.find('[name="mofCoating"]').prop('value').value).toEqual(surface.coating);
-    expect(onChange.secondCall.args[0].dimensions).toEqual(surface.dimensions);
+    sinon.assert.notCalled(onChange);
   });
 
   ['substrate', 'coating', 'dimensions'].forEach((field) => {
     it(`shows existing ${field} data when the saved MOF has no checkbox setting`, () => {
       wrapper.setProps({ mof: { ...mof, [field]: 'Existing value' } });
-      expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(true);
       expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(true);
     });
   });
 
   it('honors an explicitly unchecked setting even when surface values are stored', () => {
     wrapper.setProps({ mof: { ...mof, substrate: 'Glass', surface_coated: false } });
-    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toEqual(false);
     expect(wrapper.find('[name="mofSubstrate"]').exists()).toEqual(false);
   });
 
-  it('disables the checkbox and surface inputs for a read-only sample', () => {
+  it('disables surface inputs for a read-only sample', () => {
     wrapper.setProps({ disabled: true, mof: { ...mof, surface_coated: true } });
-    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('disabled')).toEqual(true);
     expect(wrapper.find('[name="mofSubstrate"]').prop('isDisabled')).toEqual(true);
     expect(wrapper.find('[name="mofCoating"]').prop('isDisabled')).toEqual(true);
+  });
+
+  it('keeps only the format fields permanently read-only using standard form controls', () => {
+    [['mofFormatId', 'MOFid-v1'], ['mofFormatKey', 'MOFkey-v1']].forEach(([id, value]) => {
+      const field = wrapper.find(`[controlId="${id}"]`).find('FormControl');
+      expect(field.prop('value')).toBe(value);
+      expect(field.prop('disabled')).toBe(true);
+      expect(field.prop('readOnly')).toBe(true);
+      expect(field.prop('onChange')).toBeUndefined();
+    });
+    expect(wrapper.find('[name="mofTopology"]').prop('value')).toEqual({ value: 'pcu', label: 'pcu' });
+    expect(wrapper.find('[name="mofCatenation"]').prop('value')).toEqual({ value: 'cat0', label: 'cat0' });
+    sinon.assert.notCalled(onChange);
+  });
+
+  [
+    ['mofTopology', 'topology', 'tbo', 'C MOFid-v1.tbo.cat0'],
+    ['mofCatenation', 'cat', 'cat2', 'C MOFid-v1.pcu.cat2'],
+  ].forEach(([name, field, value, mofid]) => {
+    it(`allows editing ${field} while preserving format fields and fragments`, () => {
+      wrapper.find(`[name="${name}"]`).simulate('change', { value });
+      expect(onChange.firstCall.args[0]).toEqual({ ...mof, [field]: value, mofid });
+      expect(mof[field]).toBe(field === 'topology' ? 'pcu' : 'cat0');
+    });
+
+    it(`allows clearing ${field}`, () => {
+      wrapper.find(`[name="${name}"]`).simulate('change', null);
+      expect(onChange.firstCall.args[0]).toMatchObject({
+        [field]: '', format_id: mof.format_id, format_key: mof.format_key, fragments: mof.fragments,
+      });
+      wrapper.setProps({ mof: onChange.firstCall.args[0] });
+      expect(wrapper.find(`[name="${name}"]`).prop('value')).toBe(null);
+    });
+  });
+
+  it('disables the topology and catenation dropdowns for a read-only sample', () => {
+    wrapper.setProps({ disabled: true });
+    ['mofTopology', 'mofCatenation'].forEach((name) => {
+      expect(wrapper.find(`[name="${name}"]`).prop('isDisabled')).toBe(true);
+    });
   });
 
   it('shows unknown ratios as empty and preserves zero', () => {

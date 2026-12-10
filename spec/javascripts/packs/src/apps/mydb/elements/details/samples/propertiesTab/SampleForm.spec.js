@@ -201,7 +201,7 @@ describe('SampleForm MOF identity fields', () => {
   let changed;
   let notify;
 
-  const purityInput = () => wrapper.find('[label="Purity"]');
+  const purityInput = () => wrapper.find('NumeralInputWithUnitsCompo');
 
   beforeEach(async () => {
     sample = await SampleFactory.build('empty');
@@ -227,7 +227,7 @@ describe('SampleForm MOF identity fields', () => {
     const labelsIndex = rows.findIndex((row) => row.find('#txinput_short_label').exists());
     const fieldsRow = rows[labelsIndex + 1];
     expect(fieldsRow.find('#txinput_xref_color').prop('value')).toBe('Blue');
-    expect(fieldsRow.find('[label="Purity"]').prop('value')).toBe(0.8);
+    expect(fieldsRow.find('NumeralInputWithUnitsCompo').prop('value')).toBe(0.8);
     const labels = wrapper.find('FormLabel').map((label) => label.text());
     expect(labels).toContain('Name (MOF class)');
     expect(labels).toContain('Molecule name');
@@ -270,6 +270,64 @@ describe('SampleForm MOF identity fields', () => {
     expect(wrapper.find('#txinput_xref_color').prop('disabled')).toBe(true);
     expect(wrapper.find('#txinput_xref_color').prop('readOnly')).toBe(true);
     expect(purityInput().prop('disabled')).toBe(true);
+  });
+
+  it('provides a hover and keyboard-focus hint explaining the purity range', () => {
+    const label = shallow(purityInput().prop('label'));
+    const hint = label.find('OverlayTrigger');
+    expect(hint.prop('trigger')).toEqual(['hover', 'focus']);
+    expect(hint.prop('overlay').props.children).toBe('Enter a value from 0 to 1 (e.g. 0.95 = 95%).');
+    expect(label.find('[aria-label="Purity range"]').prop('tabIndex')).toBe(0);
+    label.unmount();
+  });
+
+  it('moves the surface checkbox beside Purity and preserves stored fields when toggled', () => {
+    const surface = { substrate: 'Glass', coating: 'Gold', dimensions: '2 x 3 mm' };
+    sample.sample_details = { mof: { ...surface, surface_coated: true, mofid: 'original', fragments: [] } };
+    sinon.stub(wrapper.instance(), 'attachMofMolecule');
+    wrapper.setProps({ sample });
+    const checkbox = () => wrapper.find('[name="mofSurfaceCoated"]');
+    expect(checkbox().closest('Row').find('NumeralInputWithUnitsCompo').exists()).toBe(true);
+
+    [false, true].forEach((checked) => {
+      checkbox().simulate('change', { target: { checked } });
+      wrapper.setProps({ sample });
+      expect(checkbox().prop('checked')).toBe(checked);
+      expect(sample.serialize().sample_details.mof).toMatchObject({
+        ...surface, surface_coated: checked, mofid: 'original',
+      });
+      const details = shallow(wrapper.find('MofDetails').getElement());
+      expect(details.find('[name="mofSubstrate"]').exists()).toBe(checked);
+      details.unmount();
+    });
+    sinon.assert.calledTwice(changed);
+  });
+
+  it('keeps the surface checkbox compatible with saved values and read-only permissions', () => {
+    sample.sample_details = { mof: { substrate: 'Glass' } };
+    sample.can_update = false;
+    wrapper.setProps({ sample });
+    const checkbox = wrapper.find('[name="mofSurfaceCoated"]');
+    expect(checkbox.prop('checked')).toBe(true);
+    expect(checkbox.prop('disabled')).toBe(true);
+    checkbox.simulate('change', { target: { checked: false } });
+    expect(sample.sample_details.mof).toEqual({ substrate: 'Glass' });
+    sinon.assert.notCalled(changed);
+    sample.sample_details.mof.surface_coated = false;
+    wrapper.setProps({ sample });
+    expect(wrapper.find('[name="mofSurfaceCoated"]').prop('checked')).toBe(false);
+  });
+
+  it('hides Solvents only for MOFs without deleting stored solvent data', () => {
+    const stored = [{ id: 7, label: 'Water', smiles: 'O', amount_l: 0.001 }];
+    sample.solvent = stored.map((solvent) => ({ ...solvent }));
+    wrapper.setProps({ sample });
+    expect(wrapper.find('SampleDetailsSolvents').exists()).toBe(false);
+    expect(sample.serialize().solvent).toEqual(stored);
+    sample.sample_type = 'Micromolecule';
+    const ordinary = shallow(<SampleForm {...wrapper.instance().props} sample={sample} />);
+    expect(ordinary.find('SampleDetailsSolvents').exists()).toBe(true);
+    ordinary.unmount();
   });
 });
 

@@ -4,7 +4,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {
-  Accordion, Button, Form, InputGroup,
+  Button, Form, InputGroup,
   OverlayTrigger, Tooltip, Popover, Row, Col,
   ButtonGroup
 } from 'react-bootstrap';
@@ -345,6 +345,19 @@ export default class SampleForm extends React.Component {
    */
   simplifiedIdentityFields(sample) {
     if (sample.isMof()) {
+      const mof = sample.sample_details?.mof || {};
+      const purityLabel = (
+        <span className="d-inline-flex align-items-center gap-1">
+          Purity
+          <OverlayTrigger
+            trigger={['hover', 'focus']}
+            placement="top"
+            overlay={<Tooltip id="mof-purity-range">Enter a value from 0 to 1 (e.g. 0.95 = 95%).</Tooltip>}
+          >
+            <i className="fa fa-info-circle" role="button" tabIndex={0} aria-label="Purity range" />
+          </OverlayTrigger>
+        </span>
+      );
       return (
         <>
           <Row className="align-items-end mb-4">
@@ -363,7 +376,21 @@ export default class SampleForm extends React.Component {
           <Row className="align-items-end mb-4">
             <Col md={3}>{this.textInput(sample, 'xref_color', 'Color')}</Col>
             <Col md={3}>
-              {this.numInputWithoutTable(sample, 'purity', 'n', ['n'], 5, 'Purity', '', !sample.can_update)}
+              {this.numInputWithoutTable(sample, 'purity', 'n', ['n'], 5, purityLabel, '', !sample.can_update)}
+            </Col>
+            <Col md={3} className="pb-2">
+              <Form.Check
+                type="checkbox"
+                id="mof-surface-coated"
+                name="mofSurfaceCoated"
+                label="surface-coated MOF"
+                checked={mof.surface_coated ?? Boolean(mof.substrate || mof.coating || mof.dimensions)}
+                disabled={!sample.can_update}
+                onChange={(e) => {
+                  if (!sample.can_update) return;
+                  this.handleMofDetailsChanged({ ...mof, surface_coated: e.target.checked });
+                }}
+              />
             </Col>
           </Row>
         </>
@@ -1699,24 +1726,19 @@ export default class SampleForm extends React.Component {
         {isMof && (
           <Row className="mb-4">
             <Col>
-              <Accordion defaultActiveKey="mof-cif" className="mb-4">
-                <Accordion.Item eventKey="mof-cif">
-                  <Accordion.Header>MOF structure (CIF)</Accordion.Header>
-                  <Accordion.Body>
-                    <MofGenerator
-                      key={sample.id}
-                      onResult={this.handleMofResult}
-                      onDetailsChange={(patch) => this.handleMofDetailsChanged({
-                        ...(sample.sample_details?.mof || {}), ...patch,
-                      })}
-                      initialResult={sample.sample_details?.mof}
-                      initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
-                      disabled={!sample.can_update}
-                      storedCif={this.mofCifDownload(sample)}
-                    />
-                  </Accordion.Body>
-                </Accordion.Item>
-              </Accordion>
+              <div className="mb-4">
+                <MofGenerator
+                  key={sample.id}
+                  onResult={this.handleMofResult}
+                  onDetailsChange={(patch) => this.handleMofDetailsChanged({
+                    ...(sample.sample_details?.mof || {}), ...patch,
+                  })}
+                  initialResult={sample.sample_details?.mof}
+                  initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
+                  disabled={!sample.can_update}
+                  storedCif={this.mofCifDownload(sample)}
+                />
+              </div>
               <MofDetails
                 mof={sample.sample_details?.mof}
                 onChange={this.handleMofDetailsChanged}
@@ -1726,13 +1748,15 @@ export default class SampleForm extends React.Component {
           </Row>
         )}
 
-        <Row>
-          <SampleDetailsSolvents
-            sample={sample}
-            onChange={handleSampleChanged}
-            isDisabled={!sample.can_update}
-          />
-        </Row>
+        {!isMof && (
+          <Row>
+            <SampleDetailsSolvents
+              sample={sample}
+              onChange={handleSampleChanged}
+              isDisabled={!sample.can_update}
+            />
+          </Row>
+        )}
 
         {this.sampleDescription(sample)}
         {customizableField()}
