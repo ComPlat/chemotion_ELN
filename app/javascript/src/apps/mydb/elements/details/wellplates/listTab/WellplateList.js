@@ -64,6 +64,14 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
     );
   };
 
+  // A well can have fewer readouts than the plate has titles (e.g. wells created with readouts: []),
+  // so a cell edit first gives the well a blank readout at that index.
+  const readoutAt = (well, index) => {
+    if (!Array.isArray(well.readouts)) { well.readouts = []; }
+    if (!well.readouts[index]) { well.readouts[index] = { value: '', unit: '' }; }
+    return well.readouts[index];
+  };
+
   const updateRow = useCallback(({ data: oldRow, colDef, newValue }) => {
     if (readOnly) { return null; }
     const { field, cellRendererParams } = colDef;
@@ -74,7 +82,7 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
     if (field === 'molarity_value') {
       wellsList[wellIndex].sample.molarity_value = newValue;
     } else {
-      wellsList[wellIndex].readouts[cellRendererParams.index][field] = newValue;
+      readoutAt(wellsList[wellIndex], cellRendererParams.index)[field] = newValue;
     }
     
     setWellsList(wellsList);
@@ -156,7 +164,7 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
           }
         },
         valueSetter: (params) => {
-          params.data.readouts[index].value = params.newValue;
+          readoutAt(params.data, index).value = params.newValue;
           return true;
         },
         valueParser: (params) => {
@@ -177,7 +185,7 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
           }
         },
         valueSetter: (params) => {
-          params.data.readouts[index].unit = params.newValue;
+          readoutAt(params.data, index).unit = params.newValue;
           return true;
         },
         valueParser: (params) => {

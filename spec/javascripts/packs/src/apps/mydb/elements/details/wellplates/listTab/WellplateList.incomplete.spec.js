@@ -36,4 +36,24 @@ describe('WellplateList with incomplete records', () => {
     const cell = shallow(molarity.cellRenderer({ data: wells[0] }));
     expect(cell.text()).toContain('0.1235');
   });
+
+  // MCP create_wellplate gives its wells readouts: [] whatever readout_titles it is given.
+  it('edits a readout cell of a well with fewer readouts than titles', () => {
+    const wells = [{ id: 1, readouts: [], sample: { id: 9 } }];
+    const grid = gridOf(wells, ['Yield', 'Purity']);
+    const valueColumn = column(grid, 'Purity Value');
+
+    expect(() => grid.prop('onCellEditRequest')({ data: wells[0], colDef: valueColumn, newValue: '42' }))
+      .not.toThrow();
+    expect(wells[0].readouts[1]).toEqual({ value: '42', unit: '' });
+  });
+
+  it('sets a readout cell through the column setter of a well with fewer readouts than titles', () => {
+    const wells = [{ id: 1, readouts: [], sample: { id: 9 } }];
+    const grid = gridOf(wells, ['Yield']);
+    const unitColumn = column(grid, 'Yield Unit');
+
+    expect(() => unitColumn.valueSetter({ data: wells[0], newValue: '%' })).not.toThrow();
+    expect(wells[0].readouts[0]).toEqual({ value: '', unit: '%' });
+  });
 });
