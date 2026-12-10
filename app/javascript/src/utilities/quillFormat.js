@@ -6,8 +6,8 @@ const contentToText = (content) => {
     typeof (content.ops) === 'undefined' || !content.ops) {
     return '';
   }
-  return (content.ops || []).reduce((txt, operation) => {
-    if (typeof operation.insert !== 'string') { return txt + ' ' };
+  return (Array.isArray(content.ops) ? content.ops : []).reduce((txt, operation) => {
+    if (typeof operation?.insert !== 'string') { return txt + ' ' };
     return txt + operation.insert;
   }, '');
 };
@@ -63,8 +63,11 @@ const rmRedundantSpaceBreak = (target) => {
   return target.replace(/\n/g, '').replace(/\s\s+/g, ' ');
 };
 
+// Ops are stored as the API was sent them: a delta can have no ops, and an op an embed or no insert, which are
+// kept as they are.
 const rmOpsRedundantSpaceBreak = (ops) => {
-  const clearOps = ops.map((op) => {
+  const clearOps = (Array.isArray(ops) ? ops : []).map((op) => {
+    if (typeof op?.insert !== 'string') { return op; }
     op.insert = rmRedundantSpaceBreak(op.insert);
     return op;
   });
@@ -72,7 +75,7 @@ const rmOpsRedundantSpaceBreak = (ops) => {
 };
 
 const rmDeltaRedundantSpaceBreak = (delta) => {
-  const clearOps = rmOpsRedundantSpaceBreak(delta.ops);
+  const clearOps = rmOpsRedundantSpaceBreak(delta?.ops);
   return { ops: clearOps };
 };
 
