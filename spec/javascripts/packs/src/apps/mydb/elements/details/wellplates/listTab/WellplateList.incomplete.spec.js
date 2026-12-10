@@ -37,6 +37,14 @@ describe('WellplateList with incomplete records', () => {
     expect(cell.text()).toContain('0.1235');
   });
 
+  // POST /samples without molfile or molecule_id saves a sample with molecule_id NULL; it can sit in a well.
+  it('renders the molecule cell of a well whose sample has no molecule', () => {
+    const wells = [{ id: 1, readouts: [], sample: { id: 9, molecule: null } }];
+    const molecule = column(gridOf(wells, []), 'Molecule');
+    expect(() => molecule.cellRenderer({ data: wells[0] })).not.toThrow();
+    expect(molecule.cellRenderer({ data: wells[0] })).toBe(null);
+  });
+
   // MCP create_wellplate gives its wells readouts: [] whatever readout_titles it is given.
   it('edits a readout cell of a well with fewer readouts than titles', () => {
     const wells = [{ id: 1, readouts: [], sample: { id: 9 } }];

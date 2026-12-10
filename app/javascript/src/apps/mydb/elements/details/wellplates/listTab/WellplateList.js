@@ -11,7 +11,7 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
 
   const renderSVG = (node) => {
     const sample = node.data?.sample;
-    if (!sample) { return null; }
+    if (!sample || !sample.molecule) { return null; }
 
     return (
       <SVG className="molecule-small" src={`/images/molecules/${sample.molecule.molecule_svg_file}`} />
