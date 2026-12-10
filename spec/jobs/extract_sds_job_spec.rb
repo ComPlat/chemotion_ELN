@@ -176,6 +176,17 @@ RSpec.describe ExtractSdsJob do
         expect(entry['extractedProperties']['boiling_point']).to eq('181.7 °C')
       end
 
+      it 'drops the properties of an earlier result when the new one has none' do
+        data = chemical.chemical_data.deep_dup
+        data[0]['extractedProperties'] = { 'boiling_point' => '100 °C' }
+        chemical.update!(chemical_data: data)
+        allow(runner).to receive(:run).and_return(extraction_result.except('properties'))
+
+        described_class.new.perform(sample_id: sample.id, user_id: user.id)
+
+        expect(chemical.reload.chemical_data[0]).not_to have_key('extractedProperties')
+      end
+
       it 'extracts once and notifies once when the same job is executed twice' do
         first  = described_class.new(sample_id: sample.id, user_id: user.id)
         second = described_class.new(sample_id: sample.id, user_id: user.id)

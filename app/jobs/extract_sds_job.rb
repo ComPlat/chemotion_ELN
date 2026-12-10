@@ -354,9 +354,13 @@ class ExtractSdsJob < ApplicationJob
     # Safety phrases (H/P/EUH codes) from extracted data
     entry['safetyPhrases'] = (entry['safetyPhrases'] || {}).merge(build_safety_phrases(extraction_result))
 
-    # Merge physical properties if present
+    # Properties belong to the aiExtraction they came with, so a result without any drops the old ones.
     properties = extraction_result['properties']
-    entry['extractedProperties'] = properties if properties.is_a?(Hash) && properties.any?
+    if properties.is_a?(Hash) && properties.any?
+      entry['extractedProperties'] = properties
+    else
+      entry.delete('extractedProperties')
+    end
 
     entry['aiExtraction'] = extraction_metadata(extraction_result, model_used, requested_model)
     entry.delete('extraction_error') # clear any prior failure marker on success
