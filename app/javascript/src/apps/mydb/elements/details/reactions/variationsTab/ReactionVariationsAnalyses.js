@@ -91,7 +91,7 @@ AnalysisOverlay.propTypes = {
 const AnalysisVariationLink = ({ reaction, analysisID }) => {
   const { variations } = cloneDeep(reaction);
   const linkedVariations = variations.filter(
-    (row) => row.metadata.analyses && row.metadata.analyses.includes(analysisID)
+    (row) => Array.isArray(row.metadata?.analyses) && row.metadata.analyses.includes(analysisID)
   ) ?? [];
 
   const count = linkedVariations.length;
@@ -117,7 +117,7 @@ AnalysisVariationLink.propTypes = {
 };
 
 const AnalysesCellRenderer = ({ value: analysesIDs }) => (
-  <div>{`${analysesIDs.length} link(s)`}</div>
+  <div>{`${Array.isArray(analysesIDs) ? analysesIDs.length : 0} link(s)`}</div>
 );
 
 AnalysesCellRenderer.propTypes = {
