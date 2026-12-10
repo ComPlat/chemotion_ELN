@@ -120,6 +120,9 @@ module Export
     # Returns the field hash for +field+, or nil when it contributes nothing
     # (an unknown type, or a sample/reaction that is missing or unreadable).
     def build_field(field)
+      # the API stores the body as sent: it can hold null entries, and fields without a value
+      return unless field.is_a?(Hash)
+
       case field['type']
       when 'richtext' then richtext_field(field)
       when 'table'    then table_field(field)
@@ -140,14 +143,14 @@ module Export
     def table_field(field)
       {
         type: field['type'],
-        columns: field['value']['columns'],
-        rows: field['value']['rows'],
+        columns: Array(field.dig('value', 'columns')).select { |column| column.is_a?(Hash) },
+        rows: Array(field.dig('value', 'rows')).select { |row| row.is_a?(Hash) },
       }
     end
 
     def ketcher_field(field)
       # TODO: move image location root path to model constant of method
-      img_src = to_png(Rails.public_path.join("images/research_plans/#{field['value']['svg_file']}"))
+      img_src = to_png(Rails.public_path.join("images/research_plans/#{field.dig('value', 'svg_file')}"))
 
       {
         type: field['type'],
@@ -181,12 +184,12 @@ module Export
     end
 
     def sample_field(field)
-      element = Sample.find_by(id: field['value']['sample_id'])
+      element = Sample.find_by(id: field.dig('value', 'sample_id'))
       element_field(field, element, STRUCTURE_DISPLAY_WIDTH)
     end
 
     def reaction_field(field)
-      element = Reaction.find_by(id: field['value']['reaction_id'])
+      element = Reaction.find_by(id: field.dig('value', 'reaction_id'))
       element_field(field, element, REACTION_DISPLAY_WIDTH)
     end
 
