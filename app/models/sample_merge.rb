@@ -8,8 +8,6 @@
 #  source_amount_mol                  :float            not null
 #  source_reaction_sample_attributes  :jsonb
 #  target_molecule_id_before          :integer
-#  target_real_amount_unit_before     :string
-#  target_real_amount_value_before    :float
 #  created_at                         :datetime
 #  updated_at                         :datetime
 #  reaction_id                        :integer          not null

@@ -1408,8 +1408,6 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
     t.float "source_amount_mol", null: false
     t.datetime "created_at"
     t.datetime "updated_at"
-    t.float "target_real_amount_value_before"
-    t.string "target_real_amount_unit_before"
     t.integer "target_molecule_id_before"
     t.jsonb "source_reaction_sample_attributes"
     t.index ["source_sample_id"], name: "index_sample_merges_on_source_sample_id", unique: true

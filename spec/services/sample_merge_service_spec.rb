@@ -53,14 +53,12 @@ describe SampleMergeService do
         expect(reaction.reactions_product_samples.exists?(sample_id: source.id)).to be false
       end
 
-      it 'records the merge with the source amount and the target snapshot' do
+      it 'records the merge with the source amount' do
         expect do
           service.merge!(source_id: source.id, target_id: target.id, reaction_id: reaction.id)
         end.to change(SampleMerge, :count).by(1)
 
-        merge = SampleMerge.last
-        expect(merge.source_amount_mol).to eq(2.0)
-        expect(merge.target_real_amount_value_before).to eq(3.0)
+        expect(SampleMerge.last.source_amount_mol).to eq(2.0)
       end
     end
 
@@ -183,6 +181,20 @@ describe SampleMergeService do
 
     it 'removes the merge record' do
       expect { service.unmerge!(merge_id: SampleMerge.last.id) }.to change(SampleMerge, :count).by(-1)
+    end
+
+    context 'when two merges are undone in the order they were made' do
+      let(:second_source) { build_product(real_value: 4.0, real_unit: 'mol', molecule: molecule) }
+
+      before { service.merge!(source_id: second_source.id, target_id: target.id, reaction_id: reaction.id) }
+
+      it 'brings the target back to its original amount' do
+        service.unmerge!(merge_id: SampleMerge.find_by(source_sample_id: source.id).id)
+        expect(target.reload.real_amount_value).to eq(7.0)
+
+        service.unmerge!(merge_id: SampleMerge.find_by(source_sample_id: second_source.id).id)
+        expect(target.reload.real_amount_value).to eq(3.0)
+      end
     end
 
     context 'when the merged pair are reactants' do

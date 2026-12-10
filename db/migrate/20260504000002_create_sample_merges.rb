@@ -7,8 +7,6 @@ class CreateSampleMerges < ActiveRecord::Migration[6.1]
       t.integer :target_sample_id,               null: false
       t.integer :reaction_id,                    null: false
       t.float   :source_amount_mol,              null: false
-      t.float   :target_real_amount_value_before
-      t.string  :target_real_amount_unit_before
       t.integer :target_molecule_id_before
       t.jsonb   :source_reaction_sample_attributes
       t.datetime :created_at

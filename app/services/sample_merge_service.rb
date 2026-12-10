@@ -43,11 +43,12 @@ class SampleMergeService
   private
 
   def apply_merge!(source, target, reaction)
-    snapshot               = original_target_snapshot(target)
-    target_molecule_before = target.molecule_id
+    molecule_id_now      = target.molecule_id
+    earlier_merge        = target.incoming_merges.first
+    original_molecule_id = earlier_merge ? earlier_merge.target_molecule_id_before : molecule_id_now
 
     reconcile_molecule!(source, target)
-    target.reload if target.molecule_id != target_molecule_before
+    target.reload if target.molecule_id != molecule_id_now
 
     reference_mw = molecular_weight(target) || molecular_weight(source)
     source_mol   = sample_mol(source, reference_mw)
@@ -62,39 +63,26 @@ class SampleMergeService
       target_sample: target,
       reaction: reaction,
       source_amount_mol: source_mol,
-      target_real_amount_value_before: snapshot[:value],
-      target_real_amount_unit_before: snapshot[:unit],
-      target_molecule_id_before: target_molecule_before,
+      target_molecule_id_before: original_molecule_id,
       source_reaction_sample_attributes: rps_attributes,
     )
   end
 
   def apply_unmerge!(merge, source, target)
     is_last_merge = target.incoming_merges.where.not(id: merge.id).none?
-    restore_or_subtract!(merge, target, is_last_merge)
+    subtract_source_amount!(merge, target)
     restore_target_molecule!(merge, target, is_last_merge)
     source.update!(is_legacy: false)
     restore_source_reaction_sample!(merge, source)
     merge.destroy!
   end
 
-  def original_target_snapshot(target)
-    { value: target.real_amount_value, unit: target.real_amount_unit }
-  end
+  def subtract_source_amount!(merge, target)
+    current_mol = sample_mol(target, molecular_weight(target))
+    new_value   = current_mol - merge.source_amount_mol
+    raise MergeError, 'unmerge would yield negative amount' if new_value.negative?
 
-  def restore_or_subtract!(merge, target, is_last_merge)
-    if is_last_merge
-      target.update!(
-        real_amount_value: merge.target_real_amount_value_before,
-        real_amount_unit: merge.target_real_amount_unit_before,
-      )
-    else
-      current_mol = sample_mol(target, molecular_weight(target))
-      new_value   = current_mol - merge.source_amount_mol
-      raise MergeError, 'unmerge would yield negative amount' if new_value.negative?
-
-      target.update!(real_amount_value: new_value, real_amount_unit: 'mol')
-    end
+    target.update!(real_amount_value: new_value, real_amount_unit: 'mol')
   end
 
   def reconcile_molecule!(source, target)
