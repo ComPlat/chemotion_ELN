@@ -83,6 +83,64 @@ describe('LlmProviderAccess model list', () => {
   });
 });
 
+describe('LlmProviderAccess rule targets and saving', () => {
+  const provider = {
+    id: 3,
+    name: 'KIT',
+    api_protocol: 'openai',
+    base_url: 'https://api.openai.com/v1',
+    api_key_masked: 'sk-...abcd',
+    restrict_models: false,
+    grants: [{
+      model: null, enabled: true, include_users: [], exclude_users: [],
+    }],
+  };
+  let wrapper;
+
+  const settle = async () => {
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    wrapper.update();
+  };
+  const button = (text) => wrapper.find('button').filterWhere((b) => b.text().includes(text));
+  const targetsOf = (index) => wrapper.find('select').at(index).find('option').map((o) => o.prop('value'));
+
+  beforeEach(async () => {
+    sinon.stub(AdminFetcher, 'fetchInstitutionLlmModels').resolves(['gpt-4o', 'gpt-4o-mini']);
+    sinon.stub(AdminFetcher, 'updateInstitutionLlmProvider').resolves({});
+    sinon.stub(AdminFetcher, 'updateInstitutionLlmGrants').resolves({});
+    wrapper = mount(<LlmProviderAccess providers={[provider]} onChanged={sinon.spy()} />);
+    await settle();
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    sinon.restore();
+  });
+
+  it('offers no rule a target another rule already holds', () => {
+    button('Add rule').simulate('click');
+
+    expect(targetsOf(0)).toEqual(['*', 'gpt-4o-mini']);
+    expect(targetsOf(1)).toEqual(['gpt-4o', 'gpt-4o-mini']);
+  });
+
+  it('keeps the saved message when the reloaded provider has the new rule', async () => {
+    button('Add rule').simulate('click');
+    button('Save access rules').simulate('click');
+    await settle();
+    expect(wrapper.text()).toContain('Access rules saved.');
+
+    const grants = [...provider.grants, {
+      model: 'gpt-4o', enabled: true, include_users: [], exclude_users: [],
+    }];
+    wrapper.setProps({ providers: [{ ...provider, grants }] });
+    await settle();
+
+    expect(wrapper.text()).toContain('Access rules saved.');
+    expect(AdminFetcher.fetchInstitutionLlmModels.callCount).toEqual(1);
+  });
+});
+
 describe('LlmProviderAccess with two providers', () => {
   const rule = {
     model: null, enabled: true, include_users: [], exclude_users: [],
