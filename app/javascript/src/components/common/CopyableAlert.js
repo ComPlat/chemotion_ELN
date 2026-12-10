@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Alert, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
-import { copyTextToClipboard } from 'src/utilities/clipboard';
+import { copyToClipboard } from 'src/utilities/clipboard';
 
 // Status alerts often carry the one thing a user needs to pass on verbatim — a
 // provider error body, an endpoint, a stack-ish message. Selecting it by hand
@@ -42,7 +42,7 @@ const CopyableAlert = ({
 
   const handleCopy = async () => {
     const text = copyText === null ? extractText(children) : copyText;
-    const ok = await copyTextToClipboard(text);
+    const ok = await copyToClipboard(text);
     setCopyState(ok ? 'copied' : 'failed');
     setTimeout(() => setCopyState('idle'), 2000);
   };
