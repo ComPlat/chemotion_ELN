@@ -1195,12 +1195,14 @@ describe('ChemicalTab reopened while an AI run is going', () => {
   let clock;
   let wrapper;
 
-  const mountWith = async (data) => {
+  const mountWith = async (data, xref = {}) => {
     clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     sinon.stub(ChemicalFetcher, 'fetchChemical').callsFake(() => Promise.resolve(createChemical([data])));
     sinon.stub(ChemicalFetcher, 'llmAvailable').resolves(true);
+    sinon.stub(ElementActions, 'updateSample');
     const saved = Sample.buildEmpty(2);
     saved.isNew = false;
+    saved.xref = xref;
     wrapper = shallow(React.createElement(ChemicalTab, {
       sample: saved,
       type: 'sample',
@@ -1241,6 +1243,30 @@ describe('ChemicalTab reopened while an AI run is going', () => {
     expect(wrapper.state('loadingExtractSds')).toBe(false);
     await pollOnce();
     expect(ChemicalFetcher.fetchChemical.calledOnce).toBe(true);
+  });
+
+  it('applies the properties of a run that finished while the tab was closed', async () => {
+    await mountWith({
+      extraction_run: { started_at: minutesAgo(9), finished_at: minutesAgo(8) },
+      aiExtraction: OLD,
+      extractedProperties: { form: 'liquid' },
+    });
+
+    const { sample, handleUpdateSample } = wrapper.instance().props;
+    expect(sample.xref.form).toEqual('liquid');
+    expect(sample.xref.ai_extraction_applied).toEqual(OLD.extracted_at);
+    expect(handleUpdateSample.calledOnce).toBe(true);
+  });
+
+  it('does not apply a result the sample already took', async () => {
+    await mountWith(
+      { aiExtraction: OLD, extractedProperties: { form: 'liquid' } },
+      { form: 'corrected by hand', ai_extraction_applied: OLD.extracted_at },
+    );
+
+    const { sample, handleUpdateSample } = wrapper.instance().props;
+    expect(sample.xref.form).toEqual('corrected by hand');
+    expect(handleUpdateSample.called).toBe(false);
   });
 
   it('leaves a run past the job deadline alone', async () => {

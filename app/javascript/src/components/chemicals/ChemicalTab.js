@@ -29,6 +29,8 @@ const TOOLTIP_CONTAINER = () => document.body;
 const PRODUCT_PREVIEW_COUNT = 5;
 // chemical_data keys only ExtractSdsJob writes.
 const EXTRACTION_KEYS = ['aiExtraction', 'extractedProperties', 'extraction_run', 'extraction_error'];
+// sample.xref key holding the extracted_at of the AI result whose properties the sample took.
+const APPLIED_AI_RESULT_KEY = 'ai_extraction_applied';
 
 // Cf. ExtractSdsJob::RUN_DEADLINE: an unfinished run older than this is dead.
 const EXTRACTION_RUN_DEADLINE_MS = 20 * 60 * 1000;
@@ -901,7 +903,7 @@ export default class ChemicalTab extends React.Component {
       }
       if (chemical !== null && !this.unmounted) {
         this.setState({ chemical });
-        if (resumeRun) this.resumeExtraction(sample.id, chemical);
+        if (resumeRun && !this.resumeExtraction(sample.id, chemical)) this.mapLlmPropertiesToSample(chemical);
       }
     }).catch((errorMessage) => {
       console.log(errorMessage);
@@ -909,11 +911,12 @@ export default class ChemicalTab extends React.Component {
   }
 
   // Polling lives in this tab, so a run still going when the tab reopens is followed again.
+  // Returns whether a run is being followed.
   resumeExtraction(sampleId, chemical) {
     const data = chemical?._chemical_data?.[0];
     const run = data?.extraction_run;
     const startedAt = Date.parse(run?.started_at);
-    if (!run || run.finished_at || !(Date.now() - startedAt < EXTRACTION_RUN_DEADLINE_MS)) return;
+    if (!run || run.finished_at || !(Date.now() - startedAt < EXTRACTION_RUN_DEADLINE_MS)) return false;
 
     this.setState({ loadingExtractSds: true, aiExtractingSheet: '' });
     this.startExtractionPolling(
@@ -922,6 +925,7 @@ export default class ChemicalTab extends React.Component {
       data.extraction_error?.failed_at ?? null,
       0
     );
+    return true;
   }
 
   /* eslint-disable prefer-destructuring */
@@ -987,11 +991,22 @@ export default class ChemicalTab extends React.Component {
     const { sample, handleUpdateSample } = this.props;
     if (!(sample instanceof Sample) || !handleUpdateSample) return;
 
-    const properties = chemical?._chemical_data?.[0]?.extractedProperties;
+    const data = chemical?._chemical_data?.[0];
+    const properties = data?.extractedProperties;
     if (!properties || Object.keys(properties).length === 0) return;
 
+    // The sample remembers which result it took, so a result that arrived while no tab
+    // was open is applied on the next visit, and none is applied over later corrections.
+    const extractedAt = data.aiExtraction?.extracted_at;
+    if (extractedAt && sample.xref?.[APPLIED_AI_RESULT_KEY] === extractedAt) return;
+    const wasEdited = sample.isEdited;
+    if (extractedAt) {
+      sample.xref ||= {};
+      sample.xref[APPLIED_AI_RESULT_KEY] = extractedAt;
+    }
+
     // Saving now would also save the user's unfinished sample edits.
-    this.mapToSampleProperties(properties, parseSdsQuantity, !sample.isEdited);
+    this.mapToSampleProperties(properties, parseSdsQuantity, !wasEdited);
   }
 
   chemicalStatus(data) {
