@@ -107,6 +107,37 @@ RSpec.describe LlmClient do
       end
     end
 
+    context 'when the model refuses max_tokens and temperature as a reasoning model does' do
+      let(:endpoint) { "#{base_url}/v1/chat/completions" }
+      let(:refusal) do
+        message = "Unsupported parameter: 'max_tokens' is not supported with this model. " \
+                  "Use 'max_completion_tokens' instead."
+        { 'error' => { 'message' => message, 'type' => 'invalid_request_error' } }.to_json
+      end
+
+      before do
+        stub_request(:post, endpoint).with { |req| JSON.parse(req.body).key?('max_tokens') }
+                                     .to_return(status: 400, body: refusal)
+        stub_request(:post, endpoint).with { |req| JSON.parse(req.body).key?('max_completion_tokens') }
+                                     .to_return(status: 200, body: success_body)
+      end
+
+      it 'sends the request once more with max_completion_tokens and no temperature' do
+        expect(client.chat(messages: messages, max_tokens: 500)).to eq('Phenol is an aromatic compound.')
+        expect(WebMock).to(have_requested(:post, endpoint).with do |req|
+          body = JSON.parse(req.body)
+          body['max_completion_tokens'] == 500 && !body.key?('temperature') && !body.key?('max_tokens')
+        end)
+      end
+
+      it 'does not resend after an unrelated 400' do
+        stub_request(:post, endpoint).to_return(status: 400, body: '{"error":{"message":"Invalid messages"}}')
+
+        expect { client.chat(messages: messages, max_tokens: 500) }.to raise_error(Errors::LlmProviderError)
+        expect(WebMock).to have_requested(:post, endpoint).once
+      end
+    end
+
     context 'when the provider returns 429' do
       before do
         stub_request(:post, "#{base_url}/v1/chat/completions")
