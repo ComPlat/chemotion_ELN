@@ -3,6 +3,7 @@
 /* eslint-disable react/forbid-prop-types */
 import React from 'react';
 import PropTypes from 'prop-types';
+import { pick } from 'lodash';
 import {
   Alert, Button, Form, InputGroup,
   OverlayTrigger, Tooltip, Popover, Row, Col,
@@ -309,10 +310,16 @@ export default class SampleForm extends React.Component {
       .then((fragments) => {
         const currentMof = sample.sample_details?.mof;
         if (request !== this.mofAnalysisRequest || sample !== this.props.sample || !sample.isMof() || !currentMof) return;
-        // Only enrich rows that have not been edited since this request started.
-        const currentFragments = currentMof.fragments.map((frag, index) => (
-          frag === mof.fragments[index] ? fragments[index] : frag
-        ));
+        // Enrich matching structures without overwriting metadata edited during lookup.
+        const currentFragments = currentMof.fragments.map((frag, index) => {
+          if (!mof.fragments[index] || frag.smiles !== mof.fragments[index].smiles) return frag;
+          return {
+            ...frag,
+            ...pick(fragments[index], [
+              'molecule_id', 'iupac', 'sum_formula', 'inchikey', 'inchistring', 'cano_smiles', 'svg_file',
+            ]),
+          };
+        });
         sample.sample_details = { ...sample.sample_details, mof: { ...currentMof, fragments: currentFragments } };
         sample.changed = true;
         handleSampleChanged(sample);

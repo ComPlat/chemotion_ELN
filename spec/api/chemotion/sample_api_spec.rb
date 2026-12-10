@@ -919,6 +919,21 @@ describe Chemotion::SampleAPI do
       it 'does not create the invalid sample' do
         expect(Sample.find_by(name: params[:name])).to be_nil
       end
+
+      it 'does not leave an attachment container for the rejected sample' do
+        expect { post '/api/v1/samples', params: params, as: :json }.not_to change(Container, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+    end
+
+    context 'when an ordinary sample fails model validation' do
+      let(:params) { super().merge(purity: 2, collection_id: collection.id) }
+
+      it 'rejects the request without creating an attachment container' do
+        expect { post '/api/v1/samples', params: params, as: :json }.not_to change(Container, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(Sample.find_by(name: params[:name])).to be_nil
+      end
     end
 
     context 'when a MOF has a resolved molecule' do

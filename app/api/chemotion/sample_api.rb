@@ -567,6 +567,7 @@ module Chemotion
         collections << all_coll if all_coll.present?
         sample.collections = collections.uniq
 
+        sample.validate!
         sample.container = update_datamodel(params[:container], element: sample, creating: true)
         sample.update_inventory_label(params[:xref][:inventory_label], params[:collection_id])
         sample.save!
