@@ -128,6 +128,22 @@ RSpec.describe SdsPdfTextExtractor do
         expect { extract }.to raise_error(SdsPdfTextExtractor::ExtractionError, /busy/)
         expect(Open3).not_to have_received(:popen3)
       end
+
+      it 'raises ServiceUnavailableError when the service itself is down' do
+        allow(Chemotion::SdsTextService).to receive(:read)
+          .and_return(Chemotion::SdsTextService::Answer.new(error: 'timed out', unavailable: true))
+
+        expect { extract }.to raise_error(SdsPdfTextExtractor::ServiceUnavailableError, /timed out/)
+      end
+
+      it 'does not call a refusal of the sheet a service failure' do
+        allow(Chemotion::SdsTextService).to receive(:read)
+          .and_return(Chemotion::SdsTextService::Answer.new(error: 'ghostscript failed'))
+
+        expect { extract }.to raise_error do |error|
+          expect(error).to be_an_instance_of(SdsPdfTextExtractor::ExtractionError)
+        end
+      end
     end
 
     context 'when ghostscript returns empty output' do
