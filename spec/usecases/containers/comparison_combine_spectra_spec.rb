@@ -3,7 +3,9 @@
 require 'rails_helper'
 
 RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
-  let(:user) { create(:user) }
+  let(:user) { create(:person) }
+  let(:collection) { create(:collection, user: user) }
+  let(:sample) { create(:sample, creator: user, collections: [collection]) }
   let(:combined_image) do
     file = Tempfile.new(['combined', '.png'])
     file.write('png')
@@ -30,6 +32,7 @@ RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
       let(:analysis_container) do
         create(
           :analysis_container,
+          parent: sample.container.analyses_container,
           extended_metadata: {
             'is_comparison' => 'true',
             'kind' => 'Type: 1H NMR',
@@ -84,6 +87,7 @@ RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
       let(:analysis_container) do
         create(
           :analysis_container,
+          parent: sample.container.analyses_container,
           extended_metadata: {
             'is_comparison' => 'true',
             'kind' => 'Type: 1H NMR',
@@ -128,13 +132,17 @@ RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
       let(:analysis_container) do
         create(
           :analysis_container,
+          parent: sample.container.analyses_container,
           extended_metadata: {
             'is_comparison' => 'true',
             'kind' => 'Type: 1H NMR',
           },
         )
       end
-      let(:source_dataset) { create(:container, container_type: 'dataset', name: 'Source dataset') }
+      let(:source_analysis) { create(:analysis_container, parent: sample.container.analyses_container) }
+      let(:source_dataset) do
+        create(:container, parent: source_analysis, container_type: 'dataset', name: 'Source dataset')
+      end
       let!(:source_attachment) do
         create(
           :attachment,
@@ -162,39 +170,70 @@ RSpec.describe Usecases::Containers::ComparisonCombineSpectra do
       end
     end
 
-    context 'when extras contain deleted_attachment_ids' do
-      let(:dataset_container) { create(:container, container_type: 'dataset') }
-      let!(:attachment_to_delete) do
-        create(
-          :attachment,
-          :with_spectra_file,
-          attachable: dataset_container,
-          created_by: user.id,
-          created_for: user.id,
-        )
+    context 'when the user may not change the comparison' do
+      let(:owner) { create(:person) }
+      let(:sample) { create(:sample, creator: owner, collections: [create(:collection, user: owner)]) }
+      let(:analysis_container) { create(:analysis_container, parent: sample.container.analyses_container) }
+      let!(:dataset_container) do
+        create(:container, parent: analysis_container, container_type: 'dataset', name: 'Comparison dataset')
       end
       let!(:spectrum_attachment) do
-        create(
-          :attachment,
-          :with_spectra_file,
-          attachable: dataset_container,
-          created_by: user.id,
-          created_for: user.id,
-        )
+        create(:attachment, :with_spectra_file, attachable: dataset_container,
+                                                created_by: owner.id, created_for: owner.id)
       end
       let(:params) do
         {
-          container_id: dataset_container.id,
+          container_id: analysis_container.id,
           spectra_ids: [spectrum_attachment.id],
           front_spectra_idx: 0,
-          extras: { deleted_attachment_ids: [attachment_to_delete.id] }.to_json,
+          edited_data_spectra: [{ si: { idx: spectrum_attachment.id }, peaksStr: '[]' }],
         }
       end
 
-      it 'destroys the listed attachments before combining' do
-        described_class.execute!(params, current_user: user)
+      before { allow(Chemotion::Jcamp::Create).to receive(:spectrum) }
 
-        expect(Attachment.exists?(attachment_to_delete.id)).to be false
+      it 'raises AccessDenied and leaves the comparison unchanged' do
+        expect do
+          described_class.execute!(params, current_user: user)
+        end.to raise_error(described_class::AccessDenied)
+
+        expect(Chemotion::Jcamp::Create).not_to have_received(:spectrum)
+        expect(dataset_container.reload.attachments.pluck(:id)).to eq([spectrum_attachment.id])
+      end
+    end
+
+    context 'when a selected spectrum belongs to an element the user cannot read' do
+      let(:owner) { create(:person) }
+      let(:other_sample) { create(:sample, creator: owner, collections: [create(:collection, user: owner)]) }
+      let(:other_dataset) do
+        analysis = create(:analysis_container, parent: other_sample.container.analyses_container)
+        create(:container, parent: analysis, container_type: 'dataset')
+      end
+      let!(:foreign_spectrum) do
+        create(:attachment, :with_spectra_file, attachable: other_dataset,
+                                                created_by: owner.id, created_for: owner.id)
+      end
+      let(:analysis_container) { create(:analysis_container, parent: sample.container.analyses_container) }
+      let(:params) do
+        { container_id: analysis_container.id, spectra_ids: [foreign_spectrum.id], front_spectra_idx: 0 }
+      end
+
+      it 'raises AccessDenied without creating a comparison dataset' do
+        expect do
+          described_class.execute!(params, current_user: user)
+        end.to raise_error(described_class::AccessDenied)
+
+        expect(analysis_container.children.where(container_type: 'dataset')).to be_empty
+      end
+    end
+
+    context 'when the target is not an analysis or dataset container' do
+      it 'raises ContainerNotFound' do
+        params = { container_id: sample.container.id, spectra_ids: [], front_spectra_idx: 0 }
+
+        expect do
+          described_class.execute!(params, current_user: user)
+        end.to raise_error(described_class::ContainerNotFound)
       end
     end
   end

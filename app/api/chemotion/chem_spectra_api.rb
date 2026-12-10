@@ -162,10 +162,12 @@ module Chemotion
           Usecases::Containers::ComparisonCombineSpectra.execute!(pm, current_user: current_user)
         rescue Usecases::Containers::ComparisonCombineSpectra::ContainerNotFound
           error!({ error: 'Container not found' }, 404)
+        rescue Usecases::Containers::ComparisonCombineSpectra::AccessDenied
+          error!('401 Unauthorized', 401)
         rescue StandardError => e
           Rails.logger.error "Error in combine_spectra_comparison: #{e.message}"
           Rails.logger.error e.backtrace.join("\n")
-          error!({ error: 'Server Error', message: e.message }, 500)
+          error!({ error: 'Server Error' }, 500)
         end
       end
 

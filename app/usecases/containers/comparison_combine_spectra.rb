@@ -5,16 +5,15 @@ module Usecases
     # Creates or updates a comparison dataset, regenerates spectra, and stores combined preview.
     class ComparisonCombineSpectra
       class ContainerNotFound < StandardError; end
+      class AccessDenied < StandardError; end
+
+      COMPARISON_CONTAINER_TYPES = %w[analysis dataset].freeze
 
       class << self
         def execute!(params, current_user:)
+          origin_container, sources = authorized_origin_and_sources!(params, current_user)
           extras = parse_extras(params[:extras])
-          delete_attachments!(extras)
-
-          origin_container = resolve_origin_container(params[:container_id], params[:spectra_ids])
-          raise ContainerNotFound unless origin_container
-
-          dataset_container, update_mode = resolve_or_create_dataset!(origin_container, params, current_user)
+          dataset_container, update_mode = resolve_or_create_dataset!(origin_container, sources, current_user)
           if update_mode && params[:edited_data_spectra].present?
             regenerate_edited_spectra!(dataset_container, params[:edited_data_spectra])
           end
@@ -44,10 +43,30 @@ module Usecases
           {}
         end
 
-        def delete_attachments!(extras)
-          return if extras.blank? || extras['deleted_attachment_ids'].blank?
+        def authorized_origin_and_sources!(params, current_user)
+          origin_container = resolve_origin_container(params[:container_id], params[:spectra_ids])
+          raise ContainerNotFound unless origin_container&.container_type.in?(COMPARISON_CONTAINER_TYPES)
 
-          Attachment.where(id: extras['deleted_attachment_ids']).destroy_all
+          sources = source_spectra(params[:spectra_ids])
+          authorize!(origin_container, sources, current_user)
+          [origin_container, sources]
+        end
+
+        # The selected spectra, in request order; ids that are gone or not stored in a container are skipped.
+        def source_spectra(spectra_ids)
+          ids = Array(spectra_ids)
+          Attachment.where(id: ids, attachable_type: 'Container').index_by(&:id).values_at(*ids).compact
+        end
+
+        # Saving changes the comparison's element and reads every source spectrum, so require update
+        # access to that element and read access to each spectrum before anything is written.
+        def authorize!(origin_container, sources, current_user)
+          element = origin_container.root_element
+          raise AccessDenied if element.nil? || element.is_a?(User)
+          raise AccessDenied unless ElementPolicy.new(current_user, element).update?
+
+          access = Usecases::Attachments::Access.new(current_user)
+          raise AccessDenied unless sources.all? { |att| access.read?(att) }
         end
 
         def resolve_origin_container(container_id, spectra_ids)
@@ -58,7 +77,7 @@ module Usecases
           first_att&.container
         end
 
-        def resolve_or_create_dataset!(origin_container, params, current_user)
+        def resolve_or_create_dataset!(origin_container, sources, current_user)
           dataset_container = find_dataset_child(origin_container)
           return [dataset_container, true] if dataset_container
 
@@ -71,7 +90,7 @@ module Usecases
             parent_id: holder.id,
           )
 
-          copy_spectra_attachments!(params[:spectra_ids], dataset_container, current_user)
+          copy_spectra_attachments!(sources, dataset_container, current_user)
           [dataset_container, false]
         end
 
@@ -81,10 +100,8 @@ module Usecases
           origin_container.children.find { |c| c.container_type == 'dataset' }
         end
 
-        def copy_spectra_attachments!(spectra_ids, dataset_container, current_user)
-          spectra_ids.each do |att_id|
-            att = Attachment.find_by(id: att_id)
-            next unless att
+        def copy_spectra_attachments!(sources, dataset_container, current_user)
+          sources.each do |att|
             next if att.attachment.blank?
 
             new_att = Attachment.new(
