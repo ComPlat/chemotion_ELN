@@ -119,7 +119,7 @@ RSpec.describe LlmModelCatalog do
     end
 
     context 'when the config names models for the endpoint' do
-      # config/llm_provider_profiles.yml ships a list for api.openai.com.
+      # The presets fixture names a list for api.openai.com.
       let(:configured_url) { 'https://api.openai.com' }
 
       it 'prefers what the provider itself lists' do

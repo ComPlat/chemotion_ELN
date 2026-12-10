@@ -1,0 +1,27 @@
+# Presets the specs read in place of config/llm_provider_profiles.yml.
+profiles:
+  - key: openai
+    label: "OpenAI"
+    protocol: openai
+    base_url: "https://api.openai.com"
+    default_model: "gpt-4o"
+    models: ["gpt-4o", "gpt-4o-mini", "o3", "o3-mini"]
+
+  - key: anthropic
+    label: "Anthropic (Claude)"
+    protocol: anthropic
+    base_url: "https://api.anthropic.com"
+    default_model: "claude-opus-4-8"
+    models: ["claude-opus-4-8", "claude-sonnet-5", "claude-haiku-4-5"]
+
+  - key: gemini
+    label: "Google Gemini"
+    protocol: gemini
+    base_url: "https://generativelanguage.googleapis.com"
+    default_model: "gemini-2.5-pro"
+
+  - key: institution
+    label: "Institution endpoint"
+    protocol: openai
+    base_url: "https://llm.example.edu/api"
+    default_model: "example-model"
