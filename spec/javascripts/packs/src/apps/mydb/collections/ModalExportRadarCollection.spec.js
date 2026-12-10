@@ -67,3 +67,25 @@ describe('ModalExportRadarCollection with fields stored as null', () => {
     });
   });
 });
+
+// A keyword or rights holder stored as an object instead of a string (as an agent may write it).
+describe('ModalExportRadarCollection with list entries that are not strings', () => {
+  afterEach(() => sinon.restore());
+
+  it('lists keywords and rights holders stored as objects', () => {
+    const metadata = new Metadata({
+      collection_id: 5,
+      type: 'metadata',
+      metadata: { title: 'A collection', keywords: [{ keyword: 'nmr' }], rightsHolders: [{ name: 'KIT' }] },
+    });
+    sinon.stub(MetadataFetcher, 'fetch').returns(new Promise(() => {}));
+    const wrapper = shallow(
+      <ModalExportRadarCollection collectionId={5} onHide={() => {}} editAction={() => {}} />
+    );
+
+    expect(() => wrapper.setState({ metadata: metadata.metadata })).not.toThrow();
+    const body = wrapper.find('.export-collections-modal').html();
+    expect(body).toContain('nmr');
+    expect(body).toContain('KIT');
+  });
+});

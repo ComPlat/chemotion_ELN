@@ -12,6 +12,9 @@ import { relationTypes } from 'src/components/staticDropdownOptions/radar/relati
 import { controlledRightsList } from 'src/components/staticDropdownOptions/radar/controlledRightsList';
 import { funderIdentifierTypes } from 'src/components/staticDropdownOptions/radar/funderIdentifierTypes';
 
+// a list entry the API or an agent stored as an object instead of a string
+const entryText = (entry) => (typeof entry === 'object' ? JSON.stringify(entry) : entry);
+
 export default class ModalExportRadarCollection extends React.Component {
   constructor(props) {
     super(props);
@@ -134,7 +137,7 @@ export default class ModalExportRadarCollection extends React.Component {
             {metadata.keywords ? (
               <ul>
                 {metadata.keywords.map((keyword) => (
-                  <li key={keyword}>{keyword}</li>
+                  <li key={entryText(keyword)}>{entryText(keyword)}</li>
                 ))}
               </ul>
             ) : <p>---</p>}
@@ -251,7 +254,7 @@ export default class ModalExportRadarCollection extends React.Component {
             {metadata.rightsHolders ? (
               <ul>
                 {metadata.rightsHolders.map((rightsHolder) => (
-                  <li key={rightsHolder}>{rightsHolder}</li>
+                  <li key={entryText(rightsHolder)}>{entryText(rightsHolder)}</li>
                 ))}
               </ul>
             ) : <p className="text-danger">Please provide at least one rights holder.</p>}
