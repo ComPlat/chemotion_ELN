@@ -525,31 +525,34 @@ const LlmSettings = ({ userId }) => {
             </Row>
           )}
 
-          {/* The user's own providers */}
-          {customKeyAllowed && (
-            <Row className="mb-3">
-              <Col className="col-7 offset-4">
-                <LlmProviderList
-                  providers={providers}
-                  profiles={profiles}
-                  api={providerApi}
-                  title="My providers"
-                  addLabel="Add provider"
-                  emptyText="No providers yet. Add one to use your own API key — you can keep several
-                    and send different tasks to different ones."
-                  deleteHint={DELETE_HINT}
-                  keyHelp={KEY_HELP}
-                  defaultProviderId={defaultProviderId}
-                  onMakeDefault={(id) => {
-                    setDefaultProviderId(id);
-                    setProviderType('custom');
-                  }}
-                  onChanged={reloadProviders}
-                />
-              </Col>
-            </Row>
-          )}
+        </Form>
 
+        {/* Outside the settings forms: Enter or an invalid URL in the provider editor must not submit them. */}
+        {customKeyAllowed && (
+          <Row className="mb-3">
+            <Col className="col-7 offset-4">
+              <LlmProviderList
+                providers={providers}
+                profiles={profiles}
+                api={providerApi}
+                title="My providers"
+                addLabel="Add provider"
+                emptyText="No providers yet. Add one to use your own API key — you can keep several
+                  and send different tasks to different ones."
+                deleteHint={DELETE_HINT}
+                keyHelp={KEY_HELP}
+                defaultProviderId={defaultProviderId}
+                onMakeDefault={(id) => {
+                  setDefaultProviderId(id);
+                  setProviderType('custom');
+                }}
+                onChanged={reloadProviders}
+              />
+            </Col>
+          </Row>
+        )}
+
+        <Form onSubmit={handleSave}>
           {/* Task → Provider + Model overrides */}
           <Row className="mb-3">
             <Form.Label column className="col-form-label col-3 offset-1">

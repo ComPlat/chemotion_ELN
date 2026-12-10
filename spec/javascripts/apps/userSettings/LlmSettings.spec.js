@@ -137,6 +137,11 @@ describe('LlmSettings after a provider edit', () => {
     expect(providerList().prop('defaultProviderId')).toEqual(7);
   });
 
+  it('renders the provider editor outside the settings forms', () => {
+    expect(providerList().exists()).toBe(true);
+    expect(wrapper.find('form').find(LlmProviderList).exists()).toBe(false);
+  });
+
   it('keeps the list when the edit is refused', async () => {
     UsersFetcher.updateLlmProvider.rejects(new Error('base_url is not allowed'));
 
