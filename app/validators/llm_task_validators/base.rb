@@ -48,14 +48,6 @@ module LlmTaskValidators
             "Got keys: #{data.keys.inspect}"
     end
 
-    # Asserts all given keys are present and non-nil.
-    def require_keys!(data, *keys)
-      missing = keys.map(&:to_s).reject { |k| data.key?(k) }
-      return if missing.empty?
-
-      raise ValidationError, "LLM output missing required keys: #{missing.join(', ')}"
-    end
-
     # Force a field that should be a list into one. Models routinely answer a
     # single-element list as a bare scalar ("H225" instead of ["H225"]), which
     # would otherwise blow up on the first .map downstream. Drops blanks.
