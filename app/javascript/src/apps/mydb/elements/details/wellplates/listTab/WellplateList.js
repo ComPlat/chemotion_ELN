@@ -48,7 +48,11 @@ const WellplateList = ({ wells, readoutTitles, handleWellsChange, readOnly }) =>
       return '';
     }
 
-    const formatted = parseFloat(value.toFixed(4));
+    // a sample shared below full detail level sends '***', and older values can be strings
+    const number = Number(value);
+    if (!Number.isFinite(number)) { return String(value); }
+
+    const formatted = parseFloat(number.toFixed(4));
 
     return (
       <div className="d-flex align-items-center">
