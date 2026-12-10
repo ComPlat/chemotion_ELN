@@ -100,8 +100,10 @@ class CalendarEntry < ApplicationRecord
   end
 
   def collection_for(user)
-    collections = eventable&.collections || Collection.none
-    collections&.find_by(user_id: user.id)
+    # eventable_type is stored as the API got it, so it may name no element class
+    klass = eventable_type.to_s.camelize.safe_constantize
+    element = klass.find_by(id: eventable_id) if klass.is_a?(Class) && klass < ActiveRecord::Base
+    element&.collections&.find_by(user_id: user.id)
   end
 
   def range

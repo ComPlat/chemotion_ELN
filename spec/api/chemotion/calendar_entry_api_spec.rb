@@ -400,6 +400,17 @@ describe Chemotion::CalendarEntryAPI do
       expect(response.body).to include("BEGIN:VCALENDAR\r\n")
     end
 
+    context 'when the entry names an eventable type that is not an element class' do
+      before { calendar_entry.update_columns(eventable_type: 'CellLine') } # rubocop:disable Rails/SkipsModelValidations
+
+      it 'returns an ical file' do
+        get '/api/v1/calendar_entries/ical', params: params
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include("BEGIN:VCALENDAR\r\n")
+      end
+    end
+
     context 'when the entry has no description' do
       before { calendar_entry.update_columns(description: nil) } # rubocop:disable Rails/SkipsModelValidations
 
