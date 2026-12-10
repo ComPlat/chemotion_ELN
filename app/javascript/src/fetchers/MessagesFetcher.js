@@ -36,4 +36,8 @@ export default class MessagesFetcher {
   static createMessage(params) {
     return ApiClient.postJson('/api/v1/messages/new', { body: params });
   }
+
+  static sendGroupMessage(groupId, params) {
+    return ApiClient.postJson(`/api/v1/groups/${groupId}/messages`, { body: params });
+  }
 }

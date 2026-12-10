@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_11_20_123254) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_01_140000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
