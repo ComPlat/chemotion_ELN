@@ -155,8 +155,7 @@ module Chemotion
           end
         end
         put do
-          # SF-03: enforce the access gates (frontend hides the options; these are
-          # the server-side backstops).
+          # The frontend hides what the gates deny; these are the server-side backstops.
           if params[:provider_type] == 'custom' && !LlmProviderResolver.user_api_key_allowed?(current_user)
             error!({ error: 'You are not permitted to configure a personal API key. Contact your administrator.' }, 403)
           end

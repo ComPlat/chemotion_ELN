@@ -128,8 +128,7 @@ class LlmProviderResolver
     # A mapping may name a provider, a model, or both:
     #   provider + model → that provider, that model
     #   provider only    → that provider, on its own default model
-    #   model only       → the user's default provider, on that model (what every
-    #                      mapping was before providers became a list)
+    #   model only       → the user's default provider, on that model
     def resolve_task_override(user, task_name)
       return nil if task_name.blank?
 

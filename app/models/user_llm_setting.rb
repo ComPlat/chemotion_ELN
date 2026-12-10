@@ -40,8 +40,7 @@ class UserLlmSetting < ApplicationRecord
   validate  :default_llm_provider_belongs_to_user
   validate  :institution_llm_provider_is_global
 
-  # Whether AI features are enabled for this user.
-  # SF-03 also adds an admin-level global toggle; this is the per-user override.
+  # Users who have not switched their own AI settings off.
   scope :ai_enabled, -> { where(enabled: true) }
 
   def use_global?

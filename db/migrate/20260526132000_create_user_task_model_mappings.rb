@@ -9,7 +9,7 @@ class CreateUserTaskModelMappings < ActiveRecord::Migration[6.1]
       t.references :user, null: false, foreign_key: { on_delete: :cascade }
 
       # Identifies the LLM task (e.g. 'sds_extraction', 'nmr_structuring').
-      # SF-04 (Task Registry) is the authoritative source of valid task names.
+      # Chemotion::LlmTaskRegistry is the authoritative source of valid task names.
       t.string :task_name, null: false
 
       # The model identifier to use for this task (e.g. 'kit.qwen3.5-397b-A17b').
