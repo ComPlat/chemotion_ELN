@@ -49,11 +49,29 @@ module Usecases
         end
         private :dataset_child_parent_for_file
 
-        def generate_comparison_dataset!(container, analyses_compared) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
+        # Only spectra stored in the same element's containers that the user may read are compared.
+        def comparable_sources(container, analyses_compared, current_user)
+          ids = analyses_compared.filter_map { |e| e.dig('file', 'id') }
+          root = container.root
+          return {} if ids.empty? || root.nil?
+
+          access = Usecases::Attachments::Access.new(current_user)
+          Attachment.where(id: ids, attachable_type: 'Container').includes(:attachable)
+                    .select { |att| in_tree?(att, root) && access.read?(att) }
+                    .index_by(&:id)
+        end
+
+        def in_tree?(attachment, root)
+          container = attachment.attachable
+          container.present? && container.root == root
+        end
+        private :in_tree?
+
+        def generate_comparison_dataset!(container, analyses_compared, current_user:) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
           list_file = []
           list_file_names = []
           combined_image_filename = 'combined_image.png'
-          created_by_user = -1
+          sources = comparable_sources(container, analyses_compared, current_user)
 
           # A comparison container holds exactly one generated dataset at a time. Regeneration
           # is triggered not just on first save but also when a spectrum is later added to an
@@ -69,10 +87,9 @@ module Usecases
           new_analyses_compared_list = []
 
           analyses_compared.each do |entry| # rubocop:disable Metrics/BlockLength
-            attachment = Attachment.find_by(id: entry.dig('file', 'id'))
+            attachment = sources[entry.dig('file', 'id')]
             next unless attachment
 
-            created_by_user = attachment.created_by
             base = File.basename(attachment.filename, '.*')
             base_no_compared = base.sub(/_compared_[0-9:-]+\z/, '')
             ts = Time.current.strftime('%Y-%m-%d-%H:%M:%S')
@@ -87,8 +104,8 @@ module Usecases
 
               new_att = Attachment.new(
                 filename: new_filename,
-                created_by: created_by_user,
-                created_for: created_by_user,
+                created_by: current_user.id,
+                created_for: current_user.id,
                 attachable_type: 'Container',
                 attachable_id: target_id,
                 file_path: temp_file.path,
@@ -123,8 +140,8 @@ module Usecases
 
           Attachment.create!(
             filename: combined_image_filename,
-            created_by: created_by_user,
-            created_for: created_by_user,
+            created_by: current_user.id,
+            created_for: current_user.id,
             file_path: image.path,
             attachable_type: 'Container',
             attachable_id: target_id,

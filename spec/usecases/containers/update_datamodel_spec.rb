@@ -50,6 +50,19 @@ RSpec.describe Usecases::Containers::UpdateDatamodel do
     expect(source.reload.attachable_id).to be_nil
   end
 
+  it 'does not compare a spectrum from another element' do
+    allow(Chemotion::Jcamp::CombineImg).to receive(:combine)
+    foreign_dataset = create(:container, parent: other_element.container, container_type: 'dataset')
+    foreign = create(:attachment, :with_spectra_file, attachable: foreign_dataset,
+                                                      created_by: owner.id, created_for: owner.id)
+    compared = [{ 'file' => { 'id' => foreign.id } }]
+    comparison = child_data('analysis', extended_metadata: { 'analyses_compared' => compared })
+
+    expect do
+      usecase.update_datamodel(root_data([child_data('analyses', children: [comparison])]))
+    end.not_to(change { Attachment.where("filename LIKE '%\\_compared\\_%'").count })
+  end
+
   it 'does not edit a child from another root' do
     foreign = create(:container, parent: other_element.container, name: 'Original')
     usecase.update_datamodel(root_data([child_data('dataset', id: foreign.id, is_new: false)]))

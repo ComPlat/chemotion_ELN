@@ -130,7 +130,9 @@ module Usecases
             container, current_analyses_compared
           )
 
-          ComparisonDatamodelSupport.generate_comparison_dataset!(container, current_analyses_compared)
+          ComparisonDatamodelSupport.generate_comparison_dataset!(
+            container, current_analyses_compared, current_user: current_user
+          )
         end
       end
 
