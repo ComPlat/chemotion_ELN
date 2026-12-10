@@ -144,4 +144,16 @@ RSpec.describe Versioning::Serializers::ContainerSerializer do
     expect(changes.last[:old_value]).to eq JSON.parse(content_before)
     expect(changes.last[:new_value]).to eq({})
   end
+
+  # The extended metadata is an hstore that keeps what PUT /containers is sent: hyperlinks, and the content of a
+  # container other than an analysis, are stored as plain text (see ContainerEntity).
+  it 'serializes content and hyperlinks stored as plain text' do
+    container = create(:container, extended_metadata: { 'content' => 'plain', 'hyperlinks' => 'https://a.example' })
+    as_request { edit_metadata(container, 'content' => 'edited', 'hyperlinks' => 'https://b.example') }
+
+    record = Container.with_log_data.find(container.id)
+    changes = described_class.call(record, 'Dataset').map { |entry| entry[:changes] }
+    expect(content_changes(container).last[:new_value]).to eq({ 'ops' => [{ 'insert' => 'edited' }] })
+    expect(changes.filter_map { |c| c['extended_metadata.hyperlinks'] }.last[:new_value]).to eq('https://b.example')
+  end
 end
