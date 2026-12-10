@@ -70,6 +70,28 @@ describe('SampleDetailsComponents ratio changes', () => {
     expect(massInput.props.value * 1000).toBeCloseTo(342.56628, 5);
   });
 
+  it('keeps 10 mL and calculates concentration through consecutive solid ratio edits without solvent', () => {
+    sample.setTotalMixtureVolume(0.01);
+    const form = new SampleForm({ sample });
+
+    [1, 2].forEach((ratio) => {
+      instance.onChangeComponent({
+        type: 'ratioChanged', sampleID: component.id, newRatio: ratio, materialGroup: 'solid',
+      });
+
+      const expectedMass = 10 + 0.11418876 * (1 + ratio);
+      expect(sample.amount_l).toBeCloseTo(0.01, 8);
+      expect(form.totalMixtureVolume(sample).props.value).toBeCloseTo(0.01, 8);
+      expect(sample.total_mixture_volume_l).toBeCloseTo(0.01, 8);
+      expect(sample.total_mixture_mass_g).toBeCloseTo(expectedMass, 8);
+      expect(sample.amount_g).toBeCloseTo(expectedMass, 8);
+      expect(sample.density).toBeCloseTo(expectedMass / 10, 8);
+      expect(reference.amount_mol).toBe(0.001);
+      expect(component.amount_mol).toBeCloseTo(0.001 * ratio, 8);
+      expect(component.concn).toBeCloseTo(0.1 * ratio, 8);
+    });
+  });
+
   it('includes the updated liquid mass and solvent mass once when total volume is zero', () => {
     component.material_group = 'liquid';
     component.molecule = { molecular_weight: 100 };
