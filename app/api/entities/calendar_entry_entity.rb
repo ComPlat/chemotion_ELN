@@ -78,7 +78,7 @@ module Entities
       return if eventable_type.nil?
 
       @element ||= object.instance_variable_get(:@element) ||
-                   eventable_type.camelize.constantize.find(object.eventable_id)
+                   eventable_type.camelize.constantize.find_by(id: object.eventable_id)
     end
 
     def element_klass
