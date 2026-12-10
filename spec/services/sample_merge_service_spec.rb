@@ -53,6 +53,13 @@ describe SampleMergeService do
         expect(reaction.reactions_product_samples.exists?(sample_id: source.id)).to be false
       end
 
+      it 'lets a split of the merged source start as a normal sample' do
+        service.merge!(source_id: source.id, target_id: target.id, reaction_id: reaction.id)
+
+        child = source.reload.create_subsample(user, [collection.id])
+        expect(child.is_legacy).to be false
+      end
+
       it 'records the merge with the source amount' do
         expect do
           service.merge!(source_id: source.id, target_id: target.id, reaction_id: reaction.id)
