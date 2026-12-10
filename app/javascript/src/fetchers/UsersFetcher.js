@@ -335,7 +335,7 @@ export default class UsersFetcher {
       .catch(() => []);
   }
 
-  // Fetch all registered LLM task definitions from the Task Registry (SF-04).
+  // Fetch all registered LLM task definitions from the Task Registry.
   // Returns an array of task metadata objects: [{ name, display_name, category, ... }]
   // Resolves to [] on error so callers can fall back gracefully.
   static fetchLlmTasks() {

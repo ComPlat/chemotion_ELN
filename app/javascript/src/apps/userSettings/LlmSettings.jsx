@@ -28,7 +28,6 @@ const INHERIT = '';
 const KEY_HELP = {
   hint: 'Encrypted at rest. Never returned by the API. Leave blank for endpoints '
     + 'that need no key (e.g. a local Ollama).',
-  deleteConfirm: 'Remove this provider’s saved API key? It stops working until a new key is entered.',
 };
 
 const DELETE_HINT = 'Its API key is removed, and any task routed to it falls back to your default provider.';
@@ -46,7 +45,6 @@ const normalizeMappings = (mappings) => JSON.stringify(
     .sort((a, b) => a.task_name.localeCompare(b.task_name)),
 );
 
-// Map a list of model-name strings to react-select options.
 // The mode and default provider the server actually routes by. Cf. LlmProviderResolver
 // #default_personal_provider: a stale default falls to the oldest enabled provider, none to the institution.
 export const effectiveProviderChoice = (setting, ownProviders, { personal, institutionOk }) => {
@@ -60,12 +58,13 @@ export const effectiveProviderChoice = (setting, ownProviders, { personal, insti
   return { type, defaultProviderId };
 };
 
+// Map a list of model-name strings to react-select options.
 const toModelOptions = (models) => (models || []).map((m) => ({ value: m, label: m }));
 
 // An edit may move a provider to another endpoint, whose list must not fall back to the old one's.
 const forgetModels = (id) => (res) => { invalidate(providerModelsKey(id)); return res; };
 
-// Tasks are loaded from the server-side LLM Task Registry (SF-04). This is only
+// Tasks are loaded from the server-side LLM Task Registry. This is only
 // the fallback for a failed request, so it lists the task definitions that ship
 // with this layer — one per config/llm_tasks/*.yml. Analysis tasks
 // (nmr_structuring, spectral_extraction, …) arrive with their own branch and are
@@ -266,7 +265,7 @@ const LlmSettings = ({ userId }) => {
     loadSettings();
   };
 
-  // Fetch task definitions from the server-side Task Registry (SF-04)
+  // Fetch task definitions from the server-side Task Registry
   useEffect(() => {
     UsersFetcher.fetchLlmTasks()
       .then((tasks) => {
