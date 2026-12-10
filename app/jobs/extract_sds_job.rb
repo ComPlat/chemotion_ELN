@@ -414,14 +414,17 @@ class ExtractSdsJob < ApplicationJob
   end
 
   # Convert flat code arrays to Chemotion's hash format using reference data.
+  # A bucket where no code resolves is left out, so it keeps the chemical's stored one.
   def build_safety_phrases(extraction_result)
     phrases = hazard_statement_phrases(extraction_result)
 
     p_codes = present_array(extraction_result, 'precautionary_statements')
-    phrases['p_statements'] = map_codes_to_descriptions(p_codes, precautionary_phrases_lookup) if p_codes
+    p_statements = p_codes && map_codes_to_descriptions(p_codes, precautionary_phrases_lookup)
+    phrases['p_statements'] = p_statements if p_statements.present?
 
     ghs_codes = present_array(extraction_result, 'ghs_codes')
-    phrases['pictograms'] = Chemotion::ChemicalsService.construct_pictograms(ghs_codes) if ghs_codes
+    pictograms = ghs_codes && Chemotion::ChemicalsService.construct_pictograms(ghs_codes)
+    phrases['pictograms'] = pictograms if pictograms.present?
 
     phrases
   end
@@ -436,7 +439,7 @@ class ExtractSdsJob < ApplicationJob
     statements = {}
     statements.merge!(map_codes_to_descriptions(h_codes, hazard_phrases_lookup)) if h_codes
     statements.merge!(map_codes_to_descriptions(eu_codes, hazard_phrases_lookup)) if eu_codes
-    { 'h_statements' => statements }
+    statements.any? ? { 'h_statements' => statements } : {}
   end
 
   # The value at +key+ when the model returned a non-empty Array there, else nil.

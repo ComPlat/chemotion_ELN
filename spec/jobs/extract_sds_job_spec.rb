@@ -214,6 +214,45 @@ RSpec.describe ExtractSdsJob do
       end
     end
 
+    context 'when no code of a phrase list resolves' do
+      let(:stored_phrases) do
+        { 'h_statements' => { 'H225' => ' kept' }, 'p_statements' => { 'P210' => ' kept' },
+          'pictograms' => ['GHS02'] }
+      end
+
+      before do
+        allow(LlmProviderResolver).to receive(:resolve).and_return(resolution)
+        allow(SdsPdfTextExtractor).to receive(:extract).and_return('SDS text')
+        allow(LlmTaskRunner).to receive(:new).and_return(runner)
+        data = chemical.chemical_data.deep_dup
+        data[0]['safetyPhrases'] = stored_phrases
+        chemical.update!(chemical_data: data)
+        allow(Chemotion::ChemicalsService).to receive(:construct_pictograms).and_call_original
+      end
+
+      def phrases_after(result)
+        allow(runner).to receive(:run).and_return(result)
+        described_class.new.perform(sample_id: sample.id, user_id: user.id)
+        chemical.reload.chemical_data[0]['safetyPhrases']
+      end
+
+      it 'keeps the stored hazard statements' do
+        result = extraction_result.merge('hazard_statements' => ['Highly flammable liquid and vapour'],
+                                         'eu_h_statements' => ['EUH999'])
+        expect(phrases_after(result)['h_statements']).to eq(stored_phrases['h_statements'])
+      end
+
+      it 'keeps the stored precautionary statements' do
+        result = extraction_result.merge('precautionary_statements' => ['Keep away from heat'])
+        expect(phrases_after(result)['p_statements']).to eq(stored_phrases['p_statements'])
+      end
+
+      it 'keeps the stored pictograms' do
+        result = extraction_result.merge('ghs_codes' => ['flame'])
+        expect(phrases_after(result)['pictograms']).to eq(['GHS02'])
+      end
+    end
+
     context 'when no LLM provider is configured (no provider path)' do
       before do
         allow(LlmProviderResolver).to receive(:resolve)
