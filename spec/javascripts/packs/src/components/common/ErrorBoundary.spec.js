@@ -80,6 +80,37 @@ describe('ErrorBoundary', () => {
     wrapper.unmount();
   });
 
+  it('shows the error message as text, not as markup', () => {
+    const wrapper = mount(<Page panelKey={'<img src="x" onerror="alert(1)">'} />);
+
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.text()).toContain('<img src="x" onerror="alert(1)">');
+    wrapper.unmount();
+  });
+
+  it('keeps the state of its children across re-renders with the same key', () => {
+    shouldThrow = false;
+    function Field() {
+      const [value, setValue] = React.useState('');
+      return <input className="field" value={value} onChange={(e) => setValue(e.target.value)} />;
+    }
+    function Details({ panelKey, title }) {
+      return (
+        <div title={title}>
+          <ErrorBoundary key={panelKey} resetKeys={[panelKey]}><Field /></ErrorBoundary>
+        </div>
+      );
+    }
+    const wrapper = mount(<Details panelKey="sample-1" title="a" />);
+    wrapper.find('input.field').simulate('change', { target: { value: 'typed' } });
+
+    wrapper.setProps({ title: 'b' });
+    wrapper.update();
+
+    expect(wrapper.find('input.field').prop('value')).toEqual('typed');
+    wrapper.unmount();
+  });
+
   it('renders its children when nothing throws', () => {
     shouldThrow = false;
     const wrapper = mount(<Page panelKey="sample-3" />);
