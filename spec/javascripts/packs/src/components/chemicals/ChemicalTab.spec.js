@@ -2009,6 +2009,32 @@ describe('ChemicalTab applying an AI extraction result', () => {
     expect(notify.calledOnce).toBe(true);
   });
 
+  it('copies the job\'s keys into the edited chemical and drops the ones the job removed', () => {
+    const edited = new Chemical({ _chemical_data: [{ status: 'Available', extraction_error: { failed_at: 't0' } }] });
+    edited.name = 'changed after loading';
+    wrapper.setState({ chemical: edited });
+    const aiExtraction = { extracted_at: 't1' };
+    const arrived = new Chemical({ _chemical_data: [{ status: 'Out of stock', aiExtraction }] });
+
+    instance.applyAiResult(arrived, stopWaiting);
+
+    expect(edited._chemical_data[0]).toEqual({ status: 'Available', aiExtraction });
+  });
+
+  it('keeps unsaved chemical edits when the run fails', () => {
+    const edited = new Chemical({ _chemical_data: [{}] });
+    edited.name = 'changed after loading';
+    wrapper.setState({ chemical: edited });
+    const extractionError = { failed_at: 't1' };
+    const arrived = new Chemical({ _chemical_data: [{ extraction_error: extractionError }] });
+
+    expect(instance.showFetchedChemical(arrived, stopWaiting)).toBe(false);
+
+    expect(instance.state.chemical).toBe(edited);
+    expect(edited._chemical_data[0].extraction_error).toEqual(extractionError);
+    expect(notify.called).toBe(false);
+  });
+
   it('replaces the chemical and maps the properties when nothing is unsaved', () => {
     const arrived = new Chemical({ _chemical_data: [{ extractedProperties: { form: 'liquid' } }] });
     const mapLlm = sinon.stub(instance, 'mapLlmPropertiesToSample');

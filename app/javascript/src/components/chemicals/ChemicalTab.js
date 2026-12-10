@@ -664,8 +664,7 @@ export default class ChemicalTab extends React.Component {
           this.applyAiResult(chemical, stopWaiting);
         } else if (newFailedAt && newFailedAt !== prevFailedAt) {
           // ExtractSdsJob's own notification carries the error, so no toast here.
-          if (this.chemicalEdited()) this.mergeExtractionMarkers(chemical);
-          this.setState(this.chemicalEdited() ? stopWaiting : { chemical, ...stopWaiting });
+          this.showFetchedChemical(chemical, stopWaiting);
         } else {
           next();
         }
@@ -675,9 +674,14 @@ export default class ChemicalTab extends React.Component {
     }, POLL_INTERVAL);
   };
 
-  chemicalEdited() {
+  // Unsaved chemical edits stay on screen and take over only the job's keys.
+  // Returns whether the fetched chemical replaced the one on screen.
+  showFetchedChemical(fetched, stopWaiting) {
     const { chemical } = this.state;
-    return !!chemical?.isEdited;
+    const edited = !!chemical?.isEdited;
+    if (edited) this.mergeExtractionMarkers(fetched);
+    this.setState(edited ? stopWaiting : { chemical: fetched, ...stopWaiting });
+    return !edited;
   }
 
   // Copies the job's own keys into the edited chemical, so saving the edits keeps its result.
@@ -698,21 +702,18 @@ export default class ChemicalTab extends React.Component {
 
   // A result that arrives over unsaved chemical edits does not replace them.
   applyAiResult = (chemical, stopWaiting) => {
-    if (this.chemicalEdited()) {
-      this.mergeExtractionMarkers(chemical);
-      this.setState(stopWaiting);
-      this.notify({
-        title: 'AI extraction finished',
-        message: 'Your unsaved changes were kept, so the AI hazard phrases and sample properties were not '
-          + 'applied. The AI result is in the sheet\'s properties view.',
-        level: 'warning',
-        position: 'tc',
-        autoDismiss: 8,
-      });
+    if (this.showFetchedChemical(chemical, stopWaiting)) {
+      this.mapLlmPropertiesToSample(chemical);
       return;
     }
-    this.setState({ chemical, ...stopWaiting });
-    this.mapLlmPropertiesToSample(chemical);
+    this.notify({
+      title: 'AI extraction finished',
+      message: 'Your unsaved changes were kept, so the AI hazard phrases and sample properties were not '
+        + 'applied. The AI result is in the sheet\'s properties view.',
+      level: 'warning',
+      position: 'tc',
+      autoDismiss: 8,
+    });
   };
 
   // Says what was overwritten, and flags phrases matched from wording since no code was printed.
