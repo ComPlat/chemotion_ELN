@@ -269,19 +269,21 @@ class LlmClient
   # ── Response handling ───────────────────────────────────────────────────────
 
   def handle_response(code, body)
-    case code
-    when 200
-      parse_content(body)
-    when 401, 403
+    return parse_content(body) if code == 200
+    raise Errors::LlmRateLimitError, 'LLM API rate limit exceeded (429). Retry later.' if code == 429
+
+    if [401, 403].include?(code) || gemini_rejected_key?(code, body)
       raise Errors::LlmAuthenticationError,
             "LLM API authentication failed (#{code}). Check the API key and endpoint. " \
             "Provider response: #{body.to_s[0, 300]}"
-    when 429
-      raise Errors::LlmRateLimitError, 'LLM API rate limit exceeded (429). Retry later.'
-    else
-      raise Errors::LlmProviderError,
-            "LLM API error (#{code}): #{body.to_s[0, 200]}"
     end
+
+    raise Errors::LlmProviderError, "LLM API error (#{code}): #{body.to_s[0, 200]}"
+  end
+
+  # Gemini answers an invalid key with 400 and the reason in the body.
+  def gemini_rejected_key?(code, body)
+    @protocol == 'gemini' && code == 400 && body.to_s.include?('API_KEY_INVALID')
   end
 
   def parse_content(body_str)
