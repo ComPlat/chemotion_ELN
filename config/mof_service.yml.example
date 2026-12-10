@@ -4,9 +4,10 @@
 # Development default: a converter run locally with `flask run --port 5000`.
 # A shared test instance serves the endpoint under /api/v1, so its base URL
 # ends in /api/v1.
-# Set MOF_SERVICE_URL in the deployment environment to override the base URL.
+# Production is disabled unless MOF_SERVICE_URL is explicitly set to a valid
+# converter base URL. This is evaluated at application startup, not image build.
 development:
   :mof_service_url: <%= ENV.fetch('MOF_SERVICE_URL', 'http://localhost:5000').inspect %>
 
 production:
-  :mof_service_url: <%= ENV.fetch('MOF_SERVICE_URL', 'http://converter:4000/').inspect %>
+  :mof_service_url: <%= ENV.fetch('MOF_SERVICE_URL', '').inspect %>
