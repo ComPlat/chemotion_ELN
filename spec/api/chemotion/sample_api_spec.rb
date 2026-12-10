@@ -945,6 +945,25 @@ describe Chemotion::SampleAPI do
       end
     end
 
+    context 'without xref' do
+      let(:params) { super().except(:xref) }
+
+      it 'creates the sample' do
+        expect(response).to have_http_status :created
+        expect(Sample.find_by(name: 'test')).not_to be_nil
+      end
+    end
+
+    context 'with a null xref' do
+      let(:params) { super().merge(xref: nil) }
+
+      it 'creates a sample that can be read back' do
+        expect(response).to have_http_status :created
+        get "/api/v1/samples/#{JSON.parse(response.body)['sample']['id']}"
+        expect(response).to have_http_status :ok
+      end
+    end
+
     context 'when collection_id points to a read-only shared collection' do
       let(:read_only_collection) do
         create(:collection, user: other_user).tap do |c|

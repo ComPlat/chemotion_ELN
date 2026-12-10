@@ -564,7 +564,7 @@ module Chemotion
         sample.collections = collections.uniq
 
         sample.container = update_datamodel(params[:container], element: sample, creating: true)
-        sample.update_inventory_label(params[:xref][:inventory_label], params[:collection_id])
+        sample.update_inventory_label(params[:xref]&.dig(:inventory_label), params[:collection_id])
         sample.save!
 
         create_literatures_and_literals(sample, literatures)
