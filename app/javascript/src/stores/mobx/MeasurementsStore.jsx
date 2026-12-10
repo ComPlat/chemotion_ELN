@@ -5,7 +5,7 @@ import MeasurementsFetcher from 'src/fetchers/MeasurementsFetcher';
 
 const SampleHeaderForMeasurement = types.model({
   id: types.identifierNumber,
-  name: types.string,
+  name: types.maybeNull(types.string), // a sample saved without name has name null
   short_label: types.string,
 });
 
