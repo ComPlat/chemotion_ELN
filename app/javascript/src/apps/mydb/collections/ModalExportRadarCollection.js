@@ -148,7 +148,7 @@ export default class ModalExportRadarCollection extends React.Component {
                     creator.familyName,
                     creator.orcid,
                   ].filter(Boolean).join('-');
-                  const affiliations = creator.affiliations
+                  const affiliations = (creator.affiliations || [])
                     .map((affiliation) => affiliation.affiliation)
                     .join(', ');
 
@@ -179,7 +179,7 @@ export default class ModalExportRadarCollection extends React.Component {
                     contributor.orcid,
                     contributor.contributorType,
                   ].filter(Boolean).join('-');
-                  const affiliations = contributor.affiliations
+                  const affiliations = (contributor.affiliations || [])
                     .map((affiliation) => affiliation.affiliation)
                     .join(', ');
 
