@@ -44,6 +44,18 @@ describe Chemotion::ReportAPI do
       end
     end
 
+    describe 'GET /api/v1/reports/docx of a reaction without purification or dangerous products' do
+      before do
+        r1.update_columns(purification: nil, dangerous_products: nil) # rubocop:disable Rails/SkipsModelValidations
+        get '/api/v1/reports/docx', params: { id: r1.id.to_s }
+      end
+
+      it 'returns the docx' do
+        expect(response).to have_http_status(:ok)
+        expect(response['Content-Type']).to eq(docx_mime_type)
+      end
+    end
+
     describe 'GET /api/v1/reports/docx authorization' do
       let!(:foreign_collection) { create(:collection, user_id: other.id) }
       let!(:foreign_reaction) { create(:reaction, collections: [foreign_collection]) }

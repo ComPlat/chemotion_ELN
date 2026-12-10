@@ -730,14 +730,14 @@ module Reporter
         puri = obj.purification
         return puri if puri == '***'
 
-        puri.compact.join(', ')
+        Array(puri).compact.join(', ')
       end
 
       def dangerous_products
         dang = obj.dangerous_products
         return dang if dang == '***'
 
-        dang.compact.join(', ')
+        Array(dang).compact.join(', ')
       end
 
       def description
