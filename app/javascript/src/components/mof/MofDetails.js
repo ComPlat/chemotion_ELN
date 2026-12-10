@@ -313,7 +313,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <Form.Label>Topology Code(s)</Form.Label>
             <Select
               name="mofTopology"
-              isClearable
+              isClearable={false}
               isDisabled={disabled}
               value={toOption(data.topology)}
               options={TOPOLOGY_OPTIONS}
@@ -327,7 +327,7 @@ const MofDetails = ({ mof, onChange, disabled }) => {
             <Form.Label>Catenation</Form.Label>
             <Select
               name="mofCatenation"
-              isClearable
+              isClearable={false}
               isDisabled={disabled}
               value={toOption(data.cat)}
               options={CATENATION_OPTIONS}

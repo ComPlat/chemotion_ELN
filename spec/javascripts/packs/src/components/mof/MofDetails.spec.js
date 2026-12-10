@@ -125,11 +125,11 @@ describe('MofDetails', () => {
     expect(wrapper.find('[name="mofTopology"]').prop('aria-describedby')).toBe('mofTopologyDescription');
   });
 
-  it('removes the description when clearing the topology', () => {
-    wrapper.find('[name="mofTopology"]').simulate('change', null);
-    wrapper.setProps({ mof: onChange.firstCall.args[0] });
+  it('does not show a stale description when the sample has no topology', () => {
+    wrapper.setProps({ mof: { ...mof, topology: '' } });
     expect(wrapper.find('#mofTopologyDescription').exists()).toBe(false);
     expect(wrapper.find('[name="mofTopology"]').prop('aria-describedby')).toBeUndefined();
+    sinon.assert.notCalled(onChange);
   });
 
   it('displays existing unlisted topology codes without showing a stale description', () => {
@@ -160,17 +160,6 @@ describe('MofDetails', () => {
         mofkey: field === 'topology' ? 'Cu.X.MOFkey-v1.tbo' : mof.mofkey,
       });
       expect(mof[field]).toBe(field === 'topology' ? 'pcu' : 'cat0');
-    });
-
-    it(`allows clearing ${field}`, () => {
-      wrapper.find(`[name="${name}"]`).simulate('change', null);
-      expect(onChange.firstCall.args[0]).toMatchObject({
-        [field]: '', format_id: mof.format_id, format_key: mof.format_key, fragments: mof.fragments,
-        mofkey: field === 'topology' ? '' : mof.mofkey,
-      });
-      expect(onChange.firstCall.args[0].mofid).toMatch(/;structure$/);
-      wrapper.setProps({ mof: onChange.firstCall.args[0] });
-      expect(wrapper.find(`[name="${name}"]`).prop('value')).toBe(null);
     });
   });
 
