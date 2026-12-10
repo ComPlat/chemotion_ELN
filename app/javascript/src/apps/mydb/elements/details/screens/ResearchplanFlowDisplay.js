@@ -6,8 +6,8 @@ import ResearchplanFlowEditorWithProvider from 'src/apps/mydb/elements/details/s
 
 const ResearchplanFlowDisplay = (props) => {
   const researchplans = props.researchplans || []
-  const defaultNodesWithoutLabel = props.initialData.nodes || []
-  const defaultEdges = props.initialData.edges || []
+  const defaultNodesWithoutLabel = props.initialData?.nodes || []
+  const defaultEdges = props.initialData?.edges || []
   const [showEditor, toggleModal] = useState(false);
   const [previewFlowInstance, setPreviewFlowInstance] = useState(null);
 
