@@ -1,5 +1,5 @@
 import React from 'react';
-import { configure, shallow } from 'enzyme';
+import { configure, mount, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import expect from 'expect';
 import sinon from 'sinon';
@@ -73,5 +73,39 @@ describe('LlmProviderList testing an edited provider', () => {
 
     expect(api.testDraft.calledOnce).toBe(true);
     expect(api.verify.called).toBe(false);
+  });
+});
+
+describe('LlmProviderList deleting a provider', () => {
+  it('sends one delete however often the confirm button is clicked', async () => {
+    const api = {
+      create: sinon.stub(),
+      update: sinon.stub(),
+      remove: sinon.stub().returns(new Promise(() => {})),
+      verify: sinon.stub(),
+      testDraft: sinon.stub(),
+    };
+    const wrapper = mount(
+      <LlmProviderList
+        providers={[{ id: 4, name: 'Mine', api_protocol: 'openai', default_model: 'm' }]}
+        profiles={[]}
+        api={api}
+        title="My providers"
+        addLabel="Add"
+        emptyText="None"
+        deleteHint="Gone for good"
+        keyHelp={{ hint: 'Key' }}
+        onChanged={sinon.spy()}
+      />
+    );
+    wrapper.find('button[title="Delete"]').simulate('click');
+    const confirmButton = () => wrapper.find('button').filterWhere((b) => b.text() === 'Delete provider');
+
+    confirmButton().simulate('click');
+    confirmButton().simulate('click');
+
+    expect(api.remove.calledOnce).toBe(true);
+    expect(confirmButton().prop('disabled')).toBe(true);
+    wrapper.unmount();
   });
 });

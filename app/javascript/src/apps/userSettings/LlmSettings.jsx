@@ -160,6 +160,7 @@ const LlmSettings = ({ userId }) => {
   const [savedInstitutionProviderId, setSavedInstitutionProviderId] = useState(null);
   const [savedTaskMappings, setSavedTaskMappings] = useState([]);
   const [status, setStatus]             = useState(null); // save result { variant, message }
+  const [saving, setSaving]             = useState(false);
   const [verifyStatus, setVerifyStatus] = useState(null); // institution test result
   const [verifyingId, setVerifyingId]   = useState(null);
   const [loading, setLoading]           = useState(true);
@@ -357,6 +358,7 @@ const LlmSettings = ({ userId }) => {
 
   const handleSave = useCallback((e) => {
     e.preventDefault();
+    if (saving) return;
     setStatus(null);
 
     const dirty = providerType !== savedProviderType
@@ -376,6 +378,7 @@ const LlmSettings = ({ userId }) => {
       return;
     }
 
+    setSaving(true);
     UsersFetcher.updateLlmSettings({
       provider_type: providerType,
       // Sent whatever the mode is: provider_type decides which pointer is read, and
@@ -395,9 +398,10 @@ const LlmSettings = ({ userId }) => {
         setSavedInstitutionProviderId(institutionProviderId);
         setSavedTaskMappings(taskMappings);
       })
-      .catch((err) => setStatus({ variant: 'danger', message: err.message || 'Failed to save settings.' }));
+      .catch((err) => setStatus({ variant: 'danger', message: err.message || 'Failed to save settings.' }))
+      .finally(() => setSaving(false));
   }, [
-    providerType, defaultProviderId, institutionProviderId, taskMappings,
+    saving, providerType, defaultProviderId, institutionProviderId, taskMappings,
     savedProviderType, savedDefaultProviderId, savedInstitutionProviderId, savedTaskMappings,
   ]);
 
@@ -673,7 +677,7 @@ const LlmSettings = ({ userId }) => {
 
           <Row>
             <Col className="offset-8">
-              <Button type="submit" variant="primary">Save AI settings</Button>
+              <Button type="submit" variant="primary" disabled={saving}>Save AI settings</Button>
             </Col>
           </Row>
 

@@ -142,6 +142,18 @@ describe('LlmSettings after a provider edit', () => {
     expect(wrapper.find('form').find(LlmProviderList).exists()).toBe(false);
   });
 
+  it('sends one save however often Save AI settings is clicked', () => {
+    sinon.stub(UsersFetcher, 'updateLlmSettings').returns(new Promise(() => {}));
+    wrapper.find('tbody select').first().simulate('change', { target: { value: '7' } });
+    const submit = () => wrapper.find('form').last().simulate('submit');
+
+    submit();
+    submit();
+
+    expect(UsersFetcher.updateLlmSettings.calledOnce).toBe(true);
+    expect(wrapper.find('button[type="submit"]').prop('disabled')).toBe(true);
+  });
+
   it('keeps the list when the edit is refused', async () => {
     UsersFetcher.updateLlmProvider.rejects(new Error('base_url is not allowed'));
 
