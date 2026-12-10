@@ -17,6 +17,13 @@ class SampleMergeService
     @user = current_user
   end
 
+  # Called when the reaction is deleted, so no merged sample is left hidden with no record to undo it.
+  def undo_all!(reaction)
+    reaction.sample_merges.order(id: :desc).each do |merge|
+      apply_unmerge!(merge, merge.source_sample, merge.target_sample, floor_at_zero: true)
+    end
+  end
+
   def merge!(source_id:, target_id:, reaction_id:)
     source   = Sample.find(source_id)
     target   = Sample.find(target_id)
@@ -68,19 +75,21 @@ class SampleMergeService
     )
   end
 
-  def apply_unmerge!(merge, source, target)
+  def apply_unmerge!(merge, source, target, floor_at_zero: false)
     is_last_merge = target.incoming_merges.where.not(id: merge.id).none?
-    subtract_source_amount!(merge, target)
+    subtract_source_amount!(merge, target, floor_at_zero)
     restore_target_molecule!(merge, target, is_last_merge)
     source.update!(is_legacy: false)
     restore_source_reaction_sample!(merge, source)
     merge.destroy!
   end
 
-  def subtract_source_amount!(merge, target)
+  def subtract_source_amount!(merge, target, floor_at_zero)
     current_mol = sample_mol(target, molecular_weight(target))
     new_value   = current_mol - merge.source_amount_mol
-    raise MergeError, 'unmerge would yield negative amount' if new_value.negative?
+    raise MergeError, 'unmerge would yield negative amount' if new_value.negative? && !floor_at_zero
+
+    new_value = [new_value, 0.0].max
 
     target.update!(real_amount_value: new_value, real_amount_unit: 'mol')
   end

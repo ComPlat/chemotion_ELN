@@ -191,6 +191,7 @@ class Reaction < ApplicationRecord
   before_create :auto_set_short_label
 
   after_create :update_counter
+  before_destroy :undo_sample_merges, prepend: true
 
   has_one :container, as: :containable
 
@@ -496,6 +497,10 @@ class Reaction < ApplicationRecord
 
   def scrubber(value)
     Chemotion::Sanitizer.scrub_xml(value)
+  end
+
+  def undo_sample_merges
+    SampleMergeService.new(current_user: nil).undo_all!(self)
   end
 
   def transform_variations

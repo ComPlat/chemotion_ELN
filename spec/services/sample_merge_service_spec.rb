@@ -204,6 +204,25 @@ describe SampleMergeService do
       end
     end
 
+    context 'when the reaction is deleted' do
+      it 'undoes the merge so both samples are normal again' do
+        reaction.destroy
+
+        expect(target.reload.real_amount_value).to eq(3.0)
+        expect(source.reload.is_legacy).to be false
+        expect(SampleMerge.where(source_sample_id: source.id)).to be_empty
+      end
+
+      it 'sets the target to zero rather than blocking the delete when it was lowered by hand' do
+        target.update!(real_amount_value: 1.0, real_amount_unit: 'mol')
+        reaction.destroy
+
+        expect(reaction).to be_deleted
+        expect(target.reload.real_amount_value).to eq(0.0)
+        expect(source.reload.is_legacy).to be false
+      end
+    end
+
     context 'when the merged pair are reactants' do
       let(:source) { build_reactant(real_value: 2.0, real_unit: 'mol', molecule: molecule) }
       let(:target) { build_reactant(real_value: 3.0, real_unit: 'mol', molecule: molecule) }
