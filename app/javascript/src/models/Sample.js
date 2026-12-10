@@ -2065,10 +2065,11 @@ export default class Sample extends Element {
   }
 
   get inventory_label() {
-    return this.xref.inventory_label;
+    return this.xref?.inventory_label;
   }
 
   set inventory_label(inventory_label) {
+    if (!this.xref) { this.xref = {}; }
     this.xref.inventory_label = inventory_label;
   }
 
