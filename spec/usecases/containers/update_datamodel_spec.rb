@@ -50,6 +50,38 @@ RSpec.describe Usecases::Containers::UpdateDatamodel do
     expect(source.reload.attachable_id).to be_nil
   end
 
+  it 'regenerates a comparison narrowed to a subset of its spectra' do
+    allow(Chemotion::Jcamp::CombineImg).to receive(:combine)
+    analysis = create(:analysis_container, parent: element.container.analyses_container)
+    generated = create(:container, parent: analysis, container_type: 'dataset')
+    copies = Array.new(2) do
+      create(:attachment, :with_spectra_file, attachable: generated, created_by: user.id, created_for: user.id)
+    end
+    analysis.update!(extended_metadata: { 'analyses_compared' => copies.map { |c| { 'file' => { 'id' => c.id } } } })
+    narrowed = [{ 'file' => { 'id' => copies.first.id } }]
+    comparison = child_data('analysis', id: analysis.id, is_new: false,
+                                        extended_metadata: { 'analyses_compared' => narrowed })
+
+    usecase.update_datamodel(root_data([child_data('analyses', id: analysis.parent_id, is_new: false,
+                                                               children: [comparison])]))
+
+    regenerated = analysis.reload.children.find_by(container_type: 'dataset')
+    expect(regenerated.attachments.count).to eq(1)
+  end
+
+  it 'does not compare a spectrum from another element' do
+    allow(Chemotion::Jcamp::CombineImg).to receive(:combine)
+    foreign_dataset = create(:container, parent: other_element.container, container_type: 'dataset')
+    foreign = create(:attachment, :with_spectra_file, attachable: foreign_dataset,
+                                                      created_by: owner.id, created_for: owner.id)
+    compared = [{ 'file' => { 'id' => foreign.id } }]
+    comparison = child_data('analysis', extended_metadata: { 'analyses_compared' => compared })
+
+    expect do
+      usecase.update_datamodel(root_data([child_data('analyses', children: [comparison])]))
+    end.not_to(change { Attachment.where("filename LIKE '%\\_compared\\_%'").count })
+  end
+
   it 'does not edit a child from another root' do
     foreign = create(:container, parent: other_element.container, name: 'Original')
     usecase.update_datamodel(root_data([child_data('dataset', id: foreign.id, is_new: false)]))
