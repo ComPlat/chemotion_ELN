@@ -12,7 +12,7 @@ const TextTemplateIcon = ({ template, iconClass }) => {
     );
   }
 
-  const text = data?.text ?? name ?? '';
+  const text = String(data?.text ?? name ?? '');
 
   return (
     <span className={iconClass}>{text.toUpperCase()}</span>
