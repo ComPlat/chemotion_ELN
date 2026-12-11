@@ -427,7 +427,8 @@ class ReportStore {
     const newObjs = UpdateSelectedObjs(defaultObjTags, objs, defaultObjTags);
     const orderedArObjs = this.orderObjsForArchive(newObjs, archive.objects);
     const orderedArTpObjs = this.orderObjsForTemplate(template, orderedArObjs);
-    const molSerials = archive.mol_serials ||
+    // mol_serials are stored as sent: an entry without molecule cannot be shown
+    const molSerials = archive.mol_serials?.filter((ms) => ms?.mol) ||
       this.updMolSerials(orderedArTpObjs);
     const newPrdAtts = this.extractPrdAtts(orderedArTpObjs);
 
