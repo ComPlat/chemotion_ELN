@@ -1005,8 +1005,8 @@ export default class SampleDetails extends React.Component {
           </Accordion.Header>
           <Accordion.Body>
             {this.chemicalIdentifierInput(sample)}
-            {sample.hasMoleculeStructure() && this.moleculeCanoSmiles(sample)}
-            {sample.hasMoleculeStructure() && this.moleculeMolfile()}
+            {!sample.isMof() && this.moleculeCanoSmiles(sample)}
+            {!sample.isMof() && this.moleculeMolfile()}
           </Accordion.Body>
         </Accordion.Item>
       </Accordion>

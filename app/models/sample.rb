@@ -720,7 +720,7 @@ class Sample < ApplicationRecord
   private
 
   def remove_mixture_components_for_mof
-    components.destroy_all if sample_type == SAMPLE_TYPE_MOF
+    components.reload.destroy_all if sample_type == SAMPLE_TYPE_MOF
   end
 
   def has_collections
