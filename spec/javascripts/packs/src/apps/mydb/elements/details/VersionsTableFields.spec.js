@@ -37,6 +37,20 @@ describe('VersionsTableFields with research plan body values of another shape', 
     expect(() => renderCell([[null]])).not.toThrow();
   });
 
+  it('shows a title, a column name or a cell that is an object as its JSON', () => {
+    const cell = renderCell([[
+      { title: { de: 'Text' }, kind: 'string', content: 'x' },
+      {
+        title: 'Table',
+        kind: 'table',
+        content: { columns: [{ colId: 'a', headerName: { name: 'A' } }], rows: [{ a: { value: 'x1' } }] },
+      },
+    ]]);
+    expect(cell.text()).toContain('{"de":"Text"}');
+    expect(cell.text()).toContain('{"name":"A"}');
+    expect(cell.text()).toContain('{"value":"x1"}');
+  });
+
   it('still shows a table', () => {
     const cell = renderCell([[{
       title: 'Table', kind: 'table', content: { columns: [{ colId: 'a', headerName: 'A' }], rows: [{ a: 'x1' }] },

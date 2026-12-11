@@ -166,19 +166,22 @@ function VersionsTableFields(props) {
     null
   ));
 
+  // PUT /research_plans stores the body as sent: a title, a column name or a cell can be an object
+  const text = (value) => (value !== null && typeof value === 'object' ? JSON.stringify(value) : value);
+
   const table = (input) => {
     // body fields are stored as the API was sent them: columns or rows can be missing or hold null entries
     const columns = (Array.isArray(input.columns) ? input.columns : []).filter(Boolean);
     const rows = (Array.isArray(input.rows) ? input.rows : []).filter(Boolean);
 
     // eslint-disable-next-line react/no-array-index-key
-    const th = columns.map((column, index) => <th key={index}>{column.headerName}</th>);
+    const th = columns.map((column, index) => <th key={index}>{text(column.headerName)}</th>);
 
     const tr = rows.map((row, i) => {
       const td = columns.map((column, j) => (
         // eslint-disable-next-line react/no-array-index-key
         <td style={{ height: '37px' }} key={j}>
-          {row[column.colId]}
+          {text(row[column.colId])}
         </td>
       ));
 
@@ -245,7 +248,7 @@ function VersionsTableFields(props) {
           return (
             // eslint-disable-next-line react/no-array-index-key
             <React.Fragment key={j}>
-              <strong>{title}</strong>
+              <strong>{text(title)}</strong>
               <br />
               <div>
                 {content == null ? '' : (formatters[kind] || formatters.string)(content, title)}
