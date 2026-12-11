@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # == Schema Information
 #
 # Table name: profiles
@@ -28,6 +30,18 @@ class Profile < ApplicationRecord
 
   scope :novnc, -> { where("\"data\"->>'novnc' is distinct from null") }
 
+  # Layout defaults (profile_default.* in app_config.yml: 'layout', 'layout_detail_sample', …).
+  def self.default_layouts
+    AppConfig
+      .new
+      .configuration_items
+      .select { |item| item.key.start_with?('profile_default.') }
+      .each_with_object(ActiveSupport::HashWithIndifferentAccess.new) do |item, configured_values|
+        partial_key = item.key.split('.').last
+        configured_values[partial_key] = item.value
+      end.compact
+  end
+
   def computed_props
     data&.dig('computed_props')
   end
@@ -54,22 +68,11 @@ class Profile < ApplicationRecord
     save!
   end
 
-  # Default element tab layout configured for this instance, string-keyed.
+  # Default element tab layout of this instance (profile_default.layout).
   #
-  # +config/profile_default.yml+ is the single source of truth for the layout,
-  # so this is the only place the values are read. The returned hash is a deep
-  # copy: +Rails.configuration.profile_default.layout+ is built once at boot and
-  # shared by every request, and handing out a reference into it lets a caller
-  # corrupt process-wide state.
-  #
-  # @return [Hash{String => Integer}] empty when the configuration is absent or
-  #   could not be loaded
+  # @return [Hash{String => Integer}]
   def self.default_layout
-    return {} unless Rails.configuration.respond_to?(:profile_default)
-
-    (Rails.configuration.profile_default&.layout&.dig(:layout) || {})
-      .deep_dup
-      .transform_keys(&:to_s)
+    default_layouts['layout'] || {}
   end
 
   private
@@ -91,14 +94,12 @@ class Profile < ApplicationRecord
   end
 
   def data_default_bool
-    data['is_templates_moderator'] = false
-    data['molecule_editor'] = false
-    data['converter_admin'] = false
     data['inbox_auto'] = false
     data['inbox_manual'] = true
-    data['global_text_template_editor'] = false
   end
 
+  # The detail layouts are not stored: ProfileAPI fills them in on read, so a changed default reaches every
+  # profile whose owner never arranged them.
   def data_default_layout
     return if data['layout'].present?
 

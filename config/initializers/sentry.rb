@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+# Listed in config/app_config.yml (sentry_backend_*), but read from ENV: AppConfig is not available in an initializer.
 Sentry.init do |config|
   config.dsn = ENV['SENTRY_BACKEND_DSN']
   config.breadcrumbs_logger = %i[active_support_logger http_logger]

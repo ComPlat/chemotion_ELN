@@ -1,6 +1,8 @@
 # rubocop:disable Metrics/BlockLength, Layout/LineLength, Style/FrozenStringLiteralComment
 #
 Rails.application.routes.draw do
+  default_url_options(protocol: Tenant.root_uri.scheme, host: Tenant.root_uri.host, port: Tenant.root_uri.port)
+
   post '/graphql', to: 'graphql#execute' unless Rails.env.production?
   post '/csp-violation-report', to: 'csp_reports#create'
 
@@ -9,18 +11,15 @@ Rails.application.routes.draw do
   get 'users/password' => redirect('password')
   get 'users/password/edit' => redirect(path: 'edit_password')
 
-  if ENV['DEVISE_DISABLED_SIGN_UP'].presence == 'true'
-    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', confirmations: 'users/confirmations', passwords: 'users/passwords' }, skip: [:registrations]
-    as :user do
-      get 'sign_in' => 'devise/sessions#new'
-      get 'users/sign_up' => 'devise/sessions#new', as: 'new_user_registration'
-      get 'users/edit' => 'devise/registrations#edit', as: 'edit_user_registration'
-      get 'users/confirmation/new' => 'devise/sessions#new', as: 'new_devise_confirmation'
-      put 'users' => 'devise/registrations#update', :as => 'user_registration'
+  # Self sign-up is a tenant setting (devise.sign_up_enabled), decided per request: the
+  # single-page app reads it to show or hide the sign-up page, and
+  # Users::RegistrationsController refuses #new and #create while it is off.
+  as :user do
+    constraints(->(_request) { !AppConfig.get('devise.sign_up_enabled') }) do
+      get 'users/confirmation/new' => 'devise/sessions#new'
     end
-  else
-    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', confirmations: 'users/confirmations', passwords: 'users/passwords' }
   end
+  devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', confirmations: 'users/confirmations', passwords: 'users/passwords' }
 
   authenticated :user, ->(u) { u.type == 'Admin' } do
     root to: 'pages#home', as: :admin_root
@@ -54,7 +53,9 @@ Rails.application.routes.draw do
 
   namespace :users do
     get  'two_factor_auth/request_enable'
+    # GET asks for confirmation, POST performs it — see the controller.
     get  'two_factor_auth/request_disable'
+    post 'two_factor_auth/disable'
     post 'two_factor_auth/verify'
   end
 

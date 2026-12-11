@@ -15,7 +15,7 @@ module Chemotion
     end
 
     # Disable the whole endpoint when the Weighing Tasks UI component is turned
-    # off in config/ui_components.yml (kept in sync with the frontend).
+    # off in config/app_config.yml (kept in sync with the frontend).
     # Respond with a generic 404 so a disabled feature is indistinguishable from
     # a route that does not exist and its existence is not disclosed.
     before do

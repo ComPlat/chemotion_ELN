@@ -2,7 +2,7 @@
 
 DC_SFTP_USER = ENV['DATACOLLECTOR_FACTORY_SFTP_USER'].presence || 'testuser'
 DC_DIR       = ENV['DATACOLLECTOR_FACTORY_DIR'].presence ||
-               Rails.configuration.datacollectors.dig(:localcollectors, 0, :path)
+               Array(AppConfig.get('datacollectors.localcollectors')).dig(0, :path)
 DC_SFTP_KEY  = ENV['DATACOLLECTOR_FACTORY_SFTP_KEY'].presence || 'id_test'
 DC_SFTP_HOST = ENV['DATACOLLECTOR_FACTORY_SFTP_HOST'].presence || '127.0.0.1'
 

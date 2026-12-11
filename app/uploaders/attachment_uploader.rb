@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 class AttachmentUploader < Shrine
-  MAX_SIZE = Rails.configuration.shrine_storage.maximum_size * 1024 * 1024
-
   plugin :derivatives
   plugin :remove_attachment
   plugin :validation_helpers
@@ -10,9 +8,11 @@ class AttachmentUploader < Shrine
   plugin :add_metadata
   plugin :determine_mime_type, analyzer: :marcel, analyzer_options: { filename_fallback: true }
 
+  # shrine.maximum_size (MB), read per upload
   Attacher.validate do
-    validate_max_size MAX_SIZE,
-                      message: "File #{record.filename} cannot be uploaded. File size must be less than #{Rails.configuration.shrine_storage.maximum_size} MB" # rubocop:disable Layout/LineLength
+    max_size = AppConfig.get('shrine.maximum_size')
+    validate_max_size max_size * 1024 * 1024,
+                      message: "File #{record.filename} cannot be uploaded. File size must be less than #{max_size} MB"
   end
 
   def generate_location(io, context = {}) # rubocop:disable Metrics/PerceivedComplexity
@@ -59,18 +59,20 @@ class AttachmentUploader < Shrine
     file_extension = AttachmentUploader.get_file_extension(original) if file_extension.nil?
 
     file_basename = File.basename(file.metadata['filename'], '.*')
-    file_path = AttachmentUploader.create_tmp_file(file_basename, file_extension, file)
-
-    result = AttachmentUploader.create_derivatives(file_extension, file_path, original, @context[:record].id, record)
-
-    result
+    # Hold the Tempfile itself: a GC run would otherwise delete the file under the builders
+    tmp = AttachmentUploader.create_tmp_file(file_basename, file_extension, file)
+    begin
+      AttachmentUploader.create_derivatives(file_extension, tmp.path, original, @context[:record].id, record)
+    ensure
+      tmp.close!
+    end
   end
 
   def self.create_tmp_file(file_basename, file_extension, file)
     tmp = Tempfile.new([file_basename, file_extension], encoding: 'ascii-8bit')
     file.open { |io| IO.copy_stream(io, tmp) } # closes the IO it opens on the stored file
     tmp.flush
-    tmp.path
+    tmp
   end
 
   def self.get_file_extension(file_name)

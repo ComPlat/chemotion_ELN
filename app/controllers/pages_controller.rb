@@ -5,7 +5,9 @@ class PagesController < ApplicationController
 
   def docx; end
 
-  def editor; end
+  def editor
+    @editor_config = DocumentEditorConfig.new
+  end
 
   def sfn_cb
     code = params[:code]

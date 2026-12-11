@@ -4,7 +4,8 @@ module Chemotion
   class AdminDeviceMetadataAPI < Grape::API
     resource :admin_device_metadata do
       before do
-        error!(401) unless current_user.is_a?(Admin)
+        # error! without an explicit status answers HTTP 500 (Grape default status)
+        error!('401 Unauthorized', 401) unless current_user.is_a?(Admin)
       end
       # Get deviceMetadata by device id
       params do
@@ -31,9 +32,8 @@ module Chemotion
         rescue DataCite::Client::UnprocessableEntity => e
           present(error: "Error from DataCite: #{e.message}")
         rescue DataCite::Syncer::UnwriteableDoiPrefixError
-          present(error: "DOI #{device.device_metadata.doi} is not writeable at DataCite (system prefix: #{ENV.fetch(
-            'DATA_CITE_PREFIX', nil
-          )})")
+          present(error: "DOI #{device.device_metadata.doi} is not writeable at DataCite " \
+                         "(system prefix: #{AppConfig.get('datacite.prefix')})")
         end
       end
 

@@ -4,14 +4,12 @@ import {
 } from 'react-bootstrap';
 import uuid from 'uuid';
 import { AsyncSelect } from 'src/components/common/Select';
-import JSONInput from 'react-json-editor-ajrm';
 import AdminFetcher from 'src/fetchers/AdminFetcher';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import AppModal from 'src/components/common/AppModal';
 import { selectUserOptionFormater } from 'src/utilities/selectHelper';
 
 const editTooltip = <Tooltip id="edit_tooltip">Edit Permission</Tooltip>;
-const jsonTooltip = <Tooltip id="edit_tooltip">Edit JSON</Tooltip>;
 
 const loadUserByName = (input) => {
   if (!input) {
@@ -33,22 +31,16 @@ export default class MatrixManagement extends React.Component {
       matrices: [],
       matrice: {},
       showEditModal: false,
-      showJsonModal: false,
-      showJsonBtn: false,
       includeUsers: null,
       excludeUsers: null
     };
 
     this.edit = this.edit.bind(this);
-    this.editJson = this.editJson.bind(this);
     this.handleChange = this.handleChange.bind(this);
     this.handleIncludeUser = this.handleIncludeUser.bind(this);
     this.handleExcludeUser = this.handleExcludeUser.bind(this);
     this.handleSave = this.handleSave.bind(this);
-    this.handleJsonSave = this.handleJsonSave.bind(this);
     this.handleClose = this.handleClose.bind(this);
-    this.handleJsonClose = this.handleJsonClose.bind(this);
-    this.onChangeJson = this.onChangeJson.bind(this);
     this.notification = this.notification.bind(this);
   }
 
@@ -110,50 +102,13 @@ export default class MatrixManagement extends React.Component {
       });
   }
 
-  handleJsonSave(matrice) {
-    AdminFetcher.updateMatrice({ id: matrice.id, configs: matrice.configs })
-      .then((result) => {
-        if (result.error) {
-          this.notification({ title: `Function [${matrice.name}]`, level: 'error', message: result.error });
-          return false;
-        }
-        this.notification({
-          title: `Function [${matrice.name}]`,
-          level: 'info',
-          message: 'JSON Configuration updated successfully'
-        });
-        this.setState({ showJsonModal: false, showJsonBtn: false, matrice: {} });
-        this.fetchMatrices();
-        return true;
-      });
-  }
-
   handleClose() {
     this.setState({ showEditModal: false });
-  }
-
-  handleJsonClose() {
-    this.setState({ showJsonModal: false });
-  }
-
-  onChangeJson(e) {
-    const { matrice } = this.state;
-    if (e.error === false) {
-      matrice.configs = e.jsObject;
-      this.setState({ matrice, showJsonBtn: true });
-    }
-  }
-
-  editJson(matrice) {
-    this.setState({
-      showJsonModal: true, showEditModal: false, matrice
-    });
   }
 
   edit(matrice) {
     this.setState({
       showEditModal: true,
-      showJsonModal: false,
       matrice,
       includeUsers: matrice.include_users,
       excludeUsers: matrice.exclude_users,
@@ -186,18 +141,6 @@ export default class MatrixManagement extends React.Component {
                 aria-label="Edit permission"
               >
                 <i className="fa fa-pencil-square-o" />
-              </Button>
-            </OverlayTrigger>
-
-            <OverlayTrigger placement="bottom" overlay={jsonTooltip}>
-              <Button
-                size="sm"
-                variant="warning"
-                onClick={() => this.editJson(e)}
-                className="me-1"
-                aria-label="Edit JSON configuration"
-              >
-                <i className="fa fa-cog" />
               </Button>
             </OverlayTrigger>
           </td>
@@ -307,49 +250,11 @@ export default class MatrixManagement extends React.Component {
     );
   }
 
-  renderJsonModal() {
-    const { matrice, showJsonBtn, showJsonModal } = this.state;
-
-    return (
-      <AppModal
-        show={showJsonModal}
-        onHide={this.handleJsonClose}
-        title="JSON Configurations"
-        primaryActionLabel="Update"
-        onPrimaryAction={() => this.handleJsonSave(matrice)}
-        primaryActionDisabled={!showJsonBtn}
-      >
-        <Form className="row g-3">
-          <Form.Group controlId="formControlId">
-            <InputGroup>
-              <InputGroup.Text>ID</InputGroup.Text>
-              <Form.Control type="text" defaultValue={matrice.id} readOnly />
-            </InputGroup>
-          </Form.Group>
-          <Form.Group controlId="formControlName">
-            <InputGroup>
-              <InputGroup.Text>Function name</InputGroup.Text>
-              <Form.Control type="text" defaultValue={matrice.name} readOnly />
-            </InputGroup>
-          </Form.Group>
-          <Form.Group controlId="formControlJson">
-            <JSONInput
-              placeholder={matrice.configs}
-              width="100%"
-              onChange={(e) => this.onChangeJson(e)}
-            />
-          </Form.Group>
-        </Form>
-      </AppModal>
-    );
-  }
-
   render() {
     return (
       <div>
         {this.renderList()}
         {this.renderEditModal()}
-        {this.renderJsonModal()}
       </div>
     );
   }

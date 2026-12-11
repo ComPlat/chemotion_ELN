@@ -4,7 +4,7 @@
 # copy example config/*.yml.example files to actual config/*.yml files if not already present
 # echo Warning if file already exist but differ from the current example one
 
-for examplefile in config/{database,shrine,datacollectors,storage,radar}.yml.example; do
+for examplefile in config/database.yml.example; do
     configfile="${examplefile%.example}"
     if [ -f "$configfile" ]; then
         echo ">>> Config file $configfile already exists -> not overwriting"

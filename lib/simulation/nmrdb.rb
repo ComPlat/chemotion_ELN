@@ -13,12 +13,12 @@ class Simulation::Nmrdb
 
   private
 
-  def uri_1h
-    URI(ENV['NMRDB_URL_1H'])
+  def url_1h
+    @url_1h ||= AppConfig.get('nmrdb_url_1h')
   end
 
-  def uri_13c
-    URI(ENV['NMRDB_URL_13C'])
+  def url_13c
+    @url_13c ||= AppConfig.get('nmrdb_url_13c')
   end
 
   def response(uri)
@@ -27,11 +27,11 @@ class Simulation::Nmrdb
   end
 
   def response_1h
-    @response_1h = valid_1h(response(uri_1h)) if ENV['NMRDB_URL_1H'].present?
+    @response_1h = valid_1h(response(URI(url_1h))) if url_1h.present?
   end
 
   def response_13c
-    @response_13c = valid_13c(response(uri_13c)) if ENV['NMRDB_URL_13C'].present?
+    @response_13c = valid_13c(response(URI(url_13c))) if url_13c.present?
   end
 
   def valid_1h(response)

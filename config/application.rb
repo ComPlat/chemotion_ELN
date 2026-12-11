@@ -2,7 +2,14 @@
 
 require_relative 'boot'
 
-require 'rails/all'
+require 'rails'
+# rails/all without ActiveStorage, ActionText, ActionMailbox and ActionCable: unused, attachments go through Shrine.
+require 'active_record/railtie'
+require 'action_controller/railtie'
+require 'action_view/railtie'
+require 'action_mailer/railtie'
+require 'active_job/railtie'
+require 'rails/test_unit/railtie'
 require 'dotenv'
 
 Dotenv.load
@@ -148,15 +155,6 @@ module Chemotion
       puts message
     end
 
-    uri = URI.parse(ENV['PUBLIC_URL'] || 'http://localhost:3000')
-    scheme = uri.scheme || 'http'
-    host   = uri.host   || 'localhost'
-    port   = uri.port
-    routes do
-      default_url_options(host: host, protocol: scheme, port: port)
-    end
-    config.root_url = uri&.to_s
-
     # path of public-asset file for chemspectra data_types
     config.path_spectra_data_type = Rails.public_path.join('data_type.json').to_s.freeze
 
@@ -172,14 +170,8 @@ module Chemotion
     # OTP secret key used by Devise for encrypting two-factor authentication secrets.
     # In development and test, it falls back to a default value. In production, ensure
     # OTP_SECRET_KEY is set in the environment to keep encryption secure.
+    # Listed as otp_secret_key in config/app_config.yml, but read from ENV: this runs before AppConfig is loaded.
     config.otp_secret_encryption_key = ENV.fetch('OTP_SECRET_KEY')
-
-    # OnlyOffice document-server JWT secret, from ENV (off the deprecated
-    # Rails.application.secrets). Development and test fall back to a fixed value, as
-    # secrets.yml did; production must set ONLY_OFFICE_SECRET_KEY_BASE.
-    config.only_office_secret_key_base = ENV.fetch('ONLY_OFFICE_SECRET_KEY_BASE') do
-      Rails.env.production? ? nil : 'only-office-development-secret'
-    end
 
     # Specifically allow some classes to be serialized by Psych
     # See https://discuss.rubyonrails.org/t/cve-2022-32224-possible-rce-escalation-bug-with-serialized-columns-in-active-record/81017

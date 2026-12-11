@@ -3,16 +3,6 @@
 require 'rails_helper'
 
 RSpec.describe RepairConversionDerivativesTask do
-  # AttachmentUploader.create_tmp_file returns only the Tempfile's path, so a GC run while the
-  # TIFF factory builds its derivatives can delete the file under the converter (ENOENT).
-  # Keep GC off while these examples create TIFF attachments.
-  around do |example|
-    GC.disable
-    example.run
-  ensure
-    GC.enable
-  end
-
   let(:attachment) { create(:attachment, :with_tif_file) }
   let(:valid_entry) { attachment.attachment_data.dig('derivatives', 'conversion') }
 

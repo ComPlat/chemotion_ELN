@@ -68,7 +68,7 @@ class CalendarEntry < ApplicationRecord
     collection = collection_for(user)
     return unless collection
 
-    url = Rails.application.config.root_url.chomp('/')
+    url = Tenant.root_uri.to_s.chomp('/')
     "#{url}/mydb/collection/#{collection.id}/#{eventable_type.underscore}/#{eventable_id}"
   end
 

@@ -17,5 +17,10 @@ RSpec.describe Usecases::Public::BuildToken do
     end
 
     it_behaves_like 'a lockable token builder'
+
+    it 'expires after JWT_TTL_HOURS (default 336 h = 2 weeks)' do
+      payload = JsonWebToken.decode(excute, purpose: :login)
+      expect(payload[:exp]).to be_within(60).of(336.hours.from_now.to_i)
+    end
   end
 end

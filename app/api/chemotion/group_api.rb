@@ -3,6 +3,10 @@
 module Chemotion
   class GroupAPI < Grape::API
     resource :groups do
+      rescue_from Usecases::GroupMessages::Errors::InvalidContent do |error|
+        error!(error.message, 422)
+      end
+
       rescue_from ActiveRecord::RecordInvalid do |error|
         message = error.record.errors.messages.map do |attr, msg|
           format('%<attr>s %<msg>s', attr: attr, msg: msg.first)
@@ -107,6 +111,26 @@ module Chemotion
               @group.users_admins.where(admin_id: params[:user_id]).destroy_all
               present @group, with: Entities::GroupEntity, root: 'group'
             end
+          end
+        end
+
+        resource :messages do
+          desc 'send a message to every member of the group'
+          params do
+            requires :content, type: String, desc: 'the message text'
+          end
+          post do
+            # 403, not the 401 the endpoints above answer with: the caller is authenticated and
+            # only lacks the group-admin role.
+            error!('403 Forbidden', 403) unless @policy.manage?
+
+            Usecases::GroupMessages::Create.new(
+              group: @group,
+              params: declared(params, include_missing: false),
+              user: current_user,
+            ).perform!
+            status :created
+            { group_id: @group.id }
           end
         end
       end

@@ -117,11 +117,6 @@ module ThirdPartyAppHelpers
   # @note '@token' should be defined
   # @return [URI] the full url with token path
   def token_uri
-    url = URI.parse Rails.application.config.root_url
-    url.path = Pathname.new(url.path)
-                       .join('/', API.prefix.to_s, API.version, 'public/third_party_apps', @token)
-                       .to_s
-
-    url
+    URI.parse("#{Tenant.root_uri}/#{API.prefix}/#{API.version}/public/third_party_apps/#{@token}")
   end
 end

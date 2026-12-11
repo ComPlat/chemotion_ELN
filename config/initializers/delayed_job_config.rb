@@ -72,7 +72,7 @@ end
 Rails.application.config.after_initialize do
   next unless ActiveRecord::Base.connection.table_exists?('delayed_jobs') && Delayed::Job.column_names.include?('cron')
 
-  # List of recurring jobs with default attributes JobClass, enabled, cron_variable
+  # List of recurring jobs with default attributes JobClass, enabled, cron_config (key in config/app_config.yml)
   recurring_jobs = [
     # Data Collectors Classes
     { job_class: CollectDataFromMailJob,  enabled: :datacollector },
@@ -82,13 +82,14 @@ Rails.application.config.after_initialize do
     { job_class: CollectFileFromSftpJob,  enabled: :datacollector },
 
     # Other Classes
-    # One PubChem job; CRON_CONFIG_PC_CID keeps its name so existing deployments keep working.
+    # One PubChem job; cron_config_pc_cid (CRON_CONFIG_PC_CID) keeps its name so existing deployments keep working.
     # Its two predecessors are handled by OBSOLETE_JOB_CLASSES below rather than by entries
     # here — they have no constants left to name.
-    { job_class: PubchemLookupJob,     enabled: :default, cron_variable: 'CRON_CONFIG_PC_CID' },
-    { job_class: RefreshElementTagJob, enabled: :default, cron_variable: 'CRON_CONFIG_REFRESH_ELEMENT_TAG' },
-    { job_class: DiskUsageJob,         enabled: :default, cron_variable: 'CRON_CONFIG_DISK_USAGE' },
-    { job_class: ChemrepoIdJob,        enabled: false,    cron_variable: 'CRON_CONFIG_CHEMREPO_ID' },
+    { job_class: PubchemLookupJob,     enabled: :default, cron_config: 'cron_config_pc_cid' },
+    { job_class: RefreshElementTagJob, enabled: :default, cron_config: 'cron_config_refresh_element_tag' },
+    { job_class: DiskUsageJob,         enabled: :default, cron_config: 'cron_config_disk_usage' },
+    { job_class: AuditPruneJob,        enabled: :default, cron_config: 'cron_config_audit_prune' },
+    { job_class: ChemrepoIdJob,        enabled: false,    cron_config: 'cron_config_chemrepo_id' },
   ]
 
   # Delete all recurring jobs. Scoped to cron IS NOT NULL: InitCronJobsJob sets `cron:` only

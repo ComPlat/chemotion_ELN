@@ -156,9 +156,9 @@ module Chemotion
 
         desc 'Get all spectra layouts and data types'
         get do
-          url = Rails.configuration.spectra.chemspectra.url
-          if url
-            api_endpoint = "#{url}/api/v1/chemspectra/spectra_layouts"
+          chem_spectra = ChemSpectraConfig.new
+          if chem_spectra.enabled?
+            api_endpoint = "#{chem_spectra.url}/api/v1/chemspectra/spectra_layouts"
             response = HTTParty.get(api_endpoint)
             case response.code
             when 404
@@ -176,7 +176,7 @@ module Chemotion
         desc 'Return url of nmrium wrapper'
         route_param :host_name do
           get do
-            nmrium_url = Rails.configuration.spectra.nmriumwrapper.url
+            nmrium_url = AppConfig.get('spectra.nmriumwrapper.url')
             { nmrium_url: nmrium_url }
           end
         end

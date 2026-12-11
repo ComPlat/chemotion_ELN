@@ -8,11 +8,11 @@ RSpec.describe Datacollector::Configuration do
     let(:key_name) { 'id_device' }
     let(:device) { build(:device, :file_sftp, datacollector_key_name: key_name) }
     let(:configuration) { described_class.new(device) }
+    let(:keydir) { key_dir.to_s }
 
     before do
-      options = ActiveSupport::OrderedOptions.new
-      options.keydir = key_dir.to_s
-      allow(configuration).to receive(:config).and_return(options)
+      allow(AppConfig).to receive(:get).and_call_original
+      allow(AppConfig).to receive(:get).with('datacollectors.keydir') { keydir }
     end
 
     after { FileUtils.rm_rf(key_dir) }
@@ -32,11 +32,11 @@ RSpec.describe Datacollector::Configuration do
 
     context 'when the key directory is relative' do
       let(:relative_dir) { Pathname.new('tmp').join("keydir_spec_#{SecureRandom.hex(4)}") }
+      let(:keydir) { relative_dir.to_s }
 
       before do
         FileUtils.mkdir_p(Rails.root.join(relative_dir))
         FileUtils.touch(Rails.root.join(relative_dir, key_name))
-        configuration.config.keydir = relative_dir.to_s
       end
 
       after { FileUtils.rm_rf(Rails.root.join(relative_dir)) }
@@ -134,7 +134,7 @@ RSpec.describe Datacollector::Configuration do
     end
 
     context 'when no key directory is configured' do
-      before { allow(configuration).to receive(:config).and_return(ActiveSupport::OrderedOptions.new) }
+      let(:keydir) { nil }
 
       it 'raises a datacollector error' do
         expect { configuration.key_path_for_device }

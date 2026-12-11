@@ -29,7 +29,9 @@ RSpec.describe Usecases::Authentication::JwtAuthenticatableStrategy do
   end
 
   describe '#authenticate!' do
-    let(:user) { create(:person) }
+    # confirmed: devise.allow_unconfirmed has a default, so an unconfirmed account would report
+    # :unconfirmed before :inactive
+    let(:user) { create(:person, confirmed_at: Time.current) }
     let(:token) { Usecases::Authentication::BuildToken.by_user(user) }
 
     it 'succeeds with the user found in the token payload' do

@@ -4,6 +4,8 @@
 module Chemotion
   # desc: AdminUserApi class to manage the users and their roles
   class AdminUserAPI < Grape::API
+    helpers Auditable
+
     resource :admin do
       before { error!('401 Unauthorized', 401) unless current_user.is_a?(Admin) }
 
@@ -218,33 +220,33 @@ module Chemotion
             end
 
             put do
-              profile = @user.profile
-              pdata = profile.data || {}
-              case params[:is_templates_moderator]
-              when true, false
-                pdata = pdata.merge('is_templates_moderator' => params[:is_templates_moderator])
+              # The params keep their flag names for API compatibility; the roles are user_roles,
+              # written via grant_role!/revoke_role! so every change is audited.
+              {
+                is_templates_moderator: UserRole::TEMPLATES_MODERATOR,
+                converter_admin: UserRole::CONVERTER_ADMIN,
+                molecule_editor: UserRole::MOLECULE_EDITOR,
+                global_text_template_editor: UserRole::GLOBAL_TEXT_TEMPLATE_EDITOR,
+              }.each do |param_name, role_name|
+                case params[param_name]
+                when true
+                  @user.grant_role!(role_name, granted_by: current_user.id)
+                when false
+                  @user.revoke_role!(role_name, revoked_by: current_user.id)
+                end
               end
 
-              case params[:converter_admin]
-              when true, false
-                pdata = pdata.merge('converter_admin' => params[:converter_admin])
+              params[:auth_generic_admin].presence&.each do |scope, granted|
+                next unless UserRole::GENERIC_ADMIN_SCOPES.include?(scope.to_s)
+
+                case granted
+                when true
+                  @user.grant_role!(UserRole::GENERIC_ADMIN, scope_type: scope.to_s, granted_by: current_user.id)
+                when false
+                  @user.revoke_role!(UserRole::GENERIC_ADMIN, scope_type: scope.to_s, revoked_by: current_user.id)
+                end
               end
 
-              case params[:molecule_editor]
-              when true, false
-                pdata = pdata.merge('molecule_editor' => params[:molecule_editor])
-              end
-
-              case params[:global_text_template_editor]
-              when true, false
-                pdata = pdata.merge('global_text_template_editor' => params[:global_text_template_editor])
-              end
-
-              if params[:auth_generic_admin].present?
-                pdata = pdata.deep_merge('generic_admin' => params[:auth_generic_admin])
-              end
-
-              profile.update!(data: pdata)
               present @user, with: Entities::UserEntity
             end
           end
@@ -264,20 +266,14 @@ module Chemotion
           optional :enabled, type: Boolean, desc: 'globally enabled'
           optional :include_ids, type: Array, desc: 'include_ids'
           optional :exclude_ids, type: Array, desc: 'exclude_ids'
-          optional :configs, type: Hash, desc: 'configs'
         end
         put do
           attributes = declared(params, include_missing: false)
           matrice = Matrice.find(params.delete(:id))
           begin
             matrice.update!(attributes) unless attributes.empty?
-            load Rails.root.join('config/initializers/devise.rb') if params[:configs].present?
             status 201
           rescue ActiveRecord::RecordInvalid => e
-            if params[:configs].present?
-              Rails.logger.error ['update_json', e.message,
-                                  *e.backtrace].join($INPUT_RECORD_SEPARATOR)
-            end
             { error: e.message }
           end
         rescue ActiveRecord::RecordNotFound

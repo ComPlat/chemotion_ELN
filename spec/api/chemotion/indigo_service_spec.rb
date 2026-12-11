@@ -12,7 +12,8 @@ RSpec.describe IndigoService do
   let(:info_response_body) { info_response_hash.to_json }
 
   before do
-    allow(Rails.configuration.indigo_service).to receive(:indigo_service_url).and_return(service_url)
+    allow(AppConfig).to receive(:get).and_call_original
+    allow(AppConfig).to receive(:get).with('indigo_service.indigo_service_url').and_return(service_url)
   end
 
   describe '#render_structure' do

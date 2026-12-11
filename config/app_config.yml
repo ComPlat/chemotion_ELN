@@ -1,0 +1,890 @@
+## Structure of an entry with all possible configuration fields:
+
+# key:
+#   available_for_tenant_admin: Boolean value to signify if this setting should be available to a tenant admin, default: false
+#   default_value: Default Value, depending on type this must be correctly quoted, Default: null
+#   description: A textual description of what this key configures. This can be used to generate documentation. Default: null
+#   secret: Boolean value if this configuration item should be treated as a secret, preventing any display of its value and enforcing at-rest encryption within the database, default: false
+#   type: Data type, for format validations and using the correct input fields in a gui. Default: "String"
+
+# To configure any key with an environment variable, use the following naming schema:
+#   - convert the key to uppercase
+#   - replace all '.' with '__'
+# To define a default value, that a tenant admin can override, add '__DEFAULT' to the end of the env key
+#
+# Example: devise.sign_up_enabled
+#          DEVISE__SIGN_UP_ENABLED=true sets an unoverridable true value
+#          DEVISE__SIGN_UP_ENABLED__DEFAULT=false sets the value to false but the tenant admin can set it to true
+
+# Tenant Metadata
+tenant_identifier:
+  available_for_tenant_admin: false
+  default_value: 'eln'
+  description: 'Unique identifier for this tenant. Will be used to tag audit events, logging and metrics'
+application_title:
+  available_for_tenant_admin: true
+  default_value: 'Chemotion'
+  description: 'Text for the html title tag'
+public_url:
+  available_for_tenant_admin: false
+  description: 'Public URL under which this tenant can be accessed. Used for Emails and other URL-related things'
+
+# ActiveRecord::Encryption keys (operator only). Listed here for documentation: the initializer reads them from ENV,
+# because they decrypt the stored tenant values themselves.
+active_record_encryption_primary_key:
+  available_for_tenant_admin: false
+  description: "Primary key for the encrypted tenant settings; required in production. Do not change or lose it; restart required"
+  secret: true
+active_record_encryption_key_derivation_salt:
+  available_for_tenant_admin: false
+  description: "Key derivation salt for the encrypted tenant settings; required in production. Do not change or lose it; restart required"
+  secret: true
+active_record_encryption_deterministic_key:
+  available_for_tenant_admin: false
+  description: "Optional; reserved, no deterministic encryption in use; restart required"
+  secret: true
+
+# audit
+audit.retention_days:
+  available_for_tenant_admin: false
+  default_value: 365
+  description: "Days an audit event is kept before audit:prune deletes it"
+  type: "Integer"
+audit.auth_retention_days:
+  available_for_tenant_admin: false
+  default_value: 30
+  description: "Days a failed-login event (auth.*) is kept; shorter than the rest"
+  type: "Integer"
+
+compute_config.server:
+  available_for_tenant_admin: true
+  description: "Address url of the service"
+compute_config.hmac_secret:
+  available_for_tenant_admin: true
+  description: "Authorization key"
+  secret: true
+compute_config.receiving_secret:
+  available_for_tenant_admin: true
+  description: "Authorization key"
+  secret: true
+compute_config.allowed_uids:
+  available_for_tenant_admin: true
+  description: "Allowed list (array of integers) of user ids that can send requests to the computation service"
+  type: "Array"
+
+# Labimotion converter-app (file-format conversion service).
+converter.url:
+  available_for_tenant_admin: true
+  # no default: labimotion converts every matching upload as soon as this is set
+  description: "converter-app base URL (url), e.g. http://converter:4000/ in the docker setup. Empty or unset: service off"
+converter.expected_version:
+  available_for_tenant_admin: false
+  # the Tenant does not know which version the code expects, so the operator sets it
+  default_value: 'v1.9.3'
+converter.profile:
+  available_for_tenant_admin: true
+  description: "Basic-Auth user"
+converter.secret_key:
+  available_for_tenant_admin: true
+  description: "Basic-Auth password"
+  secret: true
+converter.timeout:
+  available_for_tenant_admin: true
+  default_value: 300
+  description: "Timeout in seconds"
+  type: "Integer"
+converter.ext:
+  available_for_tenant_admin: true
+  default_value:
+    - '.aif'
+    - '.brml'
+    - '.cif'
+    - '.dpt'
+    - '.dsp'
+    - '.dta'
+    - '.gz'
+    - '.pssession'
+    - '.tar'
+    - '.txt'
+    - '.xls'
+    - '.xlsx'
+    - '.xy'
+  description: "JSON array of allowed file extensions"
+  type: "Array"
+
+# Schedules of the recurring jobs (operator only, read at start; restart required). A cron line or a Fugit
+# expression such as 'every day at 3am'; 'disabled' switches the job off; unset: weekly at a random time on the weekend.
+cron_config_pc_cid:
+  available_for_tenant_admin: false
+  description: "Schedule of PubchemLookupJob"
+cron_config_refresh_element_tag:
+  available_for_tenant_admin: false
+  description: "Schedule of RefreshElementTagJob"
+cron_config_disk_usage:
+  available_for_tenant_admin: false
+  description: "Schedule of DiskUsageJob"
+cron_config_audit_prune:
+  available_for_tenant_admin: false
+  description: "Schedule of AuditPruneJob"
+cron_config_chemrepo_id:
+  available_for_tenant_admin: false
+  description: "Schedule of ChemrepoIdJob (the job is not scheduled at the moment)"
+
+# datacite
+datacite.prefix:
+  available_for_tenant_admin: true
+datacite.device_prefix:
+  available_for_tenant_admin: true
+datacite.research_plan_prefix:
+  available_for_tenant_admin: true
+datacite.base_uri:
+  available_for_tenant_admin: true
+  description: "(url)"
+datacite.api_username:
+  available_for_tenant_admin: true
+datacite.api_password:
+  available_for_tenant_admin: true
+  secret: true
+datacite.device_publisher:
+  available_for_tenant_admin: true
+datacite.device_creator:
+  available_for_tenant_admin: true
+
+# datacollectors
+datacollectors.services:
+  available_for_tenant_admin: true
+  default_value:
+    - { name: 'mailcollector', cron: '5,20,35,50 * * * *' }
+    - { name: 'folderwatchersftp', every: 5, watcher_sleep: 30 }
+    - { name: 'folderwatcherlocal', every: 5, watcher_sleep: 30 }
+    - { name: 'filewatchersftp', every: 2, watcher_sleep: 30 }
+    - { name: 'filewatcherlocal', every: 2, watcher_sleep: 30 }
+  description: "Collector services and their schedule; restart required (cron registration)"
+  type: "Array"
+datacollectors.mailcollector.server:
+  available_for_tenant_admin: true
+  description: "URL of IMAP server"
+datacollectors.mailcollector.mail_address:
+  available_for_tenant_admin: true
+  description: "IMAP login (email)"
+datacollectors.mailcollector.password:
+  available_for_tenant_admin: true
+  description: "IMAP password"
+  secret: true
+datacollectors.mailcollector.port:
+  available_for_tenant_admin: true
+  default_value: 993
+  type: "Integer"
+datacollectors.mailcollector.ssl:
+  available_for_tenant_admin: true
+  default_value: true
+  type: "Boolean"
+datacollectors.mailcollector.aliases:
+  available_for_tenant_admin: true
+  type: "Array"
+datacollectors.keydir:
+  available_for_tenant_admin: true
+  default_value: 'config/data_collector_keys'
+  description: "Directory of the ssh keys for sftp collection"
+datacollectors.sftpusers:
+  available_for_tenant_admin: true
+  description: 'JSON formatted array: [{name: "user1", password: "password1"}, {name: "user2", password: "password2"}]'
+  secret: true
+  type: "JSON"
+datacollectors.localcollectors:
+  available_for_tenant_admin: false
+  description: 'JSON formatted array: [{ path: "/path/to/some/data/directory" }, { path: "/path/to/some/other/directory" }]'
+  type: "JSON"
+
+# devise
+devise.sign_up_enabled:
+  available_for_tenant_admin: true
+  default_value: true
+  type: "Boolean"
+devise.db_login_enabled:
+  available_for_tenant_admin: true
+  default_value: true
+  description: "Password login only for admins; everyone else logs in through an enabled OmniAuth provider"
+  type: "Boolean"
+devise.new_account_inactive:
+  available_for_tenant_admin: true
+  default_value: false
+  type: "Boolean"
+devise.allow_unconfirmed:
+  available_for_tenant_admin: true
+  default_value: 10000
+  description: "Days of unconfirmed access; unset = unlimited, default 10000 for integer validation"
+  type: "Integer"
+devise.sender:
+  available_for_tenant_admin: true
+  description: "(email)"
+devise.bcrypt_cost:
+  available_for_tenant_admin: false
+  default_value: 10
+  description: "bcrypt cost (stretches); restart required"
+  type: "Integer"
+devise.password_min_length:
+  available_for_tenant_admin: false
+  default_value: 8
+  description: "password min length; restart required"
+  type: "Integer"
+devise.password_max_length:
+  available_for_tenant_admin: false
+  default_value: 72
+  description: "password max length; restart required"
+  type: "Integer"
+devise.maximum_attempts:
+  available_for_tenant_admin: false
+  default_value: 5
+  description: "Failed sign-ins before the account is locked; restart required"
+  type: "Integer"
+
+# editors (OnlyOffice and imprint)
+editors.docserver.enable:
+  available_for_tenant_admin: true
+  default_value: false
+  type: "Boolean"
+editors.docserver.uri:
+  available_for_tenant_admin: true
+  description: "Document server base URL (url)"
+editors.docserver.api:
+  available_for_tenant_admin: true
+  default_value: 'web-apps/apps/api/documents/api.js'
+  description: "Path of the OnlyOffice api.js below the docserver uri"
+editors.docserver.callback_server:
+  available_for_tenant_admin: false
+  description: "Public url of the chemotion installation. Must match PUBLIC_URL"
+editors.docserver.ext:
+  available_for_tenant_admin: true
+  default_value: { text: ['doc', 'docx'], spreadsheet: ['xls', 'xlsx'], presentation: ['ppt', 'pptx'] }
+  type: "JSON"
+editors.info.address:
+  available_for_tenant_admin: true
+editors.info.title:
+  available_for_tenant_admin: true
+editors.info.name:
+  available_for_tenant_admin: true
+editors.info.logo:
+  available_for_tenant_admin: true
+editors.info.mail:
+  available_for_tenant_admin: true
+  description: "(email)"
+editors.info.website:
+  available_for_tenant_admin: true
+  description: "(url)"
+editors.info.feedbackurl:
+  available_for_tenant_admin: true
+  description: "(url)"
+
+# chemdraw, ketcher, marvinjs enabled structure editors
+enabled_structure_editors.chemdraw:
+  available_for_tenant_admin: true
+  default_value: 'chemdraw'
+  description: "Editor value for chemdraw"
+enabled_structure_editors.ketcher:
+  available_for_tenant_admin: true
+  default_value: 'ketcher'
+  description: "Editor value for ketcher"
+enabled_structure_editors.marvinjs:
+  available_for_tenant_admin: true
+  default_value: 'marvinjs'
+  description: "Editor value for marvinjs"
+
+# fast input
+fast_input.cas_api_key:
+  available_for_tenant_admin: true
+  description: "CAS API key for fast input"
+  secret: true
+
+# identity
+identity.group_rules:
+  available_for_tenant_admin: true
+  default_value: []
+  description: "Group rules for OmniAuth logins: [{source, match, group}], see Usecases::Identity::SyncGroups; [] keeps the built-in default rule"
+  type: "Array"
+
+# indigo_service
+indigo_service.indigo_service_url:
+  available_for_tenant_admin: true
+  description: "(url)"
+indigo_service.expected_version:
+  available_for_tenant_admin: false
+  default_value: '1.46.0'
+indigo_service.disabled:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Disable indigo service"
+  type: "Boolean"
+
+# inference (reactionPrediction) formerly in Matrice
+inference.url:
+  available_for_tenant_admin: true
+  default_value: '127.0.0.1'
+  description: "Reaction prediction host (host)"
+inference.port:
+  available_for_tenant_admin: true
+  default_value: '5001'
+  type: "Integer"
+
+# ketcher_service
+ketcher_service.url:
+  available_for_tenant_admin: true
+  description: "Render endpoint (url), e.g. http://ketchersvc:4000/render in the docker setup. Empty or unset: service off"
+ketcher_service.disabled:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Disable ketcher service"
+  type: "Boolean"
+
+# messaging
+messaging.enable:
+  available_for_tenant_admin: true
+  default_value: true
+  type: "Boolean"
+messaging.auto_interval:
+  available_for_tenant_admin: true
+  default_value: 6000
+  description: "ms, minimum 500"
+  type: "Integer"
+messaging.idle_time:
+  available_for_tenant_admin: true
+  default_value: 12
+  description: "minimum 5"
+  type: "Integer"
+
+# metrics
+metrics.token:
+  available_for_tenant_admin: false
+  description: "Token the scraper sends as X-Metrics-Token. Unset or empty: the endpoint answers 404"
+  secret: true
+
+# nmrdb.org NMR prediction (sample tab NMR Simulation). Without a url the prediction is off.
+nmrdb_url_1h:
+  available_for_tenant_admin: false
+  description: "URL of the nmrdb 1H prediction service"
+nmrdb_url_13c:
+  available_for_tenant_admin: false
+  description: "URL of the nmrdb 13C prediction service"
+
+# novnc secret
+novnc_secret:
+  available_for_tenant_admin: false
+  description: 'JWT key for novnc target encryption'
+  secret: true
+
+# user provider / omniauth
+# openid connect
+omniauth.openid_connect.enable:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Enable / disable openid connect"
+  type: "Boolean"
+omniauth.openid_connect.scheme:
+  available_for_tenant_admin: true
+  description: "Schema for openid connect"
+omniauth.openid_connect.host:
+  available_for_tenant_admin: true
+  description: "Host for openid connect"
+omniauth.openid_connect.authorization_endpoint:
+  available_for_tenant_admin: true
+  description: "Authorization endpoint for openid connect"
+omniauth.openid_connect.token_endpoint:
+  available_for_tenant_admin: true
+  description: "Token endpoint for openid connect"
+omniauth.openid_connect.client_id:
+  available_for_tenant_admin: true
+  description: "Client ID for openid connect"
+omniauth.openid_connect.client_secret:
+  available_for_tenant_admin: true
+  description: "Client secret for openid connect"
+  secret: true
+omniauth.openid_connect.redirect_uri:
+  available_for_tenant_admin: true
+  description: "Redirect uri for openid connect"
+omniauth.openid_connect.issuer:
+  available_for_tenant_admin: true
+  description: "Issuer for openid connect"
+omniauth.openid_connect.icon:
+  available_for_tenant_admin: true
+  description: "Icon for openid connect"
+omniauth.openid_connect.label:
+  available_for_tenant_admin: true
+  default_value: "OpenID Connect"
+  description: "Label for openid connect"
+
+# orcid
+omniauth.orcid.enable:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Enable / disable orcid"
+  type: "Boolean"
+omniauth.orcid.client_id:
+  available_for_tenant_admin: true
+  description: "Client ID for orcid"
+omniauth.orcid.client_secret:
+  available_for_tenant_admin: true
+  description: "Client Secret for orcid"
+  secret: true
+omniauth.orcid.member:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Member for orcid"
+  type: "Boolean"
+omniauth.orcid.sandbox:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Sandbox for orcid"
+  type: "Boolean"
+omniauth.orcid.icon:
+  available_for_tenant_admin: true
+  description: "Icon for orcid"
+omniauth.orcid.label:
+  available_for_tenant_admin: true
+  default_value: 'ORCID'
+  description: "Label for orcid"
+
+# chemotion orcid
+omniauth.chemotion_orcid.enable:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Enable / disable chemotion orcid"
+  type: "Boolean"
+omniauth.chemotion_orcid.client_id:
+  available_for_tenant_admin: true
+  description: "Client ID for chemotion orcid"
+omniauth.chemotion_orcid.client_secret:
+  available_for_tenant_admin: true
+  description: "Client Secret for chemotion orcid"
+  secret: true
+omniauth.chemotion_orcid.member:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Member for chemotion orcid"
+  type: "Boolean"
+omniauth.chemotion_orcid.sandbox:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Sandbox for chemotion orcid"
+  type: "Boolean"
+omniauth.chemotion_orcid.scope:
+  available_for_tenant_admin: true
+  description: "Scope for chemotion orcid"
+omniauth.chemotion_orcid.redirect_uri:
+  available_for_tenant_admin: true
+  description: "Redirect uri for chemotion orcid"
+
+# github
+omniauth.github.enable:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Enable / disable github"
+  type: "Boolean"
+omniauth.github.client_id:
+  available_for_tenant_admin: true
+  description: "Client ID for github"
+omniauth.github.client_secret:
+  available_for_tenant_admin: true
+  description: "Client Secret for github"
+  secret: true
+omniauth.github.icon:
+  available_for_tenant_admin: true
+  description: "Icon for github"
+omniauth.github.label:
+  available_for_tenant_admin: true
+  default_value: 'GitHub'
+  description: "Label for github"
+
+# shibboleth
+omniauth.shibboleth.enable:
+  available_for_tenant_admin: true
+  default_value: false
+  description: "Enable / disable shibboleth"
+  type: "Boolean"
+omniauth.shibboleth.uid:
+  available_for_tenant_admin: true
+  default_value: "eppn"
+  description: "UID for shibboleth"
+omniauth.shibboleth.email:
+  available_for_tenant_admin: true
+  default_value: "mail"
+  description: "Email for shibboleth"
+omniauth.shibboleth.first_name:
+  available_for_tenant_admin: true
+  default_value: "givenName"
+  description: "First name for shibboleth"
+omniauth.shibboleth.last_name:
+  available_for_tenant_admin: true
+  default_value: "sn"
+  description: "Last name for shibboleth"
+omniauth.shibboleth.icon:
+  available_for_tenant_admin: true
+  description: "Icon for shibboleth"
+omniauth.shibboleth.label:
+  available_for_tenant_admin: true
+  default_value: 'Shibboleth'
+  description: "Label for shibboleth"
+
+# only office secret key base
+only_office_secret_key_base:
+  available_for_tenant_admin: false
+  description: "JWT secret shared with the OnlyOffice document server (signs the editor token); must match the server's JWT secret"
+  secret: true
+
+# OpenBabel time limits in seconds (read when the service is first loaded; restart required)
+openbabel_svg_timeout_seconds:
+  available_for_tenant_admin: false
+  default_value: 5
+  description: "Time limit for an SVG rendered by OpenBabel, the last resort after Indigo and Ketcher"
+  type: "Integer"
+openbabel_canonical_smiles_timeout_seconds:
+  available_for_tenant_admin: false
+  default_value: 20
+  description: "Time limit for the canonical SMILES of a structure, for example per import row"
+  type: "Integer"
+
+# otp secret key
+otp_secret_key:
+  available_for_tenant_admin: false
+  description: "One time password secret key for 2FA (requires a key of at least 32 bytes); restart required"
+  secret: true
+
+# pg cartridge
+pg_cartridge.name:
+  available_for_tenant_admin: false
+  default_value: 'rdkit'
+  description: "pg cartridge; restart required"
+pg_cartridge.version:
+  available_for_tenant_admin: false
+  default_value: '4.4.0'
+  description: "pg cartridge version; restart required"
+
+# profile_default
+profile_default.layout:
+  available_for_tenant_admin: true
+  default_value:
+    sample: 1
+    reaction: 2
+    wellplate: 3
+    screen: 4
+    research_plan: 5
+    cell_line: -1000
+    device_description: -1100
+    sequence_based_macromolecule_sample: -1200
+    vessel: -1300
+  type: "JSON"
+profile_default.layout_detail_sample:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    analyses: 2
+    qc_curation: 3
+    references: 4
+    results: 5
+    measurements: -6
+    history: -7
+  type: "JSON"
+profile_default.layout_detail_reaction:
+  available_for_tenant_admin: true
+  default_value:
+    scheme: 1
+    properties: 2
+    analyses: 3
+    references: 4
+    green_chemistry: 5
+    variations: 6
+    history: -7
+  type: "JSON"
+profile_default.layout_detail_wellplate:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    analyses: 2
+    designer: 3
+    list: 4
+    attachments: 5
+    history: -6
+  type: "JSON"
+profile_default.layout_detail_screen:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    analyses: 2
+    history: -4
+  type: "JSON"
+profile_default.layout_detail_research_plan:
+  available_for_tenant_admin: true
+  default_value:
+    research_plan: 1
+    analyses: 2
+    references: 3
+    attachments: 4
+    wellplates: 5
+    metadata: 6
+  type: "JSON"
+profile_default.layout_detail_generic:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    analyses: 2
+    attachments: 3
+  type: "JSON"
+profile_default.layout_detail_device_description:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    detail: 2
+    analyses: 3
+    attachments: 4
+    maintenance: 5
+    history: -6
+  type: "JSON"
+profile_default.layout_detail_sequence_based_macromolecule_sample:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    analyses: 2
+    attachments: 3
+  type: "JSON"
+profile_default.layout_detail_cell_line:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+    analyses: 2
+    references: 3
+  type: "JSON"
+profile_default.layout_detail_vessel:
+  available_for_tenant_admin: true
+  default_value:
+    properties: 1
+  type: "JSON"
+
+# radar
+radar.url:
+  available_for_tenant_admin: true
+  description: "(url)"
+radar.client_id:
+  available_for_tenant_admin: true
+radar.client_secret:
+  available_for_tenant_admin: true
+  secret: true
+radar.redirect_uri:
+  available_for_tenant_admin: true
+  description: "(url) must match the tenant host"
+radar.email:
+  available_for_tenant_admin: true
+  description: "(email)"
+radar.backlink:
+  available_for_tenant_admin: true
+  description: "(url)"
+radar.publisher:
+  available_for_tenant_admin: true
+radar.resource:
+  available_for_tenant_admin: true
+radar.resourceType:
+  available_for_tenant_admin: true
+radar.softwareName:
+  available_for_tenant_admin: true
+radar.softwareVersion:
+  available_for_tenant_admin: true
+
+# scifinder_n (OAuth, read per request; the provider metadata is cached for an hour)
+scifinder_n.provider.metadata:
+  available_for_tenant_admin: true
+  description: "CAS OAuth metadata URI"
+scifinder_n.provider.host:
+  available_for_tenant_admin: true
+scifinder_n.provider.client_id:
+  available_for_tenant_admin: true
+scifinder_n.provider.redirect:
+  available_for_tenant_admin: true
+  description: "Must match the tenant host"
+scifinder_n.provider.redirect_host:
+  available_for_tenant_admin: true
+scifinder_n.provider.sso:
+  available_for_tenant_admin: true
+  description: "Only used while the metadata cannot be read"
+scifinder_n.provider.authorization_endpoint:
+  available_for_tenant_admin: true
+  description: "Only used while the metadata cannot be read"
+scifinder_n.provider.token_endpoint:
+  available_for_tenant_admin: true
+  description: "Only used while the metadata cannot be read"
+
+# PDF text service for safety data sheets (the `pdftext` container); formerly config/sds_text_service.yml.
+# Without a url the ELN runs Ghostscript in its own container. A url that is not http(s) with a host, or a
+# timeout that is not a positive number, refuses extraction instead of falling back to local Ghostscript.
+sds_text_service.url:
+  available_for_tenant_admin: false
+  description: "URL of the PDF text service, e.g. http://pdftext:8080; empty: Ghostscript runs locally"
+sds_text_service.timeout:
+  available_for_tenant_admin: false
+  default_value: 30
+  description: "Timeout of the whole request to the PDF text service, in seconds"
+  type: "Integer"
+
+# Sentry error reporting of the backend (operator only, environment variable only: read by an initializer,
+# before AppConfig is available; restart required). Without a DSN nothing is sent.
+sentry_backend_dsn:
+  available_for_tenant_admin: false
+  description: "Sentry DSN of the backend"
+  secret: true
+sentry_backend_sample_rate:
+  available_for_tenant_admin: false
+  description: "Share of transactions sent for performance monitoring, from 0.0 to 1.0; unset: 0.0"
+
+# shrine (operator only). shrine.store must be the data_folder of the primary store.
+shrine.maximum_size:
+  available_for_tenant_admin: false
+  default_value: 100
+  description: "MB upload cap"
+  type: "Integer"
+shrine.cache:
+  available_for_tenant_admin: false
+  default_value: 'uploads/cache'
+  description: "Folder for not yet stored uploads; restart required"
+shrine.store:
+  available_for_tenant_admin: false
+  default_value: 'uploads'
+  description: "Folder of the stored files; restart required"
+
+# smtp
+smtp.address:
+  available_for_tenant_admin: true
+  description: "(host)"
+smtp.port:
+  available_for_tenant_admin: true
+  type: "Integer"
+smtp.domain:
+  available_for_tenant_admin: true
+  description: "HELO domain (host)"
+smtp.authentication:
+  available_for_tenant_admin: true
+  description: "plain | login | cram_md5"
+smtp.username:
+  available_for_tenant_admin: true
+smtp.password:
+  available_for_tenant_admin: true
+  secret: true
+smtp.tls:
+  available_for_tenant_admin: true
+  default_value: true
+  type: "Boolean"
+smtp.ssl_mode:
+  available_for_tenant_admin: true
+  description: "none | peer"
+smtp.disable_delivery:
+  available_for_tenant_admin: true
+  default_value: false
+  type: "Boolean"
+smtp.open_timeout:
+  available_for_tenant_admin: false
+  default_value: 10
+  type: "Integer"
+smtp.read_timeout:
+  available_for_tenant_admin: false
+  default_value: 30
+  type: "Integer"
+
+# spectra
+spectra.chemspectra.url:
+  available_for_tenant_admin: true
+  description: "(url), e.g. http://spectra:4000/ in the docker setup. Empty or unset: service off"
+spectra.chemspectra.expected_version:
+  available_for_tenant_admin: false
+  default_value: 'v1.5.1'
+spectra.nmriumwrapper.url:
+  available_for_tenant_admin: true
+  description: "(url)"
+
+# storage (operator only)
+storage.maximum_size:
+  available_for_tenant_admin: false
+  default_value: 100
+  description: "MB"
+  type: "Integer"
+storage.primary_store:
+  available_for_tenant_admin: false
+  default_value: 'local'
+  description: "Key in storage.stores"
+storage.secondary_store:
+  available_for_tenant_admin: false
+storage.stores:
+  available_for_tenant_admin: false
+  default_value:
+    tmp:
+      data_folder: 'tmp/test/uploads/tmp/'
+      thumbnail_folder: 'tmp/test/uploads/tmp/'
+    local:
+      data_folder: 'uploads'
+      thumbnail_folder: 'uploads'
+  description: "Folders per store; the data_folder of the primary store must equal shrine.store"
+  type: "JSON"
+
+# structure_editors
+structure_editors.editors:
+  available_for_tenant_admin: true
+  default_value:
+    ketcher:
+      label: 'Ketcher'
+      extSrc: '/editors/ketcher/standalone/index.html'
+  description: "Optional structure editors by id: label, extSrc (page to load)"
+  type: "JSON"
+
+# ui_components
+ui_components.weighing_tasks:
+  available_for_tenant_admin: true
+  default_value: false
+  type: "Boolean"
+ui_components.sample_explorer:
+  available_for_tenant_admin: true
+  default_value: false
+  type: "Boolean"
+
+# user_props
+user_props.name_abbreviation.reserved_list:
+  available_for_tenant_admin: false
+  default_value:
+    - 'CRR'
+    - 'CRS'
+    - 'CRD'
+  description: "Blocked combinations for name abbreviations"
+  type: "Array"
+user_props.name_abbreviation.minimum_length:
+  available_for_tenant_admin: false
+  default_value: 2
+  description: "Minimum length for name abbreviations of everything that's neither group nor device"
+  type: "Integer"
+user_props.name_abbreviation.maximum_length:
+  available_for_tenant_admin: false
+  default_value: 3
+  description: "Maximum length for name abbreviations of everything that's neither group nor device"
+  type: "Integer"
+user_props.name_abbreviation.minimum_length_for_group:
+  available_for_tenant_admin: false
+  default_value: 2
+  description: "Minimum length for name abbreviations of groups"
+  type: "Integer"
+user_props.name_abbreviation.maximum_length_for_group:
+  available_for_tenant_admin: false
+  default_value: 5
+  description: "Maximum length for name abbreviations of groups"
+  type: "Integer"
+user_props.name_abbreviation.minimum_length_for_device:
+  available_for_tenant_admin: false
+  default_value: 2
+  description: "Minimum length for name abbreviations of devices"
+  type: "Integer"
+user_props.name_abbreviation.maximum_length_for_device:
+  available_for_tenant_admin: false
+  default_value: 6
+  description: "Maximum length for name abbreviations of devices"
+  type: "Integer"
+user_props.name_abbreviation.format:
+  available_for_tenant_admin: false
+  default_value: !ruby/regexp '/\A[a-zA-Z][a-zA-Z0-9\-_]*[a-zA-Z0-9]\Z/'
+  description: "Regex pattern for name abbreviation format validation"
+  type: "Regexp"
+user_props.name_abbreviation.format_error_message:
+  available_for_tenant_admin: false
+  default_value: "can be alphanumeric, middle '_' and '-' are allowed, but leading digit, or trailing '-' and '_' are not."
+  description: "Error message for name abbreviation format validation error"

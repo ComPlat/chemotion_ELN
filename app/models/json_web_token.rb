@@ -9,7 +9,14 @@
 class JsonWebToken
   PURPOSES = %w[login editor two_factor_auth third_party_app].freeze
 
-  def self.encode(payload, exp = 6.months.from_now, purpose:)
+  # Default token lifetime (2 weeks), operator-tunable via JWT_TTL_HOURS.
+  DEFAULT_TTL_HOURS = 336
+
+  def self.ttl
+    Integer(ENV['JWT_TTL_HOURS'] || DEFAULT_TTL_HOURS).hours
+  end
+
+  def self.encode(payload, exp = ttl.from_now, purpose:)
     raise ArgumentError, "Unknown token purpose: #{purpose}" unless PURPOSES.include?(purpose.to_s)
 
     claims = payload.to_h.merge(purpose: purpose.to_s, exp: exp.to_i)

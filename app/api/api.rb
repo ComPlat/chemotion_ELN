@@ -270,6 +270,7 @@ class API < Grape::API
   mount Chemotion::ReportAPI
   mount Chemotion::AttachmentAPI
   mount Chemotion::PublicAPI
+  mount Chemotion::MetricsAPI
   mount Chemotion::ProfileAPI
   mount Chemotion::CodeLogAPI
   mount Chemotion::InboxAPI
@@ -281,6 +282,9 @@ class API < Grape::API
   mount Chemotion::MessageAPI
   mount Chemotion::AdminAPI
   mount Chemotion::AdminUserAPI
+  mount Chemotion::AuditEventsAPI
+  mount Chemotion::ServiceStatusAPI
+  mount Chemotion::TenantConfigItemAPI
   mount Chemotion::AdminInfoSupportAPI
   mount Chemotion::EditorAPI
   mount Chemotion::UiAPI

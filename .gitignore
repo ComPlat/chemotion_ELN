@@ -63,7 +63,6 @@
 /config/inference.yml
 /config/omniauth.yml
 /config/scifinder_n.yml
-/config/radar.yml
 
 # test env
 /db/structure.sql

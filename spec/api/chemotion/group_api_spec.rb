@@ -103,6 +103,123 @@ describe Chemotion::GroupAPI do
         expect(response).to have_http_status(:ok)
       end
     end
+
+    context 'when the user is also a plain member of another group' do
+      let!(:member_group) do
+        create(:group, admins: [group_admin], users: [user], first_name: 'Member', last_name: 'Group')
+      end
+
+      it 'marks the administrated group as is_admin and the one the user is only a member of as not' do
+        get '/api/v1/groups'
+        flags = parsed_json_response['currentGroups'].to_h { |entry| [entry['id'], entry['is_admin']] }
+        expect(flags).to eq(own_group.id => true, member_group.id => false)
+      end
+    end
+  end
+
+  describe 'GET /api/v1/groups as a system Admin' do
+    let(:user) { admin_user }
+
+    it 'answers with an empty list instead of failing', :aggregate_failures do
+      get '/api/v1/groups'
+
+      expect(response).to have_http_status(:ok)
+      expect(parsed_json_response['currentGroups']).to eq([])
+    end
+  end
+
+  describe 'POST /api/v1/groups/:id/messages' do
+    subject(:execute_request) { post "/api/v1/groups/#{group.id}/messages", params: { content: 'Seminar at four' } }
+
+    # A migration seeds the channel; the test database comes from db/schema.rb, which carries no
+    # rows, so the spec creates it exactly like every other channel spec does.
+    let!(:channel) { create(:channel, subject: Channel::GROUP_MESSAGE, channel_type: 8) }
+    let(:notified_ids) { Notification.where(message: Message.last).pluck(:user_id) }
+
+    context 'when called by the group admin' do
+      let(:user) { group_admin }
+
+      it 'notifies every member and the sender', :aggregate_failures do
+        execute_request
+        expect(response).to have_http_status(:created)
+        expect(parsed_json_response['group_id']).to eq(group.id)
+        expect(notified_ids).to contain_exactly(group_admin.id, member.id)
+      end
+
+      it 'sends the content on the group message channel' do
+        execute_request
+        expect(Message.last).to have_attributes(channel_id: channel.id, created_by: group_admin.id,
+                                                content: { 'data' => 'Seminar at four' })
+      end
+    end
+
+    context 'when the sending group admin is not a member' do
+      let(:user) { group_admin }
+      let(:group) { create(:group, admins: [group_admin], users: [member]) }
+
+      it 'notifies the members and the sender' do
+        execute_request
+        expect(notified_ids).to contain_exactly(group_admin.id, member.id)
+      end
+    end
+
+    context 'when the group has admins who are not members' do
+      let(:user) { group_admin }
+      let(:group) { create(:group, admins: [group_admin, non_member_admin], users: [member]) }
+
+      it 'notifies them as well as the members' do
+        execute_request
+        expect(notified_ids).to contain_exactly(group_admin.id, non_member_admin.id, member.id)
+      end
+    end
+
+    context 'when called by a system Admin' do
+      let(:user) { admin_user }
+
+      it 'sends the message' do
+        expect { execute_request }.to change(Message, :count).by(1)
+      end
+    end
+
+    context 'when called by a plain member' do
+      let(:user) { member }
+
+      it 'is forbidden and sends nothing', :aggregate_failures do
+        expect { execute_request }.not_to change(Message, :count)
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context 'when called by a non-member' do
+      let(:user) { non_member }
+
+      it 'is forbidden' do
+        execute_request
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context 'when the group does not exist' do
+      let(:user) { group_admin }
+
+      it 'returns 404' do
+        post '/api/v1/groups/0/messages', params: { content: 'Seminar at four' }
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
+    context 'with content the message cannot carry' do
+      let(:user) { group_admin }
+
+      it 'refuses it and sends nothing', :aggregate_failures do
+        { '   ' => 'is empty', 'x' * 2001 => 'is longer than 2000 characters' }.each do |content, reason|
+          expect { post "/api/v1/groups/#{group.id}/messages", params: { content: content } }
+            .not_to change(Message, :count)
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(parsed_json_response['error']).to include(reason)
+        end
+      end
+    end
   end
 
   describe 'DELETE /api/v1/groups/:id' do
@@ -422,6 +539,63 @@ describe Chemotion::GroupAPI do
         execute_request
         expect(group.reload.admins.pluck(:id)).not_to include(group_admin.id)
       end
+    end
+  end
+
+  describe 'group-scope enforcement against the admin of another group' do
+    let(:other_admin) { create(:person) }
+    let(:user) { other_admin }
+
+    before { create(:group, admins: [other_admin], users: [other_admin]) }
+
+    it 'denies destroying group B' do
+      delete "/api/v1/groups/#{group.id}"
+      expect(response).to have_http_status(:unauthorized)
+      expect(Group.where(id: group.id)).not_to be_empty
+    end
+
+    it 'denies adding members to group B' do
+      post "/api/v1/groups/#{group.id}/members", params: { user_ids: [other_admin.id] }, as: :json
+      expect(response).to have_http_status(:unauthorized)
+      expect(group.reload.users.pluck(:id)).not_to include(other_admin.id)
+    end
+
+    it 'denies removing members of group B' do
+      delete "/api/v1/groups/#{group.id}/members/#{member.id}"
+      expect(response).to have_http_status(:unauthorized)
+      expect(group.reload.users.pluck(:id)).to include(member.id)
+    end
+
+    it 'denies promoting members of group B' do
+      post "/api/v1/groups/#{group.id}/admins/#{member.id}"
+      expect(response).to have_http_status(:unauthorized)
+      expect(group.reload.admins.pluck(:id)).not_to include(member.id)
+    end
+
+    it 'denies demoting the admin of group B' do
+      delete "/api/v1/groups/#{group.id}/admins/#{group_admin.id}"
+      expect(response).to have_http_status(:unauthorized)
+      expect(group.reload.admins.pluck(:id)).to include(group_admin.id)
+    end
+  end
+
+  # Session and JWT callers must resolve current_user the same way (detect_current_user).
+  describe 'group-admin authorization via JWT' do
+    include_context 'api request jwt context'
+
+    let(:jwt_user) { group_admin }
+
+    it 'authorizes the group admin exactly like a session caller' do
+      post "/api/v1/groups/#{group.id}/admins/#{member.id}", headers: jwt_request_header
+      expect(group.reload.admins.pluck(:id)).to include(member.id)
+    end
+
+    it 'denies a JWT caller who is not a group admin' do
+      jwt_stranger = create(:person)
+      token = JsonWebToken.encode({ user_id: jwt_stranger.id }, purpose: :login)
+      post "/api/v1/groups/#{group.id}/admins/#{member.id}",
+           headers: { Authorization: "Bearer #{token}" }
+      expect(response).to have_http_status(:unauthorized)
     end
   end
 end

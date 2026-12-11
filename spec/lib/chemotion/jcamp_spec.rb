@@ -8,7 +8,11 @@ require 'webmock/rspec'
 RSpec.describe Chemotion::Jcamp do
 #  WebMock.allow_net_connect!
 
-  Rails.configuration.spectra.chemspectra.url = 'http://localhost'
+  before do
+    allow(AppConfig).to receive(:get).and_call_original
+    allow(AppConfig).to receive(:get).with('spectra.chemspectra.url').and_return('http://localhost')
+  end
+
   headers = { 'Content-Type' => 'multipart/form-data' }
 
   match_multipart_body = ->(request) do # rubocop:disable Style/Lambda

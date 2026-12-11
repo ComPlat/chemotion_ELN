@@ -14,6 +14,7 @@ import { SequenceBasedMacromoleculeSamplesStore } from 'src/stores/mobx/Sequence
 import { CollectionsStore } from 'src/stores/mobx/CollectionsStore';
 import { NotificationsStore } from 'src/stores/mobx/NotificationsStore';
 import UserStore from 'src/stores/mobx/UserStore';
+import { TenantConfigItemsStore } from 'src/stores/mobx/TenantConfigItemsStore';
 
 const RootStore = types
   .model({
@@ -30,7 +31,8 @@ const RootStore = types
     sequenceBasedMacromoleculeSamplesStore: types.optional(SequenceBasedMacromoleculeSamplesStore, {}),
     collectionsStore: types.optional(CollectionsStore, {}),
     notificationsStore: types.optional(NotificationsStore, {}),
-    userStore: types.optional(UserStore, {})
+    userStore: types.optional(UserStore, {}),
+    tenantConfigItemsStore: types.optional(TenantConfigItemsStore, {}),
   })
   .actions((self) => ({
     reset: () => {
@@ -53,7 +55,8 @@ const RootStore = types
       applySnapshot(self.deviceDescriptionsStore, {});
       applySnapshot(self.sequenceBasedMacromoleculeSamplesStore, {});
       applySnapshot(self.collectionsStore, {});
-      applySnapshot(self.userStore, {});
+      // otherwise AppDispatcher renders nothing until the next page load
+      applySnapshot(self.userStore, { sessionChecked: true });
     }
   }))
   .views((self) => ({
@@ -71,6 +74,7 @@ const RootStore = types
     get collections() { return self.collectionsStore; },
     get notifications() { return self.notificationsStore; },
     get user() { return self.userStore; },
+    get tenantConfigItems() { return self.tenantConfigItemsStore; },
   }));
 export const rootStore = RootStore.create({});
 export const StoreContext = React.createContext(rootStore);

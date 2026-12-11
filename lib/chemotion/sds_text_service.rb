@@ -4,7 +4,7 @@ require 'openssl'
 require 'timeout'
 
 module Chemotion
-  # Client for the PDF text service (config/sds_text_service.yml), which runs Ghostscript's
+  # Client for the PDF text service (sds_text_service.* in config/app_config.yml), which runs Ghostscript's
   # txtwrite device in a container of its own so an uploaded sheet never reaches gs here.
   class SdsTextService
     Answer = Struct.new(:text, :error, :truncated, :unavailable, :retry_after, keyword_init: true) do
@@ -14,20 +14,42 @@ module Chemotion
       end
     end
     DEFAULT_RETRY_AFTER_SECONDS = 5
+    DEFAULT_TIMEOUT_SECONDS = 30
     MAX_ERROR_LENGTH = 200
     UNAVAILABLE = 'the PDF text service is unavailable'
     # Failures of the connection itself, as opposed to an answer from the service.
     TRANSPORT_ERRORS = [SocketError, SystemCallError, IOError, Net::HTTPBadResponse,
                         OpenSSL::SSL::SSLError, HTTParty::Error].freeze
 
+    # No url keeps Ghostscript local; an invalid url or timeout refuses extraction instead of silently
+    # moving it back into this container.
     def self.settings
-      Rails.configuration.sds_text_service
+      url = AppConfig.get('sds_text_service.url')
+      return ActiveSupport::OrderedOptions.new.merge!(desc: 'no url - Ghostscript runs locally') if url.blank?
+
+      validated_settings(url, AppConfig.get('sds_text_service.timeout'))
+    rescue ArgumentError, TypeError, URI::InvalidURIError => e
+      Rails.logger.warn("[SdsTextService] invalid configuration: #{e.message}")
+      ActiveSupport::OrderedOptions.new.merge!(misconfigured: true,
+                                               desc: 'configuration invalid - safety sheet extraction refused')
+    end
+
+    def self.validated_settings(url, timeout)
+      uri = URI.parse(url)
+      # host.present?, not just host: since Ruby 3.2 URI.parse('http://').host is '' instead of nil
+      raise ArgumentError, 'invalid url' unless uri.host.present? && %w[http https].include?(uri.scheme)
+
+      timeout = Integer(timeout || DEFAULT_TIMEOUT_SECONDS)
+      raise ArgumentError, "invalid timeout: #{timeout}" unless timeout.positive?
+
+      ActiveSupport::OrderedOptions.new.merge!(url: url, timeout: timeout, desc: "service hosted at: #{uri}")
     end
 
     # :service, :local, or :misconfigured when a config file is present but unusable.
     def self.mode
-      return :misconfigured if settings&.misconfigured
-      return :service if settings&.url.present?
+      current = settings
+      return :misconfigured if current.misconfigured
+      return :service if current.url.present?
 
       :local
     end
@@ -62,10 +84,11 @@ module Chemotion
     # One deadline for the whole request; HTTParty's timeout applies to each phase separately.
     # The host's proxy settings are for outside services, so this call bypasses them.
     def self.post(pdf)
-      Timeout.timeout(settings.timeout) do
-        HTTParty.post("#{settings.url.chomp('/')}/text",
+      current = settings
+      Timeout.timeout(current.timeout) do
+        HTTParty.post("#{current.url.chomp('/')}/text",
                       body: pdf, headers: { 'Content-Type' => 'application/pdf' },
-                      timeout: settings.timeout, http_proxyaddr: nil)
+                      timeout: current.timeout, http_proxyaddr: nil)
       end
     end
 

@@ -198,7 +198,7 @@ RSpec.describe 'CalendarEntry' do
 
       link = entry.link_to_element_for(creator)
 
-      root = Rails.application.config.root_url.chomp('/')
+      root = Tenant.root_uri.to_s.chomp('/')
       expect(link).to eq("#{root}/mydb/collection/#{collection.id}/reaction/#{reaction.id}")
     end
 
@@ -211,7 +211,7 @@ RSpec.describe 'CalendarEntry' do
       entry = create(:calendar_entry, eventable: device_description, creator: creator)
 
       link = entry.link_to_element_for(creator)
-      root = Rails.application.config.root_url.chomp('/')
+      root = Tenant.root_uri.to_s.chomp('/')
       expect(link).to eq("#{root}/mydb/collection/#{collection.id}/device_description/#{device_description.id}")
     end
   end

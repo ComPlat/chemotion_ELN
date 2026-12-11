@@ -91,17 +91,9 @@ RSpec.describe 'JSON web token purposes' do
     let(:attachment) { create(:attachment, created_by: user.id, filename: 'document.docx') }
     let(:claims) { JWT.decode(parsed_json_response['token'], nil, false).first }
 
-    around do |example|
-      original = Rails.configuration.editors
-      Rails.configuration.editors = ActiveSupport::OrderedOptions.new.merge(
-        docserver: { callback_server: 'http://eln.test' }, info: {},
-      )
-      example.run
-    ensure
-      Rails.configuration.editors = original
-    end
-
     before do
+      allow(AppConfig).to receive(:get).and_call_original
+      allow(AppConfig).to receive(:get).with('editors.docserver.callback_server').and_return('http://eln.test')
       allow(Attachment).to receive(:find_by).and_return(attachment)
       allow(attachment).to receive(:editable_document?).and_return(true)
       allow_any_instance_of(AttachmentHelpers).to receive(:read_access?).and_return(true) # rubocop:disable RSpec/AnyInstance
@@ -116,7 +108,7 @@ RSpec.describe 'JSON web token purposes' do
 
   describe '2FA mail link (GET /users/two_factor_auth/request_enable)' do
     it 'accepts the token from the mail' do
-      get OtpWebToken.enable_link(user).sub(Rails.application.config.root_url.to_s, '')
+      get OtpWebToken.enable_link(user).sub(Tenant.root_uri.to_s, '')
 
       expect(response).to have_http_status(:ok)
     end
