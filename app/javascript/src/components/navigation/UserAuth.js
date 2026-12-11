@@ -538,8 +538,9 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
         </Dropdown.Menu>
       </Dropdown>
 
+      {/* the dialogs below are built from stored data in this render: as functions, inside their boundaries */}
       <ErrorBoundary show={showModal} onHide={() => setShowModal(false)}>
-        {renderModal()}
+        {() => renderModal()}
       </ErrorBoundary>
       <ErrorBoundary onHide={handleSettingsHide}>
         {renderSettings()}
@@ -552,7 +553,7 @@ const UserAuth = ({ userMenuDropdownToggleVariant }) => {
       </ErrorBoundary>
       {showSubscription && renderSubscribeModal()}
       <ErrorBoundary show={showDeviceMetadataModal} onHide={handleDeviceMetadataModalClose}>
-        {renderDeviceMetadataModal()}
+        {() => renderDeviceMetadataModal()}
       </ErrorBoundary>
     </>
   );

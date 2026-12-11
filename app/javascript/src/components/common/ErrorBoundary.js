@@ -10,7 +10,15 @@ import AppModal from 'src/components/common/AppModal';
 // Around a dialog, pass onHide: the error is then shown in a dialog of its own, and closing it
 // closes the dialog that failed. A dialog that stays mounted while closed can throw while closed
 // too: pass its show as well, and the error dialog then follows it instead of coming back at once.
+// A boundary catches only what its children throw: a host that builds a child's content in its own
+// render passes a function as the child, which is then called inside the boundary.
 // Where the panel notice does not fit (the top bar, the collapsed sidebar), pass compact.
+const RenderFunction = ({ render }) => render();
+
+RenderFunction.propTypes = {
+  render: PropTypes.func.isRequired,
+};
+
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -51,7 +59,7 @@ export default class ErrorBoundary extends React.Component {
     const {
       children, onHide, show, compact
     } = this.props;
-    if (!error) return children;
+    if (!error) return typeof children === 'function' ? <RenderFunction render={children} /> : children;
 
     const message = error.message || String(error);
     if (onHide) {
@@ -88,7 +96,7 @@ export default class ErrorBoundary extends React.Component {
 }
 
 ErrorBoundary.propTypes = {
-  children: PropTypes.node,
+  children: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   resetKeys: PropTypes.arrayOf(PropTypes.oneOfType([PropTypes.string, PropTypes.number])),
   onHide: PropTypes.func,
   show: PropTypes.bool,

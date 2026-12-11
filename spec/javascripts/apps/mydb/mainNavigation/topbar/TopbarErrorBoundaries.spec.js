@@ -9,6 +9,7 @@ import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 
 import { rootStore } from 'src/stores/mobx/RootStore';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
+import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import Topbar from 'src/apps/mydb/mainNavigation/topbar/Topbar';
 import BaseNavigation from 'src/components/navigation/BaseNavigation';
 import UserAuth from 'src/components/navigation/UserAuth';
@@ -109,5 +110,67 @@ describe('error boundaries around the top bar and the user menu', () => {
 
     expect(pageText()).toContain('This dialog could not be displayed.');
     expect(userMenu(wrapper)).toContain('T User');
+  });
+  // NoticeButton and UserAuth build the content of their dialogs from stored data in their own render; a
+  // dialog that cannot be displayed shows the error dialog and leaves the button or the user menu.
+  describe('dialogs built in the render of a top bar item', () => {
+    let script;
+    const flush = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+    const mountTopbar = (items) => {
+      stub(useWeighingTasksEnabled, () => false);
+      [
+        [InboxButton, 'inbox'], [OpenCalendarButton, 'calendar'], [NoticeButton, 'notices'],
+        [ScanCodeButton, 'scan'], [SupportMenuButton, 'support'], [UserAuthModule, 'user'],
+      ].forEach(([module, name]) => { if (!items.includes(name)) stub(module, named(name)); });
+      return mount(<Topbar />);
+    };
+
+    beforeEach(() => {
+      // NoticeButton reads the version of the application script
+      script = document.createElement('script');
+      script.src = 'http://localhost/packs/application-1.js';
+      document.head.appendChild(script);
+    });
+    afterEach(() => script.remove());
+
+    it('shows a notification list that cannot be displayed as an error dialog and keeps the button', async () => {
+      const message = {
+        id: 1, subject: null, sender_name: 'A User', created_at: '2026-12-11T10:00:00.000Z', content: { data: 'x' },
+      };
+      stubs.push(sinon.stub(MessagesFetcher, 'configuration').returns(new Promise(() => {})));
+      stubs.push(sinon.stub(MessagesFetcher, 'fetchMessages').resolves({ messages: [message] }));
+      wrapper = mountTopbar(['notices']);
+
+      wrapper.find('button.notification-button').simulate('click');
+      await flush();
+      wrapper.update();
+
+      expect(pageText()).toContain('This dialog could not be displayed.');
+      expect(wrapper.find('button.notification-button').exists()).toBe(true);
+      expect(wrapper.find('button[title^="This could not be displayed"]').exists()).toBe(false);
+    });
+
+    it('shows device metadata that cannot be displayed as an error dialog and keeps the user menu', async () => {
+      stubs.push(sinon.stub(UsersFetcher, 'fetchCurrentGroups').resolves({ currentGroups: [] }));
+      stubs.push(sinon.stub(UsersFetcher, 'fetchCurrentDevices').resolves({
+        currentDevices: [{ id: 3, name: 'Device', name_abbreviation: 'DV' }],
+      }));
+      stubs.push(sinon.stub(UsersFetcher, 'fetchDeviceMetadataByDeviceId').resolves({
+        device_metadata: { name: 'Device', dates: 'not a list' },
+      }));
+      wrapper = mountTopbar(['user']);
+
+      wrapper.find('.dropdown-toggle').hostNodes().simulate('click');
+      wrapper.find('.dropdown-item').hostNodes().filterWhere((n) => n.text() === 'My Groups & Devices')
+        .simulate('click');
+      await flush();
+      wrapper.update();
+      wrapper.find('i.fa-laptop').closest('button').simulate('click');
+      await flush();
+      wrapper.update();
+
+      expect(pageText()).toContain('This dialog could not be displayed.');
+      expect(userMenu(wrapper)).toContain('T User');
+    });
   });
 });

@@ -186,6 +186,36 @@ describe('ErrorBoundary', () => {
     });
   });
 
+  // A host that builds the content of a child in its own render (a list over stored data) passes it as a
+  // function, so that it is built inside the boundary.
+  describe('with a function as its child', () => {
+    function Host({ items }) {
+      return (
+        <div className="host">
+          <span className="sibling">still here</span>
+          <ErrorBoundary>
+            {() => items.map((item) => <p className="item" key={item.id}>{item.label.toUpperCase()}</p>)}
+          </ErrorBoundary>
+        </div>
+      );
+    }
+
+    it('catches what the function throws and keeps the host', () => {
+      const wrapper = mount(<Host items={[{ id: 1, label: null }]} />);
+
+      expect(wrapper.find('.sibling').text()).toEqual('still here');
+      expect(wrapper.text()).toContain('This panel could not be displayed.');
+      wrapper.unmount();
+    });
+
+    it('renders what the function returns', () => {
+      const wrapper = mount(<Host items={[{ id: 1, label: 'a' }]} />);
+
+      expect(wrapper.find('.item').text()).toEqual('A');
+      wrapper.unmount();
+    });
+  });
+
   // In the top bar (35px) and the collapsed sidebar the panel notice does not fit.
   describe('compact', () => {
     function Bar() {

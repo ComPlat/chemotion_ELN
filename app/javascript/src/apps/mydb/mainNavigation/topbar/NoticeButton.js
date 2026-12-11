@@ -8,6 +8,7 @@ import {
 import 'whatwg-fetch';
 import _ from 'lodash';
 import AppModal from 'src/components/common/AppModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
 import ReportActions from 'src/stores/alt/actions/ReportActions';
@@ -439,23 +440,24 @@ const NoticeButton = () => {
     });
   }, []);
 
-  const allNotices = [
-    ...newNotices.map((n) => ({ ...n, source: 'new' })),
-    ...(showAck ? ackNotices.map((n) => ({ ...n, source: 'ack' })) : [])
-  ].sort((a, b) => b.id - a.id);
-
-  const search = filterNotices?.toLowerCase() || '';
-
-  const filteredNotices = allNotices.filter((not) => (
-    not.subject.toLowerCase().includes(search)
-  || not.sender_name.toLowerCase().includes(search)
-  || (not.content.data ?? '').toLowerCase().includes(search)
-  ));
-
-  const totalPages = Math.ceil(filteredNotices.length / perPage);
-  const effectivePage = Math.min(currentPage, totalPages || 1);
-
+  // built from the stored messages inside the dialog's boundary (see renderModal below)
   const renderBody = () => {
+    const allNotices = [
+      ...newNotices.map((n) => ({ ...n, source: 'new' })),
+      ...(showAck ? ackNotices.map((n) => ({ ...n, source: 'ack' })) : [])
+    ].sort((a, b) => b.id - a.id);
+
+    const search = filterNotices?.toLowerCase() || '';
+
+    const filteredNotices = allNotices.filter((not) => (
+      not.subject.toLowerCase().includes(search)
+    || not.sender_name.toLowerCase().includes(search)
+    || (not.content.data ?? '').toLowerCase().includes(search)
+    ));
+
+    const totalPages = Math.ceil(filteredNotices.length / perPage);
+    const effectivePage = Math.min(currentPage, totalPages || 1);
+
     if (allNotices.length === 0) {
       return (
         <Card className="text-center" eventKey="0">
@@ -677,7 +679,9 @@ const NoticeButton = () => {
         onClick={handleShow}
         badgeCount={noticeNum}
       />
-      {renderModal()}
+      <ErrorBoundary show={showModal} onHide={handleHide}>
+        {() => renderModal()}
+      </ErrorBoundary>
     </>
   );
 };
