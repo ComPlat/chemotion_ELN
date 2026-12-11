@@ -35,6 +35,7 @@ import {
   clearUserColumnKinds,
   getShownCellDetails,
   persistShownCellDetails,
+  differingColumnIds,
   GROUP_ID_SEPARATOR
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsUtils';
 import ColumnChooser from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsColumnChooser';
@@ -358,6 +359,8 @@ const buildColumnGroups = (variations, currentSegment, segmentFields) => {
           headerComponent: SortableHeaderName,
           width: 75,
           valueGetter: ({ data }) => data.label,
+          // Every row has a number of its own; that is not a value that differs between variations.
+          context: { compareValue: () => null },
           // Rows are put in order by dragging them by this handle (see onRowDragEnd). AG Grid leaves
           // managed dragging out while the rows are sorted, as there is no order to drop into then.
           rowDrag: ({ data }) => permitOn(data.data),
@@ -403,6 +406,8 @@ const buildColumnGroups = (variations, currentSegment, segmentFields) => {
           headerName: 'Linked analyses',
           width: 140,
           sortable: false,
+          // Compared by the analyses a row links to, in whatever order it lists them.
+          context: { compareValue: ({ data }) => [...(data.analyses ?? [])].map(String).sort() },
           cellRenderer: AnalysesLinkCell,
         },
       ],
@@ -1075,6 +1080,8 @@ const VariationSchemaTable = ({
         columns: columns.map(({ colId, headerName: columnName }) => ({ colId, headerName: columnName })),
       }))}
       hiddenColumns={hiddenColumns}
+      // Worked out on every render: the rows are edited in place, so nothing would tell a memo to redo it.
+      differingColumns={[...differingColumnIds(orderedGroups, variations)]}
       setColumnsHidden={setColumnsHidden}
       onReorderGroups={applyGroupOrder}
       shownDetails={shownDetails}

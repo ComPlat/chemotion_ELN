@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import expect from 'expect';
 import sinon from 'sinon';
 import { act } from 'react-dom/test-utils';
@@ -6,7 +6,7 @@ import { configure, mount } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import { DndProvider } from 'react-dnd';
 import { TouchBackend } from 'react-dnd-touch-backend';
-import ColumnChooser
+import ColumnChooser, { nextGroupVisibility }
   from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsColumnChooser';
 
 configure({ adapter: new Adapter() });
@@ -143,5 +143,121 @@ describe('ReactionVariationsColumnChooser', () => {
     render({ hiddenColumns: ['group', 'starting_materials_0_amount', 'no_longer_a_column'] });
 
     expect(wrapper.find('button[title="Show or hide columns"]').text()).toContain('2 hidden');
+  });
+
+  /*
+  Between all shown and all hidden a group passes a step that shows only the columns whose value differs
+  between the rows - in both directions.
+  */
+  describe('the "differing only" step of a group', () => {
+    const MASS = 'starting_materials_0_mass';
+    const AMOUNT = 'starting_materials_0_amount';
+    const VOLUME = 'starting_materials_0_volume';
+    const threeColumnGroups = [{
+      groupId: 'starting_materials:0',
+      headerName: 'Starting material 1',
+      fixedPosition: false,
+      columns: [
+        { colId: MASS, headerName: 'Mass' },
+        { colId: AMOUNT, headerName: 'Amount' },
+        { colId: VOLUME, headerName: 'Volume' },
+      ],
+    }];
+
+    // The chooser with the grid's half of the bargain: hiding a column really hides it.
+    const Harness = ({ initiallyHidden, differingColumns }) => {
+      const [hidden, setHidden] = useState(initiallyHidden);
+      const setColumnsHidden = (colIds, hide) => setHidden((previous) => (hide
+        ? [...new Set([...previous, ...colIds])]
+        : previous.filter((colId) => !colIds.includes(colId))));
+      return (
+        <ColumnChooser
+          groups={threeColumnGroups}
+          hiddenColumns={hidden}
+          differingColumns={differingColumns}
+          setColumnsHidden={setColumnsHidden}
+          onReorderGroups={() => {}}
+          shownDetails={{}}
+          onDetailsChange={() => {}}
+          onReset={() => {}}
+        />
+      );
+    };
+
+    const renderHarness = (initiallyHidden, differingColumns = [MASS]) => {
+      wrapper = mount(
+        <DndProvider backend={TouchBackend}>
+          <Harness initiallyHidden={initiallyHidden} differingColumns={differingColumns} />
+        </DndProvider>,
+        { attachTo: document.body.appendChild(document.createElement('div')) }
+      );
+      act(() => { wrapper.find('button[title="Show or hide columns"]').simulate('click'); });
+      wrapper.update();
+    };
+
+    const clickGroup = () => {
+      act(() => { checkbox('toggle-group-starting_materials:0').simulate('change'); });
+      wrapper.update();
+    };
+    const counter = () => wrapper.find('.reaction-variations-column-chooser__group span.text-muted').text();
+
+    it('goes from all shown to the differing columns, then to all hidden', () => {
+      renderHarness([]);
+      expect(counter()).toBe('3/3');
+
+      clickGroup();
+      expect(counter()).toBe('1/3 differing');
+      expect(checkbox('toggle-group-starting_materials:0').getDOMNode().indeterminate).toBe(true);
+
+      clickGroup();
+      expect(counter()).toBe('0/3');
+    });
+
+    it('goes from all hidden to the differing columns, then to all shown', () => {
+      renderHarness([MASS, AMOUNT, VOLUME]);
+
+      clickGroup();
+      expect(counter()).toBe('1/3 differing');
+
+      clickGroup();
+      expect(counter()).toBe('3/3');
+    });
+
+    it('has no such step when no column of the group differs', () => {
+      renderHarness([], []);
+
+      clickGroup();
+      expect(counter()).toBe('0/3');
+      clickGroup();
+      expect(counter()).toBe('3/3');
+    });
+
+    it('has no such step when every column of the group differs', () => {
+      renderHarness([], [MASS, AMOUNT, VOLUME]);
+
+      clickGroup();
+      expect(counter()).toBe('0/3');
+    });
+
+    describe('nextGroupVisibility', () => {
+      const colIds = [MASS, AMOUNT, VOLUME];
+
+      it('shows a group in full that is partly shown in some other way', () => {
+        expect(nextGroupVisibility(colIds, [AMOUNT], [MASS], null))
+          .toEqual({ show: colIds, hide: [], direction: null });
+      });
+
+      it('leaves the step the way it was entered', () => {
+        expect(nextGroupVisibility(colIds, [MASS], [MASS], 'hiding').hide).toEqual(colIds);
+        expect(nextGroupVisibility(colIds, [MASS], [MASS], 'showing').show).toEqual(colIds);
+      });
+
+      it('remembers the direction on entering the step', () => {
+        expect(nextGroupVisibility(colIds, colIds, [MASS], null))
+          .toEqual({ show: [MASS], hide: [AMOUNT, VOLUME], direction: 'hiding' });
+        expect(nextGroupVisibility(colIds, [], [MASS], null))
+          .toEqual({ show: [MASS], hide: [AMOUNT, VOLUME], direction: 'showing' });
+      });
+    });
   });
 });

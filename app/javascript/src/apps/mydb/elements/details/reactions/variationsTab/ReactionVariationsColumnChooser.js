@@ -36,15 +36,58 @@ TriStateCheck.propTypes = {
 };
 
 /*
+What a click on a group's checkbox does. Between all shown and all hidden lies a step that shows only
+the columns whose value differs between the rows, passed in both directions: all shown, differing only,
+all hidden - and back the same way. Which way it is going is `direction`, set on entering the step. A
+group in which no column differs, or every one does, has no such step. A group partly shown in some
+other way is shown in full, rather than hiding what the user kept.
+
+Returns the columns to show and to hide, and the direction to remember (null to leave it).
+*/
+const nextGroupVisibility = (colIds, shownColIds, differingColIds, direction) => {
+  const shown = colIds.filter((colId) => shownColIds.includes(colId));
+  const differing = colIds.filter((colId) => differingColIds.includes(colId));
+  const others = colIds.filter((colId) => !differing.includes(colId));
+  const hasMiddle = differing.length > 0 && differing.length < colIds.length;
+  const showAll = { show: colIds, hide: [], direction: null };
+  const hideAll = { show: [], hide: colIds, direction: null };
+  const middle = (towards) => ({ show: differing, hide: others, direction: towards });
+
+  if (hasMiddle && shown.length === differing.length && differing.every((colId) => shown.includes(colId))) {
+    return direction === 'showing' ? showAll : hideAll;
+  }
+  if (shown.length === colIds.length) {
+    return hasMiddle ? middle('hiding') : hideAll;
+  }
+  if (shown.length === 0) {
+    return hasMiddle ? middle('showing') : showAll;
+  }
+  return showAll;
+};
+
+/*
 One group of the grid: a checkbox for the whole group - ticked while all of its columns are shown,
-half-ticked while some are - and, unfolded, one per column.
+half-ticked while some are - and, unfolded, one per column. See nextGroupVisibility for what a click on
+it does.
 */
 const GroupEntry = ({
-  group, hiddenColumns, setColumnsHidden, expanded, onToggleExpanded,
+  group, hiddenColumns, differingColumns, setColumnsHidden, direction, onDirectionChange,
+  expanded, onToggleExpanded,
 }) => {
   const colIds = group.columns.map((column) => column.colId);
-  const shownCount = colIds.filter((colId) => !hiddenColumns.includes(colId)).length;
+  const shownColIds = colIds.filter((colId) => !hiddenColumns.includes(colId));
+  const shownCount = shownColIds.length;
   const allShown = shownCount === colIds.length;
+  const differing = colIds.filter((colId) => differingColumns.includes(colId));
+  const showsDifferingOnly = differing.length > 0 && differing.length < colIds.length
+    && shownCount === differing.length && differing.every((colId) => shownColIds.includes(colId));
+
+  const toggleGroup = () => {
+    const next = nextGroupVisibility(colIds, shownColIds, differingColumns, direction);
+    if (next.show.length > 0) setColumnsHidden(next.show, false);
+    if (next.hide.length > 0) setColumnsHidden(next.hide, true);
+    if (next.direction) onDirectionChange(next.direction);
+  };
 
   return (
     <div className="reaction-variations-column-chooser__group flex-grow-1 min-w-0">
@@ -54,10 +97,14 @@ const GroupEntry = ({
           checked={allShown}
           indeterminate={shownCount > 0 && !allShown}
           label={group.headerName}
-          // Partly shown counts as shown: a click shows the rest rather than hiding what the user kept.
-          onChange={() => setColumnsHidden(colIds, allShown)}
+          onChange={toggleGroup}
         />
-        <span className="text-muted small ms-auto text-nowrap">{`${shownCount}/${colIds.length}`}</span>
+        <span
+          className="text-muted small ms-auto text-nowrap"
+          title={showsDifferingOnly ? 'Only the columns whose value differs between the rows' : undefined}
+        >
+          {`${shownCount}/${colIds.length}${showsDifferingOnly ? ' differing' : ''}`}
+        </span>
         <Button
           variant="link"
           size="sm"
@@ -100,9 +147,16 @@ const groupShape = PropTypes.shape({
 GroupEntry.propTypes = {
   group: groupShape.isRequired,
   hiddenColumns: PropTypes.arrayOf(PropTypes.string).isRequired,
+  differingColumns: PropTypes.arrayOf(PropTypes.string).isRequired,
   setColumnsHidden: PropTypes.func.isRequired,
+  direction: PropTypes.oneOf(['hiding', 'showing']),
+  onDirectionChange: PropTypes.func.isRequired,
   expanded: PropTypes.bool.isRequired,
   onToggleExpanded: PropTypes.func.isRequired,
+};
+
+GroupEntry.defaultProps = {
+  direction: null,
 };
 
 /*
@@ -112,9 +166,13 @@ cells can show on top of their values. A group whose columns are all hidden drop
 header, so this is also the way back to it.
 */
 const ColumnChooser = ({
-  groups, hiddenColumns, setColumnsHidden, onReorderGroups, shownDetails, onDetailsChange, onReset,
+  groups, hiddenColumns, differingColumns, setColumnsHidden, onReorderGroups, shownDetails, onDetailsChange,
+  onReset,
 }) => {
   const [expanded, setExpanded] = useState(() => new Set());
+  // Per group, which way its "differing only" step was entered - see nextGroupVisibility. Kept here,
+  // outside the popover, so it survives closing and reopening it.
+  const [directions, setDirections] = useState({});
   const toggleExpanded = (groupId) => setExpanded((previous) => {
     const next = new Set(previous);
     if (next.has(groupId)) next.delete(groupId); else next.add(groupId);
@@ -130,7 +188,10 @@ const ColumnChooser = ({
     <GroupEntry
       group={group}
       hiddenColumns={hiddenColumns}
+      differingColumns={differingColumns}
       setColumnsHidden={setColumnsHidden}
+      direction={directions[group.groupId] ?? null}
+      onDirectionChange={(direction) => setDirections((previous) => ({ ...previous, [group.groupId]: direction }))}
       expanded={expanded.has(group.groupId)}
       onToggleExpanded={() => toggleExpanded(group.groupId)}
     />
@@ -206,6 +267,8 @@ const ColumnChooser = ({
 ColumnChooser.propTypes = {
   groups: PropTypes.arrayOf(groupShape).isRequired,
   hiddenColumns: PropTypes.arrayOf(PropTypes.string).isRequired,
+  // The columns whose value differs between the rows, for the step between showing and hiding a group.
+  differingColumns: PropTypes.arrayOf(PropTypes.string),
   setColumnsHidden: PropTypes.func.isRequired,
   onReorderGroups: PropTypes.func.isRequired,
   shownDetails: PropTypes.objectOf(PropTypes.bool).isRequired,
@@ -213,4 +276,9 @@ ColumnChooser.propTypes = {
   onReset: PropTypes.func.isRequired,
 };
 
+ColumnChooser.defaultProps = {
+  differingColumns: [],
+};
+
+export { nextGroupVisibility };
 export default ColumnChooser;

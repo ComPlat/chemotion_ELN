@@ -14,7 +14,7 @@ import {
   adoptLegacyVariationsLayout, convertVariationDatasetToInternalVariations,
   exportVariationsToCsv, columnKind, isHiddenByDefault, persistUserColumnKinds,
   isHiddenInDefaultLayout, clearUserColumnKinds, getShownCellDetails, persistShownCellDetails,
-  placeUnknownColumns
+  placeUnknownColumns, differingColumnIds
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsUtils';
 import ReactionUpdateHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
 import { reactionSegments } from 'fixture/reaction';
@@ -974,5 +974,42 @@ describe('Reference change of a reaction with variations', () => {
     const [row] = convertVariationDatasetToInternalVariations(reaction);
     expect(row.data.starting_materials.map((material) => !!material.reference)).toEqual([true, false]);
     expect(row.data.starting_materials[0].equivalent).toBe(1);
+  });
+
+  describe('differingColumnIds', () => {
+    const rows = [
+      { notes: 'a', mass: 1, analyses: [2, 1], description: { ops: [{ insert: 'x' }] } },
+      { notes: 'a', mass: 2, analyses: [1, 2], description: { ops: [{ insert: 'x' }] } },
+    ];
+    const column = (colId, valueGetter, compareValue) => ({
+      colId, valueGetter, ...(compareValue ? { context: { compareValue } } : {}),
+    });
+    const groups = [
+      {
+        groupId: 'g',
+        columns: [
+          column('notes', ({ data }) => data.notes),
+          column('mass', ({ data }) => data.mass),
+          column('analyses', null, ({ data }) => [...data.analyses].sort()),
+          column('description', null, ({ data }) => data.description),
+          column('control'),
+          column('index', ({ data }) => data.mass, () => null),
+        ],
+      },
+    ];
+
+    it('names the columns whose value is not the same in every row', () => {
+      expect([...differingColumnIds(groups, rows)]).toEqual(['mass']);
+    });
+
+    it('compares objects by content', () => {
+      const changed = [rows[0], { ...rows[1], description: { ops: [{ insert: 'y' }] } }];
+      expect(differingColumnIds(groups, changed).has('description')).toBe(true);
+    });
+
+    it('finds nothing that differs with fewer than two rows', () => {
+      expect(differingColumnIds(groups, [rows[0]]).size).toBe(0);
+      expect(differingColumnIds(groups, []).size).toBe(0);
+    });
   });
 });

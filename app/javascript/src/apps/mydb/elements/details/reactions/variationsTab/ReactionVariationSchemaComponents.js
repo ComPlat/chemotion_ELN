@@ -946,7 +946,11 @@ const schemaBuildColumnGroups = (variations) => {
       ...(field.sortValue
         ? { valueGetter: ({ data }) => (data?.data ? field.sortValue(data.data) : null) }
         : { sortable: false }),
-      ...(field.exportUnit ? { context: { exportUnit: field.exportUnit } } : {}),
+      context: {
+        ...(field.exportUnit ? { exportUnit: field.exportUnit } : {}),
+        // Rich text has no sort value; the column chooser compares the rows by content instead.
+        ...(field.sortValue ? {} : { compareValue: ({ data }) => data?.data?.[field.key] ?? null }),
+      },
       cellClassRules: {
         [READ_ONLY_CELL_CLASS]: ({ data }) => !data?.data || !permitOn(data.data) || !!field.readOnly,
       },

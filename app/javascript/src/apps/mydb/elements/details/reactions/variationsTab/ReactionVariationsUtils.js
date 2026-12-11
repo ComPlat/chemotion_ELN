@@ -2,7 +2,7 @@ import Reaction from 'src/models/Reaction';
 import Sample from 'src/models/Sample';
 import Container from 'src/models/Container';
 import uuid from 'uuid';
-import { cloneDeep } from 'lodash';
+import { cloneDeep, isEqual } from 'lodash';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import {
   markAsVariationOf,
@@ -810,6 +810,33 @@ function exportVariationsToCsv(api, reactionShortLabel) {
   });
 }
 
+/*
+The columns whose value is not the same in every row, for the column chooser's "differing only" step.
+A column's value is what `context.compareValue` says if it has one - for cells whose value is not a
+sortable one, such as linked analyses or rich text - and its `valueGetter` otherwise, both called the
+way AG Grid calls a valueGetter. A column with neither never differs, and with fewer than two rows
+nothing does.
+*/
+function differingColumnIds(groups, rows) {
+  const differing = new Set();
+  if ((rows ?? []).length < 2) {
+    return differing;
+  }
+
+  (groups ?? []).forEach((group) => (group.columns ?? []).forEach((column) => {
+    const valueOf = column.context?.compareValue ?? column.valueGetter;
+    if (!valueOf) {
+      return;
+    }
+    const [first, ...others] = rows.map((row) => valueOf({ data: row }) ?? null);
+    if (others.some((value) => !isEqual(value, first))) {
+      differing.add(column.colId);
+    }
+  }));
+
+  return differing;
+}
+
 async function getReactionSegments(reaction_segments) {
   try {
     const segments = UserStore.getState().segmentKlasses || [];
@@ -869,5 +896,6 @@ export {
   GROUP_ID_SEPARATOR,
   getReactionSegments,
   formatReactionSegments,
-  exportVariationsToCsv
+  exportVariationsToCsv,
+  differingColumnIds
 };
