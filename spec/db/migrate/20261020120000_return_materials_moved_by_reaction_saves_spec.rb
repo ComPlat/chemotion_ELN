@@ -627,6 +627,93 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when two links block each other and a third one waits behind them' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:detour) { create(:reaction, name: 'Detour', creator: user, collections: [collection]) }
+    let(:other) { create(:reaction, name: 'Other', creator: user, collections: [collection]) }
+    let(:holders) do
+      Array.new(4) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    end
+    let!(:link) { link_to(original, solvent) }
+    let!(:other_link) { link_to(other, old_sample(name: 'other', molecule: solvent.molecule)) }
+    let!(:detour_link) { link_to(detour, old_sample(name: 'detour', molecule: solvent.molecule)) }
+
+    before do
+      move(detour_link, to: holders[0], at: moved_at + 1.hour)
+      # the link passes through the detour after its material left, and through the other link's reaction
+      move(link, to: detour, at: moved_at + 2.hours)
+      move(other_link, to: original, at: moved_at + 4.hours)
+      move(link, to: other, at: moved_at + 6.hours)
+      move(other_link, to: holders[1], at: moved_at + 8.hours)
+      move(link, to: holders[2], at: moved_at + 9.hours)
+      # the detour's own link moves last, so it comes first and waits behind the two others
+      move(detour_link, to: holders[3], at: moved_at + 10.hours)
+      migration.up
+    end
+
+    it 'decides one link of the cycle first, so no reaction lists the material twice', :aggregate_failures do
+      expect(link.reload.reaction_id).to eq(original.id)
+      expect([original, detour, other].map { |reaction| links_of(reaction).count }).to eq([1, 1, 1])
+      expect(detour_link.reload.reaction_id).to eq(holders[3].id)
+      expect(other_link.reload.reaction_id).to eq(holders[1].id)
+    end
+  end
+
+  { true => 'and can be returned', false => 'and its first reaction is deleted' }.each do |origin_live, description|
+    context "when a material the original had at the move left and came back, #{description}" do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:first) { create(:reaction, name: 'First', creator: user, collections: [collection]) }
+      let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+      let!(:link) { link_to(original, solvent) }
+      let!(:taken_link) { link_to(first, old_sample(name: 'taken', molecule: solvent.molecule)) }
+
+      before do
+        move(taken_link, to: original, at: moved_at - 1.hour)
+        move(link, to: copy)
+        move(taken_link, to: second_copy, at: moved_at + 1.hour)
+        move(taken_link, to: original, at: moved_at + 2.hours)
+        first.update_columns(deleted_at: Time.current) unless origin_live # rubocop:disable Rails/SkipsModelValidations
+        migration.up
+      end
+
+      it 'still returns the link, as the original held both materials when it left', :aggregate_failures do
+        expect(link.reload.reaction_id).to eq(original.id)
+        expect(links_of(original).count).to eq(2)
+      end
+    end
+  end
+
+  context 'when the original reaction still links a deleted sample' do
+    let(:sample) { old_sample(target_amount_value: 10) }
+    let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, reference: true, equivalent: 1) }
+
+    before do
+      gone = link_to(original, old_sample(target_amount_value: 5), klass: ReactionsReactantSample, equivalent: 2)
+      move(link, to: copy)
+      # deleted after the move: saving a sample of the reaction would fail on it in the app too
+      gone.sample.update_columns(deleted_at: moved_at + 1.hour) # rubocop:disable Rails/SkipsModelValidations
+      migration.up
+    end
+
+    it 'returns the link instead of failing on the deleted sample' do
+      expect(link.reload.reaction_id).to eq(original.id)
+    end
+  end
+
+  context 'when a catalyst was moved' do
+    let(:sample) { old_sample(target_amount_value: 10) }
+    let!(:link) { link_to(original, sample, klass: ReactionsStartingMaterialSample, gas_type: 'catalyst') }
+
+    before do
+      allow(migration).to receive(:recompute_gas).and_call_original
+      move(link, to: copy)
+      migration.up
+    end
+
+    it "recomputes the gas products of both reactions from their catalyst's amount", :aggregate_failures do
+      expect(migration).to have_received(:recompute_gas).with(sample.id)
+      expect(migration).to have_received(:recompute_gas).with(links_of(copy).first.sample_id)
+    end
+  end
+
   context 'when a copy of the copy took it on' do
     let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
     let!(:link) { link_to(original, solvent, position: 2) }
