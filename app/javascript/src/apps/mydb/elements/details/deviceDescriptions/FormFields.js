@@ -248,6 +248,7 @@ const componentInput = (element, store, label, field, type, rowFields, info) => 
   // setup_descriptions is stored as the API was sent it: only a list of components is shown
   if (element[field] && Array.isArray(element[field][type])) {
     element[field][type].forEach((row, i) => {
+      if (!row) { return; }
       let fields = [];
       rowFields.map((entry, j) => {
         if (row['device_description_id'] === '') {
