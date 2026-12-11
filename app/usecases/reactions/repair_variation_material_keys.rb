@@ -2,7 +2,11 @@
 
 # Repairs stored variations whose material keys aren't among the reaction's own materials, which the
 # Variations tab can't display (see {ReactionVariationMaterialKeys}):
-# - copies still keyed by the source reaction's samples are remapped by group position (via +origin+);
+# - copies still keyed by the source reaction's samples are remapped by group position (via +origin+).
+#   Copies of copies made before the copy re-keyed variations hold the keys of an earlier ancestor, so
+#   +origin+ is followed until the ancestors reached own every stale key (at most {MAX_ORIGIN_DEPTH}
+#   hops, stopping at a cycle or a missing reaction); keys are mapped from the nearest ancestor owning them,
+#   by position, else onto the one free own material of the same molecule;
 # - keys of materials removed while the Variations tab was not mounted are dropped.
 #
 # Run through +rake reactions:repair_variation_keys+ (dry run by default). Every remapped reaction and
@@ -19,6 +23,7 @@ module Usecases
   module Reactions
     class RepairVariationMaterialKeys
       Result = Struct.new(:checked, :repaired, :failed, keyword_init: true)
+      MAX_ORIGIN_DEPTH = 20
 
       # @param apply [Boolean] write the repaired variations; +false+ only reports
       # @param logger [#info, #warn]
@@ -47,14 +52,22 @@ module Usecases
       end
 
       def repair(reaction, result)
+        own_keys = reaction.variation_material_keys
+        stale_keys = reaction.stale_variation_material_keys(own_keys)
+        return if stale_keys.empty?
+
+        origins = origin_chain(reaction, stale_keys)
         reconciled = reaction.reconcile_variation_material_keys(
-          origin_reaction: Reaction.with_deleted.find_by(id: reaction.origin&.dig('id')),
-          on_drop: ->(group, key, entry) { log_drop(reaction, group, key, entry) },
+          origin_reactions: origins,
+          on_drop: ->(group, key, entry, reason) { log_drop(reaction, group, key, entry, reason) },
         )
         return if reconciled == reaction.variations
 
         result.repaired << reaction.id
-        @logger.info("Reaction #{reaction.id}: #{@apply ? 'repaired' : 'would repair'} variations material keys")
+        @logger.info(
+          "Reaction #{reaction.id}: #{@apply ? 'repaired' : 'would repair'} variations material keys " \
+          "(origin chain: #{origins.map(&:id).join(' -> ').presence || 'none'})",
+        )
         return unless @apply
 
         reaction.variations = reconciled
@@ -62,11 +75,39 @@ module Usecases
         reaction.update_column(:variations, reaction[:variations]) # rubocop:disable Rails/SkipsModelValidations
       end
 
-      def log_drop(reaction, group, key, entry)
-        @logger.info(
-          "Reaction #{reaction.id}: #{@apply ? 'drops' : 'would drop'} #{group} key #{key} " \
-          "(#{entry.to_json.truncate(200)})",
-        )
+      # The reaction's ancestors along +origin+, nearest first, up to the first one after which every
+      # stale key is the own material of an ancestor reached. Soft-deleted ancestors are included.
+      #
+      # @param stale_keys [Array<String>]
+      # @return [Array<Reaction>]
+      def origin_chain(reaction, stale_keys)
+        chain = []
+        uncovered = stale_keys.to_set
+        seen = Set[reaction.id]
+        next_id = origin_id(reaction)
+        while next_id && uncovered.any? && chain.size < MAX_ORIGIN_DEPTH && seen.add?(next_id)
+          ancestor = Reaction.with_deleted.find_by(id: next_id)
+          break unless ancestor
+
+          chain << ancestor
+          uncovered.subtract(ancestor.variation_material_keys.values.flatten)
+          next_id = origin_id(ancestor)
+        end
+        chain
+      end
+
+      # +origin+ is free-form JSON: the id may be stored as a string.
+      def origin_id(reaction)
+        origin = reaction.origin
+        Integer(origin['id'], exception: false) if origin.is_a?(Hash) && origin['id']
+      end
+
+      # A key without a free own material of its molecule was removed (+info+). An ambiguous key had
+      # several candidates, so it is logged as a +warn+ to review.
+      def log_drop(reaction, group, key, entry, reason)
+        message = "Reaction #{reaction.id}: #{@apply ? 'drops' : 'would drop'} #{group} key #{key} " \
+                  "[#{reason}] (#{entry.to_json.truncate(200)})"
+        reason == :ambiguous ? @logger.warn(message) : @logger.info(message)
       end
     end
   end
