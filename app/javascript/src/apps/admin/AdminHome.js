@@ -14,6 +14,7 @@ import DevicesList from 'src/apps/admin/devices/DevicesList';
 // import TemplateManagement from 'src/apps/admin/TemplateManagement';
 import ThirdPartyApp from 'src/apps/admin/ThirdPartyApp';
 import InfoSupportLinks from 'src/apps/admin/InfoSupportLinks';
+import InventoryIntegrationAdmin from 'src/apps/admin/inventoryIntegration/InventoryIntegrationAdmin';
 import AffiliationSuggestions from 'src/apps/admin/AffiliationSuggestions';
 
 const ADMIN_PAGES = [
@@ -30,6 +31,7 @@ const ADMIN_PAGES = [
   { key: 15, label: 'Third Party Apps', component: ThirdPartyApp },
   { key: 16, label: 'Info & Support Links', component: InfoSupportLinks },
   { key: 17, label: 'Affiliations', component: AffiliationSuggestions },
+  { key: 18, label: 'Inventory Integration', component: InventoryIntegrationAdmin },
 ];
 
 export default function AdminHome() {
