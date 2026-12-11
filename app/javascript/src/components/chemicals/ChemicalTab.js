@@ -4,12 +4,13 @@ import PropTypes from 'prop-types';
 import {
   Accordion, Form, Button, OverlayTrigger, Tooltip, ButtonToolbar,
   ListGroup, ListGroupItem, InputGroup, Row, Col,
-  ButtonGroup, Badge
+  ButtonGroup, Badge, Popover, Tabs, Tab
 } from 'react-bootstrap';
 import AppModal from 'src/components/common/AppModal';
 import { Select } from 'src/components/common/Select';
 import { chemicalStatusOptions } from 'src/components/staticDropdownOptions/options';
 import ChemicalFetcher from 'src/fetchers/ChemicalFetcher';
+import { parseSdsQuantity } from 'src/utilities/sdsValueParser';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Sample from 'src/models/Sample';
 import NumericInputUnit from 'src/apps/mydb/elements/details/NumericInputUnit';
@@ -26,6 +27,13 @@ import { StoreContext } from 'src/stores/mobx/RootStore';
 const TOOLTIP_CONTAINER = () => document.body;
 
 const PRODUCT_PREVIEW_COUNT = 5;
+// chemical_data keys only ExtractSdsJob writes.
+const EXTRACTION_KEYS = ['aiExtraction', 'extractedProperties', 'extraction_run', 'extraction_error'];
+// sample.xref key holding the extracted_at of the AI result whose properties the sample took.
+const APPLIED_AI_RESULT_KEY = 'ai_extraction_applied';
+
+// Cf. ExtractSdsJob::RUN_DEADLINE: an unfinished run older than this is dead.
+const EXTRACTION_RUN_DEADLINE_MS = 20 * 60 * 1000;
 
 // Sheets per sample. Searching stays open at the limit; only saving is refused.
 const MAX_SAVED_SDS = 5;
@@ -112,9 +120,15 @@ export default class ChemicalTab extends React.Component {
       loadingQuerySafetySheets: false,
       loadingSaveSafetySheets: {},
       extractingSheet: '',
+      // The AI route runs as a background job; aiExtractingSheet is the row that started it.
+      loadingExtractSds: false,
+      aiExtractingSheet: '',
+      llmAvailable: false,
+      modePickerSheet: '',
       switchRequiredOrderedDate: 'required',
       viewChemicalPropertiesModal: false,
       viewPropertiesForSheet: '',
+      propertiesTab: '',
       showModal: false,
       searchResults: [],
     };
@@ -124,17 +138,21 @@ export default class ChemicalTab extends React.Component {
 
   componentDidMount() {
     const { sample } = this.props;
-    this.fetchChemical(sample);
+    this.fetchChemical(sample, true);
     this.updateDisplayWell();
+    ChemicalFetcher.llmAvailable().then((available) => {
+      if (!this.unmounted) this.setState({ llmAvailable: available });
+    });
   }
 
   componentWillUnmount() {
     this.unmounted = true;
     clearTimeout(this.copyFeedbackTimer);
+    clearTimeout(this._extractionPollTimer);
   }
 
   componentDidUpdate(prevProps, prevState) {
-    const { saveInventory } = this.props;
+    const { saveInventory, sample } = this.props;
     const { chemical } = this.state;
 
     if (prevState.chemical !== chemical) {
@@ -143,6 +161,12 @@ export default class ChemicalTab extends React.Component {
 
     if (saveInventory === true) {
       this.handleSubmitSave();
+    }
+
+    // A finished SDS job refetches the sample (cf. NoticeButton); pick up its chemical data too.
+    // Not over unsaved edits: the built-in reader saves the sample while its phrases are still unsaved.
+    if (prevProps.sample !== sample && sample && !sample.is_new && !chemical?.isEdited) {
+      this.fetchChemical(sample, false, true);
     }
   }
 
@@ -334,7 +358,8 @@ export default class ChemicalTab extends React.Component {
   handlePropertiesModal(sheetPath) {
     this.setState({
       viewChemicalPropertiesModal: true,
-      viewPropertiesForSheet: sheetPath
+      viewPropertiesForSheet: sheetPath,
+      propertiesTab: '',
     });
   }
 
@@ -532,6 +557,176 @@ export default class ChemicalTab extends React.Component {
     });
   };
 
+  // The markers polling watches for a change. Read from the server, since a stale state
+  // copy makes the previous run's markers look like this run's result.
+  extractionBaseline = () => {
+    const { sample, type } = this.props;
+    const { chemical } = this.state;
+    const stateData = chemical?._chemical_data?.[0];
+
+    return ChemicalFetcher.fetchChemical(sample.id, type)
+      .then((fresh) => fresh?._chemical_data?.[0] ?? null)
+      .catch(() => stateData ?? null)
+      .then((data) => ({
+        extractedAt: data?.aiExtraction?.extracted_at ?? null,
+        failedAt: data?.extraction_error?.failed_at ?? null,
+      }));
+  };
+
+  // The AI job looks the id up as a Sample, so an SBMM sample has only the built-in reader.
+  aiAllowedForType = () => {
+    const { type } = this.props;
+    return type !== 'SBMM';
+  };
+
+  extractWithAi = (sheetPath) => {
+    const { sample } = this.props;
+    const { loadingExtractSds, extractingSheet } = this.state;
+    if (!this.aiAllowedForType() || loadingExtractSds || extractingSheet) return Promise.resolve();
+
+    this.setState({ warningMessage: '', loadingExtractSds: true, aiExtractingSheet: sheetPath });
+
+    return this.extractionBaseline().then(({ extractedAt, failedAt }) => (
+      ChemicalFetcher.extractSds(sample.id, sheetPath).then(() => {
+        if (this.unmounted) return;
+        this.notify({
+          title: 'AI extraction running',
+          message: 'Reading the safety data sheet with AI. The results appear here when it is done.',
+          level: 'info',
+          position: 'tc',
+          autoDismiss: 5,
+        });
+        this.startExtractionPolling(sample.id, extractedAt, failedAt, 0);
+      }, (error) => {
+        // 409: a run is already going for this sample, so its result is followed instead.
+        if (error?.status !== 409) throw error;
+        if (this.unmounted) return;
+        this.notify({
+          title: 'AI extraction already running',
+          message: error.message,
+          level: 'info',
+          position: 'tc',
+          autoDismiss: 5,
+        });
+        this.startExtractionPolling(sample.id, extractedAt, failedAt, 0);
+      })
+    )).catch((error) => {
+      if (this.unmounted) return;
+      this.setState({ loadingExtractSds: false, aiExtractingSheet: '' });
+      this.notify({
+        title: 'AI extraction failed',
+        message: error.message || 'Could not start the extraction job',
+        level: 'error',
+        position: 'tc',
+        autoDismiss: 5,
+      });
+    });
+  };
+
+  // One chain at a time: starting one retires the last, so a result is mapped and saved once.
+  startExtractionPolling = (sampleId, prevExtractedAt, prevFailedAt, attempt) => {
+    const chain = {};
+    this._extractionPoll = chain;
+    this.pollExtraction(chain, sampleId, prevExtractedAt, prevFailedAt, attempt);
+  };
+
+  // Polls until extracted_at or extraction_error.failed_at changes. The button stops
+  // waiting at SLOW_AFTER_ATTEMPTS, the job's notification takes over, and polling goes on quietly.
+  pollExtraction = (chain, sampleId, prevExtractedAt, prevFailedAt, attempt) => {
+    const POLL_INTERVAL = 3000;
+    const SLOW_AFTER_ATTEMPTS = 30; // 90 s
+    // Two models at config/llm_tasks/sds_extraction.yml's timeout_seconds, plus the queue.
+    const MAX_ATTEMPTS = 140; // 7 min
+    const stopWaiting = { loadingExtractSds: false, aiExtractingSheet: '' };
+
+    if (attempt >= MAX_ATTEMPTS) {
+      this.setState(stopWaiting);
+      return;
+    }
+
+    if (attempt === SLOW_AFTER_ATTEMPTS) {
+      this.setState(stopWaiting);
+      this.notify({
+        title: 'AI extraction still running',
+        message: 'This is taking longer than usual. Carry on working: a notification arrives when it completes, '
+          + 'and the safety data appears here on its own.',
+        level: 'warning',
+        position: 'tc',
+        autoDismiss: 8,
+      });
+    }
+
+    // A closed tab or a newer chain owns the outcome, so this chain's answers are dropped.
+    const current = () => !this.unmounted && this._extractionPoll === chain;
+    const next = () => this.pollExtraction(chain, sampleId, prevExtractedAt, prevFailedAt, attempt + 1);
+
+    this._extractionPollTimer = setTimeout(() => {
+      const { type, sample } = this.props;
+      if (!current()) return;
+      if (!sample) { this.setState(stopWaiting); return; }
+
+      ChemicalFetcher.fetchChemical(sampleId, type).then((chemical) => {
+        if (!current()) return;
+        const data = chemical?._chemical_data?.[0];
+        const newExtractedAt = data?.aiExtraction?.extracted_at ?? null;
+        const newFailedAt = data?.extraction_error?.failed_at ?? null;
+
+        if (chemical !== null && newExtractedAt && newExtractedAt !== prevExtractedAt) {
+          this.applyAiResult(chemical, stopWaiting);
+        } else if (newFailedAt && newFailedAt !== prevFailedAt) {
+          // ExtractSdsJob's own notification carries the error, so no toast here.
+          this.showFetchedChemical(chemical, stopWaiting);
+        } else {
+          next();
+        }
+      }).catch(() => {
+        if (current()) next();
+      });
+    }, POLL_INTERVAL);
+  };
+
+  // Unsaved chemical edits stay on screen and take over only the job's keys.
+  // Returns whether the fetched chemical replaced the one on screen.
+  showFetchedChemical(fetched, stopWaiting) {
+    const { chemical } = this.state;
+    const edited = !!chemical?.isEdited;
+    if (edited) this.mergeExtractionMarkers(fetched);
+    this.setState(edited ? stopWaiting : { chemical: fetched, ...stopWaiting });
+    return !edited;
+  }
+
+  // Copies the job's own keys into the edited chemical, so saving the edits keeps its result.
+  mergeExtractionMarkers(fresh) {
+    const { chemical } = this.state;
+    const target = chemical?._chemical_data?.[0];
+    const source = fresh?._chemical_data?.[0];
+    if (!target || !source) return;
+
+    EXTRACTION_KEYS.forEach((key) => {
+      if (key in source) {
+        target[key] = source[key];
+      } else {
+        delete target[key];
+      }
+    });
+  }
+
+  // A result that arrives over unsaved chemical edits does not replace them.
+  applyAiResult = (chemical, stopWaiting) => {
+    if (this.showFetchedChemical(chemical, stopWaiting)) {
+      this.mapLlmPropertiesToSample(chemical);
+      return;
+    }
+    this.notify({
+      title: 'AI extraction finished',
+      message: 'Your unsaved changes were kept, so the AI hazard phrases and sample properties were not '
+        + 'applied. The AI result is in the sheet\'s properties view.',
+      level: 'warning',
+      position: 'tc',
+      autoDismiss: 8,
+    });
+  };
+
   // Says what was overwritten, and flags phrases matched from wording since no code was printed.
   static extractionSummary(result, codeCount, replacedPhrases, { written, skipped }) {
     const phrases = result?.diagnostics?.phrases ?? {};
@@ -546,8 +741,7 @@ export default class ChemicalTab extends React.Component {
       parts.push('The sheet prints no codes, so they were matched from the statement wording; check them');
     }
     if (fromWording && unmatched) parts.push(`${unmatched} statements matched no known phrase`);
-    if (written.length) parts.push(`Sample properties set: ${written.join(', ')}`);
-    if (skipped.length) parts.push(`Not in a unit the sample takes: ${skipped.join(', ')}`);
+    parts.push(...ChemicalTab.propertySummary({ written, skipped }));
 
     return {
       title: 'Read from the safety data sheet',
@@ -555,6 +749,13 @@ export default class ChemicalTab extends React.Component {
       level: fromWording ? 'warning' : 'success',
       position: 'tc',
     };
+  }
+
+  static propertySummary({ written, skipped }) {
+    const parts = [];
+    if (written.length) parts.push(`Sample properties set: ${written.join(', ')}`);
+    if (skipped.length) parts.push(`Not in a unit the sample takes: ${skipped.join(', ')}`);
+    return parts;
   }
 
   // The extractor omits rather than guesses, so say which step stopped short.
@@ -689,33 +890,59 @@ export default class ChemicalTab extends React.Component {
       });
     });
 
-  fetchChemical(sample) {
+  // +keepEdits+: an edit typed while the request ran is not replaced by its answer.
+  fetchChemical(sample, resumeRun = false, keepEdits = false) {
     const { type } = this.props;
     if (sample === undefined || sample.is_new) {
       return;
     }
     ChemicalFetcher.fetchChemical(sample.id, type).then((chemical) => {
-      if (chemical !== null) {
+      if (keepEdits && chemical !== null && !this.unmounted) {
+        this.showFetchedChemical(chemical, {});
+        return;
+      }
+      if (chemical !== null && !this.unmounted) {
         this.setState({ chemical });
+        if (resumeRun && !this.resumeExtraction(sample.id, chemical)) this.mapLlmPropertiesToSample(chemical);
       }
     }).catch((errorMessage) => {
       console.log(errorMessage);
     });
   }
 
+  // Polling lives in this tab, so a run still going when the tab reopens is followed again.
+  // Returns whether a run is being followed.
+  resumeExtraction(sampleId, chemical) {
+    const data = chemical?._chemical_data?.[0];
+    const run = data?.extraction_run;
+    const startedAt = Date.parse(run?.started_at);
+    if (!run || run.finished_at || !(Date.now() - startedAt < EXTRACTION_RUN_DEADLINE_MS)) return false;
+
+    this.setState({ loadingExtractSds: true, aiExtractingSheet: '' });
+    this.startExtractionPolling(
+      sampleId,
+      data.aiExtraction?.extracted_at ?? null,
+      data.extraction_error?.failed_at ?? null,
+      0
+    );
+    return true;
+  }
+
   /* eslint-disable prefer-destructuring */
   // Returns the labels written and those whose unit the sample field cannot hold.
   // Only a Sample has the range and xref fields these map onto; an SBMM sample gets none.
-  mapToSampleProperties(properties) {
+  // With +save+ false the values land in the open sample and wait for its Save button.
+  mapToSampleProperties(properties, parse = parseSheetQuantity, save = true) {
     const { sample, handleUpdateSample } = this.props;
     const written = [];
     const skipped = [];
     if (!(sample instanceof Sample)) return { written, skipped };
+    sample.xref ||= {};
 
     // Melting, boiling and flash point fields are Celsius only.
     const celsius = (key, label) => {
       if (!properties[key]) return null;
-      const quantity = parseSheetQuantity(properties[key]);
+      const quantity = parse(properties[key]);
       if (quantity?.unit === '°C') return quantity;
       skipped.push(label);
       return null;
@@ -735,7 +962,7 @@ export default class ChemicalTab extends React.Component {
     }
 
     if (properties.density) {
-      const density = parseSheetQuantity(properties.density);
+      const density = parse(properties.density);
       if (density && density.low === density.high && DENSITY_UNITS.includes(density.unit)) {
         sample.density = density.low;
         written.push('density');
@@ -753,9 +980,33 @@ export default class ChemicalTab extends React.Component {
 
     if (handleUpdateSample && written.length) {
       handleUpdateSample(sample);
-      ElementActions.updateSample(new Sample(sample), false);
+      if (save) ElementActions.updateSample(new Sample(sample), false);
     }
     return { written, skipped };
+  }
+
+  // The AI's wording goes through the built-in reader's unit checks. No toast: ExtractSdsJob's
+  // notification is the one report of a finished run.
+  mapLlmPropertiesToSample(chemical) {
+    const { sample, handleUpdateSample } = this.props;
+    if (!(sample instanceof Sample) || !handleUpdateSample) return;
+
+    const data = chemical?._chemical_data?.[0];
+    const properties = data?.extractedProperties;
+    if (!properties || Object.keys(properties).length === 0) return;
+
+    // The sample remembers which result it took, so a result that arrived while no tab
+    // was open is applied on the next visit, and none is applied over later corrections.
+    const extractedAt = data.aiExtraction?.extracted_at;
+    if (extractedAt && sample.xref?.[APPLIED_AI_RESULT_KEY] === extractedAt) return;
+    const wasEdited = sample.isEdited;
+    if (extractedAt) {
+      sample.xref ||= {};
+      sample.xref[APPLIED_AI_RESULT_KEY] = extractedAt;
+    }
+
+    // Saving now would also save the user's unfinished sample edits.
+    this.mapToSampleProperties(properties, parseSdsQuantity, !wasEdited);
   }
 
   chemicalStatus(data) {
@@ -1287,7 +1538,7 @@ export default class ChemicalTab extends React.Component {
             {this.removeButton(index, document)}
           </ButtonToolbar>
         </div>
-        <div className="justify-content-end">
+        <div className="ms-auto">
           {this.renderSdsExtraction(link)}
         </div>
       </div>
@@ -1777,63 +2028,143 @@ export default class ChemicalTab extends React.Component {
     return sheetPath ? this.allExtractedProperties()[sheetPath] : undefined;
   }
 
+  // One AI result per chemical; one recorded without a sheet_path shows under every sheet.
+  aiExtractionFor(sheetPath) {
+    const { chemical } = this.state;
+    const ai = chemical?._chemical_data?.[0]?.aiExtraction;
+    if (!sheetPath || !ai?.extracted_at) return undefined;
+    return !ai.sheet_path || ai.sheet_path === sheetPath ? ai : undefined;
+  }
+
+  runExtraction = (sheetPath, mode) => {
+    this.setState({ modePickerSheet: '' });
+    return mode === 'ai' ? this.extractWithAi(sheetPath) : this.extractFromSheet(sheetPath);
+  };
+
+  renderModePicker = (sheetPath) => {
+    const option = (id, mode, icon, title, hint, badge) => (
+      <button
+        type="button"
+        id={id}
+        className={`sds-mode-picker__option${badge ? ' sds-mode-picker__option--default' : ''}`}
+        onClick={() => this.runExtraction(sheetPath, mode)}
+      >
+        {icon}
+        <span>
+          <span className="sds-mode-picker__title">
+            {title}
+            {badge && <Badge bg="secondary" pill className="ms-2">{badge}</Badge>}
+          </span>
+          <span className="sds-mode-picker__hint">{hint}</span>
+        </span>
+      </button>
+    );
+
+    return (
+      <Popover id={`sds-mode-picker-${sheetPath}`} className="sds-mode-picker shadow">
+        <Popover.Header as="div">How should this sheet be read?</Popover.Header>
+        <Popover.Body>
+          {option(
+            'extract-sds-builtin',
+            'builtin',
+            <i className="fa fa-file-text-o fa-fw sds-mode-picker__icon" />,
+            'Built-in reader',
+            'Parses the sheet on the server in seconds',
+            'Default'
+          )}
+          {option(
+            'extract-sds-ai',
+            'ai',
+            <span className="sds-mode-picker__icon sds-mode-picker__icon--sparkle" aria-hidden="true">✨</span>,
+            'AI extraction',
+            'Your AI provider reads the sheet; takes up to a minute, review the result'
+          )}
+        </Popover.Body>
+      </Popover>
+    );
+  };
+
   // Reads the saved PDF itself, so it works for a manually attached sheet as much as a
   // fetched one. A search result has no file yet, hence the saved-path gate.
+  // With an AI provider set up the button asks which route to take; otherwise it reads straight away.
   renderSdsExtraction = (sheetPath) => {
-    const { loadingQuerySafetySheets, extractingSheet } = this.state;
-    const extracted = this.extractedPropertiesFor(sheetPath);
+    const {
+      loadingQuerySafetySheets, extractingSheet, loadingExtractSds, aiExtractingSheet, llmAvailable, modePickerSheet
+    } = this.state;
+    const offersAi = llmAvailable && this.aiAllowedForType();
+    const extracted = !!this.extractedPropertiesFor(sheetPath) || !!this.aiExtractionFor(sheetPath);
     const isSaved = EXTRACTABLE_SHEET.test(sheetPath || '');
-    const isLoading = extractingSheet === sheetPath;
+    const isReading = extractingSheet === sheetPath;
+    const isAiRunning = loadingExtractSds && aiExtractingSheet === sheetPath;
+    const busy = !!extractingSheet || loadingExtractSds || !!loadingQuerySafetySheets;
     const hint = isSaved
       ? 'Reads H and P phrases and section 9 properties out of the saved sheet'
       : 'Save the safety data sheet first';
 
+    let label = 'Extract from sheet';
+    if (isReading) label = 'Reading sheet…';
+    if (isAiRunning) label = 'Extracting with AI…';
+
+    const extractButton = (
+      <Button
+        id="extract-sds"
+        variant="light"
+        size="sm"
+        className="border"
+        onClick={offersAi ? undefined : () => this.extractFromSheet(sheetPath)}
+        disabled={!isSaved || busy}
+      >
+        <i className={`fa ${isReading || isAiRunning ? 'fa-spinner fa-pulse' : 'fa-file-text-o'} fa-fw me-1`} />
+        {label}
+      </Button>
+    );
+
     return (
-      <div className="w-100 mt-0 ms-2">
-        <InputGroup>
-          <OverlayTrigger container={TOOLTIP_CONTAINER}
+      <ButtonGroup size="sm">
+        {/* Same trigger while busy: swapping it out mid-close leaves the Overlay without a target. */}
+        {offersAi && isSaved ? (
+          <OverlayTrigger
+            trigger="click"
+            placement="bottom-end"
+            rootClose
+            show={modePickerSheet === sheetPath && !busy}
+            onToggle={(open) => this.setState({ modePickerSheet: open ? sheetPath : '' })}
+            overlay={this.renderModePicker(sheetPath)}
+          >
+            {extractButton}
+          </OverlayTrigger>
+        ) : (
+          <OverlayTrigger
+            container={TOOLTIP_CONTAINER}
             placement="top"
             overlay={<Tooltip id="extractSds">{hint}</Tooltip>}
           >
-            <div>
-              <Button
-                id="extract-sds"
-                onClick={() => this.extractFromSheet(sheetPath)}
-                disabled={!isSaved || !!extractingSheet || !!loadingQuerySafetySheets}
-                variant="light"
-              >
-                {isLoading ? (
-                  <div>
-                    <i className="fa fa-spinner fa-pulse fa-fw" />
-                    <span>Reading sheet...</span>
-                  </div>
-                ) : 'Extract from sheet'}
-              </Button>
-            </div>
+            <span className="d-inline-block">{extractButton}</span>
           </OverlayTrigger>
-          <OverlayTrigger container={TOOLTIP_CONTAINER}
-            placement="top"
-            overlay={(
-              <Tooltip id="viewChemProp">
-                {extracted
-                  ? 'Click to view the properties read from this sheet'
-                  : 'Extract from this sheet first'}
-              </Tooltip>
-            )}
-          >
-            <div>
-              <Button
-                active
-                onClick={() => this.handlePropertiesModal(sheetPath)}
-                variant="light"
-                disabled={!extracted}
-              >
-                <i className="fa fa-file-text" />
-              </Button>
-            </div>
-          </OverlayTrigger>
-        </InputGroup>
-      </div>
+        )}
+        <OverlayTrigger
+          container={TOOLTIP_CONTAINER}
+          placement="top"
+          overlay={(
+            <Tooltip id="viewChemProp">
+              {extracted ? 'View the properties read from this sheet' : 'Extract from this sheet first'}
+            </Tooltip>
+          )}
+        >
+          <span className="d-inline-block">
+            <Button
+              variant="light"
+              size="sm"
+              className="border ms-1"
+              onClick={() => this.handlePropertiesModal(sheetPath)}
+              disabled={!extracted}
+              aria-label="View extracted properties"
+            >
+              <i className="fa fa-file-text" />
+            </Button>
+          </span>
+        </OverlayTrigger>
+      </ButtonGroup>
     );
   };
 
@@ -2072,13 +2403,70 @@ export default class ChemicalTab extends React.Component {
     );
   }
 
+  renderAiExtraction(aiData) {
+    const { chemical } = this.state;
+    const extractedProps = chemical?._chemical_data?.[0]?.extractedProperties || {};
+    const extractedAt = new Date(aiData.extracted_at).toLocaleString();
+
+    const metadataLines = [
+      aiData.chemical_name && `Chemical: ${aiData.chemical_name}`,
+      aiData.is_mixture
+        ? 'Type: Mixture (no single CAS number)'
+        : aiData.cas_number && `CAS: ${aiData.cas_number}`,
+      !aiData.is_mixture && aiData.molecular_formula && `Formula: ${aiData.molecular_formula}`,
+      aiData.signal_word && `Signal Word: ${aiData.signal_word}`,
+    ].filter(Boolean);
+
+    const mixtureLines = aiData.is_mixture && Array.isArray(aiData.mixture_components)
+      && aiData.mixture_components.length > 0
+      ? aiData.mixture_components.map((c) => {
+        const cas = c.cas_number ? ` (CAS: ${c.cas_number})` : '';
+        const conc = c.concentration ? ` [${c.concentration}]` : '';
+        return `${c.name}${cas}${conc}`;
+      })
+      : null;
+
+    const propertiesDisplay = Object.keys(extractedProps).length > 0
+      ? Object.entries(extractedProps).map(([key, val]) => `${key}: ${val}`).join('\n')
+      : 'No physical properties were extracted.';
+
+    const textArea = (controlId, label, rows, value) => (
+      <Form.Group controlId={controlId} className="mb-3">
+        <Form.Label className="fw-bold">{label}</Form.Label>
+        <Form.Control as="textarea" className="w-100" readOnly disabled rows={rows} value={value} />
+      </Form.Group>
+    );
+
+    return (
+      <>
+        <p className="text-muted small mb-3">
+          Safety phrases (H/P codes, GHS pictograms) are shown in the Safety Phrases section.
+          AI results may contain inaccuracies, so review them against the sheet.
+        </p>
+        {textArea('aiMetadataSection', 'Extracted Metadata', metadataLines.length || 2, metadataLines.join('\n'))}
+        {mixtureLines
+          && textArea('aiMixtureSection', 'Mixture Components', mixtureLines.length + 1, mixtureLines.join('\n'))}
+        {textArea('aiPropertiesSection', 'Extracted Physical Properties', 6, propertiesDisplay)}
+        <p className="text-muted small mb-0">
+          {`Extracted at: ${extractedAt}`}
+          {aiData.model && `, Task was performed using ${aiData.model}`}
+          {aiData.requested_model && aiData.requested_model !== aiData.model
+            && ` (requested ${aiData.requested_model}, unavailable, fell back to default)`}
+        </p>
+      </>
+    );
+  }
+
+  // A tab per route that has a result for this sheet; copy all copies the open one.
   renderPropertiesModal() {
-    const { viewChemicalPropertiesModal, viewPropertiesForSheet } = this.state;
-    const properties = this.extractedPropertiesFor(viewPropertiesForSheet);
-    const fetchedChemicalProperties = properties
-      ? JSON.stringify(properties, null, '\n')
-      : 'Please extract from a safety data sheet first to view results';
-    const copy = formatProperties(properties);
+    const {
+      viewChemicalPropertiesModal, viewPropertiesForSheet, propertiesTab, chemical
+    } = this.state;
+    const builtin = this.extractedPropertiesFor(viewPropertiesForSheet);
+    const ai = this.aiExtractionFor(viewPropertiesForSheet);
+    const tabs = [builtin && 'builtin', ai && 'ai'].filter(Boolean);
+    const activeTab = tabs.includes(propertiesTab) ? propertiesTab : tabs[0];
+    const copy = formatProperties(activeTab === 'ai' ? chemical?._chemical_data?.[0]?.extractedProperties : builtin);
 
     return (
       <AppModal
@@ -2104,17 +2492,37 @@ export default class ChemicalTab extends React.Component {
         closeLabel="Close"
         showFooter
       >
-        <Form.Group controlId="propertiesModal">
-          <Form.Control
-            as="textarea"
-            className="w-100"
-            readOnly
-            disabled
-            type="text"
-            rows={10}
-            value={fetchedChemicalProperties}
-          />
-        </Form.Group>
+        {activeTab ? (
+          <Tabs
+            id="fetched-properties-tabs"
+            activeKey={activeTab}
+            onSelect={(key) => this.setState({ propertiesTab: key })}
+            className="mb-3"
+          >
+            {builtin && (
+              <Tab eventKey="builtin" title="Built-in reader">
+                <Form.Group controlId="propertiesModal">
+                  <Form.Control
+                    as="textarea"
+                    className="w-100"
+                    readOnly
+                    disabled
+                    type="text"
+                    rows={10}
+                    value={JSON.stringify(builtin, null, '\n')}
+                  />
+                </Form.Group>
+              </Tab>
+            )}
+            {ai && (
+              <Tab eventKey="ai" title="AI extraction">
+                {this.renderAiExtraction(ai)}
+              </Tab>
+            )}
+          </Tabs>
+        ) : (
+          <p className="text-muted mb-0">Please extract from a safety data sheet first to view results</p>
+        )}
       </AppModal>
     );
   }
