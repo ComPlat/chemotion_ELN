@@ -586,41 +586,44 @@ describe 'Reporter::Docx::DetailReaction' do
       end
     end
 
+    # A variation is a positional diff against its reaction; stored data that does not fit it - no
+    # diff at all, holes, or entries that are not objects - must not keep the report from rendering.
     context 'when rendering variations with incomplete stored data' do
-      def detail(variations)
+      def detail(variations, **reaction)
         Reporter::Docx::DetailReaction.new(
-          reaction: OpenStruct.new(variations: variations),
+          reaction: OpenStruct.new(variations: variations, **reaction),
           mol_serials: [],
           index: prev_index,
           si_rxn_settings: all_si_rxn_settings,
         )
       end
 
-      def material(**entries)
-        { aux: { sumFormula: 'C6H6', isReference: true, gasType: 'off' } }.merge(entries)
+      let(:starting_material) do
+        { id: 'unsaved', short_label: 'SM-1', target_amount_value: 2.5, target_amount_unit: 'mmol' }
       end
 
-      let(:amount) { { value: 2.5, unit: 'mmol' } }
+      it "renders the reaction's own materials for a variation stored without a diff" do
+        rendered = detail([{ idx: 0, data: nil }], starting_materials: [starting_material])
+                   .send(:variations).first['startingMaterials']
 
-      it 'skips material entries stored as nil' do
-        variation = { startingMaterials: { '1' => material(amount: amount, concentration: nil) } }
-        rendered = detail([variation]).send(:variations).first['startingMaterials']
-
-        expect(rendered).to eq(["C6H6:\n(Ref)\namount: 2.5 mmol;\n"])
+        expect(rendered.size).to eq 1
+        expect(rendered.first).to start_with('SM-1:')
       end
 
-      it 'skips materials stored as nil and tolerates a missing aux' do
-        variation = { reactants: { '1' => nil, '2' => { amount: amount } } }
-        rendered = detail([variation]).send(:variations).first['reactants']
+      it 'skips entries of a material diff that are not objects' do
+        variation = { idx: 0, data: { starting_materials: [nil, 'junk', 42] } }
+        rendered = detail([variation], starting_materials: [starting_material])
+                   .send(:variations).first['startingMaterials']
 
-        expect(rendered).to eq([":\namount: 2.5 mmol;\n"])
+        expect(rendered.size).to eq 1
+        expect(rendered.first).to start_with('SM-1:')
       end
 
-      it 'renders an empty list for a missing material group' do
-        rendered = detail([{ products: { '1' => material(amount: amount) } }]).send(:variations).first
+      it 'renders an empty list for a material group the reaction does not have' do
+        rendered = detail([{ idx: 0, data: { products: [nil] } }]).send(:variations).first
 
         expect(rendered['startingMaterials']).to eq([])
-        expect(rendered['products']).to eq(["C6H6:\n(Ref)\namount: 2.5 mmol;\n"])
+        expect(rendered['products']).to eq([])
       end
     end
   end
