@@ -5,6 +5,7 @@ import { onAction } from 'mobx-state-tree';
 import { handleNotification } from 'src/apps/mydb/mainNavigation/topbar/NoticeButton';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
+import * as routesUtils from 'src/utilities/routesUtils';
 
 // Minimal notification shape handleNotification actually reads: id, sender_name, created_at,
 // subject, and content (data/action/silent). Anything else in a real payload is irrelevant here.
@@ -294,6 +295,41 @@ describe('NoticeButton#handleNotification', () => {
 
       expect(() => handleNotification([n], 'add', context)).not.toThrow();
       expect(addCallCount()).toBe(1);
+    });
+  });
+  // POST /calendar_entries takes notify_user_ids without an element; the calendar channel's message then asks
+  // to navigate to the element with eventable_type null. The notifications are fetched on every page.
+  describe('a calendar notification', () => {
+    let showStub;
+
+    beforeEach(() => {
+      showStub = sinon.stub(routesUtils, 'elementShowOrNew');
+    });
+
+    afterEach(() => {
+      showStub.restore();
+    });
+
+    const calendarNotification = (eventableType, eventableId) => buildNotification({
+      subject: 'Calender Entry Notification',
+      content: {
+        action: 'CalendarActions.navigateToElement', eventable_type: eventableType, eventable_id: eventableId,
+      },
+    });
+
+    it('shows the toast of an entry without element and navigates nowhere', () => {
+      const context = buildContext();
+
+      expect(() => handleNotification([calendarNotification(null, null)], 'add', context)).not.toThrow();
+      expect(addCallCount()).toBe(1);
+      expect(showStub.called).toBe(false);
+    });
+
+    it('still navigates to the element of an entry', () => {
+      handleNotification([calendarNotification('Sample', 7)], 'add', buildContext());
+
+      expect(showStub.calledOnce).toBe(true);
+      expect(showStub.firstCall.args[0].params).toEqual({ sampleID: 7 });
     });
   });
 });

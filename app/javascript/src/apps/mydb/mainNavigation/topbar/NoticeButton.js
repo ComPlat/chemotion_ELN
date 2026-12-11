@@ -202,6 +202,8 @@ const handleNotification = (nots, act, context, needCallback = true, isFirstBatc
           );
           break;
         case 'CalendarActions.navigateToElement':
+          // an entry can be stored without element (POST /calendar_entries) and still notify users
+          if (!n.content.eventable_type) break;
           CalendarActions.navigateToElement(
             n.content.eventable_type,
             n.content.eventable_id
