@@ -268,15 +268,6 @@
   // }
 
 
-  .react-flow__node-custom {
-    font-size: 10px;
-    width: 180px;
-    background: #f5f5f6;
-    color: #222;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-    border-radius: 2px;
-  }
-
   .react-flow__node-custom .react-flow__handle {
     top: 24px;
     right: -15px;
@@ -506,8 +497,8 @@
   }
 
   .retro-node {
-    width: 200px;
-    padding: .5rem;
+    width: 170px;
+    padding: .25rem;
     text-align: center;
     background-color: var(--bs-body-bg, #fff);
     border: 1px solid var(--bs-border-color, #dee2e6);

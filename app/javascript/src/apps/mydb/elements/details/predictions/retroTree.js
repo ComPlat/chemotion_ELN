@@ -7,7 +7,7 @@
 // stays unique even when an expansion returns ids already used elsewhere.
 
 // Horizontal room per column (box plus gap) and vertical room per leaf row.
-export const MOLECULE_COLUMN = 320;
+export const MOLECULE_COLUMN = 290;
 export const REACTION_COLUMN = 200;
 export const ROW_HEIGHT = 260;
 

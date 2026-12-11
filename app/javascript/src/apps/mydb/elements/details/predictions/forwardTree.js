@@ -31,7 +31,7 @@ export function layoutForward(inputs = {}, outcomes = [], visibleCount = OUTCOME
   FORWARD_INPUTS.forEach(({ id, optional }, i) => {
     nodes.push({
       id,
-      type: 'input',
+      type: 'forwardInput',
       data: { label: id, optional, ...inputs[id] },
       position: { x: 0, y: centredRow(i, FORWARD_INPUTS.length) },
       selectable: false,

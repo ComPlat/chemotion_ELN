@@ -119,7 +119,8 @@ module Ai
     def svg(smiles)
       drawing = Chemotion::OpenBabelService.smi_to_trans_svg(smiles)
       width, height = drawing.scan(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).last
-      drawing = drawing.sub(' width="200px" height="200px" viewBox="0 0 100 100"', %( viewBox="0 0 #{width} #{height}"))
+      drawing = drawing.sub(' width="200px" height="200px" viewBox="0 0 100 100"',
+                            %( viewBox="#{DrawingBox.view_box(drawing) || "0 0 #{width} #{height}"}"))
                        .sub('<svg width="100" height="100"', %(<svg width="#{width}" height="#{height}"))
       Base64.strict_encode64(drawing)
     end

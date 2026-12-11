@@ -307,7 +307,7 @@ export const retroNodeTypes = {
 };
 
 export const forwardNodeTypes = {
-  input: ForwardInputNode,
+  forwardInput: ForwardInputNode,
   synthesis: SynthesisNode,
   outcome: MoleculeNode,
   more: MoreNode,
