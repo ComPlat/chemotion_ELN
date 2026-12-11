@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_12_11_120000) do
+ActiveRecord::Schema.define(version: 2026_12_11_162000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "hstore"
@@ -596,6 +596,8 @@ ActiveRecord::Schema.define(version: 2026_12_11_120000) do
     t.jsonb "software", default: [], null: false
     t.string "remote_service_access"
     t.string "data_formats", default: [], null: false, array: true
+    t.text "data_formats_other"
+    t.jsonb "data_storage_locations", default: [], null: false
     t.string "data_storage_location"
     t.datetime "data_storage_valid_from"
     t.text "data_storage_comment"

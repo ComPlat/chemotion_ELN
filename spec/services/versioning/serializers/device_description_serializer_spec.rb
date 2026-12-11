@@ -43,4 +43,56 @@ RSpec.describe Versioning::Serializers::DeviceDescriptionSerializer do
     expect(device.reload.data_formats).to eq(['TIFF (*.tif)'])
     expect(device.data_storage_valid_from).to eq(Time.iso8601('2026-12-11T09:00:00Z'))
   end
+
+  it 'records and reverts the custom format text independently of the selected formats' do
+    device.update!(data_formats: ['*.txt', 'other'], data_formats_other: '*.custom')
+    as_request { device.update!(data_formats_other: '*.updated') }
+    history = described_class.call(DeviceDescription.with_log_data.find(device.id))
+    change = history.last[:changes].fetch('data_formats_other')
+
+    expect(change).to include(old_value: '*.custom', new_value: '*.updated', revertible_value: '*.custom')
+    Versioning::Reverters::DeviceDescriptionReverter.call(
+      'db_id' => device.id, 'fields' => [{ 'name' => 'data_formats_other', 'value' => change[:revertible_value] }],
+    )
+
+    expect(device.reload.data_formats_other).to eq('*.custom')
+    expect(device.data_formats).to eq(['*.txt', 'other'])
+  end
+
+  it 'shows complete storage rows and reverts their locations, links and timestamps together' do
+    previous = [{ 'location' => '/instrument', 'link' => 'https://archive.example',
+                  'valid_from' => '2026-12-11T09:30:00.000Z' }]
+    device.update!(data_storage_locations: previous)
+    updated = [{ 'location' => '/backup', 'link' => '', 'valid_from' => nil }, *previous]
+    as_request { device.update!(data_storage_locations: updated) }
+    history = described_class.call(DeviceDescription.with_log_data.find(device.id))
+    change = history.last[:changes].fetch('data_storage_locations')
+
+    expect(change).to include(kind: :json, old_value: previous, new_value: updated,
+                              revert: [:data_storage_locations], revertible_value: previous)
+    Versioning::Reverters::DeviceDescriptionReverter.call(
+      'db_id' => device.id, 'fields' => [{ 'name' => 'data_storage_locations', 'value' => change[:revertible_value] }],
+    )
+    expect(device.reload.data_storage_locations).to eq(previous)
+  end
+
+  it 'reverts the first table edit to its backfilled row when older history has no array' do
+    timestamp = Time.iso8601('2026-12-11T09:30:00.123456Z')
+    previous = [{ 'location' => '/instrument', 'link' => '', 'valid_from' => timestamp.iso8601(6) }]
+    device.update!(data_storage_location: '/instrument', data_storage_valid_from: timestamp)
+    old_history = DeviceDescription.with_log_data.find(device.id).log_data.data.deep_dup
+    old_history['h'].each { |version| version['c'].delete('data_storage_locations') }
+    DeviceDescription.without_logging do
+      device.update!(data_storage_locations: previous, log_data: Logidze::History.new(old_history))
+    end
+    as_request { device.update!(data_storage_locations: []) }
+    history = described_class.call(DeviceDescription.with_log_data.find(device.id))
+    change = history.last[:changes].fetch('data_storage_locations')
+
+    expect(change).to include(old_value: previous, new_value: [], revertible_value: previous)
+    Versioning::Reverters::DeviceDescriptionReverter.call(
+      'db_id' => device.id, 'fields' => [{ 'name' => 'data_storage_locations', 'value' => change[:revertible_value] }],
+    )
+    expect(device.reload.data_storage_locations).to eq(previous)
+  end
 end

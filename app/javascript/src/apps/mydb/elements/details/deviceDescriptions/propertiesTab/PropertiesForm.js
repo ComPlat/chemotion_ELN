@@ -322,17 +322,6 @@ const PropertiesForm = ({ readonly = false }) => {
             Software and data
           </Accordion.Header>
           <Accordion.Body>
-            <Row className="mb-3">
-              <Col>
-                {textInput(deviceDescription, deviceDescriptionsStore, 'application_name', 'Application name')}
-              </Col>
-              <Col>
-                {textInput(deviceDescription, deviceDescriptionsStore, 'application_version', 'Version')}
-              </Col>
-              <Col>
-                {textInput(deviceDescription, deviceDescriptionsStore, 'vendor_url', 'Vendor URL')}
-              </Col>
-            </Row>
             <SoftwareAndDataForm
               deviceDescription={deviceDescription}
               store={deviceDescriptionsStore}

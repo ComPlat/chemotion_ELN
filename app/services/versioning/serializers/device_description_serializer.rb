@@ -188,6 +188,15 @@ module Versioning
             formatter: array_formatter,
             revert: %i[data_formats],
           },
+          data_formats_other: {
+            label: 'Other data formats',
+            revert: %i[data_formats_other],
+          },
+          data_storage_locations: {
+            label: 'Data storage locations',
+            kind: :json,
+            revert: %i[data_storage_locations],
+          },
           data_storage_location: {
             label: 'Data storage location',
             revert: %i[data_storage_location],
@@ -298,6 +307,17 @@ module Versioning
         }.with_indifferent_access
       end
       # rubocop:enable Metrics/MethodLength
+
+      private
+
+      # Backfilled rows are absent from old snapshots, including when the first edit clears every row.
+      def initial_state
+        return { 'data_storage_locations' => [] } if record.data_storage_location.blank? &&
+                                                     record.data_storage_valid_from.blank?
+
+        { 'data_storage_locations' => [{ 'location' => record.data_storage_location || '', 'link' => '',
+                                         'valid_from' => record.data_storage_valid_from&.utc&.iso8601(6) }] }
+      end
     end
   end
 end

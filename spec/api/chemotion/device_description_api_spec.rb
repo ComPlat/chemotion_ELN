@@ -321,12 +321,21 @@ describe Chemotion::DeviceDescriptionAPI do
         'software' => software,
         'remote_service_access' => 'yes',
         'data_formats' => ['Velox (*.emd)', 'TIFF (*.tif)'],
+        'data_formats_other' => '*.custom, *.legacy',
+        'data_storage_locations' => storage_locations,
         'data_storage_location' => '/data/instrument',
         'data_storage_valid_from' => '2026-12-11T12:15:00+01:00',
         'data_storage_comment' => 'Backed up nightly',
         'instrument_web_page' => 'https://instrument.example',
         'vendor_url' => 'https://vendor.example',
       }
+    end
+    let(:storage_locations) do
+      [
+        { 'location' => '/instrument', 'link' => 'https://archive.example/instrument',
+          'valid_from' => '2026-12-11T09:30:00.000+00:00' },
+        { 'location' => '/backup', 'link' => 'https://archive.example/backup', 'valid_from' => nil },
+      ]
     end
 
     it 'persists and returns all fields on creation and a later read' do
@@ -345,7 +354,69 @@ describe Chemotion::DeviceDescriptionAPI do
       expect(fetched).to include(expected)
     end
 
-    %w[software data_formats].each do |field|
+    ['*.updated', ''].each do |text|
+      it "sets other format text to #{text.inspect} without changing the selected formats" do
+        device_description.update!(data_fields)
+
+        put "/api/v1/device_descriptions/#{device_description.id}", params: { data_formats_other: text }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(device_description.reload.attributes).to include('data_formats_other' => text,
+                                                                'data_formats' => data_fields['data_formats'])
+        expect(parsed_json_response.dig('device_description', 'data_formats_other')).to eq(text)
+      end
+    end
+
+    it 'updates, reorders, removes and clears storage rows' do
+      device_description.update!(data_storage_locations: storage_locations)
+      reordered = storage_locations.reverse
+      reordered.first['link'] = 'https://new-archive.example/backup'
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: reordered }, as: :json
+
+      expect(device_description.reload.data_storage_locations).to eq(reordered)
+
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: [reordered.last] }, as: :json
+
+      expect(device_description.reload.data_storage_locations).to eq([reordered.last])
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { data_storage_locations: [] }, as: :json
+
+      expect(device_description.reload.data_storage_locations).to eq([])
+    end
+
+    it 'rejects invalid storage timestamps without changing saved rows' do
+      device_description.update!(data_storage_locations: storage_locations)
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: [storage_locations.first.merge('valid_from' => 'invalid')] }, as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(device_description.reload.data_storage_locations).to eq(storage_locations)
+    end
+
+    ['invalid', [nil], ['invalid']].each do |rows|
+      it "rejects malformed storage rows #{rows.inspect} without changing saved data" do
+        device_description.update!(data_storage_locations: storage_locations)
+        put "/api/v1/device_descriptions/#{device_description.id}",
+            params: { data_storage_locations: rows }, as: :json
+
+        expect(response).to have_http_status(:bad_request)
+        expect(device_description.reload.data_storage_locations).to eq(storage_locations)
+      end
+    end
+
+    it 'clears a storage timestamp while preserving its location and link' do
+      device_description.update!(data_storage_locations: storage_locations)
+      cleared = storage_locations.first.merge('valid_from' => '')
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: [cleared] }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.data_storage_locations).to eq([cleared.merge('valid_from' => nil)])
+    end
+
+    %w[software data_formats data_storage_locations].each do |field|
       context "when #{field} is explicitly null" do
         it 'rejects creation without creating a device' do
           expect do
@@ -363,18 +434,22 @@ describe Chemotion::DeviceDescriptionAPI do
 
           expect(response).to have_http_status(:bad_request)
           expect(parsed_json_response.fetch('error')).to include(field)
-          expect(device_description.reload.attributes).to include(data_fields.slice('software', 'data_formats'))
+          expect(device_description.reload.attributes).to include(
+            data_fields.slice('software', 'data_formats', 'data_storage_locations'),
+          )
         end
       end
     end
 
-    it 'preserves saved arrays when an update omits both fields' do
+    it 'preserves saved arrays when an update omits all three fields' do
       device_description.update!(data_fields)
 
       put "/api/v1/device_descriptions/#{device_description.id}", params: { name: 'Updated device' }, as: :json
 
       expect(response).to have_http_status(:ok)
-      expect(device_description.reload.attributes).to include(data_fields.slice('software', 'data_formats'))
+      expect(device_description.reload.attributes).to include(
+        data_fields.slice('software', 'data_formats', 'data_storage_locations'),
+      )
       expect(device_description.name).to eq('Updated device')
     end
 
@@ -525,8 +600,8 @@ describe Chemotion::DeviceDescriptionAPI do
       put "/api/v1/device_descriptions/#{shared_device.id}", params: data_fields, as: :json
 
       expect(response).to have_http_status(:unauthorized)
-      expect(shared_device.reload.software).to eq([])
-      expect(shared_device.data_storage_location).to be_nil
+      expect(shared_device.reload.attributes).to include('software' => [], 'data_storage_locations' => [],
+                                                         'data_storage_location' => nil)
     end
   end
 

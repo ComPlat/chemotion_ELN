@@ -54,6 +54,8 @@ export default class DeviceDescription extends Element {
       software: [],
       remote_service_access: '',
       data_formats: [],
+      data_formats_other: '',
+      data_storage_locations: [],
       data_storage_location: '',
       data_storage_valid_from: '',
       data_storage_comment: '',
