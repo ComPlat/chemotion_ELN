@@ -12,6 +12,9 @@ import { relationTypes } from 'src/components/staticDropdownOptions/radar/relati
 import { controlledRightsList } from 'src/components/staticDropdownOptions/radar/controlledRightsList';
 import { funderIdentifierTypes } from 'src/components/staticDropdownOptions/radar/funderIdentifierTypes';
 
+// a list entry the API or an agent stored as an object instead of a string
+const entryText = (entry) => (typeof entry === 'object' ? JSON.stringify(entry) : entry);
+
 export default class ModalExportRadarCollection extends React.Component {
   constructor(props) {
     super(props);
@@ -64,12 +67,13 @@ export default class ModalExportRadarCollection extends React.Component {
 
   isDisabled() {
     const { metadata } = this.state;
+    // the metadata is stored as the API or an agent sent it, so a field can be null
     return metadata === null || (
-      metadata.title === undefined || metadata.title.length < 1
-      || metadata.subjectAreas === undefined || metadata.subjectAreas.length < 1
-      || metadata.creators === undefined || metadata.creators.length < 1
-      || metadata.rightsHolders === undefined || metadata.rightsHolders.length < 1
-      || metadata.rights === undefined || metadata.rights.length < 1
+      !metadata.title?.length
+      || !metadata.subjectAreas?.length
+      || !metadata.creators?.length
+      || !metadata.rightsHolders?.length
+      || !metadata.rights?.length
     );
   }
 
@@ -133,7 +137,7 @@ export default class ModalExportRadarCollection extends React.Component {
             {metadata.keywords ? (
               <ul>
                 {metadata.keywords.map((keyword) => (
-                  <li key={keyword}>{keyword}</li>
+                  <li key={entryText(keyword)}>{entryText(keyword)}</li>
                 ))}
               </ul>
             ) : <p>---</p>}
@@ -148,7 +152,7 @@ export default class ModalExportRadarCollection extends React.Component {
                     creator.familyName,
                     creator.orcid,
                   ].filter(Boolean).join('-');
-                  const affiliations = creator.affiliations
+                  const affiliations = (creator.affiliations || [])
                     .map((affiliation) => affiliation.affiliation)
                     .join(', ');
 
@@ -179,7 +183,7 @@ export default class ModalExportRadarCollection extends React.Component {
                     contributor.orcid,
                     contributor.contributorType,
                   ].filter(Boolean).join('-');
-                  const affiliations = contributor.affiliations
+                  const affiliations = (contributor.affiliations || [])
                     .map((affiliation) => affiliation.affiliation)
                     .join(', ');
 
@@ -250,7 +254,7 @@ export default class ModalExportRadarCollection extends React.Component {
             {metadata.rightsHolders ? (
               <ul>
                 {metadata.rightsHolders.map((rightsHolder) => (
-                  <li key={rightsHolder}>{rightsHolder}</li>
+                  <li key={entryText(rightsHolder)}>{entryText(rightsHolder)}</li>
                 ))}
               </ul>
             ) : <p className="text-danger">Please provide at least one rights holder.</p>}

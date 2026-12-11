@@ -55,9 +55,11 @@ export default class WellplateDetailsContainers extends Component {
     let container = Container.buildEmpty();
     container.container_type = "analysis";
 
-    wellplate.container.children.filter(element => ~element.container_type.indexOf('analyses'))[0].children.push(container);
+    // analysesContainers gives a root container stored without children the analyses container it lacks
+    const analyses = wellplate.analysesContainers()[0];
+    analyses.children.push(container);
 
-    const newKey = wellplate.container.children.filter(element => ~element.container_type.indexOf('analyses'))[0].children.length - 1;
+    const newKey = analyses.children.length - 1;
 
     this.handleAccordionOpen(newKey);
     setWellplate(wellplate)

@@ -99,13 +99,9 @@ class ResearchPlan < ApplicationRecord
   end
 
   def svg_files
-    fields = body.select { |field| field['type'] == 'ketcher' }
-    svg_files = []
-    fields.each do |field|
-      svg_files << field['value']['svg_file']
-    end
-
-    svg_files
+    # the API stores the body as sent: it can hold null entries, and ketcher fields without a value
+    Array(body).select { |field| field.is_a?(Hash) && field['type'] == 'ketcher' }
+               .filter_map { |field| field.dig('value', 'svg_file') }
   end
 
   def update_body_attachments(replacements)

@@ -203,6 +203,28 @@ describe Chemotion::LiteratureAPI do
       end
     end
 
+    context 'when the referenced literature does not exist' do
+      let!(:is_new) { false }
+      let!(:params) { super().deep_merge(ref: { id: 0 }) }
+
+      before { post '/api/v1/literatures', params: params }
+
+      it 'responds 404 and attaches nothing' do
+        expect(response).to have_http_status :not_found
+        expect(r1.reload.literatures.count).to eq 2
+      end
+    end
+
+    context 'when the element does not exist' do
+      let!(:params_element_id) { 0 }
+
+      before { post '/api/v1/literatures', params: params }
+
+      it 'responds 404' do
+        expect(response).to have_http_status :not_found
+      end
+    end
+
     context 'with valid parameters' do
       before { post '/api/v1/literatures', params: params }
 

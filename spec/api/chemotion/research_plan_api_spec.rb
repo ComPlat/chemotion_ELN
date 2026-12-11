@@ -60,4 +60,19 @@ describe Chemotion::ResearchPlanAPI do
       end
     end
   end
+
+  # PUT /research_plans takes body as an Array of anything, so it can hold null entries.
+  describe 'GET /api/v1/research_plans/:id/export_table/:field_id' do
+    it 'exports a table of a body that holds null entries' do
+      research_plan.update_columns(body: [ # rubocop:disable Rails/SkipsModelValidations
+        nil,
+        { 'id' => 'f1', 'type' => 'table',
+          'value' => { 'columns' => [{ 'headerName' => 'A', 'field' => 'a' }], 'rows' => [{ 'a' => '1' }] } },
+      ])
+
+      get "/api/v1/research_plans/#{research_plan.id}/export_table/f1"
+
+      expect(response).to have_http_status :ok
+    end
+  end
 end

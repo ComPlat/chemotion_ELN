@@ -3,7 +3,34 @@ import Element from 'src/models/Element';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import UIStore from 'src/stores/alt/stores/UIStore';
 
+// The fields of the metadata that the form shows as lists. The metadata is stored as the API (or an agent) sent it;
+// a single value given where a list is expected (e.g. keywords as one string) is shown as a list of one, and null
+// entries of a list are left out.
+const LIST_FIELDS = [
+  'subjectAreas', 'keywords', 'creators', 'contributors', 'alternateIdentifiers', 'relatedIdentifiers',
+  'rightsHolders', 'rights', 'fundingReferences',
+];
+const PERSON_FIELDS = ['creators', 'contributors'];
+const asList = (value) => {
+  if (value === undefined || value === null) { return value; }
+  return (Array.isArray(value) ? value : [value]).filter((item) => item !== null && item !== undefined);
+};
+
 export default class Metadata extends Element {
+  constructor(args) {
+    super(args);
+    const { metadata } = this;
+    if (!metadata || typeof metadata !== 'object') { return; }
+
+    LIST_FIELDS.forEach((field) => { metadata[field] = asList(metadata[field]); });
+    PERSON_FIELDS.forEach((field) => {
+      (metadata[field] || []).forEach((person) => {
+        // eslint-disable-next-line no-param-reassign
+        if (person && typeof person === 'object') { person.affiliations = asList(person.affiliations); }
+      });
+    });
+  }
+
   static buildEmpty(collection_id) {
     const { currentCollection } = UIStore.getState();
     const { currentUser } = rootStore.userStore;

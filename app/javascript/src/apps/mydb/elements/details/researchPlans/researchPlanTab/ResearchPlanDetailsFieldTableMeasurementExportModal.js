@@ -250,9 +250,10 @@ class ResearchPlanDetailsFieldTableMeasurementExportModal extends Component {
   _sampleColumnField(columns) {
     const sampleColumn = columns.find((column) => {
       const matcher = /^Sample|sample$/
-      return column.headerName.match(matcher) ||
-        column.field.match(matcher) ||
-        column.colId.match(matcher)
+      // the API stores the columns as sent: a column can come without any of these
+      return column.headerName?.match?.(matcher) ||
+        column.field?.match?.(matcher) ||
+        column.colId?.match?.(matcher)
     });
 
     if (sampleColumn !== undefined) {
@@ -268,9 +269,9 @@ class ResearchPlanDetailsFieldTableMeasurementExportModal extends Component {
     // TODO: recognize if readout column duplicates exist
     columns.forEach((column) => {
       const valueMatcher = /[_ ][Vv]alue$/
-      if (column.headerName && column.headerName.match(valueMatcher)) {
+      if (column.headerName && column.headerName.match?.(valueMatcher)) {
         const prefix = column.headerName.split(valueMatcher)[0];
-        const unitColumn = columns.find(otherColumn => otherColumn.headerName.match(RegExp("^" + prefix + "[_ ][Uu]nit$")))
+        const unitColumn = columns.find(otherColumn => otherColumn.headerName?.match?.(RegExp("^" + prefix + "[_ ][Uu]nit$")))
         if (unitColumn !== undefined) {
           readouts.push({
             valueColumn: column.field,

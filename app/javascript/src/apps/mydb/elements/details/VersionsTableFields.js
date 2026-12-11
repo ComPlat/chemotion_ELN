@@ -135,7 +135,8 @@ function VersionsTableFields(props) {
         {' '}
         {input.valueUnit}
       </p>
-      {Array.isArray(input.data) && input.data.length > 0 && (
+      {/* PUT /reactions stores temperature data as sent: data can hold null points */}
+      {Array.isArray(input.data) && input.data.some(Boolean) && (
         <Table style={{ marginTop: '1em', backgroundColor: 'transparent' }}>
           <thead>
             <tr>
@@ -150,7 +151,7 @@ function VersionsTableFields(props) {
             </tr>
           </thead>
           <tbody>
-            {input.data.map(({ time, value }, index) => (
+            {input.data.filter(Boolean).map(({ time, value }, index) => (
               // eslint-disable-next-line react/no-array-index-key
               <tr key={index}>
                 <td>{time}</td>
@@ -165,17 +166,22 @@ function VersionsTableFields(props) {
     null
   ));
 
+  // PUT /research_plans stores the body as sent: a title, a column name or a cell can be an object
+  const text = (value) => (value !== null && typeof value === 'object' ? JSON.stringify(value) : value);
+
   const table = (input) => {
-    const { columns, rows } = input;
+    // body fields are stored as the API was sent them: columns or rows can be missing or hold null entries
+    const columns = (Array.isArray(input.columns) ? input.columns : []).filter(Boolean);
+    const rows = (Array.isArray(input.rows) ? input.rows : []).filter(Boolean);
 
     // eslint-disable-next-line react/no-array-index-key
-    const th = columns.map((column, index) => <th key={index}>{column.headerName}</th>);
+    const th = columns.map((column, index) => <th key={index}>{text(column.headerName)}</th>);
 
     const tr = rows.map((row, i) => {
       const td = columns.map((column, j) => (
         // eslint-disable-next-line react/no-array-index-key
         <td style={{ height: '37px' }} key={j}>
-          {row[column.colId]}
+          {text(row[column.colId])}
         </td>
       ));
 
@@ -237,15 +243,15 @@ function VersionsTableFields(props) {
       // eslint-disable-next-line react/no-array-index-key
       <div key={i}>
         {Array.isArray(jsonObject) ? jsonObject.map((object, j) => {
-          const { title, content, kind } = object;
+          const { title, content, kind } = object || {};
 
           return (
             // eslint-disable-next-line react/no-array-index-key
             <React.Fragment key={j}>
-              <strong>{title}</strong>
+              <strong>{text(title)}</strong>
               <br />
               <div>
-                {(formatters[kind] || formatters.string)(content, title)}
+                {content == null ? '' : (formatters[kind] || formatters.string)(content, title)}
               </div>
             </React.Fragment>
           );

@@ -209,8 +209,8 @@ const markdownToDelta = (md) => {
     event = walker.next();
   }
 
-  const endNewLine = deltas[deltas.length - 1].insert.indexOf('\n') === -1;
-  if (_.isEmpty(deltas) || endNewLine) {
+  // an empty content gives no deltas
+  if (_.isEmpty(deltas) || deltas[deltas.length - 1].insert.indexOf('\n') === -1) {
     deltas.push({ insert: '\n' });
   }
   const delta = new Delta().compose(new Delta(deltas));

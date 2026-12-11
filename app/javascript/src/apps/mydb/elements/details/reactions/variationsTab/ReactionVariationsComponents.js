@@ -134,9 +134,12 @@ function SegmentParser({ oldValue: cellData, newValue, colDef }) {
   return { ...cellData, [entry]: updatedEntryData };
 }
 
+// Variations are stored as the API was sent them; the columns come from the first row, so a row can lack a cell
+// or an entry of it. A missing one is shown as the placeholder.
 function SegmentFormatter({ value: cellData, colDef }) {
   const { displayUnit, entry } = colDef;
-  const entryData = cellData[entry];
+  const entryData = cellData?.[entry];
+  if (!entryData) { return PLACEHOLDER_CELL_TEXT; }
   const { value, type } = entryData;
   const formattedValue = value ?? PLACEHOLDER_CELL_TEXT;
 
@@ -201,6 +204,7 @@ function convertValueToDisplayUnit(value, unit, displayUnit) {
 }
 
 function PropertyFormatter({ value: cellData, colDef: { displayUnit } }) {
+  if (cellData?.value === undefined || cellData?.value === null) { return PLACEHOLDER_CELL_TEXT; }
   return convertValueToDisplayUnit(cellData.value, cellData.unit, displayUnit);
 }
 
@@ -305,7 +309,9 @@ GroupCellEditor.propTypes = {
   stopEditing: PropTypes.func.isRequired,
 };
 
-const GroupCellRenderer = ({ value: cellData }) => `${cellData.group}.${cellData.subgroup}`;
+const GroupCellRenderer = ({ value: cellData }) => (
+  cellData ? `${cellData.group}.${cellData.subgroup}` : PLACEHOLDER_CELL_TEXT
+);
 
 GroupCellRenderer.propTypes = {
   value: PropTypes.shape({
@@ -650,25 +656,26 @@ NoteCellEditor.propTypes = {
   }).isRequired,
 };
 
-const MaterialOverlay = ({ value: cellData }) => {
+const MaterialOverlay = ({ value }) => {
+  const cellData = value || {};
   const { aux = null } = cellData;
 
   return (
     <div className="tooltip show">
       <div className="tooltip-inner text-start">
         {aux?.isReference && <div>reference</div>}
-        {aux?.coefficient !== null && (
+        {aux && aux.coefficient !== null && aux.coefficient !== undefined && (
         <div>
           coefficient:
           {' '}
-          {aux.coefficient.toPrecision(DISPLAY_PRECISION)}
+          {Number(aux.coefficient).toPrecision(DISPLAY_PRECISION)}
         </div>
         )}
-        {aux?.molecularWeight !== null && (
+        {aux && aux.molecularWeight !== null && aux.molecularWeight !== undefined && (
         <div>
           molar mass:
           {' '}
-          {aux.molecularWeight.toPrecision(DISPLAY_PRECISION)}
+          {Number(aux.molecularWeight).toPrecision(DISPLAY_PRECISION)}
           {' '}
           g/mol
         </div>

@@ -27,6 +27,30 @@ describe Entities::ContainerEntity do
       end
     end
 
+    context 'with a container stored without a type or metadata' do
+      let(:container) { create(:container, container_type: nil, extended_metadata: nil) }
+
+      it 'gives an empty type and empty metadata' do
+        expect(grape_entity_as_hash).to include(container_type: '', extended_metadata: {})
+      end
+    end
+
+    # The extended metadata is an hstore that stores what the API is sent: only an analysis's content is written as
+    # JSON (Usecases::Containers::UpdateDatamodel), hyperlinks and the content of other containers are stored as given.
+    context 'with hyperlinks and content stored as plain text' do
+      let(:container) do
+        create(:container, container_type: 'dataset',
+                           extended_metadata: { 'hyperlinks' => 'https://example.org', 'content' => 'a note' })
+      end
+
+      it 'gives the hyperlink as a list of one and the content as text' do
+        expect(grape_entity_as_hash[:extended_metadata]).to include(
+          hyperlinks: ['https://example.org'],
+          content: { 'ops' => [{ 'insert' => 'a note' }] },
+        )
+      end
+    end
+
     context 'with a dataset container entry' do
       let(:container) { create(:analysis_container, container_type: 'dataset') }
 

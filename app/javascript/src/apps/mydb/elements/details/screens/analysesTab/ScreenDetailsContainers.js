@@ -27,7 +27,9 @@ export default class ScreenDetailsContainers extends Component {
       commentBoxVisible: hasComment,
       mode: 'edit',
     };
-    this.analysesContainer = screen.container.children.filter(element => ~element.container_type.indexOf('analyses'));
+    // a screen stored without container (older rows) has no analyses
+    this.analysesContainer = (screen.container?.children || [])
+      .filter((element) => ~element.container_type.indexOf('analyses'));
     this.handleToggleMode = this.handleToggleMode.bind(this);
     this.handleMove = this.handleMove.bind(this);
   }
@@ -55,10 +57,11 @@ export default class ScreenDetailsContainers extends Component {
     let container = Container.buildEmpty();
     container.container_type = "analysis";
 
-    screen.container.children.filter(element => ~element.container_type.indexOf('analyses'))[0].children.push(container);
+    // analysesContainers gives a root container stored without children the analyses container it lacks
+    const analyses = screen.analysesContainers()[0];
+    analyses.children.push(container);
 
-    const newKey =
-      screen.container.children.filter(element => ~element.container_type.indexOf('analyses'))[0].children.length - 1;
+    const newKey = analyses.children.length - 1;
 
     this.handleAccordionOpen(newKey);
 

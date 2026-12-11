@@ -1,4 +1,4 @@
-%p= "#{@entry.creator.name} #{@type} calendar entry #{@entry.kind.capitalize}: #{@entry.range} #{@entry.title}"
+%p= "#{@entry.creator.name} #{@type} calendar entry #{@entry.kind.to_s.capitalize}: #{@entry.range} #{@entry.title}"
 - if @entry.description
   %p= @entry.description.gsub(/\n/, '<br/>').html_safe
 %p

@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { Button, Tooltip, OverlayTrigger } from 'react-bootstrap';
 
 import CollectionManagementModal from 'src/apps/mydb/collections/CollectionManagementModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 export default function CollectionManagementButton({ isCollapsed }) {
   const [showModal, setShowModal] = useState(false);
@@ -10,10 +11,12 @@ export default function CollectionManagementButton({ isCollapsed }) {
 
   return (
     <>
-      <CollectionManagementModal
-        show={showModal}
-        onHide={() => setShowModal(false)}
-      />
+      <ErrorBoundary show={showModal} onHide={() => setShowModal(false)}>
+        <CollectionManagementModal
+          show={showModal}
+          onHide={() => setShowModal(false)}
+        />
+      </ErrorBoundary>
       <div className="surface-base">
         {isCollapsed ? (
           <OverlayTrigger

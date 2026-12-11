@@ -8,7 +8,8 @@ export default class EditableTable extends React.Component {
     super(props)
 
     this.state = {
-      data: this.props.temperature.data,
+      // the API stores the data as sent: it can be another value than a list or hold null points
+      data: EditableTable.points(this.props.temperature.data),
       newTime: "",
       newTemperature: ""
     }
@@ -25,14 +26,21 @@ export default class EditableTable extends React.Component {
   }
 
   componentDidUpdate(prevProps) {
-    const { temperature: { data } } = this.props;
-    if (data !== prevProps.temperature.data) {
+    const { temperature } = this.props;
+    if (temperature.data !== prevProps.temperature.data) {
+      const data = EditableTable.points(temperature.data);
       data.sort((a, b) => (
         Date.parse("01/01/2016 " + a.time) - Date.parse("01/01/2016 " + b.time)
       ));
 
       this.setState({ data });
     }
+  }
+
+  // the stored list itself when it is complete, as it is sorted in place
+  static points(data) {
+    if (!Array.isArray(data)) { return []; }
+    return data.every(Boolean) ? data : data.filter(Boolean);
   }
 
   handleTimeOnchange(oldVal, newVal) {

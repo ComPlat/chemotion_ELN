@@ -24,6 +24,12 @@ import { getGenSI } from 'chem-generic-ui';
 const PLACEHOLDER_CELL_TEXT = '_';
 const REACTION_VARIATIONS_TAB_KEY = 'reactionVariationsTab';
 const DISPLAY_PRECISION = 4;
+
+// The value of an equivalent or yield entry; a row stored without it shows the placeholder.
+const formatEntryValue = (value) => (
+  value === undefined || value === null
+    ? PLACEHOLDER_CELL_TEXT : parseFloat(Number(value).toPrecision(DISPLAY_PRECISION))
+);
 const temperatureUnits = ['°C', 'K', '°F'];
 const durationUnits = ['Second(s)', 'Minute(s)', 'Hour(s)', 'Day(s)', 'Week(s)'];
 const massUnits = ['g', 'mg', 'μg'];
@@ -55,13 +61,13 @@ const cellDataTypes = {
   equivalent: {
     extendsDataType: 'object',
     baseDataType: 'object',
-    valueFormatter: (params) => parseFloat(Number(params.value.equivalent.value).toPrecision(DISPLAY_PRECISION)),
+    valueFormatter: (params) => formatEntryValue(params.value?.equivalent?.value),
     valueParser: EquivalentParser,
   },
   yield: {
     extendsDataType: 'object',
     baseDataType: 'object',
-    valueFormatter: (params) => parseFloat(Number(params.value.yield.value).toPrecision(DISPLAY_PRECISION)),
+    valueFormatter: (params) => formatEntryValue(params.value?.yield?.value),
   },
   gas: {
     extendsDataType: 'object',
@@ -564,10 +570,10 @@ function getMetadataColumnGroupChild(metadataType) {
         cellDataType: false,
         comparator: (valueA, valueB) => {
           // Sort groups lexicographically.
-          if (valueA.group === valueB.group) {
-            return (valueA.subgroup > valueB.subgroup) ? 1 : -1;
+          if (valueA?.group === valueB?.group) {
+            return (valueA?.subgroup > valueB?.subgroup) ? 1 : -1;
           }
-          return (valueA.group > valueB.group) ? 1 : -1;
+          return (valueA?.group > valueB?.group) ? 1 : -1;
         }
       };
     default:

@@ -7,6 +7,7 @@ import QuillViewer from 'src/components/QuillViewer';
 import ImageModal from 'src/components/common/ImageModal';
 import { instrumentText } from 'src/utilities/ElementUtils';
 import { getAttachmentFromContainer } from 'src/utilities/imageHelper';
+import { oneLineContent } from 'src/utilities/quillFormat';
 
 const orderSource = {
   beginDrag(props) {
@@ -49,13 +50,7 @@ const AnalysesOrderRowContent = ({
   const status = container.extended_metadata.status || '';
   const insText = instrumentText(container);
   const content = container.extended_metadata.content || { ops: [{ insert: '' }] };
-  const contentOneLine = {
-    ops: content.ops.map((x) => {
-      const c = { ...x };
-      if (c.insert) c.insert = c.insert.replace(/\n/g, ' ');
-      return c;
-    }),
-  };
+  const contentOneLine = oneLineContent(content);
   const attachment = getAttachmentFromContainer(container);
 
   return compose(connectDragSource, connectDropTarget)(

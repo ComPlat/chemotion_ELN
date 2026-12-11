@@ -83,7 +83,8 @@ const tableNmr = (shifts = []) => {
 }
 
 const formatQV = (ops) => {
-  if (ops[0].insert === '\n') return ops.slice(1);
+  if (!Array.isArray(ops)) return [];
+  if (ops[0]?.insert === '\n') return ops.slice(1);
   return ops;
 };
 

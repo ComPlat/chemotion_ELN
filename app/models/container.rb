@@ -60,6 +60,15 @@ class Container < ApplicationRecord
     children.find_by!(container_type: 'analyses')
   end
 
+  # The analysis containers below the analyses container of a root container; none for an element saved without
+  # a container (e.g. through the API).
+  def self.analyses_of(root)
+    analyses_container = root&.children&.find_by(container_type: 'analyses')
+    return none unless analyses_container
+
+    analyses_container.children.where(container_type: 'analysis')
+  end
+
   def self.create_root_container(**args)
     root_con = Container.create(name: 'root', container_type: 'root', **args)
     root_con.children.create(container_type: 'analyses')

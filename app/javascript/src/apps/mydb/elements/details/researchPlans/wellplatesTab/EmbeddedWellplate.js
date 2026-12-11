@@ -130,7 +130,7 @@ export default class EmbeddedWellplate extends Component {
           headerName: `${title} Value`,
           valueGetter: (params) => {
             if (params.data?.readouts) {
-              return params.data.readouts[index].value;
+              return params.data.readouts[index]?.value;
             }
           },
           valueSetter: (params) => {
@@ -145,7 +145,7 @@ export default class EmbeddedWellplate extends Component {
           headerName: `${title} Unit`,
           valueGetter: (params) => {
             if (params.data?.readouts) {
-              return params.data.readouts[index].unit;
+              return params.data.readouts[index]?.unit;
             }
           },
           valueSetter: (params) => {

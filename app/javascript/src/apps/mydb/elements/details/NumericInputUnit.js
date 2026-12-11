@@ -61,7 +61,9 @@ export default function NumericInputUnit(props) {
   };
 
   const convertValue = (valueToFormat, currentUnit) => {
-    const { convertedUnit, conversionFactor } = conversionMap[currentUnit];
+    // a unit stored through the API that the toggle does not know is kept as it is
+    const { convertedUnit, conversionFactor } = conversionMap[currentUnit]
+      || { convertedUnit: currentUnit, conversionFactor: 1 };
     if (valueToFormat === '' || !isValidNumber(valueToFormat)) {
       return ['', convertedUnit];
     }

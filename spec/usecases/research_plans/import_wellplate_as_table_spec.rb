@@ -45,4 +45,20 @@ RSpec.describe Usecases::ResearchPlans::ImportWellplateAsTable do
       expect(last_row['readout_3_unit']).to eq last_well.readouts.third['unit']
     end
   end
+  # PUT /wellplates stores a well's readouts as sent: they can hold null entries or be an object.
+  describe 'execute! with readouts that are not a list of readouts' do
+    let(:wellplate) { build(:wellplate, :with_random_wells, number_of_readouts: 1) }
+
+    it 'imports the readouts it can read' do
+      wells = wellplate.wells.to_a
+      wells[0].readouts = [nil, { 'value' => '5', 'unit' => 'mg' }]
+      wells[1].readouts = { 'value' => '1', 'unit' => 'g' }
+
+      exporter.execute!
+
+      rows = research_plan.body.last['value']['rows']
+      row = rows.find { |r| r['wellplate_position'] == wells[0].sortable_alphanumeric_position }
+      expect(row['readout_2_value']).to eq '5'
+    end
+  end
 end

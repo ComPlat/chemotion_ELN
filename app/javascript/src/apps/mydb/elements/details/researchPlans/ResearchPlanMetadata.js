@@ -7,6 +7,12 @@ import ResearchPlansFetcher from 'src/fetchers/ResearchPlansFetcher';
 
 require('@citation-js/plugin-isbn');
 
+// The API takes the list fields without a type: a single value is shown as a list of one, null entries are left out.
+const asList = (value) => {
+  if (value === undefined || value === null) { return []; }
+  return (Array.isArray(value) ? value : [value]).filter((item) => item !== null && item !== undefined);
+};
+
 export default class ResearchPlanMetadata extends Component {
   constructor(props) {
     super(props);
@@ -30,12 +36,12 @@ export default class ResearchPlanMetadata extends Component {
         version: researchPlanMetadata.version ?? '',
         url: researchPlanMetadata.url ?? '',
         landing_page: researchPlanMetadata.landing_page ?? '',
-        alternate_identifier: researchPlanMetadata.alternate_identifier ?? [],
-        related_identifier: researchPlanMetadata.related_identifier ?? [],
-        description: researchPlanMetadata.description ?? [],
-        dates: researchPlanMetadata.dates ?? [],
-        geo_location: researchPlanMetadata.geo_location ?? [],
-        funding_reference: researchPlanMetadata.funding_reference ?? [],
+        alternate_identifier: asList(researchPlanMetadata.alternate_identifier),
+        related_identifier: asList(researchPlanMetadata.related_identifier),
+        description: asList(researchPlanMetadata.description),
+        dates: asList(researchPlanMetadata.dates),
+        geo_location: asList(researchPlanMetadata.geo_location),
+        funding_reference: asList(researchPlanMetadata.funding_reference),
       }
     }
   }

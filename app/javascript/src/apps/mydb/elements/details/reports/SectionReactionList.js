@@ -35,8 +35,8 @@ const rowContent = (r, p, molSerials) => (
     <td className="text-nowrap">{UserSerial(p.molecule, molSerials)}</td>
     <td className="text-nowrap" />
     <td className="text-nowrap">{rlRowCont(p.showedName())}</td>
-    <td className="text-nowrap">{rlRowCont(p.molecule.inchikey)}</td>
-    <td className="text-nowrap">{rlRowCont(p.molecule.inchistring)}</td>
+    <td className="text-nowrap">{rlRowCont(p.molecule?.inchikey)}</td>
+    <td className="text-nowrap">{rlRowCont(p.molecule?.inchistring)}</td>
     <td className="text-nowrap">{rlRowCont(r.rinchi_long_key)}</td>
     <td className="text-nowrap">{rlRowCont(r.rinchi_short_key)}</td>
     <td className="text-nowrap">{rlRowCont(r.rinchi_web_key)}</td>

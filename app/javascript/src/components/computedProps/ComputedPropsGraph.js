@@ -56,7 +56,7 @@ const ComputedPropsGraph = ({
   if (!show || data.length === 0) return <span />;
 
   const refData = referencePoints
-    .filter(ref => ref.x && ref.y)
+    .filter(ref => ref?.x && ref?.y)
     .map(ref => ({ ...ref, x: Number(ref.x), y: Number(ref.y) }));
 
   const xAxisLabel = xAxis.label || 'LUMO';

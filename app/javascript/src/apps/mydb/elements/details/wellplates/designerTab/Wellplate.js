@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import WellContainer from 'src/apps/mydb/elements/details/wellplates/designerTab/WellContainer';
 import WellDetails from 'src/apps/mydb/elements/details/wellplates/designerTab/WellDetails';
 import WellplateModel from 'src/models/Wellplate';
+import WellModel from 'src/models/Well';
 
 const HorizontalHeaderField = ({ label }) => {
   return (<div className="fw-bold text-center wellplate-horizontal-header-field">{label}</div>);
@@ -81,6 +82,9 @@ const Wellplate = ({ wellplate, handleWellsChange, readOnly }) => {
 
     // fill rows with well cells
     wellplate.wells.forEach(well => {
+      // a well without a position, or outside the plate, has no cell to show
+      if (!WellModel.isPlaceable(well.position) || !rows[well.position.y]) return;
+
       rows[well.position.y][well.position.x] = (
         <div key={`well_${well.id}`} onClick={event => setSelectedWell(well)}>
           <WellContainer

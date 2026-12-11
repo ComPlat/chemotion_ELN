@@ -8,14 +8,14 @@ import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import Literature from 'src/models/Literature';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
-import { getFileName, downloadBlob, preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, getFileName, downloadBlob, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class ResearchPlansFetcher {
   static fetchByCollectionId(id, params = {}) {
     return ApiClient.getJson(`/api/v1/research_plans?${preparedCollectionParams(id, params)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.research_plans.map((researchPlan) => (new ResearchPlan(researchPlan))),
+          elements: buildListElements(json.research_plans, (researchPlan) => new ResearchPlan(researchPlan)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

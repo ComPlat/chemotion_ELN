@@ -145,8 +145,9 @@ export default class EmbeddedResearchPlanDetails extends Component {
     if (!researchPlanMetadata) { return null; }
 
     const args = { research_plan_id: researchPlanMetadata.research_plan_id };
-    const index = researchPlan.body.findIndex((field) => field.id === id);
-    const value = researchPlan.body[index]?.value?.ops[0]?.insert?.trim() || '';
+    const body = researchPlan.body || [];
+    const index = body.findIndex((field) => field.id === id);
+    const value = body[index]?.value?.ops?.[0]?.insert?.trim() || '';
     if (fieldName === 'name') {
       researchPlanMetadata.title = researchPlan.name;
       args.title = researchPlan.name.trim();
@@ -154,7 +155,7 @@ export default class EmbeddedResearchPlanDetails extends Component {
       researchPlanMetadata.subject = value;
       args.subject = value;
     } else {
-      const type = researchPlan.body[index]?.title?.trim() || '';
+      const type = body[index]?.title?.trim() || '';
       const newItem = this.newItemByType(fieldName, value, type);
 
       const currentCollection = researchPlanMetadata[fieldName]

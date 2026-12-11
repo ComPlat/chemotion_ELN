@@ -26,6 +26,11 @@ export default class ResearchPlanDetailsField extends Component {
     let label;
     let component;
     const metadataTooltipText = 'Copy field content to Metadata';
+    // The API stores body fields as sent: a field without a value gets an empty one, which its component reads.
+    if (['ketcher', 'image', 'sample', 'reaction'].includes(field.type)
+      && (!field.value || typeof field.value !== 'object')) {
+      field.value = {};
+    }
     switch (field.type) {
       case 'richtext':
         label = field?.title;
@@ -69,7 +74,16 @@ export default class ResearchPlanDetailsField extends Component {
         );
         break;
       case 'table':
-        field.value.columns.forEach((item) => {
+        // columns and rows are lists of objects; the API stores them as sent
+        if (!field.value || typeof field.value !== 'object') { field.value = {}; }
+        ['columns', 'rows'].forEach((key) => {
+          if (Array.isArray(field.value[key])) {
+            field.value[key] = field.value[key].filter((item) => item && typeof item === 'object');
+          } else if (field.value[key] !== undefined) {
+            field.value[key] = [];
+          }
+        });
+        (field.value.columns || []).forEach((item) => {
           item.cellEditor = 'agTextCellEditor';
           return item;
         });

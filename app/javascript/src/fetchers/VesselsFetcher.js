@@ -4,7 +4,7 @@ import Vessel from 'src/models/vessel/Vessel';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 import {
   extractCreateVesselTemplateApiParameter,
@@ -58,7 +58,7 @@ export default class VesselsFetcher {
     return ApiClient.getJson(`/api/v1/vessels?${preparedCollectionParams(id, params)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.vessels.map((vessel) => (Vessel.createFromRestResponse(id, vessel))),
+          elements: buildListElements(json.vessels, (vessel) => Vessel.createFromRestResponse(id, vessel)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

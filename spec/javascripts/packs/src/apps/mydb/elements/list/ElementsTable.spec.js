@@ -168,4 +168,29 @@ describe('ElementsTable — collapsible filter panel (PR #3227 blocking-fix cove
       expect(instance.state.showFilters).toBe(true);
     });
   });
+  // A klass's template is stored as the generic designer API (update_template), a klass upload or the
+  // LabIMotion hub sent it, and is released as it is: it can have no layers, or a layer without fields.
+  describe('the header of a generic element list', () => {
+    const groupOptions = (release) => {
+      const type = 'mygeneric';
+      UIStore.getState.returns(buildUIState({ [type]: {} }));
+      // the header is rendered from the release alone; the mount reads the user's list filters
+      const wrapper = shallow(
+        React.createElement(ElementsTable, { type, genericEl: { name: type, properties_release: release } }),
+        { disableLifecycleMethods: true }
+      );
+      return wrapper.find('.header-group-select').first().prop('options').map(({ label }) => label);
+    };
+    const field = { field: 'f1', type: 'text', label: 'Batch' };
+
+    it('shows the list of a klass whose release has no layers', () => {
+      expect(groupOptions({ select_options: {} })).toEqual(['List']);
+      expect(groupOptions({ layers: null })).toEqual(['List']);
+    });
+
+    it('skips a layer without fields', () => {
+      expect(groupOptions({ layers: { a: { key: 'a' }, b: { key: 'b', fields: [field] } } }))
+        .toEqual(['List', 'Grouped by Batch']);
+    });
+  });
 });

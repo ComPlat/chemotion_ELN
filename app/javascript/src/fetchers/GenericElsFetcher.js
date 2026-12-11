@@ -3,7 +3,7 @@ import GenericEl from 'src/models/GenericEl';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import GenericBaseFetcher from 'src/fetchers/GenericBaseFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
-import { getFileName, downloadBlob, preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, getFileName, downloadBlob, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 import { normalizeMttResult } from 'src/utilities/mttDataProcessor';
 
 export default class GenericElsFetcher extends GenericBaseFetcher {
@@ -13,7 +13,7 @@ export default class GenericElsFetcher extends GenericBaseFetcher {
     return ApiClient.getJson(`/api/v1/generic_elements?${preparedCollectionParams(id, searchParams)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.generic_elements.map((element) => (new GenericEl(element))),
+          elements: buildListElements(json.generic_elements, (element) => new GenericEl(element)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

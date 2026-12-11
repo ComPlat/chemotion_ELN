@@ -34,5 +34,9 @@ RSpec.describe 'QuillToHtml' do
     it 'converts a quill delta ops as ActiveSupport::HashWithIndifferentAccess to html' do
       expect(quill_to_html.convert(delta_ops_as_hash.with_indifferent_access)).to match(html)
     end
+
+    it 'converts a string that is not a quill delta as plain text' do
+      expect(quill_to_html.convert('plain <text>')).to eq('<p>plain &lt;text&gt;</p>')
+    end
   end
 end

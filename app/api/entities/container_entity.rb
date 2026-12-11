@@ -20,9 +20,15 @@ module Entities
                                                                   }
     expose :dataset, using: 'Labimotion::DatasetEntity', if: ->(object, _options) { object.container_type == 'dataset' }
 
+    # The ELN stores containers without a type or metadata when a client sends none
+    # (Usecases::Containers::UpdateDatamodel), and the analyses views read both as a string and a hash.
+    def container_type
+      object.container_type || ''
+    end
+
     # rubocop:disable Metrics/AbcSize
     def extended_metadata
-      return unless object.extended_metadata
+      return {} unless object.extended_metadata
 
       report = object.extended_metadata['report'] == 'true' || object.extended_metadata == 'true'
 
@@ -35,11 +41,11 @@ module Entities
         metadata[:preferred_thumbnail] = object.extended_metadata['preferred_thumbnail']
         if object.extended_metadata['content'].present?
           metadata[:content] =
-            JSON.parse(object.extended_metadata['content'])
+            parse_json(object.extended_metadata['content']) { |text| { 'ops' => [{ 'insert' => text }] } }
         end
         if object.extended_metadata['hyperlinks'].present?
           metadata[:hyperlinks] =
-            JSON.parse(object.extended_metadata['hyperlinks'])
+            parse_json(object.extended_metadata['hyperlinks']) { |text| [text] }
         end
         if object.extended_metadata && object.extended_metadata['general_description'].present?
           general_desc = object.extended_metadata['general_description']
@@ -56,5 +62,12 @@ module Entities
       end
     end
     # rubocop:enable Metrics/AbcSize
+
+    # The hstore keeps what the API was sent: a value stored as plain text instead of JSON is given by the block.
+    def parse_json(value)
+      JSON.parse(value)
+    rescue JSON::ParserError
+      yield value
+    end
   end
 end

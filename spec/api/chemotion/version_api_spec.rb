@@ -43,6 +43,20 @@ describe Chemotion::VersionAPI do
     end
   end
 
+  describe 'GET /api/v1/versions/reactions/:id with a material whose sample is gone' do
+    let(:reaction) { create(:reaction) }
+
+    before do
+      create(:reactions_starting_material_sample, reaction: reaction, sample: create(:sample))
+        .update_columns(sample_id: 0) # rubocop:disable Rails/SkipsModelValidations
+      get "/api/v1/versions/reactions/#{reaction.id}"
+    end
+
+    it 'returns the history of the reaction' do
+      expect(response.status).to eq 200
+    end
+  end
+
   describe 'GET /api/v1/versions/research_plans/:id' do
     let(:research_plan) { create(:research_plan) }
 
@@ -90,6 +104,55 @@ describe Chemotion::VersionAPI do
 
     it 'returns history size 1' do
       expect(response.header['X-Total']).to eq '1'
+    end
+  end
+
+  describe 'GET /api/v1/versions/wellplates/:id with a well without position' do
+    let(:wellplate) { create(:wellplate, :with_wells) }
+
+    before do
+      wellplate.wells.first.update_columns(position_x: nil, position_y: nil) # rubocop:disable Rails/SkipsModelValidations
+      get "/api/v1/versions/wellplates/#{wellplate.id}"
+    end
+
+    it 'returns the history' do
+      expect(response.status).to eq 200
+    end
+  end
+
+  describe 'GET /api/v1/versions/device_descriptions/:id' do
+    let(:device_description) { create(:device_description, creator: create(:person)) }
+
+    it 'returns the history of a device description without container' do
+      device_description.container.destroy!
+      get "/api/v1/versions/device_descriptions/#{device_description.id}"
+
+      expect(response.status).to eq 200
+    end
+  end
+
+  describe 'GET /api/v1/versions/reactions/:id with a solvent without molecule or names' do
+    # POST /samples saves a sample without molecule when it has neither molfile nor molecule_id, and name and
+    # external label are optional; the history names a solvent by name, external label or molecule.
+    let(:reaction) { create(:reaction) }
+    let(:solvent) { create(:sample) }
+
+    it 'returns the history of the reaction' do
+      ReactionsSolventSample.create!(reaction: reaction, sample: solvent, equivalent: 1)
+      solvent.update_columns(molecule_id: nil, name: nil, external_label: nil) # rubocop:disable Rails/SkipsModelValidations
+      get "/api/v1/versions/reactions/#{reaction.id}"
+
+      expect(response.status).to eq 200
+    end
+  end
+
+  describe 'GET /api/v1/versions/screens/:id without container' do
+    let(:screen) { create(:screen) }
+
+    it 'returns the history of a screen without container' do
+      get "/api/v1/versions/screens/#{screen.id}"
+
+      expect(response.status).to eq 200
     end
   end
 

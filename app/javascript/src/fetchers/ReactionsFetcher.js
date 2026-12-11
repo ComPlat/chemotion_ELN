@@ -9,7 +9,7 @@ import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import GasPhaseReactionActions from 'src/stores/alt/actions/GasPhaseReactionActions';
 import WeightPercentageReactionActions from 'src/stores/alt/actions/WeightPercentageReactionActions';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class ReactionsFetcher {
   static fetchByCollectionId(id, params = {}) {
@@ -19,7 +19,7 @@ export default class ReactionsFetcher {
     return ApiClient.getJson(`/api/v1/reactions?${preparedCollectionParams(id, updatedParams)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.reactions.map((reaction) => (new Reaction(reaction))),
+          elements: buildListElements(json.reactions, (reaction) => new Reaction(reaction)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

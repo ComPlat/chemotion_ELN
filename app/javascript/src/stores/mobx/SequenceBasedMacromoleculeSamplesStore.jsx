@@ -4,6 +4,20 @@ import { flow, types } from 'mobx-state-tree';
 import SequenceBasedMacromoleculesFetcher from 'src/fetchers/SequenceBasedMacromoleculesFetcher';
 import SequenceBasedMacromoleculeSample from 'src/models/SequenceBasedMacromoleculeSample';
 import Container from 'src/models/Container';
+
+// The root container is stored as the API was sent it (e.g. container {}): give it the analyses container it lacks.
+const analysesContainerOf = (element) => {
+  if (!element.container) { element.container = Container.init(); }
+  const root = element.container;
+  if (!Array.isArray(root.children)) { root.children = []; }
+  if (!root.children[0]) {
+    const analyses = Container.buildEmpty();
+    analyses.container_type = 'analyses';
+    root.children.push(analyses);
+  }
+  if (!Array.isArray(root.children[0].children)) { root.children[0].children = []; }
+  return root.children[0];
+};
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
@@ -383,19 +397,19 @@ export const SequenceBasedMacromoleculeSamplesStore = types
       const container = Container.buildEmpty();
       container.container_type = "analysis"
       let sequenceBasedMacromoleculeSample = { ...self.sequence_based_macromolecule_sample };
-      sequenceBasedMacromoleculeSample.container.children[0].children.push(container);
+      analysesContainerOf(sequenceBasedMacromoleculeSample).children.push(container);
       self.setSequenceBasedMacromoleculeSample(sequenceBasedMacromoleculeSample);
       self.analysis_mode = 'edit';
     },
     changeAnalysisContainerContent(container) {
       let sequenceBasedMacromoleculeSample = { ...self.sequence_based_macromolecule_sample };
-      const index = sequenceBasedMacromoleculeSample.container.children[0].children.findIndex((c) => c.id === container.id);
+      const index = analysesContainerOf(sequenceBasedMacromoleculeSample).children.findIndex((c) => c.id === container.id);
       sequenceBasedMacromoleculeSample.container.children[0].children[index] = container;
       self.setSequenceBasedMacromoleculeSample(sequenceBasedMacromoleculeSample);
     },
     changeAnalysisContainer(children) {
       let sequenceBasedMacromoleculeSample = { ...self.sequence_based_macromolecule_sample };
-      sequenceBasedMacromoleculeSample.container.children[0].children = children;
+      analysesContainerOf(sequenceBasedMacromoleculeSample).children = children;
       self.setSequenceBasedMacromoleculeSample(sequenceBasedMacromoleculeSample);
     },
     toggleAnalysisCommentBox() {

@@ -582,8 +582,21 @@ describe Chemotion::ReactionAPI do
 
   describe 'POST /api/v1/reactions' do
     let(:collection1) { create(:collection, label: 'Collection #1', user: user) }
+
     let(:sample1) { create(:sample, name: 'Sample 1', container: create(:container), collections: [collection1]) }
     let(:molfile1) { sample1.molecule.molfile }
+
+    context 'when the container is null' do
+      it 'gives the reaction a root container with analyses' do
+        post('/api/v1/reactions.json',
+             params: { collection_id: collection1.id, name: 'no container', materials: {}, container: nil }.to_json,
+             headers: { 'CONTENT_TYPE' => 'application/json' })
+
+        container = JSON.parse(response.body)['reaction']['container']
+        expect(container).to include('container_type' => 'root')
+        expect(container['children'].pluck('container_type')).to eq ['analyses']
+      end
+    end
 
     context 'when adding reaction to collection' do
       let(:params) do

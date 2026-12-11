@@ -60,10 +60,11 @@ class Versioning::Serializers::ResearchPlanMetadataSerializer < Versioning::Seri
         revert: %i[geo_location],
         kind: :json,
         formatter: lambda { |key, value|
-          result = default_formatter.call(key, value) || []
+          # stored as sent: only the points of objects in a list are shown
+          result = Array.wrap(default_formatter.call(key, value)).grep(Hash)
 
           result.flat_map do |json|
-            json.values.map do |array|
+            json.values.grep(Hash).map do |array|
               array.map do |k, v|
                 {
                   title: k.capitalize,
@@ -94,7 +95,8 @@ class Versioning::Serializers::ResearchPlanMetadataSerializer < Versioning::Seri
 
   def json_array_formatter_with_parsed_keys
     lambda do |key, value|
-      result = default_formatter.call(key, value) || []
+      # stored as sent: only the objects of a list (or a single object) are shown
+      result = Array.wrap(default_formatter.call(key, value)).grep(Hash)
 
       result.map do |json|
         json.map do |k, v|

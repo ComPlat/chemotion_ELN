@@ -65,6 +65,14 @@ describe Chemotion::DeviceDescriptionAPI do
 
         expect(parsed_json_response['device_description']['tag']['taggable_data'].size).to be(1)
       end
+
+      it 'gives a device description sent without container a root container with analyses' do
+        post '/api/v1/device_descriptions', params: device_description_params
+
+        container = parsed_json_response['device_description']['container']
+        expect(container).to include('container_type' => 'root')
+        expect(container['children'].pluck('container_type')).to eq ['analyses']
+      end
     end
   end
 

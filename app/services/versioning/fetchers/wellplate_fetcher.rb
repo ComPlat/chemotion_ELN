@@ -17,20 +17,20 @@ module Versioning
         versions = Versioning::Serializers::WellplateSerializer.call(wellplate)
 
         wellplate.wells.with_log_data.each do |well|
-          versions += if well.position_y < 27
+          position_y = well.position_y.to_i # a well stored without position
+          versions += if position_y < 27
                         Versioning::Serializers::WellSerializer.call(
-                          well, ["Well: (#{(well.position_y + 64).chr}#{well.position_x})"]
+                          well, ["Well: (#{(position_y + 64).chr}#{well.position_x})"]
                         )
                       else
                         Versioning::Serializers::WellSerializer.call(
-                          well, ["Well: (#{((well.position_y / 26) + 64).chr}" \
-                                 "#{((well.position_y % 26) + 64).chr}#{well.position_x})"]
+                          well, ["Well: (#{((position_y / 26) + 64).chr}" \
+                                 "#{((position_y % 26) + 64).chr}#{well.position_x})"]
                         )
                       end
         end
 
-        analyses_container = wellplate.container.children.where(container_type: :analyses).first
-        analyses_container.children.where(container_type: :analysis).with_deleted.with_log_data.each do |analysis|
+        Container.analyses_of(wellplate.container).with_deleted.with_log_data.each do |analysis|
           versions += Versioning::Serializers::ContainerSerializer.call(analysis, ["Analysis: #{analysis.name}"])
 
           analysis.children.with_deleted.with_log_data.each do |dataset|

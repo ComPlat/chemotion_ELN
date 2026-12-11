@@ -132,6 +132,39 @@ describe Chemotion::CalendarEntryAPI do
       end
     end
 
+    context 'when the element of an entry was deleted' do
+      let(:params) { { start_time: time, end_time: time + 1.hour, with_shared_collections: false } }
+
+      before { own_sample_calendar_entry_in_range.eventable.destroy }
+
+      it 'still returns the entries, the one of the deleted element without it' do
+        get '/api/v1/calendar_entries', params: params
+
+        expect(response).to have_http_status(:ok)
+        entry = parsed_json_response['entries'].find { |e| e['id'] == own_sample_calendar_entry_in_range.id }
+        expect(entry).to include('element_name' => nil)
+        expect(parsed_json_response['entries'].size).to eq 2
+      end
+    end
+
+    context 'when an entry names an eventable type that is not an element class' do
+      let(:params) { { start_time: time, end_time: time + 1.hour, with_shared_collections: false } }
+
+      before do
+        entry = own_sample_calendar_entry_in_range
+        entry.update_columns(eventable_type: 'CellLine') # rubocop:disable Rails/SkipsModelValidations
+      end
+
+      it 'still returns the entries, that one without element' do
+        get '/api/v1/calendar_entries', params: params
+
+        expect(response).to have_http_status(:ok)
+        entry = parsed_json_response['entries'].find { |e| e['id'] == own_sample_calendar_entry_in_range.id }
+        expect(entry).to include('element_name' => nil)
+        expect(parsed_json_response['entries'].size).to eq 2
+      end
+    end
+
     context 'when another user shares a collection containing sample and reaction entries' do
       let(:collection_shared_to_user) do
         create(:collection, user: other_user).tap do |c|
@@ -365,6 +398,28 @@ describe Chemotion::CalendarEntryAPI do
 
       expect(response.header['Content-Type']).to include 'text/calendar'
       expect(response.body).to include("BEGIN:VCALENDAR\r\n")
+    end
+
+    context 'when the entry names an eventable type that is not an element class' do
+      before { calendar_entry.update_columns(eventable_type: 'CellLine') } # rubocop:disable Rails/SkipsModelValidations
+
+      it 'returns an ical file' do
+        get '/api/v1/calendar_entries/ical', params: params
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include("BEGIN:VCALENDAR\r\n")
+      end
+    end
+
+    context 'when the entry has no description' do
+      before { calendar_entry.update_columns(description: nil) } # rubocop:disable Rails/SkipsModelValidations
+
+      it 'returns an ical file' do
+        get '/api/v1/calendar_entries/ical', params: params
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include("BEGIN:VCALENDAR\r\n")
+      end
     end
   end
 end

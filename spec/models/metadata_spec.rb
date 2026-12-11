@@ -30,6 +30,26 @@ RSpec.describe Metadata do
       radar_metadata_json = JSON.parse(radar_metadata)
       expect(radar_metadata_json['descriptiveMetadata']['title']).to eq('A test collection')
     end
+
+    # POST /collections/metadata stores the metadata as sent: a single value where a list is expected, null entries,
+    # and people with an empty list of affiliations.
+    it 'converts metadata with single values, null entries and people without affiliations' do
+      metadata.update!(metadata: metadata.metadata.merge(
+        'keywords' => 'catalysis',
+        'creators' => [nil, { 'givenName' => 'Ada', 'familyName' => 'L', 'affiliations' => [] }, { 'familyName' => 'M' }],
+        'contributors' => { 'givenName' => 'Bo', 'familyName' => 'K', 'contributorType' => 'Editor' },
+        'rightsHolders' => ['KIT', nil],
+        'rights' => { 'rights' => 'CC BY 4.0' },
+        'fundingReferences' => [nil],
+      ))
+
+      descriptive = JSON.parse(metadata.to_radar_json)['descriptiveMetadata']
+      expect(descriptive['keywords']['keyword']).to eq([{ 'value' => 'catalysis' }])
+      expect(descriptive['creators']['creator'].pluck('creatorName')).to eq(['Ada L', 'M'])
+      expect(descriptive['contributors']['contributor'].pluck('contributorName')).to eq(['Bo K'])
+      expect(descriptive['rightsHolders']['rightsHolder']).to eq([{ 'value' => 'KIT' }])
+      expect(descriptive['rights']).to eq({ 'rights' => 'CC BY 4.0' })
+    end
   end
 
   describe 'table of contents' do

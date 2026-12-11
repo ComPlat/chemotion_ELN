@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 # rubocop:disable RSpec/MultipleMemoizedHelpers, RSpec/IndexedLet, Style/OpenStructUse
-# rubocop:disable RSpec/BeforeAfterAll, RSpec/MultipleExpectations
+# rubocop:disable RSpec/BeforeAfterAll, RSpec/MultipleExpectations, RSpec/NestedGroups
 describe 'Reporter::Docx::DetailReaction' do
   include_context 'reaction report setup'
   let(:svg_fixt_path) { Rails.root.join('spec/fixtures/images/molecule.svg') }
@@ -478,6 +478,36 @@ describe 'Reporter::Docx::DetailReaction' do
         it 'does not raise on a redacted placeholder equivalent' do
           expect { detail.send(:material_hash, product_material('***'), true) }.not_to raise_error
         end
+
+        it 'reports a material without molecule' do
+          hash = detail.send(:material_hash, product_material(0.85).merge(molecule: nil), true)
+
+          expect(hash[:iupac_name]).to eq('p')
+        end
+
+        it 'uses the default units for a material without metrics' do
+          hash = detail.send(:material_hash, product_material(0.85).merge(metrics: nil), true)
+
+          expect(hash.values_at(:mass_unit, :vol_unit, :mmol_unit)).to eq(%w[mg ml mmol])
+        end
+      end
+
+      describe 'Quill ops that are not text inserts' do
+        let(:ops) { [{ 'insert' => { 'formula' => 'x' } }, 'text', nil, { 'insert' => 5 }, { 'insert' => "a\n" }] }
+
+        it 'keeps them out of the newline cleanup' do
+          expect(detail.send(:rm_redundant_newline, ops.deep_dup)).to include({ 'insert' => 'a' })
+        end
+
+        it 'keeps them out of the one-line cleanup' do
+          expect(detail.send(:remove_redundant_space_break, ops.deep_dup)).to include({ 'insert' => 'a ' })
+        end
+
+        it 'keeps them out of the head and tail trimming' do
+          trimmed = detail.send(:rm_head_tail_space, [{ 'insert' => { 'formula' => 'x' } }, { 'insert' => 5 }])
+
+          expect(trimmed).to eq([{ 'insert' => { 'formula' => 'x' } }, { 'insert' => 5 }])
+        end
       end
 
       describe '#calculate_mixture_amount_mol' do
@@ -501,7 +531,26 @@ describe 'Reporter::Docx::DetailReaction' do
         end
       end
     end
+
+    # POST and PUT /reactions take vessel_size as any Hash, so the amount can be text or something else.
+    describe '#calculate_vessel_volume with a vessel size stored as sent' do
+      let(:detail) { Reporter::Docx::DetailReaction.new(reaction: OpenStruct.new, mol_serials: [], index: 0) }
+
+      it 'reads an amount given as text' do
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => '50', 'unit' => 'ml' })).to be_within(1e-9).of(0.05)
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => '2', 'unit' => 'l' })).to eq(2.0)
+      end
+
+      it 'has no volume for an amount that is not a number' do
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => [5], 'unit' => 'ml' })).to be_nil
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => 'much', 'unit' => 'ml' })).to be_nil
+      end
+
+      it 'reads an amount in ml' do
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => 100, 'unit' => 'ml' })).to be_within(1e-9).of(0.1)
+      end
+    end
   end
 end
-# rubocop:enable RSpec/BeforeAfterAll, RSpec/MultipleExpectations
+# rubocop:enable RSpec/BeforeAfterAll, RSpec/MultipleExpectations, RSpec/NestedGroups
 # rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/IndexedLet, Style/OpenStructUse

@@ -211,13 +211,15 @@ class Reaction < ApplicationRecord
   end
 
   def auto_format_temperature!
+    return if temperature.nil?
+
     valueUnitCheck = (temperature['valueUnit'] =~ /^(°C|°F|K)$/).present?
     temperature['valueUnit'] = '°C' unless valueUnitCheck
 
-    temperature['data'].each do |t|
+    Array(temperature['data']).each do |t|
       valid_time = (t['time'] =~ /^((?:\d\d):[0-5]\d:[0-5]\d$)/i).present?
       t['time'] = '00:00:00' unless valid_time
-      t['value'] = t['value'].gsub(/[^0-9.-]/, '')
+      t['value'] = t['value'].to_s.gsub(/[^0-9.-]/, '')
     end
   end
 
@@ -322,9 +324,9 @@ class Reaction < ApplicationRecord
     # We need to return raw.values because the frontend expects the variations to be an array of objects.
     # The jsonb hash is keyed by uuid, so its order is arbitrary: sort by the sequential variation id (creation order).
     raw = self[:variations]
-    return raw.values.sort_by { |variation| variation['id'].to_i } if raw.is_a?(Hash)
+    return raw.values.grep(Hash).sort_by { |variation| variation['id'].to_i } if raw.is_a?(Hash)
 
-    raw || []
+    raw.is_a?(Array) ? raw.grep(Hash) : []
   end
 
   def assign_attachment_to_variation(variation_id, analysis_id)

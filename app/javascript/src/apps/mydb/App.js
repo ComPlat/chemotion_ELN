@@ -10,6 +10,7 @@ import Topbar from 'src/apps/mydb/mainNavigation/topbar/Topbar';
 
 import FlowViewerModal from 'src/apps/generic/FlowViewerModal';
 import Elements from 'src/apps/mydb/elements/Elements';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import InboxModal from 'src/apps/mydb/inbox/InboxModal';
 import Calendar from 'src/components/calendar/Calendar';
 import LoadingModal from 'src/components/common/LoadingModal';
@@ -18,6 +19,7 @@ import Notifications from 'src/components/Notifications';
 import SampleTaskInbox from 'src/components/sampleTaskInbox/SampleTaskInbox';
 import WorkshopGuideDrawer from 'src/components/workshopGuide/WorkshopGuideDrawer';
 import UIActions from 'src/stores/alt/actions/UIActions';
+import InboxActions from 'src/stores/alt/actions/InboxActions';
 import OnEventListen from 'src/utilities/UserTemplatesHelpers';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import CollectionsFetcher from 'src/fetchers/CollectionsFetcher';
@@ -63,6 +65,26 @@ const loadCollection = (currentRoute) => {
       loadElement(currentPaths);
     });
 };
+
+// The weighing tasks and the calendar stay mounted while closed, so their boundaries follow the
+// show flag; it is read here, not in App, so that opening one does not render the app again.
+const SampleTaskInboxBoundary = observer(() => {
+  const { sampleTasks } = useContext(StoreContext);
+  return (
+    <ErrorBoundary show={sampleTasks.inboxVisible} onHide={sampleTasks.hideSampleTaskInbox}>
+      <SampleTaskInbox />
+    </ErrorBoundary>
+  );
+});
+
+const CalendarBoundary = observer(() => {
+  const { calendar } = useContext(StoreContext);
+  return (
+    <ErrorBoundary show={calendar.show_calendar} onHide={() => calendar.closeCalendar()}>
+      <Calendar />
+    </ErrorBoundary>
+  );
+});
 
 const App = () => {
   const { userStore } = useContext(StoreContext);
@@ -121,21 +143,27 @@ const App = () => {
       <Sidebar />
       <div className="d-flex flex-column flex-grow-1">
         <Topbar />
-        <Elements />
+        <ErrorBoundary>
+          <Elements />
+        </ErrorBoundary>
       </div>
     </div>
   ) : null;
 
   const modals = (
     <>
-      <Notifications />
+      <ErrorBoundary><Notifications /></ErrorBoundary>
       <LoadingModal />
       <ProgressModal />
-      <FlowViewerModal />
-      <InboxModal />
-      <SampleTaskInbox />
-      <Calendar />
-      <WorkshopGuideDrawer />
+      <ErrorBoundary onHide={() => UIActions.showGenericWorkflowModal(false)}>
+        <FlowViewerModal />
+      </ErrorBoundary>
+      <ErrorBoundary onHide={InboxActions.toggleInboxModal}>
+        <InboxModal />
+      </ErrorBoundary>
+      <SampleTaskInboxBoundary />
+      <CalendarBoundary />
+      <ErrorBoundary><WorkshopGuideDrawer /></ErrorBoundary>
     </>
   );
 

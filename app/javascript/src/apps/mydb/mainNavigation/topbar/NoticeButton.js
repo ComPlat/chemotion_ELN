@@ -8,6 +8,7 @@ import {
 import 'whatwg-fetch';
 import _ from 'lodash';
 import AppModal from 'src/components/common/AppModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
 import ReportActions from 'src/stores/alt/actions/ReportActions';
@@ -95,7 +96,8 @@ const handleNotification = (nots, act, context, needCallback = true, isFirstBatc
         suppressToast = count > 3;
       }
       const infoTimeString = formatDate(n.created_at);
-      const convertedData = convertCalendarNotificationToLocal(n.content.data);
+      // a message can be stored without text (POST /messages/new takes content null)
+      const convertedData = convertCalendarNotificationToLocal(n.content.data ?? '');
 
       // mb-1: a message that arrives as a headline plus
       // bulleted notes reads as one block, and a full 1rem gap between each line pulls it apart.
@@ -201,6 +203,8 @@ const handleNotification = (nots, act, context, needCallback = true, isFirstBatc
           );
           break;
         case 'CalendarActions.navigateToElement':
+          // an entry can be stored without element (POST /calendar_entries) and still notify users
+          if (!n.content.eventable_type) break;
           CalendarActions.navigateToElement(
             n.content.eventable_type,
             n.content.eventable_id
@@ -436,23 +440,24 @@ const NoticeButton = () => {
     });
   }, []);
 
-  const allNotices = [
-    ...newNotices.map((n) => ({ ...n, source: 'new' })),
-    ...(showAck ? ackNotices.map((n) => ({ ...n, source: 'ack' })) : [])
-  ].sort((a, b) => b.id - a.id);
-
-  const search = filterNotices?.toLowerCase() || '';
-
-  const filteredNotices = allNotices.filter((not) => (
-    not.subject.toLowerCase().includes(search)
-  || not.sender_name.toLowerCase().includes(search)
-  || not.content.data.toLowerCase().includes(search)
-  ));
-
-  const totalPages = Math.ceil(filteredNotices.length / perPage);
-  const effectivePage = Math.min(currentPage, totalPages || 1);
-
+  // built from the stored messages inside the dialog's boundary (see renderModal below)
   const renderBody = () => {
+    const allNotices = [
+      ...newNotices.map((n) => ({ ...n, source: 'new' })),
+      ...(showAck ? ackNotices.map((n) => ({ ...n, source: 'ack' })) : [])
+    ].sort((a, b) => b.id - a.id);
+
+    const search = filterNotices?.toLowerCase() || '';
+
+    const filteredNotices = allNotices.filter((not) => (
+      not.subject.toLowerCase().includes(search)
+    || not.sender_name.toLowerCase().includes(search)
+    || (not.content.data ?? '').toLowerCase().includes(search)
+    ));
+
+    const totalPages = Math.ceil(filteredNotices.length / perPage);
+    const effectivePage = Math.min(currentPage, totalPages || 1);
+
     if (allNotices.length === 0) {
       return (
         <Card className="text-center" eventKey="0">
@@ -481,7 +486,7 @@ const NoticeButton = () => {
         </Row>
         {filteredNotices.slice(start, end).map((not, index) => {
           const infoTimeString = formatDate(not.created_at);
-          const convertedData = convertCalendarNotificationToLocal(not.content.data);
+          const convertedData = convertCalendarNotificationToLocal(not.content.data ?? '');
 
           const newText = convertedData
             .split('\n')
@@ -674,7 +679,9 @@ const NoticeButton = () => {
         onClick={handleShow}
         badgeCount={noticeNum}
       />
-      {renderModal()}
+      <ErrorBoundary show={showModal} onHide={handleHide}>
+        {() => renderModal()}
+      </ErrorBoundary>
     </>
   );
 };

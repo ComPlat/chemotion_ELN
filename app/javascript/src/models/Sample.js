@@ -73,6 +73,13 @@ export default class Sample extends Element {
     argsNew = prepareRangeBound(argsNew, 'boiling_point');
     argsNew = prepareRangeBound(argsNew, 'melting_point');
     super(argsNew);
+    // the API stores a residue sent without custom_info with custom_info NULL
+    const incomplete = (Array.isArray(this.residues) ? this.residues : [])
+      .filter((residue) => residue && (!residue.custom_info || typeof residue.custom_info !== 'object'));
+    if (incomplete.length > 0) {
+      incomplete.forEach((residue) => { residue.custom_info = {}; });
+      this.updateChecksum();
+    }
   }
 
   cleanBoilingMelting() {
@@ -266,7 +273,7 @@ export default class Sample extends Element {
   }
 
   getMoleculeId() {
-    if (this.decoupled && this.molfile) {
+    if ((this.decoupled && this.molfile) || !this.molecule) {
       return `M${this.id}`;
     } else if (this.stereo == null) {
       return `M${this.molecule.id}_any_any`;
@@ -2065,10 +2072,13 @@ export default class Sample extends Element {
   }
 
   get inventory_label() {
-    return this.xref.inventory_label;
+    const label = this.xref?.inventory_label;
+    // xref is stored as sent, so the label can be an object, which cannot be shown
+    return label !== null && typeof label === 'object' ? undefined : label;
   }
 
   set inventory_label(inventory_label) {
+    if (!this.xref) { this.xref = {}; }
     this.xref.inventory_label = inventory_label;
   }
 

@@ -20,7 +20,7 @@ import PrintCodeButton from 'src/components/common/PrintCodeButton';
 import QuillViewer from 'src/components/QuillViewer';
 import ImageModal from 'src/components/common/ImageModal';
 import { hNmrCount, cNmrCount, instrumentText } from 'src/utilities/ElementUtils';
-import { contentToText } from 'src/utilities/quillFormat';
+import { contentToText, oneLineContent } from 'src/utilities/quillFormat';
 import { chmoConversions } from 'src/components/OlsComponent';
 import {
   JcampIds, BuildSpcInfos, BuildSpcInfosForNMRDisplayer, isNMRKind
@@ -35,7 +35,6 @@ import TextTemplateActions from 'src/stores/alt/actions/TextTemplateActions';
 import SpectraEditorButton from 'src/components/common/SpectraEditorButton';
 // eslint-disable-next-line max-len
 import { AnalysisVariationLink } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsAnalyses';
-import { truncateText } from 'src/utilities/textHelper';
 import AccordionHeaderWithButtons from 'src/components/common/AccordionHeaderWithButtons';
 import { CommentButton, CommentBox } from 'src/components/common/AnalysisCommentBoxComponent';
 import { UploadField } from 'src/apps/mydb/elements/details/analyses/UploadField';
@@ -318,13 +317,7 @@ export default class ReactionDetailsContainers extends Component {
       const status = container.extended_metadata.status || '';
       const content = container.extended_metadata.content || { ops: [{ insert: '' }] };
 
-      const contentOneLine = {
-        ops: content.ops.map((x) => {
-          const c = { ...x };
-          if (c.insert) c.insert = truncateText(c.insert.replace(/\n/g, ' '), 100);
-          return c;
-        }),
-      };
+      const contentOneLine = oneLineContent(content, 100);
       const onPreferredThumbnailChange = (preferredId) => {
         // eslint-disable-next-line no-param-reassign
         container.extended_metadata = {

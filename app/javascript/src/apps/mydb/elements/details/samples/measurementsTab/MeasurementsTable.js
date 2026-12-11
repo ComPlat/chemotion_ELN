@@ -101,7 +101,7 @@ class MeasurementsTable extends Component {
   _sampleOutput(sampleHeader) {
     return (
       <th className="measurementTable--Sample--name" key={`MeasurementTableSampleName${sampleHeader.id}`}>
-        {`${sampleHeader.short_label} ${sampleHeader.name}`}
+        {`${sampleHeader.short_label} ${sampleHeader.name ?? ''}`}
       </th>
     );
   }

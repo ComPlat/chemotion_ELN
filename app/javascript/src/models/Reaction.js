@@ -199,7 +199,7 @@ export default class Reaction extends Element {
     if (!currentUser) { return 'New Reaction'; }
 
     const number = currentUser.reactions_count + 1;
-    const prefix = currentUser.reaction_name_prefix;
+    const prefix = currentUser.reaction_name_prefix ?? '';
     return `${currentUser.initials}-${prefix}${number}`;
   }
 
@@ -409,9 +409,11 @@ export default class Reaction extends Element {
     const { userText } = this._temperature;
     if (userText !== '') { return userText; }
 
-    if (this._temperature.data.length === 0) { return ''; }
+    // the API stores temperature data as sent: data can be another value than a list, or hold null points
+    const { data } = this._temperature;
+    const arrayData = Array.isArray(data) ? data.filter(Boolean) : [];
+    if (arrayData.length === 0) { return ''; }
 
-    const arrayData = this._temperature.data;
     const maxTemp = Math.max(...arrayData.map((o) => o.value));
     const minTemp = Math.min(...arrayData.map((o) => o.value));
 
@@ -464,7 +466,8 @@ export default class Reaction extends Element {
         .join(' ~ ');
     }
 
-    temperature.data.forEach((data, index, theArray) => {
+    (Array.isArray(temperature.data) ? temperature.data : []).forEach((data, index, theArray) => {
+      if (!data) { return; }
       theArray[index].value = convertTemperature(data.value, oldUnit, newUnit).toFixed(2);
     });
 

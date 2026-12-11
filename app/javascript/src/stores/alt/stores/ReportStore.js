@@ -427,7 +427,8 @@ class ReportStore {
     const newObjs = UpdateSelectedObjs(defaultObjTags, objs, defaultObjTags);
     const orderedArObjs = this.orderObjsForArchive(newObjs, archive.objects);
     const orderedArTpObjs = this.orderObjsForTemplate(template, orderedArObjs);
-    const molSerials = archive.mol_serials ||
+    // mol_serials are stored as sent: an entry without molecule cannot be shown
+    const molSerials = archive.mol_serials?.filter((ms) => ms?.mol) ||
       this.updMolSerials(orderedArTpObjs);
     const newPrdAtts = this.extractPrdAtts(orderedArTpObjs);
 
@@ -602,7 +603,8 @@ class ReportStore {
 
     rxns.forEach((o) => {
       const samples = [...o.starting_materials, ...o.reactants, ...o.products];
-      samples.forEach((s) => {
+      // a sample can be saved without molecule
+      samples.filter((s) => s.molecule).forEach((s) => {
         msMols = [...msMols, this.createMSMol(s.molecule)];
       });
     });
@@ -646,7 +648,7 @@ class ReportStore {
     if (obj.type === 'reaction') {
       return obj.products.map((prd) => {
         const prdId = prd.id;
-        const { iupac_name, sum_formular, id } = prd.molecule;
+        const { iupac_name, sum_formular, id } = prd.molecule || {};
         const atts = this.extractAtts(prd);
         const showedName = prd.showedName();
         return Object.assign(
@@ -658,7 +660,8 @@ class ReportStore {
   }
 
   extractAtts(prd) {
-    const atts = prd.container.children[0].children.map((container) => {
+    // the root container is stored as sent: it can be missing or have no analyses container
+    const atts = (prd.container?.children?.[0]?.children || []).map((container) => {
       const isReport = container.extended_metadata.report;
       if (!isReport) return null;
       const { kind } = container.extended_metadata;

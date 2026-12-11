@@ -310,7 +310,7 @@ const AnalysesContent = ({ show, products }) => {
         analysis
           ? <div key={i * 100 + j}>
               <div className="border-0 ms-4">
-                <p><u>{product.molecule.sum_formular}</u> ({kind})</p>
+                <p><u>{product.molecule?.sum_formular}</u> ({kind})</p>
                 <div className="border-0 ms-4">
                   <QuillViewer value={content} />
                   <p className="ms-4">{analysis.description}</p>
