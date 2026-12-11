@@ -32,8 +32,8 @@ class DetailActions {
   }
 
   updateMoleculeNames(sample, newMolName = '') {
-    const id = sample.molecule.id;
-    if (!id) { return null; }
+    const id = sample.molecule?.id;
+    if (!id || id === '_none_') { return null; }
 
     return (dispatch) => {
       MoleculesFetcher

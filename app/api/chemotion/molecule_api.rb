@@ -1,3 +1,7 @@
+# frozen_string_literal: true
+
+require_dependency 'svg/processor'
+
 module Chemotion
   # rubocop:disable Metrics/ClassLength
   class MoleculeAPI < Grape::API

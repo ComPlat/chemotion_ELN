@@ -78,7 +78,8 @@ const MWPrecision = 6;
 let _pendingChemicalCreate = null;
 
 const decoupleCheck = (sample, notifications) => {
-  if (!sample.decoupled && sample.molecule && sample.molecule.id === '_none_' && !sample.isMixture()) {
+  if (!sample.decoupled && sample.molecule && sample.molecule.id === '_none_'
+    && sample.hasMoleculeStructure()) {
     notifications.add({
       title: 'Error on Sample creation', message: 'The molecule structure is required!', level: 'error', position: 'tc'
     });
@@ -134,7 +135,7 @@ const sampleTitleAppendix = (sample, handleFastInput) => (
   <>
     <ElementAnalysesLabels element={sample} key={`${sample.id}_analyses`} />
     <PubchemLabels element={sample} />
-    {sample.isNew && !sample.isMixture() && <FastInput fnHandle={handleFastInput} />}
+    {sample.isNew && sample.hasMoleculeStructure() && <FastInput fnHandle={handleFastInput} />}
   </>
 );
 
@@ -164,16 +165,15 @@ export default class SampleDetails extends React.Component {
       validCas: true,
       showMolfileModal: false,
       trackMolfile: props.sample.molfile,
-      smileReadonly: !((typeof props.sample.molecule.inchikey === 'undefined')
-        || props.sample.molecule.inchikey == null || props.sample.molecule.inchikey === 'DUMMY'),
+      smileReadonly: !((typeof props.sample.molecule?.inchikey === 'undefined')
+        || props.sample.molecule?.inchikey == null || props.sample.molecule?.inchikey === 'DUMMY'),
       smilesInput: '',
       // null until the user types or loads a molfile; the stored molfile shows until then
       molfileInput: null,
       decoupledByFailedSave: false,
       molfile: props.sample.molfile || '',
-      inchiString: props.sample.molecule_inchistring || '',
       quickCreator: false,
-      showInchikey: false,
+      identifierIndex: 0,
       pageMessage: null,
       visible: List(),
       startExport: false,
@@ -203,7 +203,7 @@ export default class SampleDetails extends React.Component {
     this.handleAmountChanged = this.handleAmountChanged.bind(this);
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleSelect = this.handleSelect.bind(this);
-    this.toggleInchi = this.toggleInchi.bind(this);
+    this.toggleIdentifier = this.toggleIdentifier.bind(this);
     this.fetchQcWhenNeeded = this.fetchQcWhenNeeded.bind(this);
     this.customizableField = this.customizableField.bind(this);
     this.decoupleMolecule = this.decoupleMolecule.bind(this);
@@ -274,7 +274,7 @@ export default class SampleDetails extends React.Component {
         && (typeof (sample.molfile) === 'undefined'
           || (sample.molfile || '').length === 0)
       )
-      || (typeof (sample.molfile) !== 'undefined' && sample.molecule.inchikey === 'DUMMY')
+      || (typeof (sample.molfile) !== 'undefined' && sample.molecule?.inchikey === 'DUMMY')
     );
 
     // Sync casInputValue when CAS changes
@@ -349,7 +349,6 @@ export default class SampleDetails extends React.Component {
           sample.xref = { ...sample.xref, cas };
           this.setState({
             molfile: result.molfile,
-            inchiString: result.inchistring,
             quickCreator: true,
             sample,
             smileReadonly: true,
@@ -416,7 +415,6 @@ export default class SampleDetails extends React.Component {
           sample,
           molfile,
           molfileInput: null,
-          inchiString: result.inchistring,
           smileReadonly: result.inchikey !== 'DUMMY',
           decoupledByFailedSave: sample.decoupled && !wasDecoupled,
           showMolfileModal: false,
@@ -520,9 +518,17 @@ export default class SampleDetails extends React.Component {
   }
 
   handleSubmit(closeView = false) {
+    const { sample, validCas } = this.state;
+    if (sample.isMof() && !this.sampleIsValid()) {
+      this.context.notifications.add({
+        title: 'MOF molecule not resolved',
+        message: 'Wait for the MOF molecule lookup to succeed before saving the sample.',
+        level: 'error',
+      });
+      return;
+    }
     const { currentCollection } = UIStore.getState();
     LoadingActions.start.defer();
-    const { sample, validCas } = this.state;
     if (this.matchSelectedCollection(currentCollection) && sample.inventory_label !== undefined) {
       sample.collection_id = currentCollection.id;
     }
@@ -942,12 +948,13 @@ export default class SampleDetails extends React.Component {
 
   sampleIsValid() {
     const { sample, loadingMolecule, quickCreator } = this.state;
+    if (sample.isMof()) return sample.isValid && !loadingMolecule;
     return (sample.isValid && !loadingMolecule) || sample.is_scoped == true || quickCreator;
   }
 
   elementalPropertiesItem(sample) {
     // avoid empty ListGroupItem
-    if (!sample.molecule_formula || sample.isMixture()) {
+    if (!sample.molecule_formula || !sample.hasMoleculeStructure()) {
       return false;
     }
 
@@ -997,9 +1004,9 @@ export default class SampleDetails extends React.Component {
             {sample.decoupled && <span className="text-danger ms-1">[decoupled]</span>}
           </Accordion.Header>
           <Accordion.Body>
-            {this.moleculeInchi(sample)}
-            {this.moleculeCanoSmiles(sample)}
-            {this.moleculeMolfile()}
+            {this.chemicalIdentifierInput(sample)}
+            {!sample.isMof() && this.moleculeCanoSmiles(sample)}
+            {!sample.isMof() && this.moleculeMolfile()}
           </Accordion.Body>
         </Accordion.Item>
       </Accordion>
@@ -1079,6 +1086,32 @@ export default class SampleDetails extends React.Component {
     const { sample, isCasLoading, validCas } = this.state;
     const { molecule, xref } = sample;
     const cas = xref?.cas ?? '';
+    if (sample.isMof()) {
+      return (
+        <div className="my-4">
+          <InputGroup>
+            <InputGroup.Text>CAS</InputGroup.Text>
+            <Form.Control
+              type="text"
+              name="cas"
+              aria-label="CAS number"
+              value={cas}
+              placeholder="Enter CAS number"
+              disabled={!sample.can_update}
+              readOnly={!sample.can_update}
+              onChange={(e) => this.updateCas({ value: e.target.value })}
+            />
+            <CopyButton
+              text={cas}
+              placement="bottom"
+              variant="light"
+              tooltipId="copy_cas"
+            />
+          </InputGroup>
+        </div>
+      );
+    }
+
     const casArr = Array.isArray(molecule?.cas) ? molecule?.cas?.filter((el) => el !== null) : [];
     if (cas && !casArr.includes(cas)) {
       casArr.push(cas);
@@ -1258,7 +1291,9 @@ export default class SampleDetails extends React.Component {
   }
 
   sampleInfo(sample) {
-    const isMixture = sample.isMixture();
+    const hideMoleculeMeta = !sample.hasMoleculeStructure();
+    const showCas = sample.isMof() || (!sample.isNew && !hideMoleculeMeta);
+    const mofKey = sample.isMof() ? sample.sample_details?.mof?.mofkey : null;
     let pubchemLcss = (sample.pubchem_tag && sample.pubchem_tag.pubchem_lcss
       && sample.pubchem_tag.pubchem_lcss.Record) || null;
     if (pubchemLcss && pubchemLcss.Reference) {
@@ -1280,13 +1315,19 @@ export default class SampleDetails extends React.Component {
         <Row className="mb-4">
           <Col md={4}>
             <h4><SampleName sample={sample} /></h4>
-            {!isMixture && (
+            {!hideMoleculeMeta && (
               <>
                 <h5>{this.sampleAverageMW(sample)}</h5>
                 <h5>{this.sampleExactMW(sample)}</h5>
               </>
             )}
-            {sample.isNew || isMixture ? null : <h6>{this.moleculeCas()}</h6>}
+            {mofKey && (
+              <div className="mb-3 text-black">
+                <div className="fw-semibold">MOF Key</div>
+                <div className="text-break user-select-all">{mofKey}</div>
+              </div>
+            )}
+            {showCas && <h6>{this.moleculeCas()}</h6>}
             {lcssSign}
           </Col>
           <Col md={8} className="position-relative">
@@ -1297,32 +1338,43 @@ export default class SampleDetails extends React.Component {
     );
   }
 
-  moleculeInchi(sample) {
-    const inchiLabel = this.state.showInchikey ? 'InChIKey' : 'InChI';
-    const inchiTooltip = <Tooltip id="inchi_tooltip">toggle InChI/InChIKey</Tooltip>;
+  chemicalIdentifierInput(sample) {
+    const mof = sample.sample_details?.mof || {};
+    const identifiers = sample.isMof() ? [
+      { label: 'MOF identifier', value: mof.mofid },
+      { label: 'MOF Key', value: mof.mofkey },
+    ] : [
+      { label: 'InChI', value: sample.molecule_inchistring },
+      { label: 'InChIKey', value: sample.molecule_inchikey },
+    ];
+    const identifier = identifiers[this.state.identifierIndex % identifiers.length];
+    const tooltip = (
+      <Tooltip id="identifier_tooltip">{`toggle ${identifiers.map((item) => item.label).join('/')}`}</Tooltip>
+    );
 
     return (
       <InputGroup className="mb-3">
-        <OverlayTrigger placement="top" overlay={inchiTooltip}>
+        <OverlayTrigger placement="top" overlay={tooltip}>
           <Button
             variant="light"
-            onClick={this.toggleInchi}
+            onClick={this.toggleIdentifier}
           >
-            {inchiLabel}
+            {identifier.label}
           </Button>
         </OverlayTrigger>
         <Form.Control
           type="text"
           key={sample.id}
-          value={(this.state.showInchikey ? sample.molecule_inchikey : this.state.inchiString) || ''}
+          aria-label={identifier.label}
+          value={identifier.value || ''}
           disabled
           readOnly
         />
         <CopyButton
-          text={(this.state.showInchikey ? sample.molecule_inchikey : this.state.inchiString) || ' '}
+          text={identifier.value || ' '}
           placement="bottom"
           variant="light"
-          tooltipId="copy_inchi"
+          tooltipId="copy_identifier"
         />
       </InputGroup>
     );
@@ -1580,9 +1632,10 @@ export default class SampleDetails extends React.Component {
     }
   }
 
-  toggleInchi() {
-    const { showInchikey } = this.state;
-    this.setState({ showInchikey: !showInchikey });
+  toggleIdentifier() {
+    this.setState(({ identifierIndex }) => ({
+      identifierIndex: (identifierIndex + 1) % 2,
+    }));
   }
 
   decoupleMolecule() {
@@ -1748,8 +1801,8 @@ export default class SampleDetails extends React.Component {
     const hasComponents = !sample.isMixture() || sample.hasComponents();
     // Chemical can be saved independently of sample validity (requires existing sample)
     const canSaveChemical = isChemicalEdited && !sample.isNew && sample.can_update;
-    const saveDisabled = (!this.sampleIsValid() || !sample.can_update || !hasComponents)
-      && !canSaveChemical;
+    const saveDisabled = (sample.isMof() && !this.sampleIsValid())
+      || ((!this.sampleIsValid() || !sample.can_update || !hasComponents) && !canSaveChemical);
 
     return (
       <ElementDetailCard

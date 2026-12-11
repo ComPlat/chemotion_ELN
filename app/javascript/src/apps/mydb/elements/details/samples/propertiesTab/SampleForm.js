@@ -3,10 +3,11 @@
 /* eslint-disable react/forbid-prop-types */
 import React from 'react';
 import PropTypes from 'prop-types';
+import { pick } from 'lodash';
 import {
-  Button, Form, InputGroup,
-  OverlayTrigger, Tooltip, Popover, Row, Col,
-  ButtonGroup
+  Alert, Button, Form, InputGroup,
+  Overlay, OverlayTrigger, Tooltip, Popover, Row, Col,
+  ButtonGroup, ButtonToolbar
 } from 'react-bootstrap';
 import { Select, CreatableSelect } from 'src/components/common/Select';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
@@ -21,12 +22,21 @@ import UIStore from 'src/stores/alt/stores/UIStore';
 import MoleculeFetcher from 'src/fetchers/MoleculesFetcher';
 import ButtonGroupToggleButton from 'src/components/common/ButtonGroupToggleButton';
 import SampleDetailsComponents from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleDetailsComponents';
+import MofGenerator from 'src/components/mof/MofGenerator';
+import MofDetails from 'src/components/mof/MofDetails';
+import {
+  attachMofCif, detachMofCif, mofResultFromAnalysis, pendingMofCif, resolveFragments, savedMofCif
+} from 'src/components/mof/mofUtils';
+import Sample from 'src/models/Sample';
+import Utils from 'src/utilities/Functions';
 import { isValidMoleculeName } from 'src/utilities/MoleculeNameValidation';
 
 export default class SampleForm extends React.Component {
   static contextType = StoreContext;
   constructor(props) {
     super(props);
+
+    this.sampleTypeRef = React.createRef();
 
     const selectedOption = SampleTypesOptions.find(
       (option) => option.value === props.sample.sample_type
@@ -39,8 +49,10 @@ export default class SampleForm extends React.Component {
       sumFormula: null,
       densityMolarity: props.sample.molarity_value !== 0 ? 'molarity' : 'density',
       selectedSampleType: selectedOption || SampleTypesOptions[0],
+      pendingTypeChange: null,
       enableComponentLabel: false,
       enableComponentPurity: false,
+      mofMoleculeError: null,
       moleculeNameInputValue: props.sample.molecule_name?.label || props.sample.molecule_name?.value || '',
     };
 
@@ -59,12 +71,17 @@ export default class SampleForm extends React.Component {
     this.calculateMolecularMass = this.calculateMolecularMass.bind(this);
     this.switchDensityMolarity = this.switchDensityMolarity.bind(this);
     this.handleMixtureComponentChanged = this.handleMixtureComponentChanged.bind(this);
+    this.handleMofResult = this.handleMofResult.bind(this);
+    this.handleMofDetailsChanged = this.handleMofDetailsChanged.bind(this);
     this.handleSampleTypeChanged = this.handleSampleTypeChanged.bind(this);
   }
 
   componentDidUpdate(prevProps) {
+    if (this.props.sample !== prevProps.sample && this.state.pendingTypeChange) {
+      this.cancelSampleTypeChange();
+    }
     const { isMolNameLoading } = this.state;
-    if (this.props != prevProps && isMolNameLoading) {
+    if (this.props !== prevProps && isMolNameLoading) {
       this.setState({ isMolNameLoading: false });
     }
 
@@ -79,6 +96,12 @@ export default class SampleForm extends React.Component {
         moleculeNameInputValue: String(displayValue)
       });
     }
+  }
+
+  componentWillUnmount() {
+    this.mofAnalysisRequest = {};
+    if (this.mofMoleculeRequest) this.props.setMoleculeLoading(false);
+    this.mofMoleculeRequest = null;
   }
 
   handleToggle = (key) => {
@@ -128,14 +151,64 @@ export default class SampleForm extends React.Component {
   }
 
   handleSampleTypeChanged(sampleType) {
+    const { sample } = this.props;
+    if (sample.isMof() !== (sampleType.value === 'MOF')) {
+      this.setState({ pendingTypeChange: { sample, sampleType } });
+      return;
+    }
+    this.applySampleTypeChange(sampleType);
+  }
+
+  confirmSampleTypeChange = () => {
+    const { pendingTypeChange } = this.state;
+    this.setState({ pendingTypeChange: null }, () => {
+      if (pendingTypeChange?.sample === this.props.sample && this.props.sample.can_update) {
+        this.applySampleTypeChange(pendingTypeChange.sampleType);
+      }
+    });
+  };
+
+  cancelSampleTypeChange = () => {
+    this.setState({ pendingTypeChange: null });
+  };
+
+  applySampleTypeChange(sampleType) {
     const { sample, handleSampleChanged } = this.props;
+
+    const wasMof = sample.isMof();
+    const changingMofType = wasMof !== (sampleType.value === 'MOF');
+    // Clear while still a MOF so its molecule ID, name, and SVG are reset too.
+    if (changingMofType && wasMof) sample.clearMoleculeData();
 
     // selectedSampleType = {label: 'Single molecule', value: 'Micromolecule'}
     sample.updateSampleType(sampleType.value);
-    this.setState({ selectedSampleType: sampleType });
+    this.setState({ selectedSampleType: sampleType, pendingTypeChange: null });
 
-    // If switching to Mixture, create component(s) from the current sample
-    if (sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
+    if (changingMofType) {
+      this.mofAnalysisRequest = {};
+      this.mofMoleculeRequest = null;
+      this.props.setMoleculeLoading(false);
+      this.setState({ mofMoleculeError: null, moleculeNameInputValue: '' });
+      sample.components = [];
+      if (sample.isMof()) {
+        sample.decoupled = false;
+        sample.sum_formula = '';
+        sample.molecular_mass = 0;
+        sample.clearMoleculeData();
+      }
+    }
+
+    // Leaving MOF: discard the CIF-derived identifiers and their CIF so they do
+    // not linger on a Micromolecule/Mixture sample.
+    if (wasMof && !sample.isMof() && sample.sample_details) {
+      const details = { ...sample.sample_details };
+      delete details.mof;
+      sample.sample_details = details;
+      detachMofCif(sample, true);
+    }
+
+    // Convert ordinary molecule structures to components, never the combined MOF molecule.
+    if (!wasMof && sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
       this.createComponentsFromCurrentSample(sample);
     }
 
@@ -195,6 +268,273 @@ export default class SampleForm extends React.Component {
 
   handleMixtureComponentChanged(sample) {
     this.props.handleSampleChanged(sample);
+  }
+
+  /**
+   * Handles a CIF analysis result from MofGenerator: structures it into the
+   * (SUR)MOF configuration (Format ID / Format Key / Topology / Catenation and
+   * fragments are retrieved from the CIF output) and persists it onto
+   * sample_details.mof, preserving any user-entered configuration flags.
+   * The CIF itself is kept for reference in the sample's MOF CIF container,
+   * replacing the previous one. A null result removes the mof block and an
+   * unsaved CIF; removeCif also marks the saved CIF for deletion on Save.
+   * @param {{ result: Object|null, file: File|null, removeCif?: boolean }} payload
+   */
+  handleMofResult({ result, file, removeCif = false }) {
+    const { sample, handleSampleChanged } = this.props;
+    this.mofAnalysisRequest = {};
+    this.mofMoleculeRequest = null;
+    this.props.setMoleculeLoading(false);
+    this.setState({ mofMoleculeError: null });
+    const nextDetails = { ...(sample.sample_details || {}) };
+
+    const prev = sample.sample_details?.mof || {};
+    if (!result) {
+      delete nextDetails.mof;
+      detachMofCif(sample, removeCif);
+    } else {
+      if (file) attachMofCif(sample, file);
+      nextDetails.mof = {
+        ...mofResultFromAnalysis(result),
+        // keep configuration the user set that the CIF cannot provide
+        name: prev.name || '',
+        surface_coated: prev.surface_coated,
+        substrate: prev.substrate || '',
+        coating: prev.coating || '',
+        dimensions: prev.dimensions || '',
+        format_comments: prev.format_comments || '',
+        defects: prev.defects || [],
+      };
+    }
+
+    sample.sample_details = nextDetails;
+    sample.changed = true;
+    handleSampleChanged(sample);
+
+    if (result) {
+      this.resolveMofFragments(sample);
+      this.attachMofMolecule(sample);
+    }
+  }
+
+  /**
+   * Resolve each MOF fragment's SMILES into IUPAC / InChI / canonical SMILES /
+   * molfile via the molecule service, then persist the enriched fragments.
+   * @param {Sample} sample
+   */
+  resolveMofFragments(sample) {
+    const { handleSampleChanged } = this.props;
+    const mof = sample.sample_details?.mof;
+    if (!mof?.fragments?.length) return;
+    const request = this.mofAnalysisRequest;
+
+    return resolveFragments(mof.fragments)
+      .then((fragments) => {
+        const currentMof = sample.sample_details?.mof;
+        if (request !== this.mofAnalysisRequest || sample !== this.props.sample || !sample.isMof() || !currentMof) return;
+        // Enrich matching structures without overwriting metadata edited during lookup.
+        const currentFragments = currentMof.fragments.map((frag, index) => {
+          if (!mof.fragments[index] || frag.smiles !== mof.fragments[index].smiles) return frag;
+          return {
+            ...frag,
+            ...pick(fragments[index], [
+              'molecule_id', 'iupac', 'sum_formula', 'inchikey', 'inchistring', 'cano_smiles', 'svg_file',
+            ]),
+          };
+        });
+        sample.sample_details = { ...sample.sample_details, mof: { ...currentMof, fragments: currentFragments } };
+        sample.changed = true;
+        handleSampleChanged(sample);
+      })
+      .catch(() => {});
+  }
+
+  /**
+   * Build a single combined molecule from the MOF fragment SMILES (the same way
+   * a mixture builds its combined molecule) and attach it as sample.molecule.
+   * This gives the MOF real chemical identifiers (InChI / SMILES / molfile) and
+   * lets it save, since the backend requires a molecule. Repeated requests for
+   * the same submitted building-block SMILES within an analysis are ignored.
+   * @param {Sample} sample
+   */
+  async attachMofMolecule(sample) {
+    const { handleSampleChanged, setMoleculeLoading } = this.props;
+    const analysisRequest = this.mofAnalysisRequest;
+    const fragments = sample.sample_details?.mof?.fragments || [];
+    const combinedSmiles = [...new Set(
+      fragments
+        .flatMap((frag) => `${frag.smiles ?? ''}`.split('.'))
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )].join('.');
+
+    // Compare submitted input, not the server's canonical SMILES. Keep failed
+    // attempts too: metadata edits must not retry or invalidate a pending lookup.
+    const previous = this.mofMoleculeLookup;
+    if (previous?.sample === sample && previous.analysisRequest === analysisRequest
+      && previous.smiles === combinedSmiles) return;
+    this.mofMoleculeLookup = { sample, analysisRequest, smiles: combinedSmiles };
+    this.setState({ mofMoleculeError: null });
+
+    // Reuse a resolved molecule only when it represents the current building blocks.
+    if (combinedSmiles && sample.isValid && Sample.sameSmilesSet(combinedSmiles, sample.molecule_cano_smiles)) {
+      this.mofMoleculeRequest = null;
+      setMoleculeLoading(false);
+      return;
+    }
+
+    const request = {};
+    this.mofMoleculeRequest = request;
+    // Apply results and errors only to the sample and analysis that started the lookup.
+    const isCurrent = () => request === this.mofMoleculeRequest && analysisRequest === this.mofAnalysisRequest
+      && sample === this.props.sample && sample.isMof() && sample.sample_details?.mof;
+    sample.clearMoleculeData();
+    sample.changed = true;
+    setMoleculeLoading(true);
+    handleSampleChanged(sample);
+
+    try {
+      if (!combinedSmiles) throw new Error('The CIF analysis returned no building-block SMILES.');
+      const molecule = await MoleculeFetcher.fetchBySmi(combinedSmiles, null, null, 'ketcher');
+      if (!isCurrent()) return;
+      if (!molecule?.id || !molecule.molfile || !molecule.inchikey
+        || ['DUMMY', 'DECOUPLED'].includes(molecule.inchikey)) {
+        throw new Error('The molecule service could not resolve the MOF building blocks.');
+      }
+      sample.molecule = molecule;
+      sample.molecule_id = molecule.id;
+      sample.molfile = molecule.molfile;
+      sample.changed = true;
+      handleSampleChanged(sample);
+    } catch (error) {
+      if (isCurrent()) {
+        const message = `${error?.message || 'Molecule lookup failed.'} The sample cannot be saved until its molecule is resolved.`;
+        this.setState({ mofMoleculeError: { sample, analysisRequest, message } });
+        this.context.notifications.add({
+          title: 'MOF molecule lookup failed',
+          message,
+          level: 'error',
+        });
+      }
+    } finally {
+      if (request === this.mofMoleculeRequest) {
+        this.mofMoleculeRequest = null;
+        setMoleculeLoading(false);
+      }
+    }
+  }
+
+  retryMofMolecule = () => {
+    const { sample } = this.props;
+    const error = this.state.mofMoleculeError;
+    if (!sample.can_update || !sample.isMof() || this.mofMoleculeRequest
+      || error?.sample !== sample || error.analysisRequest !== this.mofAnalysisRequest) return;
+    this.mofMoleculeLookup = null;
+    return this.attachMofMolecule(sample);
+  };
+
+  /**
+   * Persists edits made in the (SUR)MOF details editor onto sample_details.mof.
+   * @param {Object} mof - the updated mof configuration
+   */
+  handleMofDetailsChanged(mof) {
+    const { sample, handleSampleChanged } = this.props;
+    const structureChanged = !Sample.sameSmilesSet(
+      (sample.sample_details?.mof?.fragments || []).map((frag) => frag.smiles || '').join('.'),
+      (mof.fragments || []).map((frag) => frag.smiles || '').join('.'),
+    );
+    sample.sample_details = { ...(sample.sample_details || {}), mof };
+    sample.changed = true;
+    handleSampleChanged(sample);
+    // Metadata edits must preserve the molecule even when raw and canonical SMILES differ.
+    if (structureChanged) this.attachMofMolecule(sample);
+  }
+
+  /**
+   * Shared name / label fields used by Mixture and MOF sample types
+   * (no molecule structure editor).
+   */
+  simplifiedIdentityFields(sample) {
+    if (sample.isMof()) {
+      const mof = sample.sample_details?.mof || {};
+      const purityLabel = (
+        <span className="d-inline-flex align-items-center gap-1">
+          Purity
+          <OverlayTrigger
+            trigger={['hover', 'focus']}
+            placement="top"
+            overlay={<Tooltip id="mof-purity-range">Enter a value from 0 to 1 (e.g. 0.95 = 95%).</Tooltip>}
+          >
+            <i className="fa fa-info-circle" role="button" tabIndex={0} aria-label="Purity range" />
+          </OverlayTrigger>
+        </span>
+      );
+      return (
+        <>
+          <Row className="align-items-end mb-4">
+            <Col md={6}>{this.mofNameInput()}</Col>
+            <Col md={6}>{this.textInput(sample, 'name', 'Name (MOF class)')}</Col>
+          </Row>
+          <Row className="align-items-end mb-4">
+            <Col md={3}>{this.textInput(sample, 'short_label', 'Short label', true)}</Col>
+            <Col md={3}>{this.textInput(sample, 'external_label', 'External label')}</Col>
+            <Col md={3} className="d-flex align-items-end">
+              {this.inventoryLabelSection(sample)}
+              {this.nextInventoryLabel(sample)}
+            </Col>
+            <Col md={3}>{this.textInput(sample, 'location', 'Location')}</Col>
+          </Row>
+          <Row className="align-items-end mb-4">
+            <Col md={3}>{this.textInput(sample, 'xref_color', 'Color')}</Col>
+            <Col md={3}>
+              {this.numInputWithoutTable(sample, 'purity', 'n', ['n'], 5, purityLabel, '', !sample.can_update)}
+            </Col>
+            <Col md={3} className="pb-2">
+              <Form.Check
+                type="checkbox"
+                id="mof-surface-coated"
+                name="mofSurfaceCoated"
+                label="surface-coated MOF"
+                checked={mof.surface_coated ?? Boolean(mof.substrate || mof.coating || mof.dimensions)}
+                disabled={!sample.can_update}
+                onChange={(e) => {
+                  if (!sample.can_update) return;
+                  this.handleMofDetailsChanged({ ...mof, surface_coated: e.target.checked });
+                }}
+              />
+            </Col>
+          </Row>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <Row className="align-items-end mb-4">
+          <Col md={4}>
+            {this.textInput(sample, 'name', 'Name')}
+          </Col>
+          <Col md={4}>
+            {this.textInput(sample, 'external_label', 'External label')}
+          </Col>
+          <Col md={4} className="d-flex align-items-end">
+            {this.inventoryLabelSection(sample)}
+            {this.nextInventoryLabel(sample)}
+          </Col>
+        </Row>
+        <Row className="align-items-end mb-4">
+          <Col md={4}>
+            {this.textInput(sample, 'short_label', 'Short label', true)}
+          </Col>
+          <Col md={4}>
+            {this.textInput(sample, 'location', 'Location')}
+          </Col>
+          <Col md={4}>
+            {this.drySolventCheckbox(sample)}
+          </Col>
+        </Row>
+      </>
+    );
   }
 
   structureEditorButton(isDisabled) {
@@ -261,13 +601,16 @@ export default class SampleForm extends React.Component {
   }
 
   openMolName(sample) {
+    if (!sample.molecule?.id || sample.molecule.id === '_none_') return;
     this.setState({ isMolNameLoading: true });
     DetailActions.updateMoleculeNames(sample);
   }
 
   addMolName(moleculeName) {
+    const { sample } = this.props;
+    if (!sample.molecule?.id || sample.molecule.id === '_none_') return;
     this.setState({ isMolNameLoading: true });
-    DetailActions.updateMoleculeNames(this.props.sample, moleculeName);
+    DetailActions.updateMoleculeNames(sample, moleculeName);
   }
 
   updateMolName(e) {
@@ -361,9 +704,10 @@ export default class SampleForm extends React.Component {
   moleculeInput() {
     const { sample } = this.props;
     const { isMolNameLoading, moleculeNameInputValue } = this.state;
-    const mnos = sample.molecule_names;
+    const moleculeId = sample.molecule?.id;
+    const mnos = moleculeId && moleculeId !== '_none_' ? sample.molecule_names : [];
     const mno = sample.molecule_name;
-    const newMolecule = !mno || sample._molecule.id !== mno.mid;
+    const newMolecule = !mno || sample._molecule?.id !== mno.mid;
     let moleculeNames = newMolecule ? [] : [mno];
     if (sample && mnos) { moleculeNames = moleculeNames.concat(mnos); }
 
@@ -444,6 +788,35 @@ export default class SampleForm extends React.Component {
             </Form.Control.Feedback>
           )}
         </InputGroup>
+      </Form.Group>
+    );
+  }
+
+  /**
+   * Plain molecule-name input for MOF samples. Unlike the micromolecule selector,
+   * the MOF name is user-given (not generated from the structure) and stored as a
+   * plain string on sample_details.mof.name so it is always kept.
+   */
+  mofNameInput() {
+    const { sample, handleSampleChanged } = this.props;
+    const value = sample.sample_details?.mof?.name || '';
+
+    return (
+      <Form.Group className="w-100">
+        <Form.Label>Molecule name</Form.Label>
+        <Form.Control
+          id="txinput_mof_name"
+          type="text"
+          value={value}
+          placeholder="Enter a molecule name"
+          disabled={!sample.can_update}
+          onChange={(e) => {
+            const mof = { ...(sample.sample_details?.mof || {}), name: e.target.value };
+            sample.sample_details = { ...(sample.sample_details || {}), mof };
+            sample.changed = true;
+            handleSampleChanged(sample);
+          }}
+        />
       </Form.Group>
     );
   }
@@ -1234,11 +1607,11 @@ export default class SampleForm extends React.Component {
         <Form.Label>Description</Form.Label>
         <Form.Control
           as="textarea"
-          className="sample-description-auto"
+          className={sample.isMof() ? undefined : 'sample-description-auto'}
           placeholder={sample.description}
           value={sample.description || ''}
           onChange={(e) => this.handleFieldChanged('description', e.target.value)}
-          rows={2}
+          rows={4}
           disabled={!sample.can_update}
         />
       </Form.Group>
@@ -1248,14 +1621,19 @@ export default class SampleForm extends React.Component {
   /**
    * Renders the sample type selection input.
    * Allows the user to select the type of sample (e.g., Mixture, Micromolecule).
+   * MOF is only offered when the MOF service is enabled (unless the sample is already MOF).
    * @returns {JSX.Element} The rendered sample type selects input
    */
   sampleTypeInput() {
     const { sample } = this.props;
-    const { selectedSampleType } = this.state;
+    const { selectedSampleType, pendingTypeChange } = this.state;
+    const { hasMof } = UIStore.getState();
+    const options = SampleTypesOptions.filter((option) => (
+      option.value !== 'MOF' || hasMof || sample.sample_type === 'MOF'
+    ));
 
     return (
-      <Form.Group>
+      <Form.Group ref={this.sampleTypeRef}>
         <Form.Label>Sample type</Form.Label>
         <Select
           name="sampleType"
@@ -1263,8 +1641,31 @@ export default class SampleForm extends React.Component {
           isDisabled={!sample.can_update}
           value={selectedSampleType}
           onChange={(value) => this.handleSampleTypeChanged(value)}
-          options={SampleTypesOptions}
+          options={options}
         />
+        <Overlay
+          target={() => this.sampleTypeRef.current}
+          show={!!(pendingTypeChange?.sample === sample && sample.can_update)}
+          placement="bottom-start"
+          rootClose
+          onHide={this.cancelSampleTypeChange}
+        >
+          <Tooltip placement="bottom" className="in" id="sample-type-change-confirm-tooltip">
+            Changing to <strong>{pendingTypeChange?.sampleType.label || pendingTypeChange?.sampleType.value}</strong>
+            {sample.isMof()
+              ? ' will remove the CIF, MOF configuration, and current structure.'
+              : ' will clear the current structure and any mixture components.'}
+            <br />
+            <ButtonToolbar className="justify-content-center mt-1">
+              <Button variant="danger" size="xxsm" onClick={this.confirmSampleTypeChange}>
+                Confirm
+              </Button>
+              <Button variant="warning" size="xxsm" onClick={this.cancelSampleTypeChange}>
+                Discard
+              </Button>
+            </ButtonToolbar>
+          </Tooltip>
+        </Overlay>
       </Form.Group>
     );
   }
@@ -1295,12 +1696,32 @@ export default class SampleForm extends React.Component {
     );
   }
 
+  // Download link for the saved CIF the current MOF result was generated from.
+  mofCifDownload(sample) {
+    const cif = savedMofCif(sample, sample.sample_details?.mof?.filename);
+    if (!cif) return null;
+
+    return (
+      <Button
+        variant="link"
+        className="p-0 text-start text-break"
+        onClick={() => Utils.downloadFile({ contents: `/api/v1/attachments/${cif.id}`, name: cif.filename })}
+      >
+        <i className="fa fa-download me-1" aria-hidden="true" />
+        {cif.filename}
+      </Button>
+    );
+  }
+
   render() {
     const { sample = {}, customizableField, handleSampleChanged } = this.props;
     const isPolymer = (sample.molfile || '').indexOf(' R# ') !== -1;
     const isDisabled = !sample.can_update;
     const polyDisabled = isPolymer || isDisabled;
     const { selectedSampleType } = this.state;
+    const isMixture = selectedSampleType?.value === 'Mixture';
+    const isMof = selectedSampleType?.value === 'MOF';
+    const isMicromolecule = Sample.typeHasMoleculeStructure(selectedSampleType?.value);
 
     return (
       <Form>
@@ -1308,7 +1729,7 @@ export default class SampleForm extends React.Component {
           {this.sampleTypeInput()}
         </Row>
         {
-          selectedSampleType?.value !== 'Mixture' ? (
+          isMicromolecule ? (
             <>
               <Row className="align-items-end mb-4">
                 <Col>{this.moleculeInput()}</Col>
@@ -1406,35 +1827,11 @@ export default class SampleForm extends React.Component {
               </Row>
             </>
           ) : (
-            <>
-              <Row className="align-items-end mb-4">
-                <Col md={4}>
-                  {this.textInput(sample, 'name', 'Name')}
-                </Col>
-                <Col md={4}>
-                  {this.textInput(sample, 'external_label', 'External label')}
-                </Col>
-                <Col md={4} className="d-flex align-items-end">
-                  {this.inventoryLabelSection(sample)}
-                  {this.nextInventoryLabel(sample)}
-                </Col>
-              </Row>
-              <Row className="align-items-end mb-4">
-                <Col md={4}>
-                  {this.textInput(sample, 'short_label', 'Short label', true)}
-                </Col>
-                <Col md={4}>
-                  {this.textInput(sample, 'location', 'Location')}
-                </Col>
-                <Col md={4}>
-                  {this.drySolventCheckbox(sample)}
-                </Col>
-              </Row>
-            </>
+            this.simplifiedIdentityFields(sample)
           )
         }
 
-        {selectedSampleType?.value === 'Mixture' && (
+        {isMixture && (
           <>
             <br />
             <h5>Mixture components:</h5>
@@ -1465,13 +1862,51 @@ export default class SampleForm extends React.Component {
           </>
         )}
 
-        <Row>
-          <SampleDetailsSolvents
-            sample={sample}
-            onChange={handleSampleChanged}
-            isDisabled={!sample.can_update}
-          />
-        </Row>
+        {isMof && (
+          <Row className="mb-4">
+            <Col>
+              <div className="mb-4">
+                <MofGenerator
+                  key={sample.id}
+                  onResult={this.handleMofResult}
+                  onDetailsChange={(patch) => this.handleMofDetailsChanged({
+                    ...(sample.sample_details?.mof || {}), ...patch,
+                  })}
+                  initialResult={sample.sample_details?.mof}
+                  initialFile={pendingMofCif(sample, sample.sample_details?.mof?.filename)?.file}
+                  disabled={!sample.can_update}
+                  storedCif={this.mofCifDownload(sample)}
+                />
+                {this.state.mofMoleculeError?.sample === sample
+                  && this.state.mofMoleculeError.analysisRequest === this.mofAnalysisRequest && (
+                  <Alert variant="danger" className="mt-3 mb-0">
+                    <p className="mb-2">{this.state.mofMoleculeError.message}</p>
+                    {sample.can_update && (
+                      <Button variant="outline-danger" size="sm" onClick={this.retryMofMolecule}>
+                        Retry molecule lookup
+                      </Button>
+                    )}
+                  </Alert>
+                )}
+              </div>
+              <MofDetails
+                mof={sample.sample_details?.mof}
+                onChange={this.handleMofDetailsChanged}
+                disabled={!sample.can_update}
+              />
+            </Col>
+          </Row>
+        )}
+
+        {!isMof && (
+          <Row>
+            <SampleDetailsSolvents
+              sample={sample}
+              onChange={handleSampleChanged}
+              isDisabled={!sample.can_update}
+            />
+          </Row>
+        )}
 
         {this.sampleDescription(sample)}
         {customizableField()}
