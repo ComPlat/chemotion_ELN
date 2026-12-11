@@ -240,6 +240,14 @@ module Chemotion
         put do
           reaction = @reaction
           attributes = declared(params, include_missing: false)
+          # an outdated tab still lists a sample merged away since it loaded
+          sent_ids = attributes[:materials].to_h.values.flatten.filter_map { |m| m[:id] unless m[:is_new] }
+          if Sample.exists?(id: sent_ids, is_legacy: true)
+            error!('This reaction was changed elsewhere (a sample was merged). Please reload it.', 409)
+          end
+          if SampleMerge.where(reaction_id: reaction.id).where.not(target_sample_id: sent_ids).exists?
+            error!('Unmerge its samples before removing a merged material.', 422)
+          end
           # Omitted readings and units stay intact; a supplied unit requires its value.
           if attributes.key?(:environment)
             environment_patch = attributes[:environment].deep_stringify_keys

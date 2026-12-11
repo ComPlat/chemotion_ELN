@@ -74,6 +74,8 @@ export default class Sample extends Element {
     argsNew = prepareRangeBound(argsNew, 'boiling_point');
     argsNew = prepareRangeBound(argsNew, 'melting_point');
     super(argsNew);
+    this.is_legacy = argsNew.is_legacy || false;
+    this.merged_sources = argsNew.merged_sources || [];
   }
 
   cleanBoilingMelting() {
@@ -379,6 +381,8 @@ export default class Sample extends Element {
     sample.can_update = true;
     sample.can_copy = false;
     sample.gas_type = 'off';
+    sample.is_legacy = false;
+    sample.merged_sources = [];
     return sample;
   }
 
@@ -428,6 +432,8 @@ export default class Sample extends Element {
     const splitSample = this.clone();
     splitSample.parent_id = this.id;
     splitSample.id = Element.buildID();
+    splitSample.is_legacy = false;
+    splitSample.merged_sources = [];
     splitSample.starting_molarity_value = this.molarity_value;
     splitSample.molarity_value = 0;
 

@@ -169,6 +169,8 @@ class Reaction < ApplicationRecord
   has_many :products, through: :reactions_product_samples, source: :sample
   has_many :product_molecules, through: :products, source: :molecule
 
+  has_many :sample_merges, dependent: :destroy
+
   has_many :literals, as: :element, dependent: :destroy
   has_many :literatures, through: :literals
 
@@ -189,6 +191,7 @@ class Reaction < ApplicationRecord
   before_create :auto_set_short_label
 
   after_create :update_counter
+  before_destroy :undo_sample_merges, prepend: true
 
   has_one :container, as: :containable
 
@@ -494,6 +497,10 @@ class Reaction < ApplicationRecord
 
   def scrubber(value)
     Chemotion::Sanitizer.scrub_xml(value)
+  end
+
+  def undo_sample_merges
+    SampleMergeService.new(current_user: nil).undo_all!(self)
   end
 
   def transform_variations
