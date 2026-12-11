@@ -232,6 +232,7 @@ class Sample < ApplicationRecord
   before_create :check_molecule_name
   before_create :set_boiling_melting_points
   after_create :create_root_container
+  after_save :remove_mixture_components_for_mof
   after_save :update_counter
   after_save :update_equivalent_for_reactions
   after_save :update_gas_material
@@ -717,6 +718,10 @@ class Sample < ApplicationRecord
   end
 
   private
+
+  def remove_mixture_components_for_mof
+    components.destroy_all if sample_type == SAMPLE_TYPE_MOF
+  end
 
   def has_collections
     errors.add(:base, 'must have least one collection') if collections_samples.blank?

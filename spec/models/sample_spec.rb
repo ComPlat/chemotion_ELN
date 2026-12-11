@@ -111,6 +111,57 @@ RSpec.describe Sample do
     end
   end
 
+  describe 'MOF component cleanup' do
+    let(:sample) { create(:sample, sample_type: described_class::SAMPLE_TYPE_MIXTURE) }
+    let!(:component) { create(:component, sample: sample) }
+
+    it 'removes only this sample\'s components when switching to MOF' do
+      other_mixture = create(:sample, sample_type: described_class::SAMPLE_TYPE_MIXTURE)
+      other_component = create(:component, sample: other_mixture)
+
+      sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF)
+
+      expect(sample.reload.components).to be_empty
+      expect(other_mixture.reload.components).to contain_exactly(other_component)
+      expect(Molecule.exists?(component.component_properties['molecule_id'])).to be(true)
+    end
+
+    it 'keeps components when saving a mixture' do
+      sample.update!(name: 'Updated mixture')
+
+      expect(sample.reload.components).to contain_exactly(component)
+    end
+
+    it 'removes legacy components on the next MOF save' do
+      sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF)
+      legacy_component = create(:component, sample: sample)
+
+      sample.update!(name: 'Updated MOF')
+
+      expect(sample.reload.components).to be_empty
+      expect(Component.exists?(legacy_component.id)).to be(false)
+    end
+
+    it 'keeps components when the type change fails validation' do
+      expect do
+        sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF, purity: 2)
+      end.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(sample.reload.sample_type).to eq(described_class::SAMPLE_TYPE_MIXTURE)
+      expect(sample.components).to contain_exactly(component)
+    end
+
+    it 'rolls back component removal with the sample update' do
+      described_class.transaction do
+        sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF)
+        raise ActiveRecord::Rollback
+      end
+
+      expect(sample.reload.sample_type).to eq(described_class::SAMPLE_TYPE_MIXTURE)
+      expect(sample.components).to contain_exactly(component)
+    end
+  end
+
   describe 'creation' do
     let(:sample) { create(:sample) }
 

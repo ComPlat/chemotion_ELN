@@ -188,7 +188,7 @@ export default class SampleForm extends React.Component {
       this.mofAnalysisRequest = {};
       this.mofMoleculeRequest = null;
       this.props.setMoleculeLoading(false);
-      this.setState({ mofMoleculeError: null });
+      this.setState({ mofMoleculeError: null, moleculeNameInputValue: '' });
       sample.components = [];
       if (sample.isMof()) {
         sample.decoupled = false;

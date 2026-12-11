@@ -94,6 +94,31 @@ describe('SampleForm new property inputs', () => {
   describe('moleculeInput', () => {
     const findMoleculeSelect = (wrapper) => wrapper.findWhere((n) => n.prop('name') === 'moleculeName');
 
+    afterEach(() => sinon.restore());
+
+    it('supports typing, selecting, and clearing an ordinary molecule name', () => {
+      sample.sample_type = 'Micromolecule';
+      sample.molecule = { id: 42 };
+      sinon.stub(instance, 'setState').callsFake((patch) => {
+        instance.state = { ...instance.state, ...patch };
+      });
+      const wrapper = shallow(instance.moleculeInput());
+      const select = findMoleculeSelect(wrapper);
+
+      select.prop('onInputChange')('Typed water', { action: 'input-change' });
+      expect(instance.state.moleculeNameInputValue).toBe('Typed water');
+
+      const name = { label: 'Water', value: 5 };
+      select.prop('onChange')(name);
+      expect(instance.state.moleculeNameInputValue).toBe('Water');
+      expect(sample.molecule_name).toBe(name);
+
+      select.prop('onChange')(null);
+      expect(instance.state.moleculeNameInputValue).toBe('');
+      expect(sample.molecule_name).toBe(null);
+      wrapper.unmount();
+    });
+
     it('shows the assigned molecule name when it matches the current molecule', () => {
       sample.molecule = { id: 42 };
       sample.molecule_name = { label: 'Water', value: 5, mid: 42, desc: 'iupac_name' };
@@ -402,6 +427,8 @@ describe('SampleForm leaving MOF', () => {
       sample.molecule = { id: 8, inchikey: 'ORIGINAL-KEY', cano_smiles: 'C.O' };
       sample.molecule_id = 8;
       sample.molfile = 'original molfile';
+      sample.molecule_name = { label: 'Original molecule name', value: 9 };
+      instance.state.moleculeNameInputValue = 'Original molecule name';
       sample.components = [{ name: 'Original component' }];
       attachMofCif(sample, { name: 'original.cif' });
       const attachment = cifContainer().attachments[0];
@@ -427,6 +454,7 @@ describe('SampleForm leaving MOF', () => {
 
       expect(JSON.parse(JSON.stringify(sample.serializeMaterial()))).toEqual(original);
       expect(instance.state).toEqual(previousState);
+      expect(instance.state.moleculeNameInputValue).toBe('Original molecule name');
       expect(instance.mofAnalysisRequest).toBe(analysis);
       expect(instance.mofMoleculeRequest).toBe(lookup);
       sinon.assert.notCalled(loading);
@@ -434,6 +462,44 @@ describe('SampleForm leaving MOF', () => {
       sinon.assert.notCalled(instance.createComponentsFromCurrentSample);
       input.unmount();
     });
+  });
+
+  [
+    ['Micromolecule', 'MOF'],
+    ['Mixture', 'MOF'],
+    ['MOF', 'Micromolecule'],
+    ['MOF', 'Mixture'],
+  ].forEach(([from, to]) => {
+    it(`clears the molecule name input after confirming ${from} to ${to}`, () => {
+      sample.sample_type = from;
+      sample.molecule_name = { label: 'Old molecule name', value: 9 };
+      instance.state.moleculeNameInputValue = 'Old molecule name';
+      const previousProps = instance.props;
+
+      selectAndConfirm(to);
+      instance.componentDidUpdate(previousProps);
+
+      expect(sample.molecule_name).toBe(null);
+      expect(instance.state.moleculeNameInputValue).toBe('');
+      expect(sample.serialize().molecule_name_id).toBeUndefined();
+      const input = shallow(instance.moleculeInput());
+      expect(input.find('[name="moleculeName"]').prop('inputValue')).toBe('');
+      input.unmount();
+    });
+  });
+
+  it('does not restore the old name after an unsaved Micromolecule to MOF round trip', () => {
+    sample.sample_type = 'Micromolecule';
+    sample.molecule_name = { label: 'Benzene', value: 9 };
+    instance.state.moleculeNameInputValue = 'Benzene';
+
+    selectAndConfirm('MOF');
+    selectAndConfirm('Micromolecule');
+
+    expect(sample.molecule_name).toBe(null);
+    const input = shallow(instance.moleculeInput());
+    expect(input.find('[name="moleculeName"]').prop('inputValue')).toBe('');
+    input.unmount();
   });
 
   ['Micromolecule', 'Mixture'].forEach((sampleType) => {
@@ -482,11 +548,13 @@ describe('SampleForm leaving MOF', () => {
     sample.sample_type = 'Micromolecule';
     sample.molecule = { id: 8, inchikey: 'ORIGINAL-KEY', cano_smiles: 'C.O' };
     sample.molfile = 'original molfile';
+    instance.state.moleculeNameInputValue = 'Original molecule name';
 
     instance.handleSampleTypeChanged({ value: 'Mixture' });
 
     sinon.assert.calledOnceWithExactly(instance.createComponentsFromCurrentSample, sample);
     expect(instance.state.pendingTypeChange).toBe(null);
+    expect(instance.state.moleculeNameInputValue).toBe('Original molecule name');
     expect(sample.molfile).toBe('original molfile');
   });
 
