@@ -173,7 +173,38 @@ module Versioning
             formatter: array_formatter,
             revert: %i[setup_descriptions],
           },
-          # Software and interfaces
+          # Software and data
+          software: {
+            label: 'Software',
+            kind: :json,
+            revert: %i[software],
+          },
+          remote_service_access: {
+            label: 'Remote service access',
+            revert: %i[remote_service_access],
+          },
+          data_formats: {
+            label: 'Data formats',
+            formatter: array_formatter,
+            revert: %i[data_formats],
+          },
+          data_storage_location: {
+            label: 'Data storage location',
+            revert: %i[data_storage_location],
+          },
+          data_storage_valid_from: {
+            label: 'Data storage valid from',
+            kind: :date,
+            revert: %i[data_storage_valid_from],
+          },
+          data_storage_comment: {
+            label: 'Data storage comment',
+            revert: %i[data_storage_comment],
+          },
+          instrument_web_page: {
+            label: 'Instrument web page',
+            revert: %i[instrument_web_page],
+          },
           application_name: {
             label: 'Application name',
             revert: %i[application_name],

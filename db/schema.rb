@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_11_13_100001) do
+ActiveRecord::Schema.define(version: 2026_12_11_120000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "hstore"
@@ -593,6 +593,13 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
     t.string "device_type_name"
     t.string "device_type_id"
     t.string "device_type_id_type"
+    t.jsonb "software", default: [], null: false
+    t.string "remote_service_access"
+    t.string "data_formats", default: [], null: false, array: true
+    t.string "data_storage_location"
+    t.datetime "data_storage_valid_from"
+    t.text "data_storage_comment"
+    t.string "instrument_web_page"
     t.index ["ancestry"], name: "index_device_descriptions_on_ancestry", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
     t.index ["device_id"], name: "index_device_descriptions_on_device_id"
   end
