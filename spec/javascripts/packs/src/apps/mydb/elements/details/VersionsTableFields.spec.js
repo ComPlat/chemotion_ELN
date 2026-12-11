@@ -84,3 +84,24 @@ describe('VersionsTableFields with a reaction temperature whose data holds null 
     expect(cell.find('table').exists()).toBe(false);
   });
 });
+
+// PUT /reactions, /wellplates and /screens take the description (and a reaction's observation) as a Hash without a
+// schema, so its ops can be something other than a list, or hold null.
+describe('VersionsTableFields with a Quill description of another shape', () => {
+  const renderQuill = (value) => {
+    const wrapper = shallow(
+      <VersionsTableFields fields={[]} renderRevertView={false} setCheckboxTick={() => {}} />
+    );
+    const column = wrapper.find(AgGridReact).prop('columnDefs').find(({ field }) => field === 'newValue');
+    return mount(<div>{column.cellRenderer({ value, data: { kind: 'quill', label: 'Description' } })}</div>);
+  };
+
+  it('shows a description whose ops are not a list or hold null', () => {
+    expect(() => renderQuill({ ops: 'text' })).not.toThrow();
+    expect(() => renderQuill({ ops: [null, { insert: 'text' }] })).not.toThrow();
+  });
+
+  it('still shows the text of a description', () => {
+    expect(renderQuill({ ops: [{ insert: 'stirred' }] }).text()).toContain('stirred');
+  });
+});

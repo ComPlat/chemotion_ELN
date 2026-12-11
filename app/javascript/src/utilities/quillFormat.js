@@ -52,10 +52,14 @@ const keepSupSub = (value) => {
 
 const isImageOp = op => op && op.insert && typeof op.insert === 'object' && op.insert.image;
 
+// A delta is stored as the API was sent it: its ops can be something other than a list, or hold null, which Quill
+// fails on.
+const keptOps = (ops) => (Array.isArray(ops) ? ops : []).filter(op => op && !isImageOp(op));
+
 const stripImages = (value) => {
   if (!value) return value;
-  if (Array.isArray(value)) return value.filter(op => !isImageOp(op));
-  if (value.ops) return { ...value, ops: value.ops.filter(op => !isImageOp(op)) };
+  if (Array.isArray(value)) return keptOps(value);
+  if (value.ops) return { ...value, ops: keptOps(value.ops) };
   return value;
 };
 
