@@ -601,13 +601,16 @@ export default class SampleForm extends React.Component {
   }
 
   openMolName(sample) {
+    if (!sample.molecule?.id || sample.molecule.id === '_none_') return;
     this.setState({ isMolNameLoading: true });
     DetailActions.updateMoleculeNames(sample);
   }
 
   addMolName(moleculeName) {
+    const { sample } = this.props;
+    if (!sample.molecule?.id || sample.molecule.id === '_none_') return;
     this.setState({ isMolNameLoading: true });
-    DetailActions.updateMoleculeNames(this.props.sample, moleculeName);
+    DetailActions.updateMoleculeNames(sample, moleculeName);
   }
 
   updateMolName(e) {
@@ -701,7 +704,8 @@ export default class SampleForm extends React.Component {
   moleculeInput() {
     const { sample } = this.props;
     const { isMolNameLoading, moleculeNameInputValue } = this.state;
-    const mnos = sample.molecule_names;
+    const moleculeId = sample.molecule?.id;
+    const mnos = moleculeId && moleculeId !== '_none_' ? sample.molecule_names : [];
     const mno = sample.molecule_name;
     const newMolecule = !mno || sample._molecule?.id !== mno.mid;
     let moleculeNames = newMolecule ? [] : [mno];

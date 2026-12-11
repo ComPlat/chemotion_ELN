@@ -6,6 +6,7 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import SampleForm from 'src/apps/mydb/elements/details/samples/propertiesTab/SampleForm';
 import SampleFactory from 'factories/SampleFactory';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
+import DetailActions from 'src/stores/alt/actions/DetailActions';
 import { attachMofCif, MOF_CIF_CONTAINER_TYPE } from 'src/components/mof/mofUtils';
 
 configure({ adapter: new Adapter() });
@@ -95,6 +96,30 @@ describe('SampleForm new property inputs', () => {
     const findMoleculeSelect = (wrapper) => wrapper.findWhere((n) => n.prop('name') === 'moleculeName');
 
     afterEach(() => sinon.restore());
+
+    [null, { id: '_none_' }].forEach((molecule) => {
+      it(`keeps blank molecule names editable without loading for ${JSON.stringify(molecule)}`, () => {
+        sample.molecule = molecule;
+        sample.molecule_names = [{ label: 'Old molecule name', value: 5 }];
+        sinon.stub(instance, 'setState').callsFake((patch) => {
+          instance.state = { ...instance.state, ...patch };
+        });
+        const lookup = sinon.stub(DetailActions, 'updateMoleculeNames');
+        const wrapper = shallow(instance.moleculeInput());
+        const select = findMoleculeSelect(wrapper);
+
+        expect(select.prop('isDisabled')).toBe(false);
+        expect(select.prop('options')).toEqual([]);
+        select.prop('onMenuOpen')();
+        select.prop('onInputChange')('Custom name', { action: 'input-change' });
+        select.prop('onCreateOption')('Custom name');
+
+        expect(instance.state.moleculeNameInputValue).toBe('Custom name');
+        expect(instance.state.isMolNameLoading).toBe(false);
+        sinon.assert.notCalled(lookup);
+        wrapper.unmount();
+      });
+    });
 
     it('supports typing, selecting, and clearing an ordinary molecule name', () => {
       sample.sample_type = 'Micromolecule';
@@ -500,6 +525,37 @@ describe('SampleForm leaving MOF', () => {
     const input = shallow(instance.moleculeInput());
     expect(input.find('[name="moleculeName"]').prop('inputValue')).toBe('');
     input.unmount();
+  });
+
+  it('keeps name input editable after a type switch and looks up names when a new molecule resolves', () => {
+    sample.molecule_names = [{ label: 'Old molecule name', value: 5 }];
+    selectAndConfirm('Micromolecule');
+    const lookup = sinon.stub(DetailActions, 'updateMoleculeNames');
+    const emptyInput = shallow(instance.moleculeInput());
+    expect(sample.molecule).toBe(null);
+    expect(emptyInput.find('[name="moleculeName"]').prop('isDisabled')).toBe(false);
+    expect(emptyInput.find('[name="moleculeName"]').prop('options')).toEqual([]);
+    emptyInput.find('[name="moleculeName"]').prop('onMenuOpen')();
+    expect(instance.state.isMolNameLoading).toBe(false);
+    sinon.assert.notCalled(lookup);
+    emptyInput.unmount();
+
+    sample.molecule = { id: 42 };
+    const restoredInput = shallow(instance.moleculeInput());
+    const select = restoredInput.find('[name="moleculeName"]');
+    expect(select.prop('isDisabled')).toBe(false);
+    select.prop('onMenuOpen')();
+
+    sinon.assert.calledOnceWithExactly(lookup, sample);
+    expect(instance.state.isMolNameLoading).toBe(true);
+    const name = { label: 'Benzene', value: 5 };
+    select.prop('onChange')(name);
+    expect(sample.molecule_name).toBe(name);
+    expect(instance.state.moleculeNameInputValue).toBe('Benzene');
+    select.prop('onCreateOption')('Custom name');
+    sinon.assert.calledWithExactly(lookup, sample, 'Custom name');
+    expect(instance.state.moleculeNameInputValue).toBe('Custom name');
+    restoredInput.unmount();
   });
 
   ['Micromolecule', 'Mixture'].forEach((sampleType) => {
