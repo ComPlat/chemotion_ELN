@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { Button, Col, Form, Row, Table } from 'react-bootstrap';
 import { useDrag, useDrop } from 'react-dnd';
@@ -7,16 +7,17 @@ import DatePicker from 'react-datepicker';
 import moment from 'moment';
 import { Select } from 'src/components/common/Select';
 import {
-  dateTimePickerInput, multiSelectInput, selectInput, textInput,
+  multiSelectInput, selectInput, textInput,
 } from 'src/apps/mydb/elements/details/deviceDescriptions/FormFields';
 import { deviceDescriptionSelectOptions } from 'src/apps/mydb/elements/details/deviceDescriptions/SelectOptions';
+import DataStorageLocationsForm
+  from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/DataStorageLocationsForm';
 
 const softwareColumns = [
   { field: 'name', label: 'Name', type: 'text' },
   { field: 'version', label: 'Version', type: 'text' },
   { field: 'installed', label: 'Installed', type: 'date' },
   { field: 'deactivated', label: 'Deactivated', type: 'date' },
-  { field: 'comment', label: 'Comment', type: 'text' },
 ];
 
 // Keep UI identities outside the saved row data; removed rows can be garbage-collected.
@@ -123,7 +124,6 @@ SoftwareRow.propTypes = {
 };
 
 const SoftwareAndDataForm = ({ deviceDescription, store, readonly = false }) => {
-  const [recordingTime, setRecordingTime] = useState(false);
   const software = deviceDescription.software || [];
   const changeSoftware = (rows) => {
     if (!readonly) store.changeDeviceDescription('software', rows);
@@ -170,7 +170,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store, readonly = false }) => 
           </tr>
         </thead>
         <tbody>
-          {software.length === 0 && <tr><td colSpan={7} className="text-center">(No data)</td></tr>}
+          {software.length === 0 && <tr><td colSpan={6} className="text-center">(No data)</td></tr>}
           {software.map((row, index) => (
             <SoftwareRow
               key={getRowKey(row)}
@@ -191,43 +191,29 @@ const SoftwareAndDataForm = ({ deviceDescription, store, readonly = false }) => 
             deviceDescriptionSelectOptions.yes_or_no, 'e.g. Thermo Fisher RAPID', readonly
           )}
         </Col>
-      </Row>
-      <Row className="mb-3">
-        <Col>
+        <Col md={4}>
           {multiSelectInput(
             deviceDescription, store, 'data_formats', 'Data formats', deviceDescriptionSelectOptions.data_formats,
             undefined, readonly
           )}
         </Col>
+        {(deviceDescription.data_formats || []).includes('other') && (
+          <Col md={4}>
+            <Form.Group>
+              <Form.Label>Other formats</Form.Label>
+              <Form.Control
+                name="data_formats_other"
+                value={deviceDescription.data_formats_other || ''}
+                disabled={readonly}
+                onChange={(event) => {
+                  if (!readonly) store.changeDeviceDescription('data_formats_other', event.target.value);
+                }}
+              />
+            </Form.Group>
+          </Col>
+        )}
       </Row>
-      <Row className="mb-3">
-        <Col md={6}>
-          {textInput(deviceDescription, store, 'data_storage_location', 'Data storage location', undefined, readonly)}
-        </Col>
-        <Col md={6}>
-          {recordingTime || deviceDescription.data_storage_valid_from
-            ? dateTimePickerInput(
-              deviceDescription, store, 'data_storage_valid_from', 'Valid from', undefined, readonly
-            )
-            : (
-              <Form.Group>
-                <Form.Label>Valid from</Form.Label>
-                <div>
-                  <Button
-                    variant="light"
-                    size="sm"
-                    disabled={readonly}
-                    aria-label="Record time"
-                    title="Record time"
-                    onClick={() => setRecordingTime(true)}
-                  >
-                    <i className="fa fa-clock-o" aria-hidden="true" />
-                  </Button>
-                </div>
-              </Form.Group>
-            )}
-        </Col>
-      </Row>
+      <DataStorageLocationsForm deviceDescription={deviceDescription} store={store} readonly={readonly} />
       <Row className="mb-3">
         <Col>
           {textInput(deviceDescription, store, 'data_storage_comment', 'Data storage comment', undefined, readonly)}

@@ -78,6 +78,16 @@ module Chemotion
         end
         optional :remote_service_access, type: String, values: ['', 'yes', 'no']
         optional :data_formats, type: Array[String], except_values: -> { [nil] }
+        optional :data_formats_other, type: String
+        optional :data_storage_locations, type: Array, coerce_with: lambda { |rows|
+          raise ArgumentError unless rows.is_a?(Array) && rows.all?(Hash)
+
+          rows
+        } do
+          optional :location, type: String
+          optional :link, type: String
+          optional :valid_from, type: DateTime, allow_blank: true
+        end
         optional :data_storage_location, type: String
         optional :data_storage_valid_from, type: DateTime, allow_blank: true
         optional :data_storage_comment, type: String

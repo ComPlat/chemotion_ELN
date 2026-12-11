@@ -9,6 +9,12 @@ const deviceDescriptionSelectOptions = {
     'other',
   ].map((label) => ({ value: label, label })),
   data_formats: [
+    '*.txt',
+    '*.csv',
+    '*.jcamp-dx',
+    '*.xlsx',
+    '*.raw',
+    '*.zip',
     'Velox (*.emd)',
     'Gatan DigitalMicrograph (*.dm3, *.dm4)',
     'TIA (*.emi, *.ser)',

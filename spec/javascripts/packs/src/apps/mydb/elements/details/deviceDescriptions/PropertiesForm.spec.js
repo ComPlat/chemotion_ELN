@@ -45,42 +45,42 @@ describe('Device description PropertiesForm', () => {
     if (wrapper) wrapper.unmount();
   });
 
-  it('shows each original field once in a three-column row alongside the new software table', () => {
+  it('hides the legacy inputs while preserving their values and showing the software table', () => {
     render();
     Object.entries(originalFields).forEach(([field, value]) => {
-      const input = wrapper.find(`input[name="${field}"]`);
-      expect(input.length).toBe(1);
-      expect(input.prop('value')).toBe(value);
+      expect(wrapper.find(`input[name="${field}"]`).length).toBe(0);
+      expect(store.device_description[field]).toBe(value);
     });
-    const row = wrapper.find('input[name="application_name"]').parents('.row').first();
-    expect(row.find('input').map((input) => input.prop('name'))).toEqual(Object.keys(originalFields));
     expect(wrapper.find('button[aria-label="Add software entry"]').length).toBe(1);
   });
 
-  it('updates the original fields through the existing store independently of software rows', () => {
+  it('keeps hidden legacy values unchanged when editing software rows', () => {
     render();
     wrapper.find('button[aria-label="Add software entry"]').simulate('click');
     wrapper.find('input[aria-label="Software name 1"]').simulate('change', { target: { value: 'Analysis tool' } });
-    Object.keys(originalFields).forEach((field) => {
-      wrapper.find(`input[name="${field}"]`).simulate('change', { target: { value: `Updated ${field}` } });
-      expect(store.device_description[field]).toBe(`Updated ${field}`);
-      expect(wrapper.find(`input[name="${field}"]`).prop('value')).toBe(`Updated ${field}`);
+    Object.entries(originalFields).forEach(([field, value]) => {
+      expect(store.device_description[field]).toBe(value);
+      expect(wrapper.find(`input[name="${field}"]`).length).toBe(0);
     });
     expect(store.device_description.software[0].name).toBe('Analysis tool');
     expect(store.device_description.changed).toBe(true);
   });
 
   it('passes read-only access to the software table and data fields', () => {
-    render([], true, { software: [{ name: 'Control', installed: '2026-12-11' }] });
+    render([], true, {
+      software: [{ name: 'Control', installed: '2026-12-11' }], data_storage_locations: [{ location: '/archive' }],
+    });
 
-    ['Add software entry', 'Remove software entry 1', 'Move software entry 1', 'Record time'].forEach((label) => {
+    ['Add software entry', 'Remove software entry 1', 'Move software entry 1',
+      'Add storage location', 'Remove storage location 1', 'Move storage location 1'].forEach((label) => {
       expect(wrapper.find(`button[aria-label="${label}"]`).prop('disabled')).toBe(true);
     });
-    ['Software name 1', 'Software installed 1', 'Software deactivated 1'].forEach((label) => {
+    ['Software name 1', 'Software installed 1', 'Software deactivated 1', 'Storage valid from 1'].forEach((label) => {
       expect(wrapper.find(`input[aria-label="${label}"]`).prop('disabled')).toBe(true);
     });
     expect(wrapper.find('input[aria-label="Software name 1"]').prop('value')).toBe('Control');
-    expect(wrapper.find('input[name="data_storage_location"]').prop('disabled')).toBe(true);
+    expect(wrapper.find('input[aria-label="Data storage location 1"]').prop('disabled')).toBe(true);
+    expect(wrapper.find('input[aria-label="Link to location 1"]').prop('disabled')).toBe(true);
   });
 
   it('adds an image alongside existing attachments and previews it immediately in Properties', () => {
@@ -104,7 +104,7 @@ describe('Device description PropertiesForm', () => {
     expect(wrapper.find('img[src="blob:mock-url"]').length).toBe(1);
     expect(wrapper.find(DeviceImageUpload).find(Dropzone).length).toBe(0);
     expect(wrapper.find(DeviceImageUpload).text()).not.toContain('The first uploaded image');
-    expect(wrapper.find('input[name="application_name"]').prop('value')).toBe(originalFields.application_name);
+    expect(store.device_description.application_name).toBe(originalFields.application_name);
   });
 
   it('ignores rejected or non-image files without changing the existing attachments', () => {

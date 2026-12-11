@@ -18,7 +18,7 @@ module Versioning
       def call
         Rails.cache.fetch("versions/#{record.cache_key}", version: "#{CACHE_VERSION}-#{record.cache_version}") do
           result = [] # result data
-          base = {} # track current version data
+          base = initial_state # track current version data
           return [] unless log_data
 
           # Group consecutive versions saved by the same request. Versions saved outside a request (background
@@ -109,6 +109,10 @@ module Versioning
       end
 
       private
+
+      def initial_state
+        {}
+      end
 
       def klass_name
         record.class.to_s

@@ -50,6 +50,8 @@ module Entities
     expose :software
     expose :remote_service_access
     expose :data_formats
+    expose :data_formats_other
+    expose :data_storage_locations
     expose :data_storage_location
     expose :data_storage_valid_from
     expose :data_storage_comment
