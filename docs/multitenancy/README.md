@@ -16,8 +16,6 @@ Anyone who runs a single installation today runs one tenant with it and reads
 
 ## What applies to every operator
 
-This applies to a single installation just as it does to every instance of a deployment with several tenants.
-
 ### Mandatory variables
 
 | Variable | when mandatory | content |

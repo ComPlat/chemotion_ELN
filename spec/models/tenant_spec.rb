@@ -8,7 +8,7 @@ RSpec.describe Tenant do
   around do |example|
     original_env_values = {}
     env_key_overrides.each do |env_key, new_value|
-      original_env_values[env_key] = ENV[env_key]
+      original_env_values[env_key] = ENV.fetch(env_key, nil)
       ENV[env_key] = new_value
     end
 
@@ -22,7 +22,7 @@ RSpec.describe Tenant do
   end
 
   describe '.identifier' do
-    context 'when a tenant_identifier is configured' do 
+    context 'when a tenant_identifier is configured' do
       let(:env_key_overrides) { { 'TENANT_IDENTIFIER' => 'foobar' } }
 
       it 'returns the configured tenant_identifier' do

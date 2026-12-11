@@ -16,8 +16,6 @@ Wer heute eine einzelne Installation betreibt, betreibt damit einen Tenant und l
 
 ## Was für jeden Betreiber gilt
 
-Das gilt für eine einzelne Installation genauso wie für jede Instanz eines Betriebs mit mehreren Tenants.
-
 ### Pflicht-Variablen
 
 | Variable | wann Pflicht | Inhalt |

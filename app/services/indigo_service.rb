@@ -60,13 +60,14 @@ class IndigoService
     # TODO: build an ActiveModel object for validation (can be used for Admin GUI) and move validation there
     uri = AppConfig.get('indigo_service.indigo_service_url')
     return true if uri.nil? # uri not set
-    return true if uri.is_a?(String) && !%w[http https].any? { |protocol| uri.start_with?(protocol) } # uri uses wrong protocol
+    # uri uses wrong protocol
+    return true if uri.is_a?(String) && %w[http https].none? { |protocol| uri.start_with?(protocol) }
 
     # uri malformed
     valid_url = begin
       URI.parse(uri)
       true
-    rescue RuntimeError, NoMethodError, ArgumentError, URI::InvalidURIError => e
+    rescue RuntimeError, NoMethodError, ArgumentError, URI::InvalidURIError
       false
     end
     return true unless valid_url

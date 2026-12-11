@@ -21,11 +21,11 @@ module Chemotion
 
     # Login buttons: { github: { icon: 'github.png', label: 'GitHub' }, … } for the enabled providers
     def buttons
-      enabled.to_h do |provider|
-        [provider, {
+      enabled.index_with do |provider|
+        {
           icon: File.basename(setting(provider, :icon).to_s),
-          label: setting(provider, :label)
-        }]
+          label: setting(provider, :label),
+        }
       end
     end
 
@@ -44,7 +44,7 @@ module Chemotion
     end
 
     def setting(provider, key)
-      @app_config.get_value("omniauth.#{provider.to_s}.#{key}")
+      @app_config.get_value("omniauth.#{provider}.#{key}")
     end
 
     # Both omniauth.orcid and omniauth.chemotion_orcid are registered as :orcid; the regular one wins.
@@ -102,7 +102,7 @@ module Chemotion
         token_endpoint: setting(:openid_connect, :token_endpoint),
         identifier: setting(:openid_connect, :client_id),
         secret: setting(:openid_connect, :client_secret),
-        redirect_uri:setting(:openid_connect, :redirect_uri),
+        redirect_uri: setting(:openid_connect, :redirect_uri),
       }
     end
   end

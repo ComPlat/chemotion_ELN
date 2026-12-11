@@ -59,7 +59,6 @@ class AppConfig
 
   # Remembered once true; asked again while false (the table may appear mid-migration, the DB may come back).
   def tenant_config_table_available?
-
     @tenant_config_table_available ||= TenantConfigItem.connection.table_exists?(TenantConfigItem.table_name)
   rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::NoDatabaseError
     false

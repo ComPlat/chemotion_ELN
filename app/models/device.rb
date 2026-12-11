@@ -100,7 +100,6 @@ class Device < ApplicationRecord
   end
 
   def name_abbreviation_format
-
     return if name_abbreviation&.match?(AppConfig.get('user_props.name_abbreviation.format'))
 
     errors.add(:name_abbreviation, AppConfig.get('user_props.name_abbreviation.format_error_message'))

@@ -27,10 +27,12 @@ missing_keys = {
   'ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT' => key_derivation_salt,
 }.select { |_name, value| value.nil? }.keys
 
-raise(
-  ActiveRecord::Encryption::Errors::Configuration,
-  "#{missing_keys.join(' and ')} #{missing_keys.one? ? 'is' : 'are'} not set."
-) if missing_keys.any?
+if missing_keys.any?
+  raise(
+    ActiveRecord::Encryption::Errors::Configuration,
+    "#{missing_keys.join(' and ')} #{missing_keys.one? ? 'is' : 'are'} not set.",
+  )
+end
 
 ActiveSupport.on_load(:active_record) do
   ActiveRecord::Encryption.configure(
