@@ -1,9 +1,12 @@
-import React, { createContext, memo, useContext, useState } from 'react';
+import React, {
+  createContext, memo, useContext, useEffect, useRef, useState
+} from 'react';
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
 import { Handle, NodeToolbar, Position } from 'reactflow';
 import { cheapestPrice } from 'src/apps/mydb/elements/details/predictions/retroTree';
 import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
+import CopyButton from 'src/components/common/CopyButton';
 
 // Node boxes for the forward and retrosynthesis canvases. They live at module
 // level so reactflow keeps the same component types between renders, and each
@@ -40,10 +43,21 @@ const NodeHandles = () => (
   </>
 );
 
-// Hover state for one box; the popup follows it.
+// Hover state for one box; the popup follows it. Closing waits a moment so the
+// mouse can move from the box onto the popup.
 const useHover = () => {
   const [hovered, setHovered] = useState(false);
-  return [hovered, { onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false) }];
+  const closeTimer = useRef(null);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  return [hovered, {
+    onMouseEnter: () => {
+      clearTimeout(closeTimer.current);
+      setHovered(true);
+    },
+    onMouseLeave: () => {
+      closeTimer.current = setTimeout(() => setHovered(false), 200);
+    },
+  }];
 };
 
 // Keep clicks on a box's own buttons from also selecting the box.
@@ -75,7 +89,10 @@ PriceBadge.defaultProps = {
 
 const MoleculePopup = ({ smiles, sources }) => (
     <div className="retro-popup">
-      <div className="retro-popup__smiles">{smiles}</div>
+      <div className="retro-popup__smiles">
+        {smiles}
+        <CopyButton text={smiles} variant="light" size="xxsm" className="ms-1" tooltipId="copy_smiles" />
+      </div>
       {sources.length > 0 ? (
         <table className="retro-popup__sources">
           <thead>
@@ -124,7 +141,7 @@ const MoleculeNodeBox = ({
       // eslint-disable-next-line react/jsx-props-no-spreading
       {...hoverHandlers}
     >
-      <NodeToolbar isVisible={hovered} position={Position.Top}>
+      <NodeToolbar isVisible={hovered} position={Position.Top} offset={4} {...hoverHandlers}>
         <MoleculePopup smiles={data.smiles} sources={data.buyables?.result || []} />
       </NodeToolbar>
       <NodeHandles />
@@ -184,7 +201,7 @@ const ReactionNodeBox = ({ data, selected }) => {
       // eslint-disable-next-line react/jsx-props-no-spreading
       {...hoverHandlers}
     >
-      <NodeToolbar isVisible={hovered} position={Position.Top}>
+      <NodeToolbar isVisible={hovered} position={Position.Top} offset={4} {...hoverHandlers}>
         <div className="retro-popup retro-popup--reaction">
           {data.svg && <img src={imageSrc(data.svg)} alt={data.smiles} />}
           <div>
