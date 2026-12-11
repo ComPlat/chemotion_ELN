@@ -1,0 +1,151 @@
+import React from 'react';
+import expect from 'expect';
+import sinon from 'sinon';
+import { afterEach, describe, it } from 'mocha';
+import { configure, mount } from 'enzyme';
+import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import DatePicker from 'react-datepicker';
+import { Select } from 'src/components/common/Select';
+import SoftwareAndDataForm from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/SoftwareAndDataForm';
+
+configure({ adapter: new Adapter() });
+
+describe('SoftwareAndDataForm', () => {
+  let wrapper;
+  let device;
+  let store;
+
+  const render = (software = [], fields = {}) => {
+    device = {
+      type: 'device_description', software, data_formats: [], remote_service_access: '',
+      vendor_url: 'https://vendor.example', data_storage_location: '', data_storage_valid_from: '',
+      data_storage_comment: '', instrument_web_page: '', ...fields,
+    };
+    store = {
+      key_prefix: 'test',
+      multiRowFields: [],
+      changeDeviceDescription: sinon.spy((field, value) => {
+        device = { ...device, [field]: value };
+        wrapper.setProps({ children: <SoftwareAndDataForm deviceDescription={device} store={store} /> });
+      }),
+    };
+    wrapper = mount(
+      <DndProvider backend={HTML5Backend} context={window}>
+        <SoftwareAndDataForm deviceDescription={device} store={store} />
+      </DndProvider>
+    );
+  };
+
+  const button = (label) => wrapper.find(`button[aria-label="${label}"]`);
+  const input = (label) => wrapper.find(`input[aria-label="${label}"]`);
+  const select = (name) => wrapper.find(Select).filterWhere((node) => node.prop('name') === name);
+
+  afterEach(() => {
+    if (wrapper && wrapper.length) wrapper.unmount();
+    wrapper = null;
+    sinon.restore();
+  });
+
+  it('starts empty and adds independent software entries', () => {
+    render();
+    expect(wrapper.text()).toContain('(No data)');
+    button('Add software entry').simulate('click');
+    button('Add software entry').simulate('click');
+    input('Software name 1').simulate('change', { target: { value: 'TopSpin' } });
+    input('Software version 1').simulate('change', { target: { value: '4.5' } });
+    input('Software comment 2').simulate('change', { target: { value: 'Support PC' } });
+
+    expect(device.software[0]).toMatchObject({ name: 'TopSpin', version: '4.5', comment: '' });
+    expect(device.software[1]).toMatchObject({ name: '', version: '', comment: 'Support PC' });
+  });
+
+  it('selects and clears a role using the screenshot choices', () => {
+    render([{ name: 'Control', role: '' }]);
+    const role = () => wrapper.find(Select).filterWhere((node) => node.prop('aria-label') === 'Software role 1');
+    const options = role().prop('options');
+    expect(options.map((option) => option.value)).toContain('operating system (support PC)');
+    role().prop('onChange')(options[0]);
+    expect(device.software[0].role).toBe('microscope control / user interface');
+    role().prop('onChange')(null);
+    expect(device.software[0].role).toBe('');
+  });
+
+  it('keeps installed and deactivated dates as calendar dates and allows clearing them', () => {
+    render([{ name: 'Control', installed: '2026-12-11', deactivated: null }]);
+    expect(input('Software installed 1').prop('value')).toBe('2026-12-11');
+    input('Software deactivated 1').simulate('change', { target: { value: '2026-12-12' } });
+    input('Software installed 1').simulate('change', { target: { value: '' } });
+    expect(device.software[0]).toMatchObject({ installed: '', deactivated: '2026-12-12' });
+  });
+
+  it('removes just the selected row without mutating the original array', () => {
+    const rows = Object.freeze([Object.freeze({ name: 'A' }), Object.freeze({ name: 'B' })]);
+    render(rows);
+    button('Remove software entry 1').simulate('click');
+    expect(device.software).toEqual([{ name: 'B' }]);
+    expect(rows.length).toBe(2);
+    button('Remove software entry 1').simulate('click');
+    expect(device.software).toEqual([]);
+  });
+
+  it('reorders rows with the handle keyboard controls and keeps moves within the table', () => {
+    render([{ name: 'A' }, { name: 'B' }]);
+    button('Move software entry 1').simulate('keydown', { key: 'ArrowUp' });
+    expect(store.changeDeviceDescription.called).toBe(false);
+    button('Move software entry 1').simulate('keydown', { key: 'ArrowDown' });
+    expect(device.software.map((row) => row.name)).toEqual(['B', 'A']);
+    button('Move software entry 2').simulate('keydown', { key: 'ArrowDown' });
+    expect(store.changeDeviceDescription.callCount).toBe(1);
+  });
+
+  it('selects and clears remote service access', () => {
+    render();
+    select('remote_service_access').prop('onChange')({ value: 'no', label: 'no' });
+    expect(device.remote_service_access).toBe('no');
+    select('remote_service_access').prop('onChange')(null);
+    expect(device.remote_service_access).toBe('');
+  });
+
+  it('selects multiple data formats and clears them to an empty array', () => {
+    render();
+    const options = select('data_formats').prop('options');
+    expect(options.map((option) => option.value)).toContain('Bruker Esprit (*.bcf)');
+    select('data_formats').prop('onChange')([options[0], options[4]]);
+    expect(device.data_formats).toEqual(['Velox (*.emd)', 'HDF5 (*.hdf5, *.h5)']);
+    select('data_formats').prop('onChange')([]);
+    expect(device.data_formats).toEqual([]);
+  });
+
+  it('reloads a timestamp as a Date and preserves the instant when selecting or clearing', () => {
+    const timestamp = '2026-12-11T09:30:00.000Z';
+    render([], { data_storage_valid_from: timestamp });
+    expect(wrapper.find(DatePicker).prop('selected')).toEqual(new Date(timestamp));
+    expect(wrapper.find(DatePicker).prop('timeIntervals')).toBe(15);
+    wrapper.find(DatePicker).prop('onChange')(new Date('2026-12-11T12:15:00+01:00'));
+    expect(device.data_storage_valid_from).toBe('2026-12-11T11:15:00.000Z');
+    wrapper.find(DatePicker).prop('onChange')(null);
+    expect(device.data_storage_valid_from).toBe('');
+  });
+
+  it('reveals the empty datetime picker when Record time is clicked', () => {
+    render();
+    expect(wrapper.find(DatePicker).length).toBe(0);
+    button('Record time').simulate('click');
+    expect(wrapper.find(DatePicker).prop('selected')).toBe(null);
+    expect(wrapper.find(DatePicker).prop('showTimeSelect')).toBe(true);
+    expect(store.changeDeviceDescription.called).toBe(false);
+    wrapper.find(DatePicker).prop('onChange')(new Date('2026-12-11T10:15:00Z'));
+    expect(device.data_storage_valid_from).toBe('2026-12-11T10:15:00.000Z');
+  });
+
+  it('edits the data fields without duplicating the original vendor URL input', () => {
+    render();
+    expect(wrapper.find('input[name="vendor_url"]').length).toBe(0);
+    ['data_storage_location', 'data_storage_comment', 'instrument_web_page'].forEach((field) => {
+      wrapper.find(`input[name="${field}"]`).simulate('change', { target: { value: `value for ${field}` } });
+      expect(device[field]).toBe(`value for ${field}`);
+    });
+  });
+});

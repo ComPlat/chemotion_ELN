@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import PropTypes from 'prop-types';
 import { Form, Row, Col, Accordion } from 'react-bootstrap';
 import {
   selectInput, multiSelectInput, textInput, multipleInputGroups,
@@ -10,8 +11,10 @@ import { deviceDescriptionSelectOptions } from '../SelectOptions';
 
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
+import SoftwareAndDataForm from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/SoftwareAndDataForm';
+import DeviceImageUpload from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/DeviceImageUpload';
 
-const PropertiesForm = () => {
+const PropertiesForm = ({ readonly = false }) => {
   const deviceDescriptionsStore = useContext(StoreContext).deviceDescriptions;
   let deviceDescription = deviceDescriptionsStore.device_description;
 
@@ -128,6 +131,7 @@ const PropertiesForm = () => {
           {textInput(deviceDescription, deviceDescriptionsStore, 'name', 'Name')}
         </Col>
       </Row>
+      <DeviceImageUpload deviceDescription={deviceDescription} store={deviceDescriptionsStore} readonly={readonly} />
       <Row className="mb-4">
         <Col>
           {
@@ -315,7 +319,7 @@ const PropertiesForm = () => {
       >
         <Accordion.Item eventKey="software_interfaces">
           <Accordion.Header>
-            Software and interfaces
+            Software and data
           </Accordion.Header>
           <Accordion.Body>
             <Row className="mb-3">
@@ -329,6 +333,7 @@ const PropertiesForm = () => {
                 {textInput(deviceDescription, deviceDescriptionsStore, 'vendor_url', 'Vendor URL')}
               </Col>
             </Row>
+            <SoftwareAndDataForm deviceDescription={deviceDescription} store={deviceDescriptionsStore} />
           </Accordion.Body>
         </Accordion.Item>
       </Accordion>
@@ -418,5 +423,9 @@ const PropertiesForm = () => {
     </Form>
   );
 }
+
+PropertiesForm.propTypes = {
+  readonly: PropTypes.bool,
+};
 
 export default observer(PropertiesForm);

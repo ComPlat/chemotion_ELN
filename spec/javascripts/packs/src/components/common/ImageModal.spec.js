@@ -1,6 +1,7 @@
 import React from 'react';
 import expect from 'expect';
 import sinon from 'sinon';
+import { OverlayTrigger } from 'react-bootstrap';
 import { configure, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import { describe, it, beforeEach, afterEach } from 'mocha';
@@ -68,6 +69,67 @@ describe('ImageModal', () => {
   it('respects disableClick', () => {
     const wrapper = render({ attachment: png, disableClick: true });
     expect(previewBox(wrapper).prop('onClick')).toBeUndefined();
+  });
+
+  it('keeps hover previews enabled by default', () => {
+    const wrapper = render({ attachment: png });
+
+    expect(wrapper.find(OverlayTrigger).length).toBe(1);
+  });
+
+  it('can disable the hover preview while keeping click-to-open available', () => {
+    const wrapper = render({ attachment: png, disableHover: true });
+
+    expect(wrapper.find(OverlayTrigger).length).toBe(0);
+    previewBox(wrapper).simulate('click', { preventDefault() {}, stopPropagation() {} });
+    expect(wrapper.state('showModal')).toBe(true);
+    expect(AttachmentFetcher.fetchImageAttachment.calledWith({ id: 8 })).toBe(true);
+  });
+
+  describe('with the original image preview enabled', () => {
+    it('switches from a local upload to the original saved image without requesting a padded thumbnail', () => {
+      const wrapper = render({
+        attachment: {
+          id: 'local-image', is_new: true, file: { type: 'image/png' }, preview: 'blob:local-image',
+        },
+        useOriginalImage: true,
+        disableHover: true,
+      });
+      expect(previewBox(wrapper).find('img').prop('src')).toBe('blob:local-image');
+
+      wrapper.setProps({ attachment: png });
+
+      expect(previewBox(wrapper).find('img').prop('src')).toBe('/api/v1/attachments/image/8');
+      expect(AttachmentFetcher.fetchThumbnail.called).toBe(false);
+      expect(wrapper.find(OverlayTrigger).length).toBe(0);
+      previewBox(wrapper).simulate('click', { preventDefault() {}, stopPropagation() {} });
+      expect(wrapper.state('showModal')).toBe(true);
+      expect(AttachmentFetcher.fetchImageAttachment.calledWith({ id: 8 })).toBe(true);
+    });
+
+    it('shows the original saved image even before a thumbnail is available', () => {
+      const wrapper = render({ attachment: { ...png, thumb: false }, useOriginalImage: true });
+
+      expect(previewBox(wrapper).find('img').prop('src')).toBe('/api/v1/attachments/image/8');
+      expect(AttachmentFetcher.fetchThumbnail.called).toBe(false);
+    });
+
+    it('shows the unavailable placeholder when the saved image cannot load', () => {
+      const wrapper = render({ attachment: png, useOriginalImage: true });
+      previewBox(wrapper).find('img').simulate('error');
+
+      expect(previewBox(wrapper).find('img').prop('src')).toBe('/images/wild_card/not_available.svg');
+    });
+
+    it('keeps thumbnail loading for attachments the server cannot preview', async () => {
+      const wrapper = render({ attachment: docx, useOriginalImage: true });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      wrapper.update();
+
+      expect(AttachmentFetcher.fetchThumbnail.calledWith({ id: 7 })).toBe(true);
+      expect(previewBox(wrapper).find('img').prop('src')).toBe('data:image/png;base64,dGh1bWI=');
+      expect(previewBox(wrapper).prop('role')).toBeUndefined();
+    });
   });
 
   describe('in analysis mode', () => {

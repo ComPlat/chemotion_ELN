@@ -1,4 +1,25 @@
 const deviceDescriptionSelectOptions = {
+  software_role: [
+    'microscope control / user interface',
+    'acquisition',
+    'analysis',
+    'add-on control',
+    'operating system (microscope PC)',
+    'operating system (support PC)',
+    'other',
+  ].map((label) => ({ value: label, label })),
+  data_formats: [
+    'Velox (*.emd)',
+    'Gatan DigitalMicrograph (*.dm3, *.dm4)',
+    'TIA (*.emi, *.ser)',
+    'TopSpin (*.app5)',
+    'HDF5 (*.hdf5, *.h5)',
+    'NumPy (*.npy)',
+    'MRC (*.mrc)',
+    'TIFF (*.tif)',
+    'Bruker Esprit (*.bcf)',
+    'other',
+  ].map((label) => ({ value: label, label })),
   device_class: [
     {
       value: 'stand-alone',
