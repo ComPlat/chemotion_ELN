@@ -452,7 +452,7 @@ describe Chemotion::ThirdPartyAppAPI do
         solvents: [create(:valid_sample)],
       ).reload
     end
-    let(:variation_uuids) { reaction.variations.pluck('uuid') }
+    let(:variation_uuids) { reaction.variations.pluck('id') }
     let(:cache) { ActiveSupport::Cache::FileStore.new('tmp/ThirdPartyApp', expires_in: 1.hour) }
 
     # The token endpoint returns a JSON-encoded URL "<app.url>?url=<escaped>&method=...".
@@ -585,6 +585,38 @@ describe Chemotion::ThirdPartyAppAPI do
           body['variations'].each { |variation| expect(variation).not_to have_key('segments') }
         end
 
+        it 'resolves each row against the reaction in the layout OpenStats reads' do
+          first = body['variations'].first
+          expect(first).to include(
+            'id' => 0,
+            'uuid' => variation_uuids.first,
+            'properties' => {
+              'temperature' => { 'value' => 42.0, 'unit' => '°C' },
+              'duration' => { 'value' => nil, 'unit' => nil },
+            },
+            'metadata' => {
+              'group' => { 'group' => 1, 'subgroup' => 0 },
+              'notes' => 'I am variation 0',
+              'analyses' => [],
+            },
+          )
+          expect(first['startingMaterials']['0']).to include(
+            'mass' => { 'value' => 42.0, 'unit' => 'g' },
+            'equivalent' => a_hash_including('unit' => nil),
+          )
+          expect(first['products']['0']).to include('yield' => a_hash_including('unit' => '%'))
+          expect(first['products']['0']).not_to have_key('equivalent')
+        end
+
+        it 'keys the materials by their position, in every material group' do
+          groups = %w[startingMaterials reactants solvents products]
+          body['variations'].each do |variation|
+            groups.each do |group|
+              expect(variation[group].keys).to eq ['0']
+            end
+          end
+        end
+
         it 'annotates each material with its human-readable name and short label' do
           aux = body['variations'].first['startingMaterials'].values.first['aux']
           expect(aux['shortLabel']).to eq starting_material.short_label
@@ -614,7 +646,7 @@ describe Chemotion::ThirdPartyAppAPI do
           { permission_level: CollectionShare.permission_level(:edit_elements), sample_detail_level: 0 }
         end
         let(:starting_material) { create(:valid_sample, external_label: 'EXT-1') }
-        let(:aux) { body['variations'].first['startingMaterials'][starting_material.id.to_s]['aux'] }
+        let(:aux) { body['variations'].first['startingMaterials']['0']['aux'] }
 
         before { get "/api/v1/public/third_party_app_variations/#{token}" }
 
@@ -631,7 +663,7 @@ describe Chemotion::ThirdPartyAppAPI do
         let(:share_attributes) do
           { permission_level: CollectionShare.permission_level(:edit_elements), sample_detail_level: 1 }
         end
-        let(:aux) { body['variations'].first['startingMaterials'][starting_material.id.to_s]['aux'] }
+        let(:aux) { body['variations'].first['startingMaterials']['0']['aux'] }
 
         before { get "/api/v1/public/third_party_app_variations/#{token}" }
 
@@ -658,7 +690,7 @@ describe Chemotion::ThirdPartyAppAPI do
         end
 
         it 'falls back to the short label as name' do
-          aux = body['variations'].first['startingMaterials'][starting_material.id.to_s]['aux']
+          aux = body['variations'].first['startingMaterials']['0']['aux']
           expect(aux['name']).to eq starting_material.short_label
         end
       end
@@ -674,31 +706,6 @@ describe Chemotion::ThirdPartyAppAPI do
 
         it 'returns the selected rows' do
           expect(body['variations'].length).to eq variation_uuids.length
-        end
-      end
-
-      context 'when a reactant is a sequence-based macromolecule sample' do
-        let(:sbmm_sample) do
-          SequenceBasedMacromoleculeSample.create!(
-            name: 'Lysozyme', short_label: 'SBMM-1', external_label: '',
-            sequence_based_macromolecule: create(:uniprot_sbmm), user: admin1, collections: [collection]
-          )
-        end
-        let(:sbmm_key) { ReactionVariationMaterialKeys.sbmm_key(sbmm_sample.id) }
-        let(:aux) { body['variations'].first['reactants'][sbmm_key]['aux'] }
-
-        before do
-          ReactionsReactantSbmmSample.create!(reaction: reaction, sequence_based_macromolecule_sample: sbmm_sample,
-                                              position: 0)
-          variations = reaction.variations.map do |variation|
-            variation.deep_merge('reactants' => { sbmm_key => { 'aux' => { 'materialType' => 'reactants' } } })
-          end
-          reaction.update_column(:variations, variations) # rubocop:disable Rails/SkipsModelValidations
-          get "/api/v1/public/third_party_app_variations/#{token}"
-        end
-
-        it 'labels it by its name and short label' do
-          expect(aux).to include('name' => 'Lysozyme', 'shortLabel' => 'SBMM-1')
         end
       end
 

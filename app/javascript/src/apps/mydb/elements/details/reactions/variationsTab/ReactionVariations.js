@@ -1,7 +1,8 @@
 /* eslint-disable react/display-name, no-param-reassign, react-hooks/immutability */
 import React, {
-  useState, useEffect, useRef
+  useState, useEffect, useRef, useCallback
 } from 'react';
+import ReactDOM from 'react-dom';
 import {
   Alert, Button, OverlayTrigger, Tooltip,
   ButtonGroup
@@ -35,6 +36,30 @@ import UserStore from 'src/stores/alt/stores/UserStore';
 import {
   segmentKlassOf, findSegment, emptySegment
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationSegmentComponents';
+import ReactionVariationsSummary
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummary';
+import { analysisAccordionIndex, mergeFetchedStatisticalAnalyses }
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsSummaryUtils';
+import { openStatsColumnOrder, selectedVariationIds }
+  from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsOpenStats';
+import UIStore from 'src/stores/alt/stores/UIStore';
+import { rootStore } from 'src/stores/mobx/RootStore';
+import ThirdPartyAppFetcher from 'src/fetchers/ThirdPartyAppFetcher';
+
+const OPENSTATS_TPA_NAME = 'OpenStats';
+
+const findOpenStatsApp = () => {
+  const { thirdPartyApps = [] } = UIStore.getState() ?? {};
+  return thirdPartyApps.find((tpa) => tpa.name === OPENSTATS_TPA_NAME);
+};
+
+const notify = ({ title, message, level }) => rootStore.notificationsStore.add({
+  title,
+  message,
+  level,
+  autoDismiss: 10,
+  position: 'tr',
+});
 
 const RemoveVariationsModal = ({ onRemoveAll }) => {
   const [showModal, setShowModal] = useState(false);
@@ -96,6 +121,33 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
   const [columnChooserContainer, setColumnChooserContainer] = useState(null);
   const [currentSegment, setCurrentSegment] = useState('Schema');
   const [allSegment, setAllSegment] = useState([]);
+  const [awaitingOpenStatsResult, setAwaitingOpenStatsResult] = useState(false);
+  // The registered apps reach UIStore only once the UI has initialised, possibly after this mounts.
+  const [openStatsApp, setOpenStatsApp] = useState(findOpenStatsApp);
+  useEffect(() => {
+    const onUIStoreChange = () => setOpenStatsApp(findOpenStatsApp());
+    UIStore.listen(onUIStoreChange);
+    return () => UIStore.unlisten(onUIStoreChange);
+  }, []);
+  // OpenStats stores its result server-side. Its analyses are hung into the open reaction's
+  // container rather than reloading the reaction, which would throw away unsaved edits.
+  const handleOpenStatsContainerFetched = useCallback((fetchedContainer) => {
+    const hadUnsavedChanges = reaction.isPendingToSave;
+    const added = mergeFetchedStatisticalAnalyses(reaction.container, fetchedContainer);
+    if (added.length === 0) {
+      return;
+    }
+    // The added analyses are already saved; marking them as an edit would block sending and
+    // ask to save on close. Called from a promise, React 17 would render onReactionChange's
+    // setState at once, before updateChecksum; batching holds the render until both ran.
+    ReactDOM.unstable_batchedUpdates(() => {
+      onReactionChange(reaction);
+      if (!hadUnsavedChanges) {
+        reaction.updateChecksum();
+      }
+      setAwaitingOpenStatsResult(false);
+    });
+  }, [reaction, onReactionChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -260,6 +312,85 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
     handleReactionChange(variationReaction, activeVariation.idx);
   };
 
+  const sendToOpenStats = () => {
+    // The server exports the saved variations, so unsaved edits would silently be left out.
+    if (reaction.isPendingToSave) {
+      notify({
+        title: 'Unsaved changes',
+        message: 'Save the reaction before sending its variations to OpenStats.',
+        level: 'warning',
+      });
+      return;
+    }
+
+    const api = gridApiRef.current;
+    const variationIds = selectedVariationIds(api?.getSelectedRows(), reaction.variations);
+    if (variationIds.length === 0) {
+      notify({
+        title: 'Nothing to send',
+        message: 'Select at least one variation row before sending to OpenStats.',
+        level: 'warning',
+      });
+      return;
+    }
+    // The visible columns of the grid, in the order it shows them.
+    const columnOrder = openStatsColumnOrder(api.getColumnState());
+
+    const openStats = findOpenStatsApp();
+    if (!openStats) {
+      notify({
+        title: 'OpenStats not configured',
+        message: `Third-party app "${OPENSTATS_TPA_NAME}" is not registered on this instance. Ask an admin to add it.`,
+        level: 'error',
+      });
+      return;
+    }
+
+    ThirdPartyAppFetcher.fetchVariationsToken(reaction.id, openStats.id, variationIds, columnOrder)
+      .then((url) => {
+        if (typeof url !== 'string') {
+          throw new Error('OpenStats did not return a link.');
+        }
+        // Opened after the token round-trip, outside the click, so a pop-up blocker may refuse it.
+        // Still wait for a result then: the user may open the link by hand.
+        if (!window.open(url, '_blank')) {
+          notify({
+            title: 'OpenStats window blocked',
+            message: `Allow pop-ups for this site and send again, or copy this link into a new tab: ${url}`,
+            level: 'warning',
+          });
+        }
+        setAwaitingOpenStatsResult(true);
+      })
+      .catch((error) => notify({
+        title: 'Could not send to OpenStats',
+        message: error.message,
+        level: 'error',
+      }));
+  };
+
+  // Without a registered OpenStats app the button could only ever answer "not configured".
+  const sendToTPA = () => (openStatsApp && (
+    <OverlayTrigger
+      placement="bottom"
+      overlay={(
+        <Tooltip>
+          {reaction.isReadOnly
+            ? 'You need write access to store the OpenStats result on this reaction'
+            : 'Send the selected variations to OpenStats'}
+        </Tooltip>
+      )}
+    >
+      {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
+      <span className="d-inline-block">
+        <Button size="sm" onClick={sendToOpenStats} className="mb-2" disabled={reaction.isReadOnly}>
+          <i className="fa fa-external-link me-1" aria-hidden="true" />
+          Send to OpenStats
+        </Button>
+      </span>
+    </OverlayTrigger>
+  ));
+
   const addVariation = () => (
     <OverlayTrigger
       placement="bottom"
@@ -293,6 +424,7 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
     <div style={{ position: 'relative' }}>
       <ButtonGroup>
         {addVariation()}
+        {sendToTPA()}
         <Button
           size="sm"
           className="mb-2"
@@ -351,11 +483,22 @@ const ReactionVariations = ({ reaction, variations, setVariations, onReactionCha
         onNotesChange={onNotesChange}
         onAnalysesChange={onAnalysesChange}
         allReactionAnalyses={getReactionAnalyses(reaction)}
+        // getReactionAnalyses leaves out unsaved analyses, which the Analyses tab does count.
+        analysisTabIndex={(analysisID) => analysisAccordionIndex(reaction.analysisContainers(), analysisID)}
         reactionShortLabel={reaction.short_label}
         reactionId={reaction.id}
         columnChooserContainer={columnChooserContainer}
         currentSegment={allSegment[currentSegment]}
         currentSegmentName={currentSegment}
+      />
+      {/*
+      The statistics OpenStats sends back are rendered here, below the grid. The summary lives on
+      the reaction's "Statistical Analysis" attachments, which the component reads and fetches itself.
+      */}
+      <ReactionVariationsSummary
+        reaction={reaction}
+        awaitingResult={awaitingOpenStatsResult}
+        onContainerFetched={handleOpenStatsContainerFetched}
       />
     </div>
     <div style={{ position: 'relative' }}>

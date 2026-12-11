@@ -333,7 +333,7 @@ Grid cell: shows how many analyses the row links to and opens the picker on clic
 applied on Save rather than per checkbox, so a half-made selection can still be abandoned.
 */
 const AnalysesCell = ({
-  analyses, allReactionAnalyses, reactionShortLabel, rowId, onChange, disabled,
+  analyses, allReactionAnalyses, analysisTabIndex, reactionShortLabel, rowId, onChange, disabled,
   resolveAutofill, applyAutofill
 }) => {
   const [showPicker, setShowPicker] = useState(false);
@@ -407,7 +407,9 @@ const AnalysesCell = ({
   const navigateToAnalysis = (analysisID) => {
     UIActions.selectActiveAnalysis({
       type: 'reaction',
-      analysisIndex: allReactionAnalyses.findIndex((analysis) => analysis.id === analysisID)
+      analysisIndex: analysisTabIndex
+        ? analysisTabIndex(analysisID)
+        : allReactionAnalyses.findIndex((analysis) => analysis.id === analysisID)
     });
     UIActions.selectActiveAnalysisTab(4.1);
     UIActions.selectTab({ type: 'reaction', tabKey: 'analyses' });
@@ -487,6 +489,8 @@ AnalysesCell.propTypes = {
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
     name: PropTypes.string,
   })).isRequired,
+  // allReactionAnalyses leaves out unsaved analyses, which the Analyses tab does count.
+  analysisTabIndex: PropTypes.func,
   reactionShortLabel: PropTypes.string,
   rowId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   onChange: PropTypes.func.isRequired,
@@ -497,6 +501,7 @@ AnalysesCell.propTypes = {
 };
 
 AnalysesCell.defaultProps = {
+  analysisTabIndex: null,
   reactionShortLabel: '',
   disabled: false,
   resolveAutofill: null,

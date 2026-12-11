@@ -64,10 +64,7 @@ module ThirdPartyAppVariationsHelpers
     @variation_uuids = Array(cached_token[:variation_uuids])
     @column_order = Array(cached_token[:column_order])
 
-    sample_detail_level = ElementDetailLevelCalculator.new(user: @user, element: @reaction).detail_levels[Sample]
-    export = Usecases::Reactions::Variations::ThirdPartyAppExport.new(
-      @reaction, @variation_uuids, sample_detail_level: sample_detail_level
-    )
+    export = Usecases::Reactions::Variations::ThirdPartyAppExport.new(@reaction, @variation_uuids, user: @user)
     content_type 'application/json'
     {
       id: @reaction.id.to_s,

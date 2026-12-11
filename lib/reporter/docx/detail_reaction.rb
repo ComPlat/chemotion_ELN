@@ -73,19 +73,26 @@ module Reporter
       end
 
       # The variations with their values as numbers rather than the text the docx templates show,
-      # for the variations spreadsheet of an archived report (see Export::ExportReactionVariations).
+      # for the variations spreadsheet of an archived report (see Export::ExportReactionVariations)
+      # and the export to a third-party app (see Usecases::Reactions::Variations::ThirdPartyAppExport).
       # Resolved against the reaction the same way as #variations; amounts are in g, ml and mmol.
       def variation_records
         obj.variations.map do |variation|
           diff = variation_diff(variation[:data])
           vessel_size = variation_vessel_size(diff)
+          duration = diff.fetch(:duration, obj.duration)
 
           {
+            id: variation[:id],
             idx: variation[:idx],
             group: Array(variation[:group]).join('.'),
+            group_parts: Array(variation[:group]),
             notes: variation[:notes],
+            analyses: Array(variation[:analyses]),
             temperature: variation_temperature(diff),
-            duration: diff.fetch(:duration, obj.duration),
+            temperature_quantity: variation_temperature_quantity(diff),
+            duration: duration,
+            duration_quantity: variation_duration_quantity(duration),
             materials: variation_material_records(diff, vessel_size),
           }
         end
@@ -136,6 +143,23 @@ module Reporter
         text.blank? ? '' : "#{text} #{temperature[:valueUnit]}".strip
       end
 
+      # The temperature as a number with its unit, where the variation's (or the reaction's) text is
+      # a single number - a range or a free text has no one value.
+      def variation_temperature_quantity(diff)
+        temperature = obj.temperature.is_a?(Hash) ? obj.temperature.deep_symbolize_keys : {}
+        temperature = temperature.merge(diff[:temperature] || {}) if diff[:temperature].is_a?(Hash)
+        value = Float(temperature[:userText].to_s.tr(',', '.'), exception: false)
+        { value: value, unit: value && temperature[:valueUnit].presence }
+      end
+
+      # A duration is stored as text such as "2.5 Hour(s)".
+      def variation_duration_quantity(duration)
+        match = duration.to_s.match(/\A\s*(\d+(?:\.\d+)?)\s+(\S+)/)
+        return { value: nil, unit: nil } unless match
+
+        { value: Float(match[1]), unit: match[2] }
+      end
+
       def variation_temperature_range(temperature)
         values = Array(temperature[:data]).filter_map { |point| point[:value] }
         return '' if values.empty?
@@ -173,6 +197,7 @@ module Reporter
 
         {
           label: variation_material_label(material),
+          short_label: material[:short_label],
           mass_g: mass,
           volume_ml: volume,
           amount_mmol: amount,

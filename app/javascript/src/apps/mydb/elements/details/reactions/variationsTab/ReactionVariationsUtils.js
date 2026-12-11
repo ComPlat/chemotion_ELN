@@ -770,7 +770,8 @@ CSV export, as before the diff-based schema: AG Grid writes what the columns' va
 which since the sorting work is every column's value in a fixed unit - and only the headers need
 spelling out, since the header cells are React components the exporter cannot read.
 */
-const CSV_EXCLUDED_COLUMNS = ['variation_control', 'variation_analyses'];
+// The selection checkboxes of the grid are AG Grid's own column.
+const CSV_EXCLUDED_COLUMNS = ['ag-Grid-SelectionColumn', 'variation_control', 'variation_analyses'];
 
 function csvHeaderOf(column) {
   const colDef = column.getColDef();

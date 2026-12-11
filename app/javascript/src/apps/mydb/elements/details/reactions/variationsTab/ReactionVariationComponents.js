@@ -102,13 +102,14 @@ const compareGroups = (a, b) => {
 
 const AnalysesLinkCell = ({ data }) => {
   const {
-    onAnalysesChange, allReactionAnalyses, reactionShortLabel, getRowHandler
+    onAnalysesChange, allReactionAnalyses, analysisTabIndex, reactionShortLabel, getRowHandler
   } = useContext(VariationsGridContext);
 
   return (
     <AnalysesCell
       analyses={data.analyses ?? []}
       allReactionAnalyses={allReactionAnalyses}
+      analysisTabIndex={analysisTabIndex}
       reactionShortLabel={reactionShortLabel}
       rowId={data.label}
       disabled={!permitOn(data.data)}
@@ -460,6 +461,15 @@ const buildColumnDefs = (columnGroups, hiddenColumns) => columnGroups.map((group
   };
 });
 
+// Rows are picked by checkbox - for "Send to OpenStats" - not by clicking them, which would fight the inputs.
+const ROW_SELECTION = {
+  mode: 'multiRow', checkboxes: true, headerCheckbox: true, enableClickSelection: false,
+};
+const SELECTION_COLUMN_DEF = { pinned: 'left', width: 50, suppressMovable: true };
+
+// Columns AG Grid adds of its own accord, such as the selection checkboxes, are named like this.
+const isServiceColumn = (colId) => colId.startsWith('ag-Grid-');
+
 const DEFAULT_COL_DEF = {
   editable: false,
   /*
@@ -667,6 +677,7 @@ const VariationSchemaTable = ({
                                 onDeleteVariation,
                                 onAnalysesChange,
                                 allReactionAnalyses,
+                                analysisTabIndex,
                                 reactionShortLabel,
                                 reactionId,
                                 columnChooserContainer,
@@ -741,7 +752,9 @@ const VariationSchemaTable = ({
       return;
     }
 
-    let index = 0;
+    // Columns of AG Grid's own - the row selection checkboxes - lead the list moveColumns indexes into.
+    const serviceColumns = api.getAllGridColumns().findIndex((column) => !isServiceColumn(column.getColId()));
+    let index = Math.max(serviceColumns, 0);
     orderedGroups.forEach((group) => {
       const colIds = group.columns?.map((column) => column.colId) || [];
       if (!group.fixedPosition) {
@@ -1046,6 +1059,7 @@ const VariationSchemaTable = ({
     onDeleteVariation,
     onAnalysesChange,
     allReactionAnalyses,
+    analysisTabIndex,
     reactionShortLabel,
     activeSlot,
   };
@@ -1100,6 +1114,9 @@ const VariationSchemaTable = ({
           // rows keep their nodes and their cells are left alone.
           rowData={[...variations]}
           getRowId={({ data }) => String(data.data?.id ?? data.idx)}
+          // The selected rows are what "Send to OpenStats" sends.
+          rowSelection={ROW_SELECTION}
+          selectionColumnDef={SELECTION_COLUMN_DEF}
           // AG Grid moves the dragged row itself; the variations are then put in the order it shows.
           rowDragManaged
           animateRows
@@ -1205,6 +1222,8 @@ VariationSchemaTable.propTypes = {
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
     name: PropTypes.string,
   })).isRequired,
+  // Where an analysis is in the Analyses tab, for the links to it; by its place in allReactionAnalyses without.
+  analysisTabIndex: PropTypes.func,
   reactionShortLabel: PropTypes.string,
   reactionId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   currentSegment: PropTypes.shape({}),
@@ -1214,6 +1233,7 @@ VariationSchemaTable.propTypes = {
 VariationSchemaTable.defaultProps = {
   columnChooserContainer: null,
   onGridApiReady: null,
+  analysisTabIndex: null,
   reactionShortLabel: '',
   currentSegment: null
 };
