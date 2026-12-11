@@ -395,11 +395,53 @@ describe Chemotion::CellLineAPI do
       post '/api/v1/cell_lines/copy', params: params
     end
 
-    context 'when cell line not accessable' do
+    context 'when the cell line does not exist' do
       let(:params) { { id: '-1', collection_id: collection.id, container: container_param } }
 
-      it 'returns correct response code 400' do
-        expect(response).to have_http_status :bad_request
+      it 'returns 403 forbidden' do
+        expect(response).to have_http_status :forbidden
+      end
+    end
+
+    context 'when the cell line is in a collection shared read-only at full detail' do
+      let(:owner) { create(:person) }
+      let(:cell_line) do
+        shared = create(:collection, user: owner).tap do |c|
+          create(:collection_share, collection: c, shared_with: user,
+                                    permission_level: CollectionShare.permission_level(:read_elements),
+                                    celllinesample_detail_level: 10)
+        end
+        create(:cellline_sample, collections: [shared])
+      end
+
+      it 'copies it into the target collection' do
+        expect(response).to have_http_status :created
+        expect(CelllineSample.find(parsed_json_response['id']).collections).to include(collection)
+      end
+    end
+
+    context 'when the cell line is shared below full detail' do
+      let(:owner) { create(:person) }
+      let(:cell_line) do
+        shared = create(:collection, user: owner).tap do |c|
+          create(:collection_share, collection: c, shared_with: user,
+                                    permission_level: CollectionShare.permission_level(:edit_elements),
+                                    celllinesample_detail_level: 9)
+        end
+        create(:cellline_sample, collections: [shared])
+      end
+
+      it 'returns 403 forbidden and creates nothing' do
+        expect(response).to have_http_status :forbidden
+        expect(CelllineSample.where.not(id: cell_line.id)).to be_empty
+      end
+    end
+
+    context 'when the cell line is not shared with the user' do
+      let(:cell_line) { create(:cellline_sample, collections: [create(:collection, user: create(:person))]) }
+
+      it 'returns 403 forbidden' do
+        expect(response).to have_http_status :forbidden
       end
     end
 

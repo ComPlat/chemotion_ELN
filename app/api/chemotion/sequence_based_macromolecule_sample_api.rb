@@ -87,6 +87,10 @@ module Chemotion
         use :sbmm_sample_params
       end
       post do
+        # Like the other create endpoints: a target collection the user may not add elements to is
+        # refused, instead of creating the sample outside any collection.
+        error!('403 Forbidden', 403) if params[:collection_id] && writable_collection_for(params[:collection_id]).nil?
+
         sbmm_sample = Usecases::Sbmm::Sample.new(current_user: current_user).create(declared(params,
                                                                                              evaluate_given: true))
 

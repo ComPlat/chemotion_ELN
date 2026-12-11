@@ -98,16 +98,19 @@ module Chemotion
       end
       namespace :copy do
         post do
-          cell_line_to_copy = @current_user.cellline_samples.where(id: [params[:id]]).reorder('id')
+          # The source may be any cell line the user may copy (own, or shared at full detail), the
+          # rule behind the entity's can_copy. A missing id gets the same answer as a forbidden one.
+          cell_line_to_copy = CelllineSample.find_by(id: params[:id])
+          copyable = cell_line_to_copy && ElementPolicy.new(current_user, cell_line_to_copy).copy?
+          error!('403 Forbidden', 403) unless copyable
 
           # Copy links the new cell line into params[:collection_id], so authorize the *target*
-          # collection, not the source scope (which is always the user's own cell lines and would
-          # make the check a no-op). writable_collection_for is :add_elements-aware and returns nil
+          # collection as well. writable_collection_for is :add_elements-aware and returns nil
           # when the user may not add elements there.
           error!('403 Forbidden', 403) unless writable_collection_for(params[:collection_id])
 
           begin
-            use_case = Usecases::CellLines::Copy.new(cell_line_to_copy.first, @current_user, params[:collection_id])
+            use_case = Usecases::CellLines::Copy.new(cell_line_to_copy, @current_user, params[:collection_id])
             copied_cell_line_sample = use_case.execute!
             copied_cell_line_sample.container = update_datamodel(
               params[:container], element: copied_cell_line_sample, creating: true

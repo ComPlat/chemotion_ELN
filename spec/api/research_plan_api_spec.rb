@@ -523,7 +523,7 @@ describe Chemotion::ResearchPlanAPI do
           end
         end
 
-        context 'when the source research plan is shared with copy permission' do
+        context 'when the source research plan is shared with the user' do
           let(:owner) { create(:person) }
           let(:detail_level) { 10 }
           let(:permission_level) { :edit_elements }
@@ -549,12 +549,25 @@ describe Chemotion::ResearchPlanAPI do
           context 'when the share is read-only' do
             let(:permission_level) { :read_elements }
 
-            it 'rejects the copy even though the attachment can be downloaded' do
-              expect(Usecases::Attachments::Access.new(user).read?(source)).to be true
-              expect_atomic_copy_failure(params, :forbidden)
+            it 'copies the readable file, as the sharee can read the whole plan' do
+              post '/api/v1/research_plans', params: params, as: :json
+
+              expect(response).to have_http_status(:created), response.body
+              copied_plan = ResearchPlan.find_by!(name: 'Copied Plan')
+              copy = copied_plan.attachments.take!
+              public_name = copied_plan.body.first.dig('value', 'public_name')
+              expect([copy.read_file, public_name, source_plan.reload.attachments])
+                .to match([source.read_file, copy.identifier, contain_exactly(source)])
             end
 
-            it 'cannot bypass the source permission by omitting its ID' do
+            it 'returns can_copy true but can_update false' do
+              get "/api/v1/research_plans/#{source_plan.id}"
+
+              expect(response).to have_http_status(:ok)
+              expect(JSON.parse(response.body)['research_plan']).to include('can_copy' => true, 'can_update' => false)
+            end
+
+            it 'does not copy the files when the source ID is omitted' do
               params.delete(:source_plan_id)
               post '/api/v1/research_plans', params: params, as: :json
 
@@ -565,66 +578,19 @@ describe Chemotion::ResearchPlanAPI do
             end
           end
 
-          context 'when the share does not allow copying the plan' do
-            let(:detail_level) { 0 }
-
-            it 'rejects the copy before creating any records or files' do
-              expect_atomic_copy_failure(params, :forbidden)
-            end
-          end
-
-          [1, 2].each do |detail|
-            context "when the share allows plan copies at detail level #{detail}" do
+          # Below full detail the client holds redaction placeholders, which a copy would persist.
+          [0, 1, 2, 9].each do |detail|
+            context "when the share grants detail level #{detail}" do
               let(:detail_level) { detail }
-              let(:text_field) do
-                { 'type' => 'richtext', 'value' => { 'ops' => [{ 'insert' => "Keep this text\n" }] } }
+
+              it 'rejects the copy before creating any records or files' do
+                expect_atomic_copy_failure(params, :forbidden)
               end
 
-              it 'copies the plan content and reports omitted attachments' do
-                params[:body].unshift(text_field)
-                post '/api/v1/research_plans', params: params, as: :json
-
-                expect(response).to have_http_status(:created), response.body
-                expect(ResearchPlan.find_by!(name: 'Copied Plan')).to have_attributes(
-                  body: [text_field],
-                  attachments: be_empty,
-                )
-                expect(JSON.parse(response.body)['attachments_omitted']).to be true
-              end
-
-              it 'reports unreadable files when copying all source attachments without image fields' do
-                source.destroy!
-                create(:attachment, attachable: source_plan, created_for: owner.id)
-                params.delete(:attachments)
-                params[:body] = [text_field]
-                post '/api/v1/research_plans', params: params, as: :json
-
-                expect(response).to have_http_status(:created), response.body
-                expect(ResearchPlan.find_by!(name: 'Copied Plan')).to have_attributes(
-                  body: [text_field],
-                  attachments: be_empty,
-                )
-                expect(JSON.parse(response.body)['attachments_omitted']).to be true
-              end
-
-              it 'copies a text-only plan without reporting omitted attachments' do
-                source.destroy!
-                request_params = params.merge(attachments: [], body: [text_field])
-                post '/api/v1/research_plans', params: request_params, as: :json
-
-                expect(response).to have_http_status(:created), response.body
-                expect(ResearchPlan.find_by!(name: 'Copied Plan')).to have_attributes(
-                  body: [text_field],
-                  attachments: be_empty,
-                )
-                expect(JSON.parse(response.body)).not_to have_key('attachments_omitted')
-              end
-
-              it 'returns can_copy true so the UI enables the copy action' do
+              it 'returns can_copy false' do
                 get "/api/v1/research_plans/#{source_plan.id}"
 
-                expect(response).to have_http_status(:ok)
-                expect(JSON.parse(response.body).dig('research_plan', 'can_copy')).to be true
+                expect(JSON.parse(response.body).dig('research_plan', 'can_copy')).to be false
               end
             end
           end

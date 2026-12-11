@@ -117,6 +117,14 @@ describe ElementPolicy do
   end
 
   describe '#copy?' do
+    def share_screen_with(permission_level:, screen_detail_level:)
+      create(:collection, user: other_user, label: 'Copy share').tap do |collection|
+        create(:collection_share, collection: collection, shared_with: user,
+                                  permission_level: permission_level, screen_detail_level: screen_detail_level)
+        collection.screens << screen
+      end
+    end
+
     context 'when the record is in an own collection' do
       before { own_collection_of_user.screens << screen }
 
@@ -125,23 +133,43 @@ describe ElementPolicy do
       end
     end
 
-    context 'when the record is in a collection shared to me with a permission level of 0' do
-      let(:permission_level) { 0 }
+    # Copying never writes to the original, so read access is enough at full detail.
+    context 'when the record is in a collection shared to me read-only at full detail' do
+      before { share_screen_with(permission_level: 0, screen_detail_level: 10) }
 
-      before { shared_collection_of_other_user.screens << screen }
-
-      it 'returns false' do
-        expect(element_policy.copy?).to be false
+      it 'returns true without granting update' do
+        expect([element_policy.copy?, element_policy.update?]).to eq([true, false])
       end
     end
 
-    context 'when the record is in a collection shared to me with a permission level of 1 or higher' do
-      let(:permission_level) { 1 }
-
-      before { shared_collection_of_other_user.screens << screen }
+    context 'when the record is in a collection shared to me with edit permission at full detail' do
+      before { share_screen_with(permission_level: 1, screen_detail_level: 10) }
 
       it 'returns true' do
         expect(element_policy.copy?).to be true
+      end
+    end
+
+    # Below full detail the client holds redaction placeholders, which a copy would persist.
+    [[0, 1], [1, 1], [5, 9]].each do |permission_level, detail_level|
+      context "when shared at permission level #{permission_level} and detail level #{detail_level}" do
+        before { share_screen_with(permission_level: permission_level, screen_detail_level: detail_level) }
+
+        it 'returns false' do
+          expect(element_policy.copy?).to be false
+        end
+      end
+    end
+
+    context 'when full detail is granted only for another element type' do
+      before do
+        collection = share_screen_with(permission_level: 1, screen_detail_level: 0)
+        levels = (Collection::DETAIL_LEVEL_KEYS - [:permission_level]).index_with { 0 }
+        collection.collection_shares.first.update!(levels.merge(sample_detail_level: 10))
+      end
+
+      it 'returns false' do
+        expect(element_policy.copy?).to be false
       end
     end
 
@@ -152,6 +180,99 @@ describe ElementPolicy do
 
       it 'returns false' do
         expect(element_policy.copy?).to be false
+      end
+    end
+  end
+
+  # A reaction copy rebuilds its materials from the payload, so the nested types' levels count too.
+  describe '#copy? for a reaction' do
+    let(:reaction) { create(:reaction) }
+    let(:element_policy) { described_class.new(user, reaction) }
+
+    def share_reaction(**levels)
+      create(:collection, user: other_user, label: 'Reaction share').tap do |collection|
+        create(:collection_share, collection: collection, shared_with: user, permission_level: 0, **levels)
+        collection.reactions << reaction
+      end
+    end
+
+    def add_starting_material
+      create(:reactions_starting_material_sample, reaction: reaction, sample: create(:sample))
+    end
+
+    def add_sbmm_reactant(collection)
+      stock = SequenceBasedMacromoleculeSample.create!(
+        name: 'SBMM stock', short_label: 'SBMM-POL-1',
+        sequence_based_macromolecule: create(:uniprot_sbmm), user: other_user
+      )
+      split = stock.create_sub_sequence_based_macromolecule_sample(other_user, [collection.id])
+      ReactionsReactantSbmmSample.create!(reaction: reaction, sequence_based_macromolecule_sample: split, position: 0)
+    end
+
+    context 'when its samples are shared below full detail' do
+      before do
+        share_reaction(reaction_detail_level: 10, sample_detail_level: 0)
+        add_starting_material
+      end
+
+      it 'returns false, though the reaction itself is at full detail' do
+        expect([element_policy.read_full_detail?, element_policy.copy?]).to eq([true, false])
+      end
+    end
+
+    context 'when it has no samples' do
+      before { share_reaction(reaction_detail_level: 10, sample_detail_level: 0) }
+
+      it 'returns true' do
+        expect(element_policy.copy?).to be true
+      end
+    end
+
+    context 'when its samples are at full detail through another share' do
+      before do
+        share_reaction(reaction_detail_level: 10, sample_detail_level: 0)
+        share_reaction(reaction_detail_level: 0, sample_detail_level: 10)
+        add_starting_material
+      end
+
+      it 'returns true, as the levels the reaction is rendered with are all full' do
+        expect(element_policy.copy?).to be true
+      end
+    end
+
+    # SBMM reactants are never redacted, so their detail level does not limit copying.
+    context 'when its SBMM reactants are shared below full detail' do
+      before do
+        collection = share_reaction(reaction_detail_level: 10, sample_detail_level: 10,
+                                    sequencebasedmacromoleculesample_detail_level: 0)
+        add_sbmm_reactant(collection)
+      end
+
+      it 'returns true' do
+        expect(element_policy.copy?).to be true
+      end
+    end
+
+    context 'when it and its materials are at full detail' do
+      before do
+        collection = share_reaction
+        add_starting_material
+        add_sbmm_reactant(collection)
+      end
+
+      it 'returns true without granting update' do
+        expect([element_policy.copy?, element_policy.update?]).to eq([true, false])
+      end
+    end
+
+    context 'when it is in an own collection' do
+      before do
+        own_collection_of_user.reactions << reaction
+        add_starting_material
+      end
+
+      it 'returns true' do
+        expect(element_policy.copy?).to be true
       end
     end
   end
