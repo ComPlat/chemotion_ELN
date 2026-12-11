@@ -2,7 +2,7 @@ FROM ptrxyz/chemotion:eln-3.1.2
 
 ARG REMOTE=https://github.com/ComPlat/chemotion_ELN.git
 ARG BUNDLER_VERSION=2.4.22
-ARG CUSTOM_KETCHER_BRANCH=v3.12.0
+ARG CUSTOM_KETCHER_BRANCH=v3.21.0
 # The last version of bundler to support current Ruby & RubyGems was 2.4.22.
 
 SHELL ["/bin/bash", "-e", "-o", "pipefail", "-c", "--"]
@@ -85,6 +85,22 @@ RUN chmod +x /embed/run.sh && \
 
 ADD https://github.com/haditariq/ketcher-build-holder.git#${CUSTOM_KETCHER_BRANCH}  \
     /chemotion/app/public/editors/ketcher/standalone
+
+# Surface Chemistry editor: prebuilt standalone zip from a GitHub release (public/editors/* is gitignored).
+# Default is the pinned release; override with --build-arg SSC_EDITOR_URL=... (empty = skip the editor).
+ARG SSC_EDITOR_URL="https://github.com/haditariq/surface-chemistry-editor/releases/download/v1.0.0/standalone.zip"
+ARG SSC_EDITOR_SHA256=""
+# The app code in this image is a remote checkout, so copy the helper scripts from the build context.
+COPY bin/fetch-surface-chemistry-editor.sh bin/ensure-surface-chemistry-editor-config.sh /usr/local/bin/
+# Without SSC_EDITOR_URL the editor is skipped (loudly) and NOT listed in the dropdown.
+# With it, any download/validation problem fails the build.
+RUN if [ -n "${SSC_EDITOR_URL}" ]; then \
+      SSC_EDITOR_DEST=/chemotion/app/public/editors/surfaceChemistry/standalone \
+        bash /usr/local/bin/fetch-surface-chemistry-editor.sh && \
+      bash /usr/local/bin/ensure-surface-chemistry-editor-config.sh /chemotion/app/config/structure_editors.yml; \
+    else \
+      echo "WARNING: SSC_EDITOR_URL not set - Surface Chemistry editor NOT installed."; \
+    fi
 
 EXPOSE 4000
 

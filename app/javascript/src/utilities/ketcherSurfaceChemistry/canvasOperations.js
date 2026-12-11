@@ -458,17 +458,15 @@ const onAddTextFromEditor = async (editor, textContent, selectedImageForTextNode
   }
 };
 
-// make all special atom to rg-labels6 temp
-const replaceAliasWithRG = async (data) => {
+// Draw every shape atom as a plain R#, without its template alias.
+const replaceAliasWithRHash = async (data) => {
   for (const molName of mols) {
     const molecule = data[molName];
     for (let atomIndex = 0; atomIndex < molecule.atoms.length; atomIndex++) {
       const atom = molecule.atoms[atomIndex];
       if (ALIAS_PATTERNS.threeParts.test(atom.alias)) {
-        delete atom.label;
         delete atom.alias;
-        atom.type = 'rg-label';
-        atom.$refs = ['rg-6'];
+        atom.label = 'R#';
       }
     }
   }
@@ -478,7 +476,7 @@ const replaceAliasWithRG = async (data) => {
 // prepare svg
 const prepareSvg = async (editor) => {
   try {
-    const struct = sanitizeRgLabelAtoms(await replaceAliasWithRG(JSON.parse(JSON.stringify(latestData))));
+    const struct = sanitizeRgLabelAtoms(await replaceAliasWithRHash(JSON.parse(JSON.stringify(latestData))));
     const generateImageParams = { outputFormat: 'svg' };
     const parser = new DOMParser();
     const data = JSON.stringify(struct);
@@ -967,30 +965,47 @@ const isMolfileEmpty = (molfile) => {
   return match ? parseInt(match[1], 10) === 0 : true;
 };
 
-// Replace placeholder atom symbol A with R# in the atom block so the molfile
-// is recognized as containing residues (surface chemistry) by the rest of the app.
+// Atom indices (0-based) of the shapes: the atoms that the PolymersList names.
+const shapeAtomIndices = (lines) => {
+  const start = lines.indexOf(KET_TAGS.polymerIdentifier);
+  if (start < 0) return new Set();
+  const entries = (lines[start + 1] || '').trim().split(/\s+/);
+  return new Set(entries.map((entry) => parseInt(entry, 10)).filter(Number.isInteger));
+};
+
+// Replace the placeholder symbol A with R# on the shape atoms, so the molfile is recognized as containing
+// residues (surface chemistry) by the rest of the app. Any other A is a query atom ("any atom") or text,
+// such as an alias line, and is kept.
 const replaceAtomSymbolAWithRHashInAtomBlock = (lines) => {
   const result = [...lines];
-  const isV3000 = result.some((l) => l && l.includes('V3000'));
+  const shapes = shapeAtomIndices(result);
+  if (shapes.size === 0) return result;
 
-  if (isV3000) {
-    for (let i = 0; i < result.length; i++) {
-      if (result[i] && /^M  V30 \d+ A\s/.test(result[i])) {
-        result[i] = result[i].replace(/^(M  V30 \d+) A(\s)/, '$1 R#$2');
+  const countsIndex = result.findIndex((l) => /V[23]000\s*$/.test(l || ''));
+  if (countsIndex < 0) return result;
+
+  if (/V3000\s*$/.test(result[countsIndex])) {
+    let atom = -1;
+    let inAtoms = false;
+    for (let i = countsIndex + 1; i < result.length; i++) {
+      const line = result[i] || '';
+      if (line === 'M  V30 END ATOM') break;
+      if (inAtoms && !(result[i - 1] || '').endsWith('-')) {
+        atom += 1;
+        if (shapes.has(atom)) result[i] = line.replace(/^(M {2}V30 \d+) A(\s)/, '$1 R#$2');
       }
+      if (line === 'M  V30 BEGIN ATOM') inAtoms = true;
     }
   } else {
-    // V2000: atom block from line index 4 until M  END
-    const atomBlockStart = KET_TAGS.molfileHeaderLinenumber;
-    for (let i = atomBlockStart; i < result.length; i++) {
-      if (result[i] && /^M\s+END/.test(result[i])) break;
-      const parts = result[i].split(' ');
-      const idx = parts.indexOf(KET_TAGS.inspiredLabel);
-      if (idx !== -1) {
-        parts[idx] = KET_TAGS.RGroupTag;
-        result[i] = parts.join(' ');
+    // V2000: the symbol is in columns 32-34 of the atom rows that follow the counts line.
+    const atomCount = parseInt(result[countsIndex].slice(0, 3), 10) || 0;
+    shapes.forEach((atom) => {
+      const i = countsIndex + 1 + atom;
+      const row = result[i];
+      if (atom < atomCount && row && row.slice(31, 34).trim() === KET_TAGS.inspiredLabel) {
+        result[i] = `${row.slice(0, 31)}${KET_TAGS.RGroupTag.padEnd(3)}${row.slice(34)}`;
       }
-    }
+    });
   }
   return result;
 };
@@ -1123,4 +1138,6 @@ export {
   onPasteNewShapes,
   getTitleSelector,
   saveMoveCanvas,
+  replaceAtomSymbolAWithRHashInAtomBlock,
+  prepareSvg,
 };

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="672" height="155" viewBox="0 0 672 155">
+    <defs>
+        <g>
+            <g id="ibf277471-glyph-0-0">
+                <path d="M 1.21875 0 L 1.21875 -9.203125 L 6.515625 -9.203125 L 6.515625 0 Z M 1.875 -0.65625 L 5.859375 -0.65625 L 5.859375 -8.546875 L 1.875 -8.546875 Z M 1.875 -0.65625 "/>
+            </g>
+            <g id="ibf277471-glyph-0-1">
+                <path d="M 6.875 0 L 0.484375 0 L 0.484375 -0.875 L 5.34375 -8.171875 L 0.640625 -8.171875 L 0.640625 -9.203125 L 6.734375 -9.203125 L 6.734375 -8.328125 L 1.890625 -1.03125 L 6.875 -1.03125 Z M 6.875 0 "/>
+            </g>
+        </g>
+    </defs>
+    <path fill="none" stroke-width="0.0230088" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 7.142927 0.194475 L 7.142927 1.953055 " transform="matrix(56, 0, 0, 56, 16.289062, 17.371094)"/>
+    <path fill="none" stroke-width="0.0230088" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 2.142857 2.142857 L 2.857143 2.142857 " transform="matrix(56, 0, 0, 56, 16.289062, 17.371094)"/>
+    <path fill="none" stroke-width="0.0230088" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 2.857143 2.142857 L 2.5 1.524275 " transform="matrix(56, 0, 0, 56, 16.289062, 17.371094)"/>
+    <path fill="none" stroke-width="0.0230088" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 2.5 1.524275 L 2.142857 2.142857 " transform="matrix(56, 0, 0, 56, 16.289062, 17.371094)"/>
+    <path fill="none" stroke-width="0.0230088" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(0%, 0%, 0%)" stroke-opacity="1" stroke-miterlimit="10" d="M 1.600725 2.142857 L 2.142857 2.142857 " transform="matrix(56, 0, 0, 56, 16.289062, 17.371094)"/>
+    <g fill="rgb(0%, 0%, 0%)" fill-opacity="1">
+        <use xlink:href="#ibf277471-glyph-0-1" x="412.324219" y="22.097656"/>
+    </g>
+    <g fill="rgb(0%, 0%, 0%)" fill-opacity="1">
+        <use xlink:href="#ibf277471-glyph-0-1" x="652.324219" y="22.097656"/>
+    </g>
+    <g fill="rgb(0%, 0%, 0%)" fill-opacity="1">
+        <use xlink:href="#ibf277471-glyph-0-1" x="412.324219" y="142.097656"/>
+    </g>
+    <g fill="rgb(0%, 0%, 0%)" fill-opacity="1">
+        <use xlink:href="#ibf277471-glyph-0-1" x="92.902344" y="142.097656"/>
+    </g>
+    <g fill="rgb(0%, 0%, 0%)" fill-opacity="1">
+        <use xlink:href="#ibf277471-glyph-0-1" x="12.320312" y="142.097656"/>
+    </g>
+</svg>

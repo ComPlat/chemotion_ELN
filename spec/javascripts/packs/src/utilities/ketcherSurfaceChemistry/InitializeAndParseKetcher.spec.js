@@ -1,11 +1,23 @@
 /* eslint-disable no-undef */
 import assert from 'assert';
-import { describe, it } from 'mocha';
+import {
+  afterEach, beforeEach, describe, it
+} from 'mocha';
+import sinon from 'sinon';
 import {
   hasKetcherData,
   extractPolymerTagFromAliases,
   parsePolymerEntryByAtomIndex,
+  prepareKetcherData,
+  sanitizeRgLabelAtoms,
 } from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
+import * as KetcherEditor from 'src/components/structureEditor/KetcherEditor';
+import * as canvasOperations from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
+import * as ShapeImages from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
+import {
+  allTemplates, imagesList, mols, storedPolymersListLineSetter, templateListSetter, textList,
+  textListSetter, textNodeStruct, textNodeStructSetter,
+} from 'src/utilities/ketcherSurfaceChemistry/stateManager';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared molfile fragments
@@ -29,6 +41,13 @@ const buildMolfileWithPolymersList = (polymerContent) => [
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('InitializeAndParseKetcher — hasKetcherData', () => {
+  it('ends the list at $$$$ when no other block follows', async () => {
+    const molfile = ['', '', '', '  0  0  0  0  0  0            999 V2000', 'M  END',
+      POLYMERS_LINE, '1/61/1.50-1.50 3/2/1.00-2.00', '$$$$', ''].join('\n');
+    const result = await hasKetcherData(molfile);
+    assert.strictEqual(result, '1/61/1.50-1.50 3/2/1.00-2.00');
+  });
+
   it('returns null for null input', async () => {
     const result = await hasKetcherData(null);
     assert.strictEqual(result, null);
@@ -238,5 +257,292 @@ describe('InitializeAndParseKetcher — parsePolymerEntryByAtomIndex', () => {
   it('preserves atomIndex of 0 (first atom)', () => {
     const result = parsePolymerEntryByAtomIndex('0/95/1.00-1.00');
     assert.strictEqual(result.atomIndex, 0);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// prepareKetcherData: pasting onto the canvas
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('InitializeAndParseKetcher — prepareKetcherData with isPaste', () => {
+  const site = (x) => ({ label: 'R#', location: [x, 0, 0] });
+  const shape = (alias, x) => ({ label: 'A', alias, location: [x, 0, 0] });
+  const atom = (label, x) => ({ label, location: [x, 0, 0] });
+  const image = (template, height, width) => ({ type: 'image', template, boundingBox: { height, width } });
+  const ket = (molecules, images = []) => ({
+    root: { nodes: [...molecules.map((_, i) => ({ $ref: `mol${i}` })), ...images] },
+    ...Object.fromEntries(molecules.map((atoms, i) => [`mol${i}`, { type: 'molecule', atoms }])),
+  });
+  const molfile = (list, labels) => [
+    '', '', '', 'M  END', POLYMERS_LINE, list,
+    ...(labels ? ['> <TextNode>', ...labels, '> </TextNode>'] : []), '$$$$', '',
+  ].join('\n');
+  // One shape (template 2) bonded to a carbon, as it is after opening "1/2/1.00-2.00".
+  const canvasWithShape = () => ket([[atom('C', 0), shape('t_2_0', 1)]], [image('2', 1, 2)]);
+
+  let saved;
+  let templates;
+
+  beforeEach(() => {
+    saved = null;
+    templates = allTemplates;
+    templateListSetter([]);
+    sinon.stub(canvasOperations, 'saveMoveCanvas').callsFake(async (_editor, data) => { saved = data; });
+    sinon.stub(canvasOperations, 'centerPositionCanvas').resolves();
+    sinon.stub(ShapeImages, 'fetchSurfaceChemistryImageData').callsFake(async (id) => image(String(id), 1, 1));
+    KetcherEditor.imageUsedCounterSetter(-1);
+    storedPolymersListLineSetter(null);
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    templateListSetter(templates);
+    KetcherEditor.imageUsedCounterSetter(-1);
+    storedPolymersListLineSetter(null);
+  });
+
+  const paste = async (canvas, list, pasted, labels) => {
+    const getKet = async () => JSON.stringify(canvas);
+    const indigo = { convert: async () => ({ struct: JSON.stringify(pasted) }) };
+    const editor = { structureDef: { editor: { getKet } }, _structureDef: { editor: { indigo } } };
+    await prepareKetcherData(editor, molfile(list, labels), { isPaste: true });
+    const nodes = saved.root.nodes.filter((node) => node.$ref);
+    return {
+      // Every shape with the template and size of the picture its alias points to.
+      shapes: nodes.flatMap((node) => saved[node.$ref].atoms).filter((a) => a.alias).map((a) => {
+        const picture = saved.root.nodes.filter((node) => node.type === 'image')[a.alias.split('_')[2]];
+        const { height, width } = picture.boundingBox;
+        return [a.location[0], a.alias, picture.template, `${Number(height)}-${Number(width)}`];
+      }),
+      plain: nodes.flatMap((node) => saved[node.$ref].atoms).filter((a) => !a.alias).map((a) => a.label),
+      pictures: saved.root.nodes.filter((node) => node.type === 'image').length,
+    };
+  };
+
+  it('keeps the shape of a short entry next to the shapes on the canvas', async () => {
+    storedPolymersListLineSetter('1/2/1.00-2.00');
+    const result = await paste(canvasWithShape(), '0 ', ket([[site(5), atom('O', 6)]]));
+    assert.deepStrictEqual(result, {
+      shapes: [[1, 't_2_0', '2', '1-2'], [5, 't_95_1', '95', '1-1']],
+      plain: ['C', 'O'],
+      pictures: 2,
+    });
+  });
+
+  it('puts a full entry on the pasted atom and does not add pictures for the other shapes', async () => {
+    storedPolymersListLineSetter('0/2/1.00-2.00 1/93/1.00-3.00');
+    const canvas = ket([[shape('t_2_0', 0), shape('t_93_1', 1)]], [image('2', 1, 2), image('93', 1, 3)]);
+    const result = await paste(canvas, '0/94/1.50-3.00', ket([[site(5), atom('N', 6)]]));
+    assert.deepStrictEqual(result.shapes, [
+      [0, 't_2_0', '2', '1-2'], [1, 't_93_1', '93', '1-3'], [5, 't_94_2', '94', '1.5-3'],
+    ]);
+    assert.strictEqual(result.pictures, 3);
+  });
+
+  it('keeps short and full entries of the same pasted list', async () => {
+    storedPolymersListLineSetter('1/2/1.00-2.00');
+    const pasted = ket([[site(5), atom('C', 6), site(7)], [site(8)]]);
+    const result = await paste(canvasWithShape(), '0/94/1.00-3.00 2s/1.00-1.50 3', pasted);
+    assert.deepStrictEqual(result.shapes, [
+      [1, 't_2_0', '2', '1-2'], [5, 't_94_1', '94', '1-3'], [7, 't_96_2', '96', '1-1.5'], [8, 't_95_3', '95', '1-1'],
+    ]);
+  });
+
+  it('keeps shapes that were opened from a list of short entries', async () => {
+    storedPolymersListLineSetter('0');
+    const canvas = ket([[shape('t_95_0', 0), atom('C', 1)]], [image('95', 1, 1)]);
+    const result = await paste(canvas, '0/94/1.00-3.00', ket([[site(5)]]));
+    assert.deepStrictEqual(result.shapes, [[0, 't_95_0', '95', '1-1'], [5, 't_94_1', '94', '1-3']]);
+    assert.strictEqual(result.pictures, 2);
+  });
+
+  it('uses the shapes on the canvas, not the list from when it was opened', async () => {
+    // Opened with a shape on atom 1; since then that shape was deleted and only a plain R# is left.
+    storedPolymersListLineSetter('1/2/1.00-2.00');
+    const canvas = ket([[atom('C', 0), site(1)]]);
+    const result = await paste(canvas, '0', ket([[site(5)]]));
+    assert.deepStrictEqual(result.shapes, [[5, 't_95_0', '95', '1-1']]);
+    assert.deepStrictEqual(result.plain, ['C', 'R#']);
+  });
+
+  it('works on an empty canvas and when pasted twice', async () => {
+    const pasted = () => ket([[site(5), atom('O', 6)]]);
+    const first = await paste(ket([]), '0 ', pasted());
+    assert.deepStrictEqual(first, { shapes: [[5, 't_95_0', '95', '1-1']], plain: ['O'], pictures: 1 });
+    const second = await paste(saved, '0 ', pasted());
+    assert.deepStrictEqual(second.shapes, [[5, 't_95_0', '95', '1-1'], [5, 't_95_1', '95', '1-1']]);
+    assert.strictEqual(second.pictures, 2);
+  });
+
+  it('keeps a pasted shape when a structure with an empty list is pasted after it', async () => {
+    await paste(ket([]), '0 ', ket([[site(5)]]));
+    const result = await paste(saved, '', ket([[atom('N', 8)]]));
+    assert.deepStrictEqual(result, { shapes: [[5, 't_95_0', '95', '1-1']], plain: ['N'], pictures: 1 });
+  });
+
+  it('uses the entries of a list that does not name its atoms in order', async () => {
+    storedPolymersListLineSetter('1/2/1.00-2.00');
+    const result = await paste(canvasWithShape(), '0 0s', ket([[site(5), atom('C', 6), site(7)]]));
+    assert.deepStrictEqual(result.shapes.slice(1), [[5, 't_95_1', '95', '1-1'], [7, 't_96_2', '96', '1-1']]);
+  });
+
+  it('leaves the state of the whole canvas behind, so the next shape gets the next picture', async () => {
+    storedPolymersListLineSetter('1/2/1.00-2.00');
+    await paste(canvasWithShape(), '0', ket([[site(5)]]));
+    assert.deepStrictEqual(mols, ['mol0', 'mol1']);
+    assert.deepStrictEqual(imagesList.map((item) => item.template), ['2', '95']);
+    assert.strictEqual(KetcherEditor.imageNodeCounter, 1);
+  });
+
+  describe('with labels', () => {
+    afterEach(() => {
+      textNodeStructSetter({});
+      textListSetter([]);
+    });
+
+    const labelText = (key, text) => JSON.stringify({ blocks: [{ key, text }], entityMap: {} });
+    const labelsOf = (canvas) => Object.entries(textNodeStruct).map(([alias, key]) => {
+      const texts = canvas.root.nodes.filter((node) => node.data?.content)
+        .map((node) => JSON.parse(node.data.content).blocks[0]).filter((block) => block.key === key);
+      return [alias, ...texts.map((block) => block.text)];
+    });
+    const canvasWithLabel = () => {
+      const canvas = canvasWithShape();
+      // getKet() returns labels without their key; only textList still has it.
+      canvas.root.nodes.push({ type: 'text', boundingBox: {}, paragraphs: [{ parts: [{ text: 'TiO2' }] }] });
+      textListSetter([{ type: 'text', data: { content: labelText('abc', 'TiO2') } }]);
+      return canvas;
+    };
+
+    it('keeps the labels of the shapes on the canvas', async () => {
+      storedPolymersListLineSetter('1/2/1.00-2.00');
+      textNodeStructSetter({ t_2_0: 'abc' });
+      await paste(canvasWithLabel(), '0', ket([[site(5)]]));
+      assert.deepStrictEqual(labelsOf(saved), [['t_2_0', 'TiO2']]);
+      assert.strictEqual(saved.root.nodes.filter((node) => node.type === 'text').length, 1);
+      assert.strictEqual(textList.length, 1);
+    });
+
+    it('keeps texts on the canvas that Chemotion does not know', async () => {
+      const canvas = canvasWithLabel();
+      textListSetter([]);
+      await paste(canvas, '0', ket([[site(5)]]));
+      assert.strictEqual(saved.root.nodes.filter((node) => node.paragraphs).length, 1);
+    });
+
+    it('does not give a pasted shape the label of a deleted one', async () => {
+      storedPolymersListLineSetter('1/2/1.00-2.00');
+      textNodeStructSetter({ t_2_0: 'abc', t_95_1: 'old' });
+      const result = await paste(canvasWithLabel(), '0', ket([[site(5)]]));
+      assert.strictEqual(result.shapes[1][1], 't_95_1');
+      assert.deepStrictEqual(labelsOf(saved), [['t_2_0', 'TiO2']]);
+    });
+
+    it('adds the pasted labels to the pasted shapes, even when they have the same alias and key', async () => {
+      storedPolymersListLineSetter('1/2/1.00-2.00');
+      textNodeStructSetter({ t_2_0: 'abc' });
+      const line = `0#abc#t_2_0#${labelText('abc', 'copy #2')}`;
+      const result = await paste(canvasWithLabel(), '0/2/1.00-2.00', ket([[site(5)]]), [line]);
+      assert.strictEqual(result.shapes[1][1], 't_2_1');
+      assert.deepStrictEqual(labelsOf(saved), [['t_2_0', 'TiO2'], ['t_2_1', 'copy #2']]);
+    });
+
+    it('drops the links when the canvas cannot be read and is replaced', async () => {
+      const warn = sinon.stub(console, 'warn');
+      textNodeStructSetter({ t_95_0: 'abc' });
+      await paste(null, '0', ket([[site(5)]]));
+      warn.restore();
+      assert.deepStrictEqual(textNodeStruct, {});
+    });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// prepareKetcherData: stereo labels
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('InitializeAndParseKetcher — prepareKetcherData with stereo labels', () => {
+  afterEach(() => {
+    sinon.restore();
+    storedPolymersListLineSetter(null);
+  });
+
+  const stereoLabelsAfterOpening = async (...stereoLabels) => {
+    let saved;
+    sinon.stub(canvasOperations, 'saveMoveCanvas').callsFake(async (_editor, data) => { saved = data; });
+    sinon.stub(canvasOperations, 'centerPositionCanvas').resolves();
+    sinon.stub(ShapeImages, 'fetchSurfaceChemistryImageData').resolves(null);
+    const struct = JSON.stringify({
+      root: { nodes: [{ $ref: 'mol0' }] },
+      mol0: {
+        type: 'molecule',
+        stereoFlagPosition: { x: 1, y: 1, z: 0 },
+        atoms: [
+          ...stereoLabels.map((stereoLabel, x) => ({ label: 'C', location: [x, 0, 0], stereoLabel })),
+          { label: 'R#', location: [9, 0, 0] },
+        ],
+      },
+    });
+    const editor = { structureDef: {}, _structureDef: { editor: { indigo: { convert: async () => ({ struct }) } } } };
+    const list = `${stereoLabels.length}/2/1.00-2.00`;
+    await prepareKetcherData(editor, ['', '', '', 'M  END', POLYMERS_LINE, list, '$$$$'].join('\n'));
+    assert.strictEqual('stereoFlagPosition' in saved.mol0, false);
+    return saved.mol0.atoms.slice(0, -1).map((atom) => atom.stereoLabel);
+  };
+
+  it('keeps racemic and relative stereo, which are lost as absolute without their label', async () => {
+    assert.deepStrictEqual(await stereoLabelsAfterOpening('&1', 'or1', '&2'), ['&1', 'or1', '&2']);
+  });
+
+  it('removes abs, which is the default without a label', async () => {
+    assert.deepStrictEqual(await stereoLabelsAfterOpening('abs', '&1'), [undefined, '&1']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// R-group numbers. Ketcher keeps an R# with a group number (M  RGP) as rg-label with $refs and
+// writes no definition node for it; Indigo accepts that. Only an R# without a number is refused.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const numberedR = { type: 'rg-label', location: [1, 0, 0], $refs: ['rg-1'] };
+const bareR = { type: 'rg-label', location: [2, 0, 0] };
+const bareRWithEmptyRefs = { type: 'rg-label', location: [3, 0, 0], $refs: [] };
+
+describe('InitializeAndParseKetcher — sanitizeRgLabelAtoms', () => {
+  const sanitizedAtoms = (...atoms) => sanitizeRgLabelAtoms({
+    root: { nodes: [{ $ref: 'mol0' }] },
+    mol0: { type: 'molecule', atoms: [{ label: 'C', location: [0, 0, 0] }, ...atoms] },
+  }).mol0.atoms.slice(1);
+
+  it('keeps the group number of an R# that has one', () => {
+    assert.deepStrictEqual(sanitizedAtoms(numberedR), [numberedR]);
+  });
+
+  it('turns an R# without a group number into a plain R# label', () => {
+    assert.deepStrictEqual(sanitizedAtoms(bareR, bareRWithEmptyRefs), [
+      { label: 'R#', location: [2, 0, 0] },
+      { label: 'R#', location: [3, 0, 0] },
+    ]);
+  });
+});
+
+describe('InitializeAndParseKetcher — prepareKetcherData with R-group numbers', () => {
+  afterEach(() => {
+    sinon.restore();
+    storedPolymersListLineSetter(null);
+  });
+
+  it('keeps the group number when a drawing with shapes is opened', async () => {
+    let saved;
+    sinon.stub(canvasOperations, 'saveMoveCanvas').callsFake(async (_editor, data) => { saved = data; });
+    sinon.stub(canvasOperations, 'centerPositionCanvas').resolves();
+    sinon.stub(ShapeImages, 'fetchSurfaceChemistryImageData').resolves(null);
+    const struct = JSON.stringify({
+      root: { nodes: [{ $ref: 'mol0' }] },
+      mol0: { type: 'molecule', atoms: [numberedR, bareR, { label: 'R#', location: [9, 0, 0] }] },
+    });
+    const editor = { structureDef: {}, _structureDef: { editor: { indigo: { convert: async () => ({ struct }) } } } };
+    await prepareKetcherData(editor, ['', '', '', 'M  END', POLYMERS_LINE, '2/2/1.00-2.00', '$$$$'].join('\n'));
+    assert.deepStrictEqual(saved.mol0.atoms.slice(0, 2), [numberedR, { label: 'R#', location: [2, 0, 0] }]);
   });
 });

@@ -275,10 +275,18 @@ module Export
       sample_svg_path = sample['image'].presence
       molecule_svg_path = sample['m_image'].presence
       return nil unless (svg_file_name = sample_svg_path || molecule_svg_path)
+      return nil if sample_svg_path.nil? && shapes?(sample['s_id'])
+
       file_path = File.join(
         Rails.root, 'public', 'images', sample_svg_path ? 'samples' : 'molecules', svg_file_name
       )
       File.exist?(file_path) ? file_path : nil
+    end
+
+    # Samples share the picture of their molecule, so for a drawing with shapes it could show another
+    # drawing. The molfile is read here because the row only has it when that column is exported.
+    def shapes?(sample_id)
+      Chemotion::MolfilePolymerSupport.has_polymer_content?(Sample.where(id: sample_id).pick(:molfile))
     end
 
     def process_and_add_image(sheet, svg_path, row)

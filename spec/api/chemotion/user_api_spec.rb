@@ -96,12 +96,24 @@ describe Chemotion::UserAPI do
       get '/api/v1/users/list_editors'
     end
 
-    it 'returns only the licensed editors enabled for the current user' do
-      expect(parsed_json_response['matrices'].pluck('name')).to eq(['chemdrawEditor'])
+    it 'returns all licensed editors enabled for the current user' do
+      expect(parsed_json_response['matrices'].pluck('name')).to eq(%w[chemdrawEditor ketcherEditor])
     end
 
-    it 'never lists ketcherEditor' do
-      expect(parsed_json_response['matrices'].pluck('name')).not_to include('ketcherEditor')
+    it 'lists ketcherEditor when enabled' do
+      expect(parsed_json_response['matrices'].pluck('name')).to include('ketcherEditor')
+    end
+
+    context 'with the surface chemistry editor' do
+      before do
+        create(:matrice, name: 'surfaceChemistryEditor', enabled: true, configs: { editor: 'surfaceChemistry' })
+        user.reload
+        get '/api/v1/users/list_editors'
+      end
+
+      it 'lists it alongside other enabled editors' do
+        expect(parsed_json_response['matrices'].pluck('name')).to include('surfaceChemistryEditor', 'ketcherEditor')
+      end
     end
   end
 

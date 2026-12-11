@@ -1,0 +1,22 @@
+
+  Ketcher
+
+  0  0  0     0  0            999 V3000
+M  V30 BEGIN CTAB
+M  V30 COUNTS 3 2 0 0 0
+M  V30 BEGIN ATOM
+M  V30 1 N 0 0 0 0
+M  V30 2 R# 3 1 0 0
+M  V30 3 O 3 -2 0 0
+M  V30 END ATOM
+M  V30 BEGIN BOND
+M  V30 1 9 1 2
+M  V30 2 10 2 3
+M  V30 END BOND
+M  V30 END CTAB
+M  END
+> <PolymersList>
+1/96/1.00-2.00
+> <SurfaceChemistry>
+{"v":2,"shapes":[{"atom":1,"template":96,"h":1,"w":2,"label":{"text":"A<b>&+","runs":[{"t":"A<b>&"},{"t":"+","sup":true}],"key":"k","dx":-0.5,"dy":1.25}}],"bonds":[{"bond":0,"type":"dative","from":[0,0],"to":[0,0]},{"bond":1,"type":"hydrogen","from":[0,0],"to":[0,0]}]}
+$$$$
