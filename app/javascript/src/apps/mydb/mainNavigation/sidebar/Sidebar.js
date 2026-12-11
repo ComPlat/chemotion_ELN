@@ -22,7 +22,7 @@ export default function Sidebar() {
     <div className={classnames('sidebar', { 'sidebar--collapsed': isCollapsed })}>
       <div className="sidebar-content">
         <div className="flex-grow-1 min-w-0 h-0 pb-4">
-          <ErrorBoundary>
+          <ErrorBoundary compact={isCollapsed}>
             <CollectionTree isCollapsed={isCollapsed} />
           </ErrorBoundary>
         </div>

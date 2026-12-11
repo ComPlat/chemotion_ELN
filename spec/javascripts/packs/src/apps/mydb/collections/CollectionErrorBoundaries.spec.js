@@ -9,6 +9,7 @@ import { act } from 'react-dom/test-utils';
 import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 
 import { rootStore } from 'src/stores/mobx/RootStore';
+import UIStore from 'src/stores/alt/stores/UIStore';
 import Sidebar from 'src/apps/mydb/mainNavigation/sidebar/Sidebar';
 import CollectionSubtreeFunctions from 'src/apps/mydb/collections/CollectionSubtreeFunctions';
 import CollectionManagementButton from 'src/apps/mydb/collections/CollectionManagementButton';
@@ -61,6 +62,16 @@ describe('error boundaries around the collection tree and its dialogs', () => {
     wrapper = mount(<Sidebar />);
 
     expect(wrapper.text()).toContain('This panel could not be displayed.');
+    expect(wrapper.find('.sidebar-collapse-button-container button').exists()).toBe(true);
+  });
+
+  it('shows a compact fallback in place of the collection tree of the collapsed sidebar', () => {
+    breakComponent(CollectionTree);
+    stubs.push(sinon.stub(UIStore, 'getState').returns({ ...UIStore.getState(), isSidebarCollapsed: true }));
+    wrapper = mount(<Sidebar />);
+
+    expect(wrapper.text()).not.toContain('This panel could not be displayed.');
+    expect(wrapper.find('button[title^="This could not be displayed"]').exists()).toBe(true);
     expect(wrapper.find('.sidebar-collapse-button-container button').exists()).toBe(true);
   });
 

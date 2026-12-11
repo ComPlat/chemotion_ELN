@@ -10,6 +10,7 @@ import AppModal from 'src/components/common/AppModal';
 // Around a dialog, pass onHide: the error is then shown in a dialog of its own, and closing it
 // closes the dialog that failed. A dialog that stays mounted while closed can throw while closed
 // too: pass its show as well, and the error dialog then follows it instead of coming back at once.
+// Where the panel notice does not fit (the top bar, the collapsed sidebar), pass compact.
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -47,7 +48,9 @@ export default class ErrorBoundary extends React.Component {
 
   render() {
     const { error } = this.state;
-    const { children, onHide, show } = this.props;
+    const {
+      children, onHide, show, compact
+    } = this.props;
     if (!error) return children;
 
     const message = error.message || String(error);
@@ -56,6 +59,19 @@ export default class ErrorBoundary extends React.Component {
         <AppModal show={show !== false} onHide={this.hide} title="This dialog could not be displayed.">
           <p className="small text-muted mb-0">{message}</p>
         </AppModal>
+      );
+    }
+
+    if (compact) {
+      return (
+        <Button
+          variant="warning"
+          size="sm"
+          title={`This could not be displayed: ${message}. Click to try again.`}
+          onClick={this.reset}
+        >
+          <i className="fa fa-exclamation-triangle" />
+        </Button>
       );
     }
 
@@ -76,6 +92,7 @@ ErrorBoundary.propTypes = {
   resetKeys: PropTypes.arrayOf(PropTypes.oneOfType([PropTypes.string, PropTypes.number])),
   onHide: PropTypes.func,
   show: PropTypes.bool,
+  compact: PropTypes.bool,
 };
 
 ErrorBoundary.defaultProps = {
@@ -83,4 +100,5 @@ ErrorBoundary.defaultProps = {
   resetKeys: [],
   onHide: null,
   show: null,
+  compact: false,
 };

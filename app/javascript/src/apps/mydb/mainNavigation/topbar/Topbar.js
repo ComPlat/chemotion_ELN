@@ -15,15 +15,15 @@ const Topbar = () => {
   return (
     <div className="d-flex justify-content-between pe-3 ps-2 topbar">
       <div className="d-flex align-items-center gap-2">
-        <ErrorBoundary><InboxButton /></ErrorBoundary>
-        {hasWeighingTasks && <ErrorBoundary><SampleTaskSidebarButton /></ErrorBoundary>}
-        <ErrorBoundary><OpenCalendarButton /></ErrorBoundary>
-        <ErrorBoundary><NoticeButton /></ErrorBoundary>
+        <ErrorBoundary compact><InboxButton /></ErrorBoundary>
+        {hasWeighingTasks && <ErrorBoundary compact><SampleTaskSidebarButton /></ErrorBoundary>}
+        <ErrorBoundary compact><OpenCalendarButton /></ErrorBoundary>
+        <ErrorBoundary compact><NoticeButton /></ErrorBoundary>
       </div>
       <div className="d-flex align-items-center gap-2">
-        <ErrorBoundary><ScanCodeButton /></ErrorBoundary>
-        <ErrorBoundary><SupportMenuButton /></ErrorBoundary>
-        <ErrorBoundary><UserAuth /></ErrorBoundary>
+        <ErrorBoundary compact><ScanCodeButton /></ErrorBoundary>
+        <ErrorBoundary compact><SupportMenuButton /></ErrorBoundary>
+        <ErrorBoundary compact><UserAuth /></ErrorBoundary>
       </div>
     </div>
   );

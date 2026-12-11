@@ -186,6 +186,39 @@ describe('ErrorBoundary', () => {
     });
   });
 
+  // In the top bar (35px) and the collapsed sidebar the panel notice does not fit.
+  describe('compact', () => {
+    function Bar() {
+      return (
+        <div className="bar">
+          <span className="sibling">still here</span>
+          <ErrorBoundary compact><Panel label="bell" /></ErrorBoundary>
+        </div>
+      );
+    }
+
+    it('shows a small button with the error in its title instead of the panel notice', () => {
+      const wrapper = mount(<Bar />);
+
+      expect(wrapper.find('.sibling').text()).toEqual('still here');
+      expect(wrapper.text()).not.toContain('This panel could not be displayed.');
+      const button = wrapper.find('button');
+      expect(button.length).toBe(1);
+      expect(button.prop('title')).toContain('This could not be displayed: cannot read bell');
+      wrapper.unmount();
+    });
+
+    it('renders the child again when the button is clicked', () => {
+      const wrapper = mount(<Bar />);
+      shouldThrow = false;
+
+      wrapper.find('button').simulate('click');
+
+      expect(wrapper.find('.panel-content').text()).toEqual('bell');
+      wrapper.unmount();
+    });
+  });
+
   it('renders its children when nothing throws', () => {
     shouldThrow = false;
     const wrapper = mount(<Page panelKey="sample-3" />);

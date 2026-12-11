@@ -57,7 +57,7 @@ describe('error boundaries around the top bar and the user menu', () => {
     applySnapshot(rootStore.userStore, userSnapshot);
   });
 
-  it('shows the fallback in place of one top bar item and keeps the others', () => {
+  it('shows a compact fallback in place of one top bar item and keeps the others', () => {
     stub(useWeighingTasksEnabled, () => false);
     stub(InboxButton, Broken);
     stub(OpenCalendarButton, named('calendar'));
@@ -67,7 +67,9 @@ describe('error boundaries around the top bar and the user menu', () => {
     stub(UserAuthModule, named('user'));
     wrapper = mount(<Topbar />);
 
-    expect(wrapper.text()).toContain('This panel could not be displayed.');
+    // the top bar is 35px high: a small button with the error in its title, no panel notice
+    expect(wrapper.text()).not.toContain('This panel could not be displayed.');
+    expect(wrapper.find('button[title^="This could not be displayed"]').exists()).toBe(true);
     ['calendar', 'notices', 'scan', 'support', 'user'].forEach((name) => {
       expect(wrapper.find(`.item-${name}`).exists()).toBe(true);
     });
