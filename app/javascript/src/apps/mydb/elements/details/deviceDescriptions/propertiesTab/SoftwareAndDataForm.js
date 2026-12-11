@@ -3,6 +3,8 @@ import PropTypes from 'prop-types';
 import { Button, Col, Form, Row, Table } from 'react-bootstrap';
 import { useDrag, useDrop } from 'react-dnd';
 import { v4 as uuid } from 'uuid';
+import DatePicker from 'react-datepicker';
+import moment from 'moment';
 import { Select } from 'src/components/common/Select';
 import {
   dateTimePickerInput, multiSelectInput, selectInput, textInput,
@@ -12,8 +14,8 @@ import { deviceDescriptionSelectOptions } from 'src/apps/mydb/elements/details/d
 const softwareColumns = [
   { field: 'name', label: 'Name', type: 'text' },
   { field: 'version', label: 'Version', type: 'text' },
-  { field: 'installed', label: 'Installed', type: 'text' },
-  { field: 'deactivated', label: 'Deactivated', type: 'text' },
+  { field: 'installed', label: 'Installed', type: 'date' },
+  { field: 'deactivated', label: 'Deactivated', type: 'date' },
   { field: 'comment', label: 'Comment', type: 'text' },
 ];
 
@@ -73,16 +75,33 @@ const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
           onChange={(option) => changeRow(index, 'role', option ? option.value : '')}
         />
       </td>
-      {softwareColumns.map(({ field, label, type }) => (
-        <td key={field}>
-          <Form.Control
-            aria-label={`Software ${label.toLowerCase()} ${index + 1}`}
-            type={type}
-            value={row[field] || ''}
-            onChange={(event) => changeRow(index, field, event.target.value)}
-          />
-        </td>
-      ))}
+      {softwareColumns.map(({ field, label, type }) => {
+        const selectedDate = type === 'date' && row[field] ? moment(row[field], 'YYYY-MM-DD', true) : null;
+        return (
+          <td key={field}>
+            {type === 'date' ? (
+              <DatePicker
+                customInput={<Form.Control aria-label={`Software ${label.toLowerCase()} ${index + 1}`} />}
+                selected={selectedDate?.isValid() ? selectedDate.toDate() : null}
+                dateFormat="dd/MM/yyyy"
+                placeholderText="dd/mm/yyyy"
+                strictParsing
+                isClearable
+                popperPlacement="bottom-end"
+                wrapperClassName="w-100"
+                onChange={(date) => changeRow(index, field, date ? moment(date).format('YYYY-MM-DD') : '')}
+              />
+            ) : (
+              <Form.Control
+                aria-label={`Software ${label.toLowerCase()} ${index + 1}`}
+                type={type}
+                value={row[field] || ''}
+                onChange={(event) => changeRow(index, field, event.target.value)}
+              />
+            )}
+          </td>
+        );
+      })}
     </tr>
   );
 };
@@ -157,7 +176,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
         <Col md={4}>
           {selectInput(
             deviceDescription, store, 'remote_service_access', 'Remote service access',
-            deviceDescriptionSelectOptions.yes_or_no
+            deviceDescriptionSelectOptions.yes_or_no, 'e.g. Thermo Fisher RAPID'
           )}
         </Col>
       </Row>

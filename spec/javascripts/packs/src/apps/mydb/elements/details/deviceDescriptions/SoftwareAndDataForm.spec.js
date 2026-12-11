@@ -44,6 +44,8 @@ describe('SoftwareAndDataForm', () => {
 
   const button = (label) => wrapper.find(`button[aria-label="${label}"]`);
   const input = (label) => wrapper.find(`input[aria-label="${label}"]`);
+  const datePicker = (label) => wrapper.find(DatePicker)
+    .filterWhere((node) => node.prop('customInput')?.props['aria-label'] === label);
   const select = (name) => wrapper.find(Select).filterWhere((node) => node.prop('name') === name);
 
   afterEach(() => {
@@ -80,10 +82,34 @@ describe('SoftwareAndDataForm', () => {
 
   it('keeps installed and deactivated dates as calendar dates and allows clearing them', () => {
     render([{ name: 'Control', installed: '2026-12-11', deactivated: null }]);
-    expect(input('Software installed 1').prop('value')).toBe('2026-12-11');
-    input('Software deactivated 1').simulate('change', { target: { value: '2026-12-12' } });
-    input('Software installed 1').simulate('change', { target: { value: '' } });
+    ['installed', 'deactivated'].forEach((field) => {
+      expect(input(`Software ${field} 1`).prop('placeholder')).toBe('dd/mm/yyyy');
+      expect(datePicker(`Software ${field} 1`).prop('showTimeSelect')).not.toBe(true);
+    });
+    expect(input('Software installed 1').prop('value')).toBe('11/12/2026');
+    datePicker('Software deactivated 1').prop('onChange')(new Date(2026, 11, 12, 23, 30));
+    datePicker('Software installed 1').find('button.react-datepicker__close-icon').simulate('click');
     expect(device.software[0]).toMatchObject({ installed: '', deactivated: '2026-12-12' });
+  });
+
+  it('rejects invalid date text and reads day before month in both software date controls', () => {
+    // The shared setup creates a second window; match the constructor to these inputs.
+    sinon.stub(global, 'HTMLInputElement').value(window.HTMLInputElement);
+    render([{ name: 'Control', installed: '2026-12-11', deactivated: '2026-12-11' }]);
+    ['installed', 'deactivated'].forEach((field) => {
+      const control = input(`Software ${field} 1`).getDOMNode();
+      ['unknown', 'spring 2020', 'v3 install', '2026-12-11', '30/02/2026', '1/2/2026'].forEach((value) => {
+        control.value = value;
+        input(`Software ${field} 1`).simulate('change', { target: control });
+        expect(device.software[0][field]).toBe('2026-12-11');
+      });
+      control.value = '12/11/2026';
+      input(`Software ${field} 1`).simulate('change', { target: control });
+      expect(device.software[0][field]).toBe('2026-11-12');
+      control.value = '29/02/2024';
+      input(`Software ${field} 1`).simulate('change', { target: control });
+      expect(device.software[0][field]).toBe('2024-02-29');
+    });
   });
 
   it('removes just the selected row without mutating the original array', () => {

@@ -4,6 +4,7 @@ import alt from 'src/stores/alt/alt';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import UserActions from 'src/stores/alt/actions/UserActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
+import DetailActions from 'src/stores/alt/actions/DetailActions';
 
 import { rootStore } from 'src/stores/mobx/RootStore';
 import UIFetcher from 'src/fetchers/UIFetcher';
@@ -934,6 +935,7 @@ class ElementActions {
     return (dispatch) => {
       DeviceDescriptionFetcher.createDeviceDescription(params)
         .then((result) => {
+          DetailActions.close(params, true);
           dispatch(result);
         }).catch((errorMessage) => {
           console.log(errorMessage);
