@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 
 import ToolbarIcon from 'src/components/reactQuill/ToolbarIcon';
-import TextTemplateIcon from 'src/apps/admin/textTemplates/TextTemplateIcon';
+import TextTemplateIcon from 'src/components/textTemplateToolbar/TextTemplateIcon';
 import ToolbarDropdown from 'src/components/reactQuill/ToolbarDropdown';
 import TextTemplateStore from 'src/stores/alt/stores/TextTemplateStore';
 import TextTemplateActions from 'src/stores/alt/actions/TextTemplateActions';
+import { findGroupTemplate, groupTemplateLabel } from 'src/components/textTemplateToolbar/groupTemplates';
 
 const getNamesFromTemplate = (template) => {
   if (!template) return [];
@@ -37,16 +38,29 @@ const TextTemplateToolbar = ({ template, predefinedTemplates, applyTemplate }) =
     TextTemplateStore.getState().personalTemplates || []
   );
 
+  const [groupTemplates, setGroupTemplates] = useState(
+    TextTemplateStore.getState().groupTemplates || []
+  );
+
   useEffect(() => {
-    const onChange = ({ personalTemplates: pt }) => setPersonalTemplates(pt || []);
+    const onChange = ({ personalTemplates: pt, groupTemplates: gt }) => {
+      setPersonalTemplates(pt || []);
+      setGroupTemplates(gt || []);
+    };
     TextTemplateStore.listen(onChange);
     TextTemplateActions.fetchPersonalTemplates();
+    TextTemplateActions.fetchGroupTemplates();
     return () => TextTemplateStore.unlisten(onChange);
   }, []);
 
   const resolveTemplate = (name) => {
     if (predefinedTemplates[name]) return predefinedTemplates[name];
-    return personalTemplates.find(pt => pt.name === name);
+    return findGroupTemplate(groupTemplates, name) || personalTemplates.find(pt => pt.name === name);
+  };
+
+  const itemLabel = (name) => {
+    const groupTemplate = findGroupTemplate(groupTemplates, name);
+    return groupTemplate ? groupTemplateLabel(groupTemplate) : name.toUpperCase();
   };
 
   const [iconNames, dropdownNames] = getNamesFromTemplate(template);
@@ -71,7 +85,7 @@ const TextTemplateToolbar = ({ template, predefinedTemplates, applyTemplate }) =
       })}
       {Object.keys(dropdownNames).map((label) => {
         const items = {};
-        dropdownNames[label].filter(k => resolveTemplate(k)).forEach((k) => { items[k.toUpperCase()] = k; });
+        dropdownNames[label].filter(k => resolveTemplate(k)).forEach((k) => { items[itemLabel(k)] = k; });
         const onSelect = (_k, v) => {
           const resolved = resolveTemplate(v);
           if (resolved) applyTemplate(resolved.data || {});

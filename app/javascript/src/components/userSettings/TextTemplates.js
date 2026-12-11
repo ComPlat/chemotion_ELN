@@ -4,7 +4,7 @@ import Delta from 'quill-delta';
 import { Badge, Button, Card, Col, Container, Form, Nav, Row } from 'react-bootstrap';
 
 import QuillEditor from 'src/components/QuillEditor';
-import TextTemplateIcon from 'src/apps/admin/textTemplates/TextTemplateIcon';
+import TextTemplateIcon from 'src/components/textTemplateToolbar/TextTemplateIcon';
 import TextTemplatesFetcher from 'src/fetchers/TextTemplatesFetcher';
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
@@ -20,7 +20,9 @@ const asEditorValue = (data) => {
   return { ...data, ops: [...(data?.ops || []), closingLineBreak] };
 };
 
-const TemplateListItem = ({ name, selected, onSelect, onRemove, readOnly }) => {
+export const TemplateListItem = ({
+  name, subtitle, selected, onSelect, onRemove, readOnly,
+}) => {
   const selectedClass = selected ? 'bg-primary text-white' : 'bg-light text-dark';
   return (
     <div
@@ -31,6 +33,9 @@ const TemplateListItem = ({ name, selected, onSelect, onRemove, readOnly }) => {
     >
       <span className="text-truncate me-2" style={{ maxWidth: 160 }}>
         {name || <em className="text-muted">Unnamed</em>}
+        {subtitle && (
+          <small className={`d-block text-truncate ${selected ? 'text-white-50' : 'text-muted'}`}>{subtitle}</small>
+        )}
       </span>
       {!readOnly && (
         <Button
@@ -51,7 +56,9 @@ const TemplateListItem = ({ name, selected, onSelect, onRemove, readOnly }) => {
   );
 };
 
-const TemplateEditPanel = ({ template, readOnly, onSave }) => {
+export const TemplateEditPanel = ({
+  template, readOnly, onSave, readOnlyMessage = 'You don\'t have permission to edit global templates.', children,
+}) => {
   const [name, setName] = useState(template?.name ?? '');
   const [text, setText] = useState(template?.data?.text ?? '');
   const [icon, setIcon] = useState(template?.data?.icon ?? '');
@@ -116,9 +123,10 @@ const TemplateEditPanel = ({ template, readOnly, onSave }) => {
         {readOnly && (
           <div className="alert alert-secondary d-flex align-items-center gap-2 py-2 mb-3">
             <i className="fa fa-lock" />
-            <span className="small">You don&apos;t have permission to edit global templates.</span>
+            <span className="small">{readOnlyMessage}</span>
           </div>
         )}
+        {children}
         <Form>
           <Row className="mb-3">
             <Col md={6}>
@@ -192,13 +200,19 @@ const TextTemplates = () => {
   const [globalTemplateNames, setGlobalTemplateNames] = useState([]);
   const [fetchedGlobalTemplates, setFetchedGlobalTemplates] = useState({});
   const [selectedGlobalName, setSelectedGlobalName] = useState(null);
+  const [groupTemplates, setGroupTemplates] = useState([]);
+  const [selectedGroupTemplateId, setSelectedGroupTemplateId] = useState(null);
   // permission - will come from current_user API later
   const [errorMessage, setErrorMessage] = useState(null);
   const canEditGlobal = userStore.currentUser?.global_text_template_editor === true;
   const isPersonal = activeTab === 'personal';
-  const selectedTemplate = isPersonal
-    ? fetchedPersonalTemplates[selectedPersonalName]
-    : fetchedGlobalTemplates[selectedGlobalName];
+  const isGlobal = activeTab === 'global';
+  const isGroup = activeTab === 'group';
+  const selectedTemplate = {
+    personal: fetchedPersonalTemplates[selectedPersonalName],
+    global: fetchedGlobalTemplates[selectedGlobalName],
+    group: groupTemplates.find((t) => t.id === selectedGroupTemplateId),
+  }[activeTab];
 
   const alertClass = 'py-2 px-3 mb-0 rounded-0 small d-flex align-items-center justify-content-between';
 
@@ -217,6 +231,11 @@ const TextTemplates = () => {
     TextTemplatesFetcher.fetchPredefinedTemplateNames()
       .then((names) => {
         if (names) setGlobalTemplateNames(names);
+      });
+
+    TextTemplatesFetcher.fetchGroupTemplates()
+      .then((templates) => {
+        if (templates) setGroupTemplates(templates);
       });
   }, []);
 
@@ -355,7 +374,7 @@ const TextTemplates = () => {
 
       <Row className="flex-grow-1" style={{ minHeight: 0 }}>
         {/* Left panel */}
-        <Col md={3} className="d-flex flex-column h-100 border-end pe-0">
+        <Col md={4} className="d-flex flex-column h-100 border-end pe-0">
           {/* Tabs */}
           <Nav
             variant="tabs"
@@ -373,6 +392,15 @@ const TextTemplates = () => {
               </Nav.Link>
             </Nav.Item>
             <Nav.Item>
+              <Nav.Link eventKey="group" className="small px-3 py-2">
+                <i className="fa fa-users me-1" />
+                Group
+                {groupTemplates.length > 0 && (
+                  <Badge bg="secondary" className="ms-1" style={{ fontSize: 10 }}>{groupTemplates.length}</Badge>
+                )}
+              </Nav.Link>
+            </Nav.Item>
+            <Nav.Item>
               <Nav.Link eventKey="global" className="small px-3 py-2">
                 <i className="fa fa-globe me-1" />
                 Global
@@ -386,9 +414,9 @@ const TextTemplates = () => {
           {/* List header */}
           <div className="d-flex align-items-center justify-content-between px-3 py-2 bg-white border-bottom">
             <span className="fw-semibold text-dark small">
-              {isPersonal ? 'Personal Templates' : 'Global Templates'}
+              {{ personal: 'Personal Templates', global: 'Global Templates', group: 'Group Templates' }[activeTab]}
             </span>
-            {(isPersonal || canEditGlobal) && (
+            {(isPersonal || (isGlobal && canEditGlobal)) && (
               <Button
                 size="sm"
                 variant="primary"
@@ -419,12 +447,12 @@ const TextTemplates = () => {
               />
             ))}
 
-            {!isPersonal && globalTemplateNames.length === 0 && (
+            {isGlobal && globalTemplateNames.length === 0 && (
               <p className="text-muted text-center small mt-3">
                 No global templates available.
               </p>
             )}
-            {!isPersonal && globalTemplateNames.map((name) => (
+            {isGlobal && globalTemplateNames.map((name) => (
               <TemplateListItem
                 key={name}
                 name={name}
@@ -434,11 +462,27 @@ const TextTemplates = () => {
                 readOnly={!canEditGlobal}
               />
             ))}
+
+            {isGroup && groupTemplates.length === 0 && (
+              <p className="text-muted text-center small mt-3">
+                No group templates available.
+              </p>
+            )}
+            {isGroup && groupTemplates.map((template) => (
+              <TemplateListItem
+                key={template.id}
+                name={template.name}
+                subtitle={template.group_name}
+                selected={template.id === selectedGroupTemplateId}
+                onSelect={() => setSelectedGroupTemplateId(template.id)}
+                readOnly
+              />
+            ))}
           </div>
         </Col>
 
         {/* Right panel */}
-        <Col md={9} className="h-100">
+        <Col md={8} className="h-100">
           {errorMessage && (
             <div className={`alert alert-danger ${alertClass}`} role="alert">
               <span>
@@ -450,9 +494,10 @@ const TextTemplates = () => {
           )}
           {selectedTemplate ? (
             <TemplateEditPanel
-              key={isPersonal ? selectedPersonalName : selectedGlobalName}
+              key={`${activeTab}-${selectedTemplate.id ?? selectedTemplate.name}`}
               template={selectedTemplate}
-              readOnly={!isPersonal && !canEditGlobal}
+              readOnly={isGroup || (isGlobal && !canEditGlobal)}
+              readOnlyMessage={isGroup ? 'Group templates are managed by the group admins.' : undefined}
               onSave={isPersonal ? updatePersonalTemplate : updateGlobalTemplate}
             />
           ) : (
@@ -463,7 +508,7 @@ const TextTemplates = () => {
                 <p className="small">
                   {isPersonal
                     ? <>Or click <strong>New</strong> to create your first template.</>
-                    : 'Select a global template to view or edit.'}
+                    : `Select a ${activeTab} template to view${isGlobal ? ' or edit' : ''}.`}
                 </p>
               </div>
             </div>

@@ -9,6 +9,7 @@ import { StoreContext } from 'src/stores/mobx/RootStore';
 import MyGroups from 'src/components/navigation/MyGroups';
 import MyDevices from 'src/components/navigation/MyDevices';
 import MyGroupMessages from 'src/components/navigation/MyGroupMessages';
+import MyGroupTextTemplates from 'src/components/navigation/MyGroupTextTemplates';
 
 // sidebar entries of the modal; a new section is one more entry here,
 // groupAdminOnly: true shows it only to an admin of at least one group
@@ -34,6 +35,14 @@ const SECTIONS = [
     groupAdminOnly: true,
     render: ({ currentGroups }) => (
       <MyGroupMessages groups={currentGroups.filter((group) => group.is_admin)} />
+    ),
+  },
+  {
+    key: 'text_template',
+    title: 'Text Templates for Groups',
+    groupAdminOnly: true,
+    render: ({ currentGroups }) => (
+      <MyGroupTextTemplates groups={currentGroups.filter((group) => group.is_admin)} />
     ),
   },
 ];
@@ -67,7 +76,8 @@ const MyGroupsAndDevicesModal = ({ show, onHide }) => {
       closeLabel="Close"
       showFooter
       fullscreen
-      bodyClassName="p-0"
+      bodyClassName="p-0 fullscreen-with-sidebar"
+      style={{ paddingBottom: 0 }}
     >
       <div className="d-flex flex-grow-1 align-items-stretch h-100" style={{ minHeight: 0 }}>
         <div className="sidebar">

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_01_140000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_10_120000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -1706,6 +1706,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_01_140000) do
     t.datetime "updated_at", precision: nil, null: false
     t.index ["deleted_at"], name: "index_text_templates_on_deleted_at"
     t.index ["name"], name: "index_predefined_template", unique: true, where: "((type)::text = 'PredefinedTextTemplate'::text)"
+    t.index ["user_id", "name"], name: "index_group_text_template", unique: true, where: "((type)::text = 'GroupTextTemplate'::text)"
     t.index ["user_id", "name"], name: "index_personal_text_template", unique: true, where: "((type)::text = 'PersonalTextTemplate'::text)"
     t.index ["user_id"], name: "index_text_templates_on_user_id"
   end
