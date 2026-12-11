@@ -531,6 +531,25 @@ describe 'Reporter::Docx::DetailReaction' do
         end
       end
     end
+
+    # POST and PUT /reactions take vessel_size as any Hash, so the amount can be text or something else.
+    describe '#calculate_vessel_volume with a vessel size stored as sent' do
+      let(:detail) { Reporter::Docx::DetailReaction.new(reaction: OpenStruct.new, mol_serials: [], index: 0) }
+
+      it 'reads an amount given as text' do
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => '50', 'unit' => 'ml' })).to be_within(1e-9).of(0.05)
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => '2', 'unit' => 'l' })).to eq(2.0)
+      end
+
+      it 'has no volume for an amount that is not a number' do
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => [5], 'unit' => 'ml' })).to be_nil
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => 'much', 'unit' => 'ml' })).to be_nil
+      end
+
+      it 'reads an amount in ml' do
+        expect(detail.send(:calculate_vessel_volume, { 'amount' => 100, 'unit' => 'ml' })).to be_within(1e-9).of(0.1)
+      end
+    end
   end
 end
 # rubocop:enable RSpec/BeforeAfterAll, RSpec/MultipleExpectations, RSpec/NestedGroups

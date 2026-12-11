@@ -326,13 +326,15 @@ module Reporter
       #   calculate_vessel_volume({ 'amount' => 100, 'unit' => 'ml' }) #=> 0.1
       #   calculate_vessel_volume({ 'amount' => 2, 'unit' => 'l' }) #=> 2.0
       def calculate_vessel_volume(vessel_size)
-        return nil if vessel_size['amount'].blank? || vessel_size['unit'].blank?
+        # vessel_size is stored as sent: the amount can be text or not a number
+        amount = Float(vessel_size['amount'], exception: false)
+        return nil if amount.nil? || vessel_size['unit'].blank?
 
         case vessel_size['unit']
         when 'ml'
-          vessel_size['amount'] * 0.001
+          amount * 0.001
         when 'l'
-          vessel_size['amount'].to_f
+          amount
         else
           0
         end
