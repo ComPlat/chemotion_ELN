@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
-import React, { useContext, useEffect, useCallback } from 'react';
-import { ButtonToolbar } from 'react-bootstrap';
+import React, { useContext, useEffect, useCallback, useState } from 'react';
+import { Alert, ButtonToolbar } from 'react-bootstrap';
 
 import Attachment from 'src/models/Attachment';
 
@@ -29,6 +29,7 @@ const AttachmentForm = ({ readonly }) => {
   const deviceDescriptionsStore = useContext(StoreContext).deviceDescriptions;
   const deviceDescription = deviceDescriptionsStore.device_description;
   const { thirdPartyApps } = UIStore.getState() || [];
+  const [uploadError, setUploadError] = useState('');
 
   const filterAndSortAttachments = () => {
     const filterText = deviceDescriptionsStore.attachment_filter_text.toLowerCase();
@@ -102,6 +103,13 @@ const AttachmentForm = ({ readonly }) => {
   };
 
   const handleAttachmentDrop = (files) => {
+    if (readonly || files.length === 0) return;
+    const imageCount = files.filter((file) => file.type.startsWith('image/')).length;
+    if (imageCount + (deviceDescription.imageAttachment ? 1 : 0) > 1) {
+      setUploadError('Only one device image is allowed. Delete the current image before uploading another.');
+      return;
+    }
+    setUploadError('');
     const newAttachments = files.map((file) => Attachment.fromFile(file));
     const updatedAttachments = deviceDescription.attachments.concat(newAttachments);
     deviceDescriptionsStore.changeDeviceDescription('attachments', updatedAttachments);
@@ -123,11 +131,19 @@ const AttachmentForm = ({ readonly }) => {
   };
 
   const onUndoDelete = (attachment) => {
+    if (readonly) return;
+    const isImage = (attachment.file?.type || attachment.content_type || '').startsWith('image/');
+    if (isImage && deviceDescription.imageAttachment) {
+      setUploadError('Only one device image is allowed. Delete the current image before restoring another.');
+      return;
+    }
+    setUploadError('');
     const index = deviceDescription.attachments.indexOf(attachment);
     deviceDescriptionsStore.changeAttachment(index, 'is_deleted', false);
   };
 
   const onDelete = (attachment) => {
+    setUploadError('');
     const index = deviceDescription.attachments.indexOf(attachment);
     deviceDescriptionsStore.changeAttachment(index, 'is_deleted', true);
   };
@@ -256,6 +272,7 @@ const AttachmentForm = ({ readonly }) => {
   return (
     <div className="p-3">
       {renderImageEditModal()}
+      {uploadError && <Alert variant="danger" dismissible onClose={() => setUploadError('')}>{uploadError}</Alert>}
       <div className="d-flex justify-content-between align-items-center gap-4 mb-4">
         <div className="flex-grow-1">
           {customDropzone(handleAttachmentDrop)}

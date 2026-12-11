@@ -40,7 +40,7 @@ export default class DeviceDescriptionFetcher {
       .then((json) => {
         const { id } = json.device_description;
         return AttachmentFetcher.updateAttachables(newFiles, 'DeviceDescription', id, [])
-          .then(() => this.deviceDescriptionElement(json, id));
+          .then(() => (newFiles.length > 0 ? this.fetchById(id) : this.deviceDescriptionElement(json, id)));
       });
   }
 

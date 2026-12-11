@@ -51,6 +51,15 @@ export default class DeviceDescription extends Element {
       application_name: '',
       application_version: '',
       vendor_url: '',
+      software: [],
+      remote_service_access: '',
+      data_formats: [],
+      data_formats_other: '',
+      data_storage_locations: [],
+      data_storage_location: '',
+      data_storage_valid_from: '',
+      data_storage_comment: '',
+      instrument_web_page: '',
       helpers_uploaded: false,
       policies_and_user_information: '',
       description_for_methods_part: '',
@@ -97,6 +106,16 @@ export default class DeviceDescription extends Element {
   get attachmentCount() {
     if (this.attachments) { return this.attachments.length; }
     return this.attachment_count;
+  }
+
+  get imageAttachment() {
+    return (this.attachments || []).find((attachment) => (
+      !attachment.is_deleted && (attachment.file?.type || attachment.content_type || '').startsWith('image/')
+    ));
+  }
+
+  get previewAttachment() {
+    return this.imageAttachment || (this.attachments || []).find((attachment) => !attachment.is_deleted);
   }
 
   getAttachmentByIdentifier(identifier) {

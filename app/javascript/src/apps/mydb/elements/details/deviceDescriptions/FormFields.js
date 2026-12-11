@@ -407,14 +407,15 @@ const timePickerInput = (element, store, field, label, info) => {
   );
 }
 
-const dateTimePickerInput = (element, store, field, label, info) => {
+const dateTimePickerInput = (element, store, field, label, info, readonly = false) => {
   const selectedDate = element[field] ? new Date(element[field]) : null;
 
   return (
     <Form.Group key={`${store.key_prefix}-${label}`}>
       {labelWithInfo(label, info)}
       <DatePicker
-        isClearable
+        disabled={readonly}
+        isClearable={!readonly}
         showTimeSelect
         timeFormat="HH:mm"
         timeIntervals={15}
@@ -544,7 +545,7 @@ const multipleInputGroups = (element, label, fields, store, info) => {
   );
 }
 
-const selectInput = (element, store, field, label, options, info) => {
+const selectInput = (element, store, field, label, options, info, readonly = false) => {
   const elementValue = elementFieldValue(element, store, field);
   let value = options.find((o) => { return o.value == elementValue });
   value = value === undefined ? '' : value;
@@ -558,6 +559,7 @@ const selectInput = (element, store, field, label, options, info) => {
         options={options}
         value={value}
         isClearable={true}
+        isDisabled={readonly}
         onChange={handleFieldChanged(store, field, 'select', element.type)}
       />
     </Form.Group>
@@ -602,7 +604,7 @@ const basicSelectInputWithSpecialLabel = (element, store, field, label, options,
   );
 }
 
-const multiSelectInput = (element, store, field, label, options, info) => {
+const multiSelectInput = (element, store, field, label, options, info, readonly = false) => {
   const elementValue = elementFieldValue(element, store, field);
   let value = [];
   if (elementValue !== null && elementValue.length >= 1) {
@@ -619,6 +621,7 @@ const multiSelectInput = (element, store, field, label, options, info) => {
         options={options}
         value={value}
         isClearable={true}
+        isDisabled={readonly}
         onChange={handleFieldChanged(store, field, 'multiselect', element.type)}
       />
     </Form.Group>
@@ -658,7 +661,7 @@ const numericInput = (element, store, field, label, type, info) => {
   );
 }
 
-const textInput = (element, store, field, label, info) => {
+const textInput = (element, store, field, label, info, readonly = false) => {
   let value = elementFieldValue(element, store, field);
 
   return (
@@ -669,6 +672,7 @@ const textInput = (element, store, field, label, info) => {
         type="text"
         key={`${store.key_prefix}-${field}`}
         value={value}
+        disabled={readonly}
         onChange={handleFieldChanged(store, field, 'text', element.type)}
       />
     </Form.Group>

@@ -80,7 +80,8 @@ export default class ImageModal extends Component {
       || !prev.candidateIds.every((id, i) => id === curr.candidateIds[i]);
 
     if (preferredChanged) this.setState({ preferredId: curr.preferredId });
-    if (attachmentChanged || preferredChanged || idsChanged) this.fetchPreviewThumbnail();
+    if (attachmentChanged || preferredChanged || idsChanged
+      || prevProps.useOriginalImage !== this.props.useOriginalImage) this.fetchPreviewThumbnail();
   }
 
   handleImageError() {
@@ -138,6 +139,12 @@ export default class ImageModal extends Component {
   async fetchPreviewThumbnail() {
     const { attachment, candidates, preferredId } = ImageModal.derive(this.props);
     try {
+      // Properties can show the original image instead of the square, padded thumbnail.
+      if (this.props.useOriginalImage && !this.props.container && attachment?.id
+        && !attachment.is_new && !attachment.is_pending && isPreviewableAttachment(attachment)) {
+        this.setState({ thumbnail: `/api/v1/attachments/image/${encodeURIComponent(attachment.id)}` });
+        return;
+      }
       // A preferred file without a thumbnail (e.g. a PDF whose thumbnail wasn't generated) has
       // nothing to show here, so the header falls back to the default attachment; the
       // preference still decides what the modal opens on.
@@ -357,13 +364,13 @@ export default class ImageModal extends Component {
         src={isValidImageSrc(thumbnail) ? thumbnail : DEFAULT_UNAVAILABLE}
         alt={attachment?.filename}
         style={{ ...imageStyle }}
-        onError={this.handleImageError}
+        onError={() => this.setState({ thumbnail: DEFAULT_UNAVAILABLE })}
       />
     );
   }
 
   render() {
-    const { showPop, popObject, placement = 'right' } = this.props;
+    const { showPop, popObject, placement = 'right', disableHover } = this.props;
     const {
       isPdf, isLoading, modalPreviewSrc, selectedId,
     } = this.state;
@@ -403,7 +410,7 @@ export default class ImageModal extends Component {
           className="preview-table"
           {...clickProps}
         >
-          {isLoading ? this.renderPreviewBox() : (
+          {isLoading || disableHover ? this.renderPreviewBox() : (
             <OverlayTrigger placement={placement} overlay={this.showPopObject()}>
               {this.renderPreviewBox()}
             </OverlayTrigger>
@@ -489,6 +496,8 @@ ImageModal.propTypes = {
   }).isRequired,
   placement: PropTypes.string,
   disableClick: PropTypes.bool,
+  disableHover: PropTypes.bool,
+  useOriginalImage: PropTypes.bool,
   imageStyle: PropTypes.shape({
     width: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
     height: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
@@ -502,6 +511,8 @@ ImageModal.defaultProps = {
   onPreferredThumbnailChange: () => { },
   placement: 'right',
   disableClick: false,
+  disableHover: false,
+  useOriginalImage: false,
   imageStyle: {},
   showPop: false,
 };

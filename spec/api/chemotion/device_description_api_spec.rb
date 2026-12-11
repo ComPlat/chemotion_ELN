@@ -299,10 +299,309 @@ describe Chemotion::DeviceDescriptionAPI do
       end
 
       it 'returns the updated device description' do
-        put "/api/v1/device_descriptions/#{device_description.id}", params: device_description.attributes.merge(params)
+        put "/api/v1/device_descriptions/#{device_description.id}",
+            params: device_description.attributes.merge(params), as: :json
 
         expect(parsed_json_response['device_description']).to include(params.stringify_keys)
       end
+    end
+  end
+
+  describe 'software and data' do
+    let(:software) do
+      [
+        { 'role' => 'acquisition', 'name' => 'Velox', 'version' => '3.0',
+          'installed' => '2026-12-11', 'deactivated' => nil, 'comment' => 'Main PC' },
+        { 'role' => 'analysis', 'name' => 'TopSpin', 'version' => '4.5',
+          'installed' => nil, 'deactivated' => '2026-12-12', 'comment' => '' },
+      ]
+    end
+    let(:data_fields) do
+      {
+        'software' => software,
+        'remote_service_access' => 'yes',
+        'data_formats' => ['Velox (*.emd)', 'TIFF (*.tif)'],
+        'data_formats_other' => '*.custom, *.legacy',
+        'data_storage_locations' => storage_locations,
+        'data_storage_location' => '/data/instrument',
+        'data_storage_valid_from' => '2026-12-11T12:15:00+01:00',
+        'data_storage_comment' => 'Backed up nightly',
+        'instrument_web_page' => 'https://instrument.example',
+        'vendor_url' => 'https://vendor.example',
+      }
+    end
+    let(:storage_locations) do
+      [
+        { 'location' => '/instrument', 'link' => 'https://archive.example/instrument',
+          'valid_from' => '2026-12-11T09:30:00.000+00:00' },
+        { 'location' => '/backup', 'link' => 'https://archive.example/backup', 'valid_from' => nil },
+      ]
+    end
+
+    it 'persists and returns all fields on creation and a later read' do
+      post '/api/v1/device_descriptions', params: data_fields.merge(collection_id: collection.id), as: :json
+
+      expect(response).to have_http_status(:created)
+      created = parsed_json_response.fetch('device_description')
+      record = DeviceDescription.find(created.fetch('id'))
+      expected = data_fields.merge('data_storage_valid_from' => Time.iso8601('2026-12-11T11:15:00Z'))
+      expect(record.attributes).to include(expected)
+
+      get "/api/v1/device_descriptions/#{record.id}"
+
+      fetched = parsed_json_response.fetch('device_description')
+      fetched['data_storage_valid_from'] = Time.iso8601(fetched['data_storage_valid_from'])
+      expect(fetched).to include(expected)
+    end
+
+    ['*.updated', ''].each do |text|
+      it "sets other format text to #{text.inspect} without changing the selected formats" do
+        device_description.update!(data_fields)
+
+        put "/api/v1/device_descriptions/#{device_description.id}", params: { data_formats_other: text }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(device_description.reload.attributes).to include('data_formats_other' => text,
+                                                                'data_formats' => data_fields['data_formats'])
+        expect(parsed_json_response.dig('device_description', 'data_formats_other')).to eq(text)
+      end
+    end
+
+    it 'updates, reorders, removes and clears storage rows' do
+      device_description.update!(data_storage_locations: storage_locations)
+      reordered = storage_locations.reverse
+      reordered.first['link'] = 'https://new-archive.example/backup'
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: reordered }, as: :json
+
+      expect(device_description.reload.data_storage_locations).to eq(reordered)
+
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: [reordered.last] }, as: :json
+
+      expect(device_description.reload.data_storage_locations).to eq([reordered.last])
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { data_storage_locations: [] }, as: :json
+
+      expect(device_description.reload.data_storage_locations).to eq([])
+    end
+
+    it 'rejects invalid storage timestamps without changing saved rows' do
+      device_description.update!(data_storage_locations: storage_locations)
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: [storage_locations.first.merge('valid_from' => 'invalid')] }, as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(device_description.reload.data_storage_locations).to eq(storage_locations)
+    end
+
+    ['invalid', [nil], ['invalid']].each do |rows|
+      it "rejects malformed storage rows #{rows.inspect} without changing saved data" do
+        device_description.update!(data_storage_locations: storage_locations)
+        put "/api/v1/device_descriptions/#{device_description.id}",
+            params: { data_storage_locations: rows }, as: :json
+
+        expect(response).to have_http_status(:bad_request)
+        expect(device_description.reload.data_storage_locations).to eq(storage_locations)
+      end
+    end
+
+    it 'clears a storage timestamp while preserving its location and link' do
+      device_description.update!(data_storage_locations: storage_locations)
+      cleared = storage_locations.first.merge('valid_from' => '')
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { data_storage_locations: [cleared] }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.data_storage_locations).to eq([cleared.merge('valid_from' => nil)])
+    end
+
+    %w[software data_formats data_storage_locations].each do |field|
+      context "when #{field} is explicitly null" do
+        it 'rejects creation without creating a device' do
+          expect do
+            post '/api/v1/device_descriptions', params: { collection_id: collection.id, field => nil }, as: :json
+          end.not_to change(DeviceDescription, :count)
+
+          expect(response).to have_http_status(:bad_request)
+          expect(parsed_json_response.fetch('error')).to include(field)
+        end
+
+        it 'rejects updates without changing the saved arrays' do
+          device_description.update!(data_fields)
+
+          put "/api/v1/device_descriptions/#{device_description.id}", params: { field => nil }, as: :json
+
+          expect(response).to have_http_status(:bad_request)
+          expect(parsed_json_response.fetch('error')).to include(field)
+          expect(device_description.reload.attributes).to include(
+            data_fields.slice('software', 'data_formats', 'data_storage_locations'),
+          )
+        end
+      end
+    end
+
+    it 'preserves saved arrays when an update omits all three fields' do
+      device_description.update!(data_fields)
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { name: 'Updated device' }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.attributes).to include(
+        data_fields.slice('software', 'data_formats', 'data_storage_locations'),
+      )
+      expect(device_description.name).to eq('Updated device')
+    end
+
+    it 'updates, reorders and removes rows without changing the independent legacy fields' do
+      device_description.update!(software: software, application_name: 'Legacy control', application_version: '1.2',
+                                 vendor_url: 'https://vendor.example')
+      reordered = software.reverse
+      reordered.first['comment'] = 'Updated analysis PC'
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { software: reordered }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.attributes).to include('software' => reordered,
+                                                              'application_name' => 'Legacy control',
+                                                              'application_version' => '1.2',
+                                                              'vendor_url' => 'https://vendor.example')
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { software: [reordered.last] }, as: :json
+
+      expect(device_description.reload.attributes).to include('software' => [reordered.last],
+                                                              'application_name' => 'Legacy control',
+                                                              'application_version' => '1.2',
+                                                              'vendor_url' => 'https://vendor.example')
+    end
+
+    it 'keeps software empty when creation supplies only the three legacy fields' do
+      post '/api/v1/device_descriptions', params: {
+        collection_id: collection.id, application_name: 'Legacy control', application_version: '1.2',
+        vendor_url: 'https://vendor.example'
+      }, as: :json
+
+      expect(response).to have_http_status(:created)
+      record = DeviceDescription.find(parsed_json_response.dig('device_description', 'id'))
+      expect(record.attributes).to include(
+        'software' => [],
+        'application_name' => 'Legacy control',
+        'application_version' => '1.2',
+        'vendor_url' => 'https://vendor.example',
+      )
+    end
+
+    it 'updates legacy values without changing existing software rows' do
+      device_description.update!(software: software)
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: {
+        application_name: 'Updated legacy control', application_version: '9.0',
+        vendor_url: 'https://legacy.example'
+      }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.attributes).to include(
+        'software' => software,
+        'application_name' => 'Updated legacy control',
+        'application_version' => '9.0',
+        'vendor_url' => 'https://legacy.example',
+      )
+    end
+
+    it 'persists software rows and legacy values independently when both are supplied' do
+      post '/api/v1/device_descriptions', params: {
+        collection_id: collection.id, software: software, application_name: 'Old application',
+        application_version: '9.0', vendor_url: 'https://legacy.example'
+      }, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(parsed_json_response.fetch('device_description')).to include(
+        'software' => software,
+        'application_name' => 'Old application',
+        'application_version' => '9.0',
+        'vendor_url' => 'https://legacy.example',
+      )
+    end
+
+    it 'keeps explicitly empty software even when legacy application values are supplied' do
+      post '/api/v1/device_descriptions', params: {
+        collection_id: collection.id, software: [], application_name: 'Old application'
+      }, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(parsed_json_response.dig('device_description', 'software')).to eq([])
+    end
+
+    it 'does not restore cleared software when splitting an existing legacy device' do
+      device_description_collection
+      device_description.update!(application_name: 'Old application', software: [])
+      split = device_description.create_sub_device_description(user, [collection.id])
+
+      expect(split.software).to eq([])
+    end
+
+    it 'clears dates, remote access, formats and every software row' do
+      device_description.update!(
+        data_fields.merge('application_name' => 'Legacy control', 'application_version' => '1.2'),
+      )
+      put "/api/v1/device_descriptions/#{device_description.id}", params: {
+        software: [software.first.merge('installed' => '', 'deactivated' => '')],
+        data_storage_valid_from: '', remote_service_access: '', data_formats: []
+      }, as: :json
+
+      record = device_description.reload
+      expect(record.software.first).to include('installed' => nil, 'deactivated' => nil)
+      expect(record.attributes).to include('data_storage_valid_from' => nil,
+                                           'remote_service_access' => '', 'data_formats' => [])
+
+      put "/api/v1/device_descriptions/#{record.id}", params: { software: [] }, as: :json
+
+      expect(record.reload.attributes).to include(
+        'software' => [],
+        'application_name' => 'Legacy control',
+        'application_version' => '1.2',
+        'vendor_url' => 'https://vendor.example',
+      )
+    end
+
+    it 'includes the data in collection list responses' do
+      device_description_collection
+      device_description.update!(data_fields)
+      get '/api/v1/device_descriptions', params: { collection_id: collection.id }
+
+      listed = parsed_json_response.fetch('device_descriptions').find { |item| item['id'] == device_description.id }
+      expect(listed).to include(data_fields.except('data_storage_valid_from'))
+    end
+
+    it 'rejects invalid dates without changing the saved rows' do
+      device_description.update!(software: software)
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { software: [software.first.merge('installed' => 'invalid')] }, as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(device_description.reload.software).to eq(software)
+    end
+
+    it 'rejects remote service access values outside yes, no and empty' do
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { remote_service_access: 'sometimes' }, as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(device_description.reload.remote_service_access).to be_nil
+    end
+
+    it 'does not let a read-only share change software or storage fields' do
+      owner = create(:person)
+      shared_collection = create(:collection, user: owner)
+      shared_device = create(:device_description, creator: owner)
+      create(:collections_device_description, device_description: shared_device, collection: shared_collection)
+      create(:collection_share, collection: shared_collection, shared_with: user,
+                                permission_level: CollectionShare.permission_level(:read_elements))
+
+      put "/api/v1/device_descriptions/#{shared_device.id}", params: data_fields, as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(shared_device.reload.attributes).to include('software' => [], 'data_storage_locations' => [],
+                                                         'data_storage_location' => nil)
     end
   end
 

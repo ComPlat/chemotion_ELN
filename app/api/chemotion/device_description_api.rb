@@ -68,6 +68,30 @@ module Chemotion
         optional :application_name, type: String
         optional :application_version, type: String
         optional :vendor_url, type: String
+        optional :software, type: Array, except_values: -> { [nil] } do
+          optional :role, type: String
+          optional :name, type: String
+          optional :version, type: String
+          optional :installed, type: Date, allow_blank: true
+          optional :deactivated, type: Date, allow_blank: true
+          optional :comment, type: String
+        end
+        optional :remote_service_access, type: String, values: ['', 'yes', 'no']
+        optional :data_formats, type: Array[String], except_values: -> { [nil] }
+        optional :data_formats_other, type: String
+        optional :data_storage_locations, type: Array, coerce_with: lambda { |rows|
+          raise ArgumentError unless rows.is_a?(Array) && rows.all?(Hash)
+
+          rows
+        } do
+          optional :location, type: String
+          optional :link, type: String
+          optional :valid_from, type: DateTime, allow_blank: true
+        end
+        optional :data_storage_location, type: String
+        optional :data_storage_valid_from, type: DateTime, allow_blank: true
+        optional :data_storage_comment, type: String
+        optional :instrument_web_page, type: String
         optional :helpers_uploaded, type: Boolean
         optional :policies_and_user_information, type: String
         optional :description_for_methods_part, type: String

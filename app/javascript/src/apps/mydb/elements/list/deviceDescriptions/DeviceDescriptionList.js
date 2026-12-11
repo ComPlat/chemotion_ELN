@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 
 import ElementCollectionLabels from 'src/apps/mydb/elements/labels/ElementCollectionLabels';
 import CommentIcon from 'src/components/comments/CommentIcon';
+import ImageModal from 'src/components/common/ImageModal';
 import ElementGroupsRenderer from 'src/apps/mydb/elements/list/renderers/ElementGroupsRenderer';
 
 import { observer } from 'mobx-react';
@@ -46,17 +47,22 @@ ListItemHeader.propTypes = {
 function ListItem({ element, showDetails }) {
   return (
     <div
-      className="d-flex justify-content-between"
+      className="d-flex justify-content-between align-items-start"
       onClick={showDetails}
       role="button"
     >
-      <div className="d-flex gap-3">
+      <div className="d-flex flex-column gap-1 flex-grow-1">
         <div>{element.title()}</div>
+        <div className="d-flex gap-1 align-items-center">
+          <CommentIcon commentCount={element.comment_count} />
+          <ElementCollectionLabels element={element} />
+        </div>
       </div>
-      <div className="d-flex gap-1">
-        <CommentIcon commentCount={element.comment_count} />
-        <ElementCollectionLabels element={element} />
-      </div>
+      {element.previewAttachment && (
+        <div className="attachment-row-image ms-2">
+          <ImageModal attachment={element.previewAttachment} popObject={{}} placement="left" />
+        </div>
+      )}
     </div>
   );
 }
