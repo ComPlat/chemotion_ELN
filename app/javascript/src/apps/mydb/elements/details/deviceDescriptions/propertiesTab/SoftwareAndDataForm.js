@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Button, Col, Form, Row, Table } from 'react-bootstrap';
 import { useDrag, useDrop } from 'react-dnd';
+import { v4 as uuid } from 'uuid';
 import { Select } from 'src/components/common/Select';
 import {
   dateTimePickerInput, multiSelectInput, selectInput, textInput,
@@ -15,6 +16,13 @@ const softwareColumns = [
   { field: 'deactivated', label: 'Deactivated', type: 'text' },
   { field: 'comment', label: 'Comment', type: 'text' },
 ];
+
+// Keep UI identities outside the saved row data; removed rows can be garbage-collected.
+const rowKeys = new WeakMap();
+const getRowKey = (row) => {
+  if (!rowKeys.has(row)) rowKeys.set(row, uuid());
+  return rowKeys.get(row);
+};
 
 const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
   const [, drag] = useDrag({
@@ -92,7 +100,13 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
   const software = deviceDescription.software || [];
   const changeSoftware = (rows) => store.changeDeviceDescription('software', rows);
   const changeRow = (index, field, value) => changeSoftware(
-    software.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row))
+    software.map((row, rowIndex) => {
+      if (rowIndex !== index) return row;
+      const updatedRow = { ...row, [field]: value };
+      // Editing replaces the row object, but its controls must keep their identity.
+      rowKeys.set(updatedRow, getRowKey(row));
+      return updatedRow;
+    })
   );
   const removeRow = (index) => changeSoftware(software.filter((row, rowIndex) => rowIndex !== index));
   const moveRow = (from, to) => {
@@ -129,7 +143,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
           {software.length === 0 && <tr><td colSpan={7} className="text-center">(No data)</td></tr>}
           {software.map((row, index) => (
             <SoftwareRow
-              key={index}
+              key={getRowKey(row)}
               row={row}
               index={index}
               changeRow={changeRow}

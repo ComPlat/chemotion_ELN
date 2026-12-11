@@ -16,6 +16,7 @@ describe('SoftwareAndDataForm', () => {
   let wrapper;
   let device;
   let store;
+  let host;
 
   const render = (software = [], fields = {}) => {
     device = {
@@ -31,10 +32,13 @@ describe('SoftwareAndDataForm', () => {
         wrapper.setProps({ children: <SoftwareAndDataForm deviceDescription={device} store={store} /> });
       }),
     };
+    host = document.createElement('div');
+    document.body.appendChild(host);
     wrapper = mount(
       <DndProvider backend={HTML5Backend} context={window}>
         <SoftwareAndDataForm deviceDescription={device} store={store} />
-      </DndProvider>
+      </DndProvider>,
+      { attachTo: host }
     );
   };
 
@@ -44,7 +48,9 @@ describe('SoftwareAndDataForm', () => {
 
   afterEach(() => {
     if (wrapper && wrapper.length) wrapper.unmount();
+    if (host) host.remove();
     wrapper = null;
+    host = null;
     sinon.restore();
   });
 
@@ -98,6 +104,58 @@ describe('SoftwareAndDataForm', () => {
     expect(device.software.map((row) => row.name)).toEqual(['B', 'A']);
     button('Move software entry 2').simulate('keydown', { key: 'ArrowDown' });
     expect(store.changeDeviceDescription.callCount).toBe(1);
+  });
+
+  it('keeps focus on the same entry through repeated keyboard moves', () => {
+    render([{ name: 'A' }, { name: 'B' }, { name: 'C' }]);
+    const handle = button('Move software entry 1').getDOMNode();
+    handle.focus();
+    const pressKey = (key) => wrapper.find('button[aria-label^="Move software entry "]')
+      .filterWhere((node) => node.getDOMNode() === document.activeElement)
+      .simulate('keydown', { key });
+
+    pressKey('ArrowDown');
+    expect(device.software.map((row) => row.name)).toEqual(['B', 'A', 'C']);
+    expect(document.activeElement).toBe(button('Move software entry 2').getDOMNode());
+    pressKey('ArrowDown');
+    expect(device.software.map((row) => row.name)).toEqual(['B', 'C', 'A']);
+    expect(document.activeElement).toBe(button('Move software entry 3').getDOMNode());
+    pressKey('ArrowUp');
+    pressKey('ArrowUp');
+    expect(device.software.map((row) => row.name)).toEqual(['A', 'B', 'C']);
+    expect(document.activeElement).toBe(handle);
+  });
+
+  it('keeps the input mounted and focused while typing without adding identity fields to the data', () => {
+    render([{ name: '' }]);
+    const nameInput = input('Software name 1').getDOMNode();
+    nameInput.focus();
+
+    ['A', 'An', 'Analysis'].forEach((value) => {
+      input('Software name 1').simulate('change', { target: { value } });
+      expect(input('Software name 1').getDOMNode()).toBe(nameInput);
+      expect(document.activeElement).toBe(nameInput);
+    });
+
+    expect(device.software).toEqual([{ name: 'Analysis' }]);
+  });
+
+  it('keeps a surviving row\'s role search when an identical preceding row is removed', () => {
+    render([{ name: 'Control' }, { name: 'Control' }]);
+    const roleSearch = (index) => wrapper.find(Select)
+      .filterWhere((node) => node.prop('aria-label') === `Software role ${index}`)
+      .find('input[role="combobox"]');
+    const searchInput = roleSearch(2).getDOMNode();
+    searchInput.focus();
+    searchInput.value = 'microscope';
+    roleSearch(2).simulate('change', { target: searchInput });
+    expect(roleSearch(2).prop('value')).toBe('microscope');
+
+    button('Remove software entry 1').simulate('click');
+
+    expect(device.software).toEqual([{ name: 'Control' }]);
+    expect(roleSearch(1).getDOMNode()).toBe(searchInput);
+    expect(roleSearch(1).prop('value')).toBe('microscope');
   });
 
   it('selects and clears remote service access', () => {
