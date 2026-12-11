@@ -82,29 +82,90 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     @started_at = Time.current
     # when the material of a link this run wrote entered its reaction (see #readded?)
     @entered = {}
-    outcomes = Hash.new { |hash, key| hash[key] = [] }
-    notes = Hash.new { |hash, key| hash[key] = [] }
+    @outcomes = Hash.new { |hash, key| hash[key] = [] }
+    @notes = Hash.new { |hash, key| hash[key] = [] }
     links = moved_links
-    # moved links not repaired yet: their material counts where it belongs (see #pending_readded?)
-    @pending = links.to_set { |link| link['id'].to_i }
-    links.each do |link|
-      @pending.delete(link['id'].to_i)
-      link_notes = Hash.new { |hash, key| hash[key] = [] }
-      @link_entered = {}
-      outcome = ActiveRecord::Base.transaction(requires_new: true) { repair(link, link_notes) }
-      outcomes[outcome] << link['id']
-      link_notes.each { |key, ids| notes[key].concat(ids) }
-      @entered.merge!(@link_entered)
-    rescue StandardError => e
-      outcomes[:failed] << "#{link['id']} (#{e.class}: #{e.message.to_s.lines.first&.strip&.slice(0, 120)})"
-    end
-    report(outcomes, notes)
+    @claims = claims_by_material(links)
+    repair_in_rounds(links)
+    report(@outcomes, @notes)
   end
 
   # The returned links and the new samples are not changed back.
   def down; end
 
   private
+
+  # Repairs the links in rounds. A link that a link not decided yet would block (see #blocker) waits
+  # for a later round, with nothing written, so each decision sees what the other links really left in
+  # place, whatever their order. A round without progress (links blocking each other) is followed by a
+  # last one that decides on what is live only.
+  def repair_in_rounds(links)
+    # moved links not decided yet: their repair can still put a material into a reaction
+    @pending = links.to_set { |link| link['id'].to_i }
+    @final_round = false
+    queue = links
+    loop do
+      waiting = queue.reject { |link| attempt(link) }
+      break if waiting.empty?
+
+      @final_round = true if waiting.size == queue.size
+      queue = waiting
+    end
+  end
+
+  # Repairs one link in its own savepoint and records the outcome.
+  #
+  # @return [Boolean] false when the link waits for a later round
+  def attempt(link)
+    link_notes = Hash.new { |hash, key| hash[key] = [] }
+    @link_entered = {}
+    outcome = ActiveRecord::Base.transaction(requires_new: true) { repair(link, link_notes) }
+    return false if outcome == :waiting
+
+    @outcomes[outcome] << link['id']
+    link_notes.each { |key, ids| @notes[key].concat(ids) }
+    @entered.merge!(@link_entered)
+    true
+  rescue StandardError => e
+    @outcomes[:failed] << "#{link['id']} (#{e.class}: #{e.message.to_s.lines.first&.strip&.slice(0, 120)})"
+    true
+  ensure
+    @pending.delete(link['id'].to_i) unless outcome == :waiting
+  end
+
+  # Where the repair of each moved link can put a material: its original reaction (dated by the link's
+  # creation) and each reaction the link passed through on the way (dated by its move there). Links that
+  # cannot be returned (sample deleted or replaced, no history) claim nothing.
+  #
+  # @return [Hash{Array => Array<Array(Integer, Integer)>}] [reaction id, link type, molecule id] =>
+  #   [[link id, entered (ms)], ...]
+  def claims_by_material(links)
+    links.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |link, claims|
+      next if link['molecule_id'].nil? || !link['sample_live']
+
+      history = History.versions(link['log_data'])
+      stretches = History.reaction_stretches(history)
+      next if stretches.size < 2 || history.drop(1).any? { |version| version['c'].key?('sample_id') }
+
+      material_claims(link, history, stretches).each do |reaction_id, type, entered|
+        next if type.nil? || entered.nil?
+
+        claims[[reaction_id, type, link['molecule_id'].to_i]] << [link['id'].to_i, entered]
+      end
+    end
+  end
+
+  def material_claims(link, history, stretches)
+    origin_id = stretches.first[:reaction_id]
+    claims = [[origin_id, origin_snapshot(history, stretches)['type'], link['created_ms']]]
+    stretches.each_with_index.drop(1).each do |stretch, index|
+      next if stretch[:reaction_id] == origin_id || index == stretches.size - 1
+
+      claims << [stretch[:reaction_id], stretch_values(history, stretches, index)['type'],
+                 history[stretch[:first]]['ts']]
+    end
+    claims
+  end
 
   # Links whose history names another reaction first, live or soft-deleted, by their last move, newest
   # first: a material that entered a reaction after an older link left it is then repaired before that
@@ -138,10 +199,13 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     skip = skip_reason(link, history, stretches)
     return skip if skip
 
+    takers = taker_plan(link, history, stretches)
+    return :waiting if takers == :waiting
+
     sample = Sample.find(link['sample_id'])
     sample_history = sample_versions(sample.id)
     origin_id = stretches.first[:reaction_id]
-    new_sample_ids = give_takers_samples(link, sample, history, stretches, sample_history)
+    new_sample_ids = give_takers_samples(link, sample, history, stretches, sample_history, takers)
     snapshot = origin_snapshot(history, stretches)
     restored = restore_link(link['id'], origin_id, snapshot)
     # the material was the original's from the link's creation; its detours do not count
@@ -167,11 +231,23 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     origin_id = stretches.first[:reaction_id]
     return :origin_gone unless live_reaction?(origin_id)
 
+    left = origin_departure(history, stretches)
     origin_type = origin_snapshot(history, stretches)['type']
-    return :no_history if origin_type.nil?
-    return :origin_has_it if readded?(origin_id, origin_type, link, history[stretches[1][:first]]['ts'])
+    # no departure: the reaction was changed without a logged version after the last stretch
+    return :no_history if origin_type.nil? || left.nil?
+    return :sample_elsewhere if !link['live'] && other_live_link?(link)
 
-    :sample_elsewhere if !link['live'] && other_live_link?(link)
+    blocked = blocker(origin_id, origin_type, link, left['ts'])
+    return :origin_has_it if blocked == :live
+
+    :waiting if blocked == :pending
+  end
+
+  # The version that moved the link out of its original reaction for the last time, nil when none is
+  # logged.
+  def origin_departure(history, stretches)
+    index = stretches.rindex { |stretch| stretch[:reaction_id] == stretches.first[:reaction_id] }
+    stretches[index + 1] && history[stretches[index + 1][:first]]
   end
 
   # The link as it was at the end of its last stretch in the original reaction (a chain can pass
@@ -201,31 +277,46 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     (other['ts'] - version['ts']).abs <= SAVE_WINDOW_MS
   end
 
-  # The current holder (when its link is live) and every reaction the link passed through get a sample
-  # of their own, unless they got that material again after it left or are deleted.
+  # The reactions the link passed through (not its original reaction, not its holder) that get a sample
+  # of their own: live ones that did not get that material again after it left (their last stretch).
   #
-  # @return [Array<Integer>] the ids of the new samples
-  def give_takers_samples(link, sample, history, stretches, sample_history)
+  # @return [Array<Integer>, Symbol] stretch indexes, or :waiting when a link not decided yet would block one
+  def taker_plan(link, history, stretches)
     origin_id = stretches.first[:reaction_id]
     holder_id = link['live'] ? link['reaction_id'] : nil
-    new_ids = []
-    if holder_id
-      entered = history[stretches.last[:first]]['ts']
-      new_ids << give_sample(holder_id, sample, current_link_values(link['id']), nil, link['id'], entered)
-    end
+    plan = []
     stretches.each_with_index.drop(1).reverse_each.uniq { |stretch, _| stretch[:reaction_id] }.each do |stretch, index|
       reaction_id = stretch[:reaction_id]
       next if [origin_id, holder_id].include?(reaction_id) || index == stretches.size - 1
       next unless live_reaction?(reaction_id)
 
-      values = stretch_values(history, stretches, index)
-      next if values['type'].nil?
+      type = stretch_values(history, stretches, index)['type']
+      next if type.nil?
 
+      blocked = blocker(reaction_id, type, link, history[stretches[index + 1][:first]]['ts'])
+      return :waiting if blocked == :pending
+
+      plan << index unless blocked
+    end
+    plan
+  end
+
+  # The current holder (when its link is live) and the planned reactions the link passed through get a
+  # sample of their own.
+  #
+  # @param takers [Array<Integer>] stretch indexes from {#taker_plan}
+  # @return [Array<Integer>] the ids of the new samples
+  def give_takers_samples(link, sample, history, stretches, sample_history, takers) # rubocop:disable Metrics/ParameterLists
+    new_ids = []
+    if link['live']
+      entered = history[stretches.last[:first]]['ts']
+      new_ids << give_sample(link['reaction_id'], sample, current_link_values(link['id']), nil, link['id'], entered)
+    end
+    takers.each do |index|
+      stretch = stretches[index]
       left_at = history[stretches[index + 1][:first]]
-      next if readded?(reaction_id, values['type'], link, left_at['ts'])
-
-      new_ids << give_sample(reaction_id, sample, values, sample_before(sample_history, left_at), link['id'],
-                             history[stretch[:first]]['ts'])
+      new_ids << give_sample(stretch[:reaction_id], sample, stretch_values(history, stretches, index),
+                             sample_before(sample_history, left_at), link['id'], history[stretch[:first]]['ts'])
     end
     new_ids
   end
@@ -485,7 +576,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   # Reports what a returned sample still carries from its takers, and a returned material missing from
   # its original reaction's variations: none of this is changed.
   def note_leftovers(link, sample, history, stretches, notes)
-    moved_at = "to_timestamp(#{connection.quote(history[stretches[1][:first]]['ts'])} / 1000.0)"
+    moved_at = "to_timestamp(#{connection.quote(origin_departure(history, stretches)['ts'])} / 1000.0)"
     origin_id = stretches.first[:reaction_id]
     id = connection.quote(sample.id)
     notes[:analyses_after_move] << sample.id if select_value(<<~SQL.squish).present?
@@ -533,9 +624,7 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   # move of the link into it, else its creation; a link back in its first reaction (moved away and
   # returned) by its creation; a link this run wrote by the entry of the material it carries (a returned
   # link by its creation, a new sample by the move it replaces). A material the reaction always had thus
-  # never counts, wherever its link was created or went in between. A re-added
-  # material that a later save moved on counts only once it is back: {#moved_links} repairs the newer
-  # link first, and if that fails or is skipped, the older link is returned instead.
+  # never counts, wherever its link was created or went in between.
   def readded?(reaction_id, type, link, since_ts)
     return false if link['molecule_id'].nil? || type.nil?
 
@@ -553,27 +642,19 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     candidates.any? do |row|
       entered = entered_ms(row)
       entered.present? && entered > since_ts
-    end || pending_readded?(reaction_id, type, link, since_ts)
+    end
   end
 
-  # Whether a moved link not repaired yet was created in the reaction after +since_ts+ (ms), with a
-  # material of the link's molecule in that role and a live sample it keeps: its repair returns it there.
-  # This makes the check independent of the repair order: a material re-added after the link left blocks
-  # it even while a later save holds that material elsewhere.
-  def pending_readded?(reaction_id, type, link, since_ts)
-    ids = @pending.to_a - [link['id'].to_i]
-    return false if ids.empty?
+  # Whether the reaction got a material of the link's molecule in that role after +since_ts+ (ms):
+  # :live when it holds one ({#readded?}); :pending when a link not decided yet would put one there (the
+  # link then waits, except in the final round); nil otherwise.
+  def blocker(reaction_id, type, link, since_ts)
+    return :live if readded?(reaction_id, type, link, since_ts)
+    return if @final_round || link['molecule_id'].nil?
 
-    select_value(<<~SQL.squish).present?
-      SELECT 1 FROM reactions_samples rs JOIN samples s ON s.id = rs.sample_id AND s.deleted_at IS NULL
-      WHERE rs.id IN (#{ids.map { |id| connection.quote(id) }.join(', ')})
-        AND (rs.log_data #>> '{h,0,c,reaction_id}')::integer = #{connection.quote(reaction_id)}
-        AND coalesce(rs.log_data #>> '{h,0,c,type}', rs.type) = #{connection.quote(type)}
-        AND s.molecule_id = #{connection.quote(link['molecule_id'])}
-        AND rs.created_at > to_timestamp(#{connection.quote(since_ts)} / 1000.0)
-        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(rs.log_data -> 'h') WITH ORDINALITY AS v(value, n)
-                        WHERE v.n > 1 AND v.value -> 'c' ? 'sample_id')
-    SQL
+    own = link['id'].to_i
+    claims = @claims[[reaction_id, type, link['molecule_id'].to_i]]
+    :pending if claims.any? { |id, entered| id != own && @pending.include?(id) && entered > since_ts }
   end
 
   # When the material of a live link entered its reaction (ms), nil when unknown.

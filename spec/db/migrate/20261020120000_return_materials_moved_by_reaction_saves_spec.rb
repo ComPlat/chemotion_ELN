@@ -553,6 +553,80 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context 'when an older link passed through the original reaction after the move, and the link moved on last' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:other) { create(:reaction, name: 'Other', creator: user, collections: [collection]) }
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:taken) { old_sample(name: 'taken', molecule: solvent.molecule) }
+    let!(:taken_link) do
+      sample = taken
+      travel_to(moved_at - 1.day - 1.hour) do
+        ReactionsPurificationSolventSample.create!(reaction: other, sample: sample, position: 0)
+      end
+    end
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      move(taken_link, to: original, at: moved_at + 1.hour)
+      move(taken_link, to: second_copy, at: moved_at + 2.hours)
+      # the link's last move is the newest, so it comes first
+      move(link, to: third, at: moved_at + 3.hours)
+      migration.up
+    end
+
+    it 'gives the original that material once, from the link that passed through it', :aggregate_failures do
+      expect(link.reload.reaction_id).to eq(third.id)
+      expect(taken_link.reload.reaction_id).to eq(other.id)
+      expect(links_of(original).count).to eq(1)
+      expect(links_of(original).first.sample.parent).to eq(taken)
+    end
+  end
+
+  context 'when the material the original got again is taken on by a copy and cannot be returned' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let(:elsewhere) { create(:reaction, name: 'Elsewhere', creator: user, collections: [collection]) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      readded = readd(original, at: moved_at + 1.hour)
+      move(readded, to: second_copy, at: moved_at + 2.hours)
+      move(link, to: third, at: moved_at + 3.hours)
+      # its link is soft-deleted with the second copy, and its sample is used elsewhere since: it is skipped
+      travel_to(moved_at + 4.hours) do
+        readded.update!(deleted_at: Time.current)
+        ReactionsPurificationSolventSample.create!(reaction: elsewhere, sample: readded.sample, position: 0)
+      end
+      migration.up
+    end
+
+    it 'returns the older link, so the original keeps the material' do
+      expect(link.reload.reaction_id).to eq(original.id)
+      expect(links_of(original).count).to eq(1)
+    end
+  end
+
+  context 'when the link came back to the original reaction after it got that material again' do
+    let(:second_copy) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
+    let!(:link) { link_to(original, solvent) }
+
+    before do
+      move(link, to: copy)
+      readd(original, at: moved_at + 1.hour)
+      # an older client's save of the original took the link back, then another copy took it
+      move(link, to: original, at: moved_at + 2.hours)
+      move(link, to: second_copy, at: moved_at + 3.hours)
+      migration.up
+    end
+
+    it 'returns the link, as the original held both materials when it left last' do
+      expect(link.reload.reaction_id).to eq(original.id)
+      expect(links_of(original).count).to eq(2)
+    end
+  end
+
   context 'when a copy of the copy took it on' do
     let(:third) { create(:reaction, name: 'Reaction', creator: user, collections: [copy_collection]) }
     let!(:link) { link_to(original, solvent, position: 2) }
