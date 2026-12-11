@@ -1349,6 +1349,55 @@ describe('ChemicalTab fetched properties copy button', () => {
     remounted.unmount();
   });
 
+  it('shows the properties an earlier vendor lookup stored for the same product', () => {
+    const productNumber = SHEET.split('/').pop().split('_')[0];
+    wrapper.setState({
+      chemical: createChemical([{
+        merckProductInfo: { productNumber, properties: { boiling_point: '78 °C' } },
+        alfaProductInfo: { productNumber: 'other', properties: { boiling_point: '1 °C' } },
+      }]),
+    });
+    expect(wrapper.instance().extractedPropertiesFor(SHEET)).toEqual({ boiling_point: '78 °C' });
+  });
+
+  it('prefers what extraction stored over an earlier vendor lookup', () => {
+    const productNumber = SHEET.split('/').pop().split('_')[0];
+    wrapper.setState({
+      chemical: createChemical([{
+        merckProductInfo: { productNumber, properties: { boiling_point: '78 °C' } },
+        sdsExtractedProperties: { [SHEET]: { boiling_point: '79 °C' } },
+      }]),
+    });
+    expect(wrapper.instance().extractedPropertiesFor(SHEET)).toEqual({ boiling_point: '79 °C' });
+  });
+
+  it('falls back to an earlier vendor lookup when extraction stored no properties', () => {
+    const productNumber = SHEET.split('/').pop().split('_')[0];
+    wrapper.setState({
+      chemical: createChemical([{
+        merckProductInfo: { productNumber, properties: { boiling_point: '78 °C' } },
+        sdsExtractedProperties: { [SHEET]: {} },
+      }]),
+    });
+    expect(wrapper.instance().extractedPropertiesFor(SHEET)).toEqual({ boiling_point: '78 °C' });
+  });
+
+  it('ignores another vendor\'s lookup with the same product number', () => {
+    const productNumber = SHEET.split('/').pop().split('_')[0];
+    wrapper.setState({
+      chemical: createChemical([{ alfaProductInfo: { productNumber, properties: { boiling_point: '1 °C' } } }]),
+    });
+    expect(wrapper.instance().extractedPropertiesFor(SHEET)).toBeUndefined();
+  });
+
+  it('reads a Thermo Fisher sheet from the alfa lookup', () => {
+    const sheet = '/safety_sheets/thermofisher/A11613_8996a8681115b875.pdf';
+    wrapper.setState({
+      chemical: createChemical([{ alfaProductInfo: { productNumber: 'A11613', properties: { form: 'Liquid' } } }]),
+    });
+    expect(wrapper.instance().extractedPropertiesFor(sheet)).toEqual({ form: 'Liquid' });
+  });
+
   it('copies the shown properties with human labels', () => {
     wrapper.setState({
       viewChemicalPropertiesModal: true,

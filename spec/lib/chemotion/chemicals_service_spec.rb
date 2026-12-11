@@ -51,6 +51,34 @@ describe Chemotion::ChemicalsService do
     it 'writes nothing when there is nothing readable to write' do
       expect { described_class.write_file('/safety_sheets/merck/x.pdf', nil) }.to raise_error(ArgumentError)
     end
+
+    context 'with a symlink in the sheet folder' do
+      let(:outside) { Pathname(Dir.mktmpdir('sds_outside')) }
+
+      after { FileUtils.rm_rf(outside) }
+
+      it 'refuses a link to a file not there yet' do
+        FileUtils.mkdir_p(root.join('merck'))
+        File.symlink(outside.join('new.pdf'), root.join('merck', 'new.pdf'))
+        expect { described_class.safety_sheet_disk_path('/safety_sheets/merck/new.pdf') }
+          .to raise_error(ArgumentError, /Not a safety sheet path/)
+      end
+
+      it 'accepts a link to a sheet inside it' do
+        FileUtils.mkdir_p(root.join('merck'))
+        File.write(root.join('merck', 'real.pdf'), '%PDF')
+        File.symlink(root.join('merck', 'real.pdf'), root.join('merck', 'link.pdf'))
+        expect(described_class.safety_sheet_disk_path('/safety_sheets/merck/link.pdf'))
+          .to eq(root.join('merck', 'link.pdf'))
+      end
+
+      it 'refuses a vendor folder that links out of it', :aggregate_failures do
+        File.symlink(outside, root.join('merck'))
+        expect { described_class.write_file('/safety_sheets/merck/x.pdf', { tempfile: StringIO.new('%PDF') }) }
+          .to raise_error(ArgumentError, /Not a safety sheet path/)
+        expect(outside.children).to be_empty
+      end
+    end
   end
 
   describe '.write_file with a Grape upload' do
