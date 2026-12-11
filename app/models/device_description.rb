@@ -126,7 +126,6 @@ class DeviceDescription < ApplicationRecord
 
   scope :includes_for_list_display, -> { includes(:tag, :comments) }
 
-  before_validation :copy_legacy_software, on: :create
   after_create :set_short_label
 
   SEARCH_TEXT_FIELDS = %w[
@@ -218,16 +217,6 @@ class DeviceDescription < ApplicationRecord
   end
 
   private
-
-  def copy_legacy_software
-    # An explicitly supplied empty table must stay empty. Only translate legacy
-    # input, not attributes inherited by dup when splitting an existing record.
-    return if software_came_from_user? || (application_name.blank? && application_version.blank?)
-    return unless application_name_came_from_user? || application_version_came_from_user?
-
-    self.software = [{ role: '', name: application_name.to_s, version: application_version.to_s,
-                       installed: nil, deactivated: nil, comment: '' }]
-  end
 
   # Linked fields (samples, elements, uploads, sample tables) are cleared, as in Labimotion::Element#split,
   # so the split's segments do not point to records owned by the parent.

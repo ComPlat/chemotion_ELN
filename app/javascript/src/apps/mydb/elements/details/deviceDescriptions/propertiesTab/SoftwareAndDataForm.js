@@ -26,13 +26,15 @@ const getRowKey = (row) => {
   return rowKeys.get(row);
 };
 
-const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
+const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow, readonly }) => {
   const [, drag] = useDrag({
     type: 'device-software-row',
     item: { index },
+    canDrag: !readonly,
   });
   const [{ isOver }, drop] = useDrop({
     accept: 'device-software-row',
+    canDrop: () => !readonly,
     drop: (item) => moveRow(item.index, index),
     collect: (monitor) => ({ isOver: monitor.isOver() }),
   });
@@ -45,6 +47,7 @@ const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
             ref={(node) => drag(node)}
             variant="link"
             className="p-1"
+            disabled={readonly}
             aria-label={`Move software entry ${index + 1}`}
             title="Drag to reorder; use arrow keys to move up or down"
             onKeyDown={(event) => {
@@ -59,6 +62,7 @@ const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
           <Button
             variant="light"
             size="sm"
+            disabled={readonly}
             aria-label={`Remove software entry ${index + 1}`}
             onClick={() => removeRow(index)}
           >
@@ -72,6 +76,7 @@ const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
           options={deviceDescriptionSelectOptions.software_role}
           value={deviceDescriptionSelectOptions.software_role.find((option) => option.value === row.role) || null}
           isClearable
+          isDisabled={readonly}
           onChange={(option) => changeRow(index, 'role', option ? option.value : '')}
         />
       </td>
@@ -86,7 +91,8 @@ const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
                 dateFormat="dd/MM/yyyy"
                 placeholderText="dd/mm/yyyy"
                 strictParsing
-                isClearable
+                disabled={readonly}
+                isClearable={!readonly}
                 popperPlacement="bottom-end"
                 wrapperClassName="w-100"
                 onChange={(date) => changeRow(index, field, date ? moment(date).format('YYYY-MM-DD') : '')}
@@ -95,6 +101,7 @@ const SoftwareRow = ({ row, index, changeRow, removeRow, moveRow }) => {
               <Form.Control
                 aria-label={`Software ${label.toLowerCase()} ${index + 1}`}
                 type={type}
+                disabled={readonly}
                 value={row[field] || ''}
                 onChange={(event) => changeRow(index, field, event.target.value)}
               />
@@ -112,12 +119,15 @@ SoftwareRow.propTypes = {
   changeRow: PropTypes.func.isRequired,
   removeRow: PropTypes.func.isRequired,
   moveRow: PropTypes.func.isRequired,
+  readonly: PropTypes.bool.isRequired,
 };
 
-const SoftwareAndDataForm = ({ deviceDescription, store }) => {
+const SoftwareAndDataForm = ({ deviceDescription, store, readonly = false }) => {
   const [recordingTime, setRecordingTime] = useState(false);
   const software = deviceDescription.software || [];
-  const changeSoftware = (rows) => store.changeDeviceDescription('software', rows);
+  const changeSoftware = (rows) => {
+    if (!readonly) store.changeDeviceDescription('software', rows);
+  };
   const changeRow = (index, field, value) => changeSoftware(
     software.map((row, rowIndex) => {
       if (rowIndex !== index) return row;
@@ -145,6 +155,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
             <th scope="col">
               <Button
                 size="sm"
+                disabled={readonly}
                 aria-label="Add software entry"
                 title="Add an entry"
                 onClick={() => changeSoftware([...software, {
@@ -168,6 +179,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
               changeRow={changeRow}
               removeRow={removeRow}
               moveRow={moveRow}
+              readonly={readonly}
             />
           ))}
         </tbody>
@@ -176,24 +188,27 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
         <Col md={4}>
           {selectInput(
             deviceDescription, store, 'remote_service_access', 'Remote service access',
-            deviceDescriptionSelectOptions.yes_or_no, 'e.g. Thermo Fisher RAPID'
+            deviceDescriptionSelectOptions.yes_or_no, 'e.g. Thermo Fisher RAPID', readonly
           )}
         </Col>
       </Row>
       <Row className="mb-3">
         <Col>
           {multiSelectInput(
-            deviceDescription, store, 'data_formats', 'Data formats', deviceDescriptionSelectOptions.data_formats
+            deviceDescription, store, 'data_formats', 'Data formats', deviceDescriptionSelectOptions.data_formats,
+            undefined, readonly
           )}
         </Col>
       </Row>
       <Row className="mb-3">
         <Col md={6}>
-          {textInput(deviceDescription, store, 'data_storage_location', 'Data storage location')}
+          {textInput(deviceDescription, store, 'data_storage_location', 'Data storage location', undefined, readonly)}
         </Col>
         <Col md={6}>
           {recordingTime || deviceDescription.data_storage_valid_from
-            ? dateTimePickerInput(deviceDescription, store, 'data_storage_valid_from', 'Valid from')
+            ? dateTimePickerInput(
+              deviceDescription, store, 'data_storage_valid_from', 'Valid from', undefined, readonly
+            )
             : (
               <Form.Group>
                 <Form.Label>Valid from</Form.Label>
@@ -201,6 +216,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
                   <Button
                     variant="light"
                     size="sm"
+                    disabled={readonly}
                     aria-label="Record time"
                     title="Record time"
                     onClick={() => setRecordingTime(true)}
@@ -214,12 +230,12 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
       </Row>
       <Row className="mb-3">
         <Col>
-          {textInput(deviceDescription, store, 'data_storage_comment', 'Data storage comment')}
+          {textInput(deviceDescription, store, 'data_storage_comment', 'Data storage comment', undefined, readonly)}
         </Col>
       </Row>
       <Row className="mb-3">
         <Col>
-          {textInput(deviceDescription, store, 'instrument_web_page', 'Instrument web page')}
+          {textInput(deviceDescription, store, 'instrument_web_page', 'Instrument web page', undefined, readonly)}
         </Col>
       </Row>
     </>
@@ -229,6 +245,7 @@ const SoftwareAndDataForm = ({ deviceDescription, store }) => {
 SoftwareAndDataForm.propTypes = {
   deviceDescription: PropTypes.object.isRequired,
   store: PropTypes.object.isRequired,
+  readonly: PropTypes.bool,
 };
 
 export default SoftwareAndDataForm;

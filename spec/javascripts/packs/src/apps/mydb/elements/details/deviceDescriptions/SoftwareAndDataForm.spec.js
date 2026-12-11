@@ -18,7 +18,7 @@ describe('SoftwareAndDataForm', () => {
   let store;
   let host;
 
-  const render = (software = [], fields = {}) => {
+  const render = (software = [], fields = {}, readonly = false) => {
     device = {
       type: 'device_description', software, data_formats: [], remote_service_access: '',
       vendor_url: 'https://vendor.example', data_storage_location: '', data_storage_valid_from: '',
@@ -29,14 +29,16 @@ describe('SoftwareAndDataForm', () => {
       multiRowFields: [],
       changeDeviceDescription: sinon.spy((field, value) => {
         device = { ...device, [field]: value };
-        wrapper.setProps({ children: <SoftwareAndDataForm deviceDescription={device} store={store} /> });
+        wrapper.setProps({
+          children: <SoftwareAndDataForm deviceDescription={device} store={store} readonly={readonly} />,
+        });
       }),
     };
     host = document.createElement('div');
     document.body.appendChild(host);
     wrapper = mount(
       <DndProvider backend={HTML5Backend} context={window}>
-        <SoftwareAndDataForm deviceDescription={device} store={store} />
+        <SoftwareAndDataForm deviceDescription={device} store={store} readonly={readonly} />
       </DndProvider>,
       { attachTo: host }
     );
@@ -67,6 +69,68 @@ describe('SoftwareAndDataForm', () => {
 
     expect(device.software[0]).toMatchObject({ name: 'TopSpin', version: '4.5', comment: '' });
     expect(device.software[1]).toMatchObject({ name: '', version: '', comment: 'Support PC' });
+  });
+
+  it('displays saved data with disabled controls and prevents read-only edits and reordering', () => {
+    const rows = [{ name: 'Control', installed: '2026-12-11' }, { name: 'Analysis', deactivated: '2026-12-12' }];
+    render(rows, { data_storage_valid_from: '2026-12-11T09:30:00Z' }, true);
+
+    expect(input('Software name 1').prop('value')).toBe('Control');
+    expect(input('Software installed 1').prop('value')).toBe('11/12/2026');
+    wrapper.find('input').forEach((control) => expect(control.prop('disabled')).toBe(true));
+    wrapper.find(Select).forEach((control) => expect(control.prop('isDisabled')).toBe(true));
+    wrapper.find('button').forEach((control) => {
+      expect(control.prop('disabled')).toBe(true);
+      control.getDOMNode().click();
+    });
+    expect(wrapper.find('button.react-datepicker__close-icon').length).toBe(0);
+    button('Move software entry 1').simulate('keydown', { key: 'ArrowDown' });
+    input('Software name 1').simulate('change', { target: { value: 'Changed' } });
+    const dragStart = new window.MouseEvent('dragstart', { bubbles: true, cancelable: true });
+    button('Move software entry 1').getDOMNode().dispatchEvent(dragStart);
+
+    expect(dragStart.defaultPrevented).toBe(true);
+    expect(store.changeDeviceDescription.called).toBe(false);
+    expect(device.software).toBe(rows);
+    expect(wrapper.find('.react-datepicker').length).toBe(0);
+  });
+
+  it('disables adding rows and recording a timestamp on an empty read-only form', () => {
+    render([], {}, true);
+
+    ['Add software entry', 'Record time'].forEach((label) => {
+      expect(button(label).prop('disabled')).toBe(true);
+      button(label).getDOMNode().click();
+    });
+
+    expect(wrapper.text()).toContain('(No data)');
+    expect(wrapper.find(DatePicker).length).toBe(0);
+    expect(store.changeDeviceDescription.called).toBe(false);
+  });
+
+  it('still reorders editable rows through drag and drop', async () => {
+    render([{ name: 'A' }, { name: 'B' }]);
+    const dragStart = new window.MouseEvent('dragstart', { bubbles: true, cancelable: true });
+    button('Move software entry 1').getDOMNode().dispatchEvent(dragStart);
+    expect(dragStart.defaultPrevented).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    button('Move software entry 2').closest('tr').getDOMNode()
+      .dispatchEvent(new window.MouseEvent('drop', { bubbles: true, cancelable: true }));
+
+    expect(device.software.map((row) => row.name)).toEqual(['B', 'A']);
+  });
+
+  it('prevents a drop when the form becomes read-only during a drag', async () => {
+    render([{ name: 'A' }, { name: 'B' }]);
+    button('Move software entry 1').getDOMNode()
+      .dispatchEvent(new window.MouseEvent('dragstart', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    wrapper.setProps({ children: <SoftwareAndDataForm deviceDescription={device} store={store} readonly /> });
+    button('Move software entry 2').closest('tr').getDOMNode()
+      .dispatchEvent(new window.MouseEvent('drop', { bubbles: true, cancelable: true }));
+
+    expect(store.changeDeviceDescription.called).toBe(false);
+    expect(device.software.map((row) => row.name)).toEqual(['A', 'B']);
   });
 
   it('selects and clears a role using the screenshot choices', () => {

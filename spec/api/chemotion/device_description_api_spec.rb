@@ -345,22 +345,61 @@ describe Chemotion::DeviceDescriptionAPI do
       expect(fetched).to include(expected)
     end
 
-    it 'updates, reorders and removes rows without changing the retained vendor URL' do
-      device_description.update!(software: software, vendor_url: 'https://vendor.example')
+    %w[software data_formats].each do |field|
+      context "when #{field} is explicitly null" do
+        it 'rejects creation without creating a device' do
+          expect do
+            post '/api/v1/device_descriptions', params: { collection_id: collection.id, field => nil }, as: :json
+          end.not_to change(DeviceDescription, :count)
+
+          expect(response).to have_http_status(:bad_request)
+          expect(parsed_json_response.fetch('error')).to include(field)
+        end
+
+        it 'rejects updates without changing the saved arrays' do
+          device_description.update!(data_fields)
+
+          put "/api/v1/device_descriptions/#{device_description.id}", params: { field => nil }, as: :json
+
+          expect(response).to have_http_status(:bad_request)
+          expect(parsed_json_response.fetch('error')).to include(field)
+          expect(device_description.reload.attributes).to include(data_fields.slice('software', 'data_formats'))
+        end
+      end
+    end
+
+    it 'preserves saved arrays when an update omits both fields' do
+      device_description.update!(data_fields)
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { name: 'Updated device' }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.attributes).to include(data_fields.slice('software', 'data_formats'))
+      expect(device_description.name).to eq('Updated device')
+    end
+
+    it 'updates, reorders and removes rows without changing the independent legacy fields' do
+      device_description.update!(software: software, application_name: 'Legacy control', application_version: '1.2',
+                                 vendor_url: 'https://vendor.example')
       reordered = software.reverse
       reordered.first['comment'] = 'Updated analysis PC'
       put "/api/v1/device_descriptions/#{device_description.id}", params: { software: reordered }, as: :json
 
       expect(response).to have_http_status(:ok)
       expect(device_description.reload.attributes).to include('software' => reordered,
+                                                              'application_name' => 'Legacy control',
+                                                              'application_version' => '1.2',
                                                               'vendor_url' => 'https://vendor.example')
 
       put "/api/v1/device_descriptions/#{device_description.id}", params: { software: [reordered.last] }, as: :json
 
-      expect(device_description.reload.software).to eq([reordered.last])
+      expect(device_description.reload.attributes).to include('software' => [reordered.last],
+                                                              'application_name' => 'Legacy control',
+                                                              'application_version' => '1.2',
+                                                              'vendor_url' => 'https://vendor.example')
     end
 
-    it 'makes legacy application values visible for records created by older clients or imports' do
+    it 'keeps software empty when creation supplies only the three legacy fields' do
       post '/api/v1/device_descriptions', params: {
         collection_id: collection.id, application_name: 'Legacy control', application_version: '1.2',
         vendor_url: 'https://vendor.example'
@@ -369,22 +408,43 @@ describe Chemotion::DeviceDescriptionAPI do
       expect(response).to have_http_status(:created)
       record = DeviceDescription.find(parsed_json_response.dig('device_description', 'id'))
       expect(record.attributes).to include(
-        'software' => [hash_including('name' => 'Legacy control', 'version' => '1.2')],
+        'software' => [],
+        'application_name' => 'Legacy control',
+        'application_version' => '1.2',
         'vendor_url' => 'https://vendor.example',
       )
-
-      put "/api/v1/device_descriptions/#{record.id}", params: { software: [] }, as: :json
-
-      expect(record.reload.software).to eq([])
     end
 
-    it 'prefers explicit software rows when legacy application values are also supplied' do
+    it 'updates legacy values without changing existing software rows' do
+      device_description.update!(software: software)
+
+      put "/api/v1/device_descriptions/#{device_description.id}", params: {
+        application_name: 'Updated legacy control', application_version: '9.0',
+        vendor_url: 'https://legacy.example'
+      }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.attributes).to include(
+        'software' => software,
+        'application_name' => 'Updated legacy control',
+        'application_version' => '9.0',
+        'vendor_url' => 'https://legacy.example',
+      )
+    end
+
+    it 'persists software rows and legacy values independently when both are supplied' do
       post '/api/v1/device_descriptions', params: {
-        collection_id: collection.id, software: software, application_name: 'Old application'
+        collection_id: collection.id, software: software, application_name: 'Old application',
+        application_version: '9.0', vendor_url: 'https://legacy.example'
       }, as: :json
 
       expect(response).to have_http_status(:created)
-      expect(parsed_json_response.dig('device_description', 'software')).to eq(software)
+      expect(parsed_json_response.fetch('device_description')).to include(
+        'software' => software,
+        'application_name' => 'Old application',
+        'application_version' => '9.0',
+        'vendor_url' => 'https://legacy.example',
+      )
     end
 
     it 'keeps explicitly empty software even when legacy application values are supplied' do
@@ -405,7 +465,9 @@ describe Chemotion::DeviceDescriptionAPI do
     end
 
     it 'clears dates, remote access, formats and every software row' do
-      device_description.update!(data_fields)
+      device_description.update!(
+        data_fields.merge('application_name' => 'Legacy control', 'application_version' => '1.2'),
+      )
       put "/api/v1/device_descriptions/#{device_description.id}", params: {
         software: [software.first.merge('installed' => '', 'deactivated' => '')],
         data_storage_valid_from: '', remote_service_access: '', data_formats: []
@@ -418,7 +480,12 @@ describe Chemotion::DeviceDescriptionAPI do
 
       put "/api/v1/device_descriptions/#{record.id}", params: { software: [] }, as: :json
 
-      expect(record.reload.software).to eq([])
+      expect(record.reload.attributes).to include(
+        'software' => [],
+        'application_name' => 'Legacy control',
+        'application_version' => '1.2',
+        'vendor_url' => 'https://vendor.example',
+      )
     end
 
     it 'includes the data in collection list responses' do

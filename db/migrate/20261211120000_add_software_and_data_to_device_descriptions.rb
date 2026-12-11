@@ -11,20 +11,6 @@ class AddSoftwareAndDataToDeviceDescriptions < ActiveRecord::Migration[6.1]
       table.text :data_storage_comment
       table.string :instrument_web_page
     end
-
-    # Keep the original columns (including vendor_url) for existing exports and clients.
-    execute <<~SQL.squish
-      UPDATE device_descriptions
-      SET software = jsonb_build_array(jsonb_build_object(
-        'role', '',
-        'name', COALESCE(application_name, ''),
-        'version', COALESCE(application_version, ''),
-        'installed', NULL,
-        'deactivated', NULL,
-        'comment', ''
-      ))
-      WHERE COALESCE(application_name, '') <> '' OR COALESCE(application_version, '') <> ''
-    SQL
   end
 
   def down

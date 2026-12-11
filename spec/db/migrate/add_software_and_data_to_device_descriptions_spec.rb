@@ -27,16 +27,14 @@ RSpec.describe AddSoftwareAndDataToDeviceDescriptions do
 
   after { connection.execute('DROP TABLE IF EXISTS pg_temp.device_descriptions') }
 
-  it 'copies existing names and versions, including deleted records, without changing vendor URLs' do
+  it 'starts software empty for all records while preserving the independent legacy values' do
+    legacy_fields = %w[application_name application_version vendor_url deleted_at]
+    original_rows = connection.select_all('SELECT * FROM device_descriptions ORDER BY id').to_a
     migration.suppress_messages { migration.up }
     rows = connection.select_all('SELECT * FROM device_descriptions ORDER BY id').to_a
 
-    expect(JSON.parse(rows[0]['software'])).to eq([
-                                                    { 'role' => '', 'name' => 'Control', 'version' => '1.2',
-                                                      'installed' => nil, 'deactivated' => nil, 'comment' => '' },
-                                                  ])
-    expect(JSON.parse(rows[1]['software']).first).to include('name' => '', 'version' => '2.0')
-    expect(rows.pluck('vendor_url')).to eq(['https://vendor.example', nil, 'https://only-vendor.example'])
+    expect(rows.map { |row| JSON.parse(row['software']) }).to eq([[], [], []])
+    expect(rows.map { |row| row.slice(*legacy_fields) }).to eq(original_rows.map { |row| row.slice(*legacy_fields) })
   end
 
   it 'leaves devices without legacy software empty and supplies empty format arrays' do

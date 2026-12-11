@@ -26,9 +26,9 @@ describe('Device description PropertiesForm', () => {
     vendor_url: 'https://vendor.example',
   };
 
-  const render = (attachments = [], readonly = false) => {
+  const render = (attachments = [], readonly = false, fields = {}) => {
     const device = DeviceDescription.buildEmpty(1);
-    Object.assign(device, originalFields);
+    Object.assign(device, originalFields, fields);
     device.attachments = attachments;
     store = DeviceDescriptionsStore.create();
     store.setDeviceDescription(device, true);
@@ -68,6 +68,19 @@ describe('Device description PropertiesForm', () => {
     });
     expect(store.device_description.software[0].name).toBe('Analysis tool');
     expect(store.device_description.changed).toBe(true);
+  });
+
+  it('passes read-only access to the software table and data fields', () => {
+    render([], true, { software: [{ name: 'Control', installed: '2026-12-11' }] });
+
+    ['Add software entry', 'Remove software entry 1', 'Move software entry 1', 'Record time'].forEach((label) => {
+      expect(wrapper.find(`button[aria-label="${label}"]`).prop('disabled')).toBe(true);
+    });
+    ['Software name 1', 'Software installed 1', 'Software deactivated 1'].forEach((label) => {
+      expect(wrapper.find(`input[aria-label="${label}"]`).prop('disabled')).toBe(true);
+    });
+    expect(wrapper.find('input[aria-label="Software name 1"]').prop('value')).toBe('Control');
+    expect(wrapper.find('input[name="data_storage_location"]').prop('disabled')).toBe(true);
   });
 
   it('adds an image alongside existing attachments and previews it immediately in Properties', () => {

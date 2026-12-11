@@ -68,7 +68,7 @@ module Chemotion
         optional :application_name, type: String
         optional :application_version, type: String
         optional :vendor_url, type: String
-        optional :software, type: Array do
+        optional :software, type: Array, except_values: -> { [nil] } do
           optional :role, type: String
           optional :name, type: String
           optional :version, type: String
@@ -77,7 +77,7 @@ module Chemotion
           optional :comment, type: String
         end
         optional :remote_service_access, type: String, values: ['', 'yes', 'no']
-        optional :data_formats, type: Array[String]
+        optional :data_formats, type: Array[String], except_values: -> { [nil] }
         optional :data_storage_location, type: String
         optional :data_storage_valid_from, type: DateTime, allow_blank: true
         optional :data_storage_comment, type: String

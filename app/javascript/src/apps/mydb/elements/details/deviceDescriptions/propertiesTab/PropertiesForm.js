@@ -333,7 +333,11 @@ const PropertiesForm = ({ readonly = false }) => {
                 {textInput(deviceDescription, deviceDescriptionsStore, 'vendor_url', 'Vendor URL')}
               </Col>
             </Row>
-            <SoftwareAndDataForm deviceDescription={deviceDescription} store={deviceDescriptionsStore} />
+            <SoftwareAndDataForm
+              deviceDescription={deviceDescription}
+              store={deviceDescriptionsStore}
+              readonly={readonly}
+            />
           </Accordion.Body>
         </Accordion.Item>
       </Accordion>
