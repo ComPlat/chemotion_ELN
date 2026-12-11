@@ -194,6 +194,7 @@ const VesselSizeField = ({ reaction, handler }) => (
       value={reaction.vessel_size?.amount ?? ''}
       disabled={reaction.can_update === false}
       onChange={(event) => handler.updateVesselSize(event)}
+      onPaste={(event) => handler.updateVesselSizeOnPaste(event)}
       onBlur={(event) => handler.updateVesselSizeOnBlur(event)}
     />
     <Button

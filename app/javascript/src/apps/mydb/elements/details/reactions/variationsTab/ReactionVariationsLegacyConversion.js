@@ -25,7 +25,8 @@ concentrations (computed from amount and reaction volume), the read-only `aux` b
 whose sample is no longer part of the reaction, SBMM reactants (`sbmm:<id>` keys), and segment
 fields of segments the reaction does not have.
 */
-import { convertDuration, convertTemperature } from 'src/models/Reaction';
+import { convertDuration } from 'src/models/Reaction';
+import { convertTemperature } from 'src/utilities/MeasurementConversions';
 
 const MATERIAL_GROUPS = {
   startingMaterials: '_starting_materials',

@@ -8,12 +8,12 @@ import {
 import MaterialGroup from 'src/apps/mydb/elements/details/reactions/schemeTab/MaterialGroup';
 import Reaction from 'src/models/Reaction';
 import { isSbmmSample } from 'src/utilities/ElementUtils';
-import { normalizeNumberInput, handleNumberInputPaste } from 'src/utilities/MathUtils';
 import ReactionDetailsMainProperties from 'src/apps/mydb/elements/details/reactions/ReactionDetailsMainProperties';
 import ReactionDetailsPurification from
     'src/apps/mydb/elements/details/reactions/schemeTab/ReactionDetailsPurification';
 import ReactionUpdateHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
 import ReactionConditions from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionConditions';
+import EnvironmentConditionsPanel from 'src/apps/mydb/elements/details/reactions/schemeTab/EnvironmentConditions';
 import GeneralProcedureDnd from 'src/apps/mydb/elements/details/reactions/schemeTab/GeneralProcedureDnD';
 import { rolesOptions } from 'src/components/staticDropdownOptions/options';
 
@@ -51,6 +51,11 @@ const materialsIncludingVariations = (reaction, variations, materialGroup) => {
   });
   return materials;
 };
+
+// Yield unless some product carries a nonzero conversion rate.
+const defaultDisplayYieldField = (reaction) => reaction.products.every(
+  (material) => !(material.conversion_rate && material.conversion_rate !== 0)
+);
 
 export default class ReactionDetailsScheme extends React.Component {
   static contextType = StoreContext;
@@ -241,6 +246,7 @@ export default class ReactionDetailsScheme extends React.Component {
               value={reaction.vessel_size?.amount ?? ''}
               disabled={isDisabled}
               onChange={(event) => this.reactionUpdateHandler.updateVesselSize(event)}
+              onPaste={(event) => this.reactionUpdateHandler.updateVesselSizeOnPaste(event)}
               onBlur={(event) => this.reactionUpdateHandler.updateVesselSizeOnBlur(event, reaction.vessel_size.unit)}
               className="flex-grow-1 Select-control"
             />
@@ -424,9 +430,7 @@ export default class ReactionDetailsScheme extends React.Component {
      product carries a conversion rate. Derived here rather than pushed into state, which would be a
      setState during render.
      */
-    const effectiveDisplayYieldField = displayYieldField ?? reaction.products.every(
-      (material) => !(material.conversion_rate && material.conversion_rate !== 0)
-    );
+    const effectiveDisplayYieldField = displayYieldField ?? defaultDisplayYieldField(reaction);
 
     const getMaterialsIncludingVariations = (materialGroup) => (
       materialsIncludingVariations(reaction, variations, materialGroup)
@@ -614,10 +618,14 @@ ReactionDetailsScheme.propTypes = {
   })).isRequired,
   // Off in the variations tab, where materials follow the parent reaction's scheme.
   canChangeMaterialList: PropTypes.bool,
+  environmentConditionsPanelId: PropTypes.string,
+  environmentConditionsOpen: PropTypes.bool,
 };
 
 ReactionDetailsScheme.defaultProps = {
   canChangeMaterialList: true,
+  environmentConditionsPanelId: undefined,
+  environmentConditionsOpen: false,
 };
 
-export { materialsIncludingVariations };
+export { materialsIncludingVariations, defaultDisplayYieldField };

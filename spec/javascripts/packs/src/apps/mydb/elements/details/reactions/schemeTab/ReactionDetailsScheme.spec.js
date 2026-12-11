@@ -10,7 +10,41 @@ handler it drives, so that the variations grid can reuse them per row. They read
 either way, which is why the stand-in instances below are unchanged.
 */
 import ReactionUpdateHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
+import ReactionDetailsScheme, { defaultDisplayYieldField }
+  from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionDetailsScheme';
 import GasPhaseReactionStore from 'src/stores/alt/stores/GasPhaseReactionStore';
+
+describe('ReactionDetailsScheme initial yield display', () => {
+  it('defaults to yield with no products and does not update state during render', () => {
+    const reaction = Reaction.buildEmpty(1);
+    const instance = new ReactionDetailsScheme({
+      reaction,
+      variations: [],
+      environmentConditionsOpen: false,
+      onInputChange: sinon.spy(),
+      onReactionChange: sinon.spy(),
+    });
+    const setState = sinon.spy(instance, 'setState');
+
+    expect(defaultDisplayYieldField(reaction)).toBe(true);
+    instance.render();
+    expect(setState.called).toBe(false);
+  });
+
+  it('initially displays yield when product conversion rates are empty or zero', () => {
+    const reaction = Reaction.buildEmpty(1);
+    reaction.products = [{}, { conversion_rate: null }, { conversion_rate: 0 }];
+
+    expect(defaultDisplayYieldField(reaction)).toBe(true);
+  });
+
+  it('initially displays conversion when any product has a nonzero conversion rate', () => {
+    const reaction = Reaction.buildEmpty(1);
+    reaction.products = [{ conversion_rate: 0 }, { conversion_rate: 50 }];
+
+    expect(defaultDisplayYieldField(reaction)).toBe(false);
+  });
+});
 
 describe('ReactionUpdateHandler#onChangeRole', () => {
   it("forwards '' (not null) to onInputChange when the dropdown is cleared", () => {
@@ -1392,6 +1426,102 @@ describe('ReactionUpdateHandler#resolveReactionVolumeForConcentrationOrWarn', ()
 
     expect(result).toBe(0.01);
     expect(instance.showReactionVolumeRequiredWarning.called).toBe(false);
+  });
+});
+
+describe('ReactionUpdateHandler vessel-size input', () => {
+  const newHandler = (reaction, onInputChange) => {
+    const handler = new ReactionUpdateHandler({
+      reaction, onReactionChange: sinon.spy(), onLockEquivColChange: () => {},
+    });
+    handler.props.onInputChange = onInputChange;
+    return handler;
+  };
+
+  ['updateVesselSize', 'updateVesselSizeOnBlur', 'updateVesselSizeOnPaste'].forEach((handler) => {
+    const isPaste = handler === 'updateVesselSizeOnPaste';
+    const inputEvent = (raw) => (isPaste ? {
+      target: { value: '', selectionStart: 0, selectionEnd: 0 },
+      clipboardData: { getData: () => raw },
+      preventDefault: sinon.spy(),
+    } : { target: { value: raw } });
+
+    ['l', 'ml'].forEach((unit) => {
+      const grouped = [
+        ['1,000.5', '1000.5'],
+        ['1.000,5', '1000.5'],
+        ['12,345,678.90', '12345678.90'],
+        ['12.345.678,90', '12345678.90'],
+        ['1,000.50000000000000001', '1000.50000000000000001'],
+      ];
+      [
+        ...(isPaste ? grouped : []),
+        ['12,5', '12.5'],
+        ['0', '0'],
+        ['.5', '.5'],
+        ['5.', '5.'],
+        ['.', '.'],
+        ['', ''],
+      ].forEach(([raw, normalized]) => {
+        it(`${handler} preserves ${JSON.stringify(raw)} as ${JSON.stringify(normalized)} in ${unit}`, () => {
+          const onInputChange = sinon.spy();
+          const reaction = Reaction.buildEmpty(1);
+          reaction.vessel_size = { unit };
+          const instance = newHandler(reaction, onInputChange);
+          const handleMaterialsChange = sinon.stub(instance, 'handleMaterialsChange');
+
+          instance[handler](inputEvent(raw));
+
+          expect(onInputChange.calledOnceWithExactly('vesselSizeAmount', normalized)).toBe(true);
+          if (handler === 'updateVesselSizeOnBlur' && normalized === '') {
+            expect(handleMaterialsChange.called).toBe(false);
+          } else {
+            const numericValue = parseFloat(normalized) || 0;
+            expect(handleMaterialsChange.calledOnceWithExactly({
+              type: 'VesselSizeChanged',
+              vesselSizeInLiters: unit === 'l' ? numericValue : numericValue * 0.001,
+            })).toBe(true);
+          }
+        });
+      });
+
+      const rejected = ['1.2.5', '12.3.45', '1,,25', '12,5 ml', '500abc.2xyz', '1.013e5', '1,00.5', '-5', '−5'];
+      if (!isPaste) { rejected.push('0.250,', '21.500,', ...grouped.map(([raw]) => raw)); }
+      rejected.forEach((raw) => {
+        it(`${handler} rejects ${JSON.stringify(raw)} and keeps the previous vessel size in ${unit}`, () => {
+          const onInputChange = sinon.spy();
+          const reaction = Reaction.buildEmpty(1);
+          reaction.vessel_size = { amount: '42', unit };
+          const instance = newHandler(reaction, onInputChange);
+          const handleMaterialsChange = sinon.stub(instance, 'handleMaterialsChange');
+
+          instance[handler](inputEvent(raw));
+
+          expect(onInputChange.called).toBe(false);
+          expect(handleMaterialsChange.called).toBe(false);
+          expect(reaction.vessel_size).toEqual({ amount: '42', unit });
+        });
+      });
+    });
+  });
+
+  it('keeps a typed 0.250 L vessel and gas amounts unchanged when a stray comma is added', () => {
+    const reaction = Reaction.buildEmpty(1);
+    reaction.vessel_size = { amount: '', unit: 'l' };
+    const onInputChange = sinon.spy((field, value) => { reaction.vessel_size.amount = value; });
+    const instance = newHandler(reaction, onInputChange);
+    const handleMaterialsChange = sinon.stub(instance, 'handleMaterialsChange');
+    ['0', '0.', '0.2', '0.25', '0.250'].forEach((value) => instance.updateVesselSize({ target: { value } }));
+    onInputChange.resetHistory();
+    handleMaterialsChange.resetHistory();
+
+    instance.updateVesselSize({ target: { value: '0.250,' } });
+    instance.updateVesselSizeOnBlur({ target: { value: reaction.vessel_size.amount } });
+
+    expect(reaction.vessel_size.amount).toBe('0.250');
+    expect(handleMaterialsChange.calledOnceWithExactly({
+      type: 'VesselSizeChanged', vesselSizeInLiters: 0.25,
+    })).toBe(true);
   });
 });
 

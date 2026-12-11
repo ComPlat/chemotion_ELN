@@ -22,6 +22,7 @@ import DetailsTabLiteratures from 'src/apps/mydb/elements/details/literature/Det
 import ReactionDetailsContainers from 'src/apps/mydb/elements/details/reactions/analysesTab/ReactionDetailsContainers';
 import SampleDetailsContainers from 'src/apps/mydb/elements/details/samples/analysesTab/SampleDetailsContainers';
 import ReactionDetailsScheme from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionDetailsScheme';
+import { EnvironmentConditionsToggle } from 'src/apps/mydb/elements/details/reactions/schemeTab/EnvironmentConditions';
 import { handleInputChange } from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
 import {
   adoptLegacyVariationsLayout, convertVariationDatasetToInternalVariations,
@@ -187,6 +188,8 @@ const ReactionDetails = ({ reaction: reactionFromProps, openedFromCollectionId }
   const [showWtInfoModal, setShowWtInfoModal] = useState(false);
   const [pendingSchemeType, setPendingSchemeType] = useState(null);
   const [schemeChangeConfirmMessage, setSchemeChangeConfirmMessage] = useState(null);
+  const [environmentConditionsOpen, setEnvironmentConditionsOpen] = useState(false);
+  const environmentConditionsPanelId = useMemo(() => uniqueId('reaction-environment-conditions-'), []);
 
   // Read once, like the class constructor did.
   const sfn = useMemo(() => UIStore.getState().hasSfn, []);
@@ -858,7 +861,7 @@ const ReactionDetails = ({ reaction: reactionFromProps, openedFromCollectionId }
             are added, removed or moved in every variation.
           </Alert>
         )}
-        <div className="d-flex align-items-center">
+        <div className="reaction-details-toolbar d-flex flex-wrap align-items-center gap-2">
           {renderReactionTypeSelect()}
           {!isInteractionReaction && (
             <Dropdown ref={schemeDropdownRef}>
@@ -935,7 +938,7 @@ const ReactionDetails = ({ reaction: reactionFromProps, openedFromCollectionId }
                 <Button
                   variant="outline-info"
                   size="sm"
-                  className="ms-2 d-flex justify-content-center"
+                  className="d-flex justify-content-center"
                   onClick={openWtInfoModal}
                   title="Weight percentage scheme info"
                 >
@@ -945,7 +948,7 @@ const ReactionDetails = ({ reaction: reactionFromProps, openedFromCollectionId }
               {documentComponent}
             </>
           )}
-          <div className="reaction-details-toolbar__right d-flex align-items-end">
+          <div className="reaction-details-toolbar__right d-flex flex-wrap justify-content-end align-items-end gap-2">
             <Form.Group className="reaction-details-toolbar__group reaction-details-toolbar__group--status mb-0">
               <Select
                 size="sm"
@@ -961,14 +964,22 @@ const ReactionDetails = ({ reaction: reactionFromProps, openedFromCollectionId }
                 }}
               />
             </Form.Group>
+            <EnvironmentConditionsToggle
+              panelId={environmentConditionsPanelId}
+              open={environmentConditionsOpen}
+              isSet={reaction.isEnvironmentSet()}
+              onToggle={() => setEnvironmentConditionsOpen((open) => !open)}
+            />
           </div>
         </div>
         {
           !reaction.isNew && <CommentSection section="reaction_scheme" element={reaction}/>
         }
         <ReactionDetailsScheme
+          environmentConditionsPanelId={environmentConditionsPanelId}
           reaction={reaction}
           variations={variations}
+          environmentConditionsOpen={environmentConditionsOpen}
           onReactionChange={(r, options) => handleReactionChange(r, options)}
           onInputChange={(type, event) => onInputChange(type, event)}
         />

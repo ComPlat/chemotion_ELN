@@ -6,6 +6,7 @@ import expect from 'expect';
 import sinon from 'sinon';
 import ReactionDetailsScheme from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionDetailsScheme';
 import ReactionUpdateHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/ReactionUpdateUtils';
+import { setReactionByType } from 'src/apps/mydb/elements/details/reactions/ReactionDetailsShare';
 import GasPhaseReactionActions from 'src/stores/alt/actions/GasPhaseReactionActions';
 // Note: do not import UnitsConversion helpers here to avoid tautological tests
 import GasPhaseReactionStore from 'src/stores/alt/stores/GasPhaseReactionStore';
@@ -472,34 +473,27 @@ describe('ReactionDetailsScheme - Gas Phase Reaction Tests', () => {
       storeStub.restore();
     });
 
-    it('should strip non-numeric characters from vessel size input on change', () => {
+    it('rejects nonnumeric vessel edits without triggering reaction or material updates', () => {
       const handler = createHandler();
 
       handler.updateVesselSize({ target: { value: '500abc.2xyz' } });
 
-        expect(onInputChangeSpy.called).toBe(false);
-        expect(onReactionChangeSpy.called).toBe(false);
-        expect(reaction.vessel_size).toEqual({ amount: 10000, unit: 'ml' });
-      } finally {
-        wrapper.unmount();
-      }
+      expect(onInputChangeSpy.called).toBe(false);
+      expect(onReactionChangeSpy.called).toBe(false);
+      expect(reaction.vessel_size).toEqual({ amount: 10000, unit: 'ml' });
     });
 
     // Grouped input ('1,000.5', '1.000,5') is only interpreted on paste; keystroke and blur refuse it.
-    ['updateVesselSize', 'updateVesselSizeOnBlur'].forEach((handler) => {
+    ['updateVesselSize', 'updateVesselSizeOnBlur'].forEach((handlerMethod) => {
       ['1,000.5', '1.000,5'].forEach((raw) => {
-        it(`${handler} refuses grouped input ${raw} without changing the vessel size`, () => {
-          const wrapper = createWrapper(reaction, onReactionChangeSpy, onInputChangeSpy);
+        it(`${handlerMethod} refuses grouped input ${raw} without changing the vessel size`, () => {
+          const handler = createHandler();
 
-          try {
-            wrapper.instance()[handler]({ target: { value: raw } });
+          handler[handlerMethod]({ target: { value: raw } });
 
-            expect(onInputChangeSpy.called).toBe(false);
-            expect(onReactionChangeSpy.called).toBe(false);
-            expect(reaction.vessel_size).toEqual({ amount: 10000, unit: 'ml' });
-          } finally {
-            wrapper.unmount();
-          }
+          expect(onInputChangeSpy.called).toBe(false);
+          expect(onReactionChangeSpy.called).toBe(false);
+          expect(reaction.vessel_size).toEqual({ amount: 10000, unit: 'ml' });
         });
       });
     });
@@ -510,14 +504,13 @@ describe('ReactionDetailsScheme - Gas Phase Reaction Tests', () => {
           catalystReferenceMolValue: reaction.reactants[1].amount_mol,
           reactionVesselSizeValue: 10,
         });
-        const wrapper = createWrapper(reaction, onReactionChangeSpy, (type, value) => (
-          setReactionByType(reaction, type, value)
-        ));
+        const handler = createHandler();
+        handler.props.onInputChange = (type, value) => setReactionByType(reaction, type, value);
         const preventDefault = sinon.spy();
 
         try {
           // Paste replaces the whole field content.
-          wrapper.instance().updateVesselSizeOnPaste({
+          handler.updateVesselSizeOnPaste({
             target: { value: '10000', selectionStart: 0, selectionEnd: 5 },
             clipboardData: { getData: () => raw },
             preventDefault,
@@ -531,7 +524,6 @@ describe('ReactionDetailsScheme - Gas Phase Reaction Tests', () => {
           const expectedMoles = (10000 * 1.0005) / (0.0821 * 298 * 1000000);
           expect(updatedProduct.amount_mol).toBeCloseTo(expectedMoles, 12);
         } finally {
-          wrapper.unmount();
           storeStub.restore();
         }
       });

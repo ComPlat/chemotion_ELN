@@ -4,6 +4,7 @@ import Sample from 'src/models/Sample';
 import Reaction, { clampTemperature } from 'src/models/Reaction';
 import Molecule from 'src/models/Molecule';
 import { isSbmmSample , rfValueFormat } from 'src/utilities/ElementUtils';
+import { normalizeNumberInput, handleNumberInputPaste } from 'src/utilities/MathUtils';
 
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import {
@@ -48,6 +49,7 @@ const applyInputChange = (type, event, reaction, onReactionChange) => {
     || type === 'vesselSizeUnit'
     || type === 'gaseous'
     || type === 'conditions'
+    || type === 'environment'
     || type === 'phOperator'
     || type === 'phValue'
     || type === 'volume'
@@ -2053,12 +2055,12 @@ export default class ReactionUpdateHandler {
   updatedSamplesForCoefficientChange(samples, updatedSample) {
     return samples.map((sample) => {
       if (isSameMaterial(sample, updatedSample)) {
-        // set sampple.coefficient to default value, if user set coeff. value to zero
-        if (updatedSample.coefficient % 1 !== 0 || updatedSample.coefficient === 0) {
+        // reset coefficient to default value if user sets it to zero or negative
+        if (!updatedSample.coefficient || updatedSample.coefficient <= 0) {
           updatedSample.coefficient = 1;
           sample.coefficient = updatedSample.coefficient;
           this.context?.notifications.add({
-            message: 'The sample coefficient should be a positive integer',
+            message: 'The sample coefficient should be a positive number',
             level: 'error'
           });
         } else {
@@ -2240,24 +2242,16 @@ export default class ReactionUpdateHandler {
     return reaction;
   }
 
-  // eslint-disable-next-line class-methods-use-this
-  normalizeVesselSizeValue(raw) {
-    let value = raw.replace(',', '.').replace(/[^0-9.]/g, '');
-    const dotIndex = value.indexOf('.');
-    if (dotIndex !== -1) {
-      value = value.substring(0, dotIndex + 1) + value.substring(dotIndex + 1).replace(/\./g, '');
-    }
-    return value;
-  }
-
   vesselSizeInLiters(normalizedValue, unit) {
     const numericValue = parseFloat(normalizedValue) || 0;
     return unit === 'l' ? numericValue : numericValue * 0.001;
   }
 
-  updateVesselSize(e) {
+  updateVesselSize(e, options = {}) {
     const { onInputChange, reaction } = this.props;
-    const value = this.normalizeVesselSizeValue(e.target.value);
+    const value = normalizeNumberInput(e.target.value, options);
+    if (value === null) { return; }
+
     onInputChange('vesselSizeAmount', value);
     this.handleMaterialsChange({
       type: 'VesselSizeChanged',
@@ -2267,7 +2261,9 @@ export default class ReactionUpdateHandler {
 
   updateVesselSizeOnBlur(e) {
     const { onInputChange, reaction } = this.props;
-    const value = this.normalizeVesselSizeValue(e.target.value);
+    const value = normalizeNumberInput(e.target.value);
+    if (value === null) { return; }
+
     onInputChange('vesselSizeAmount', value);
     if (value !== '') {
       this.handleMaterialsChange({
@@ -2275,6 +2271,10 @@ export default class ReactionUpdateHandler {
         vesselSizeInLiters: this.vesselSizeInLiters(value, reaction.vessel_size?.unit),
       });
     }
+  }
+
+  updateVesselSizeOnPaste(event) {
+    handleNumberInputPaste(event, (value, options) => this.updateVesselSize({ target: { value } }, options));
   }
 
   changeVesselSizeUnit() {

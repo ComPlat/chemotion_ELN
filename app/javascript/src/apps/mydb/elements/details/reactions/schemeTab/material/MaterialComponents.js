@@ -17,7 +17,8 @@ import { isVariationReaction } from 'src/apps/mydb/elements/details/reactions/sc
 import VariationRangeInput from 'src/apps/mydb/elements/details/reactions/schemeTab/VariationRangeInput';
 import MaterialHandler from 'src/apps/mydb/elements/details/reactions/schemeTab/material/MaterialUtils';
 import FieldValueSelector from 'src/apps/mydb/elements/details/FieldValueSelector';
-import Reaction, { convertDuration, convertTemperature, convertTonPerTime } from 'src/models/Reaction';
+import Reaction, { convertDuration, convertTonPerTime } from 'src/models/Reaction';
+import { convertTemperature } from 'src/utilities/MeasurementConversions';
 import Sample from 'src/models/Sample';
 
 const VOLUME_METRIC_PREFIXES = ['m', 'n', 'u'];
