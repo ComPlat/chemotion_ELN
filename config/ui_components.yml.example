@@ -22,11 +22,16 @@ development:
   :weighing_tasks: true
   # Sample Explorer (graph view of a collection's samples/reactions) selection-menu entry.
   :sample_explorer: true
+  # Reaction Prediction (forward/retro/impurity prediction client) selection-menu entry.
+  # Also needs config/inference.yml and the reactionPrediction matrice for each user.
+  :reaction_prediction: true
 
 test:
   :weighing_tasks: false
   :sample_explorer: false
+  :reaction_prediction: false
 
 production:
   :weighing_tasks: false
   :sample_explorer: false
+  :reaction_prediction: false

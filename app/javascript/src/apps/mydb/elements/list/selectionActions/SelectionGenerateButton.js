@@ -73,9 +73,11 @@ export default class SelectionGenerateButton extends React.Component {
       selectionsByType: getPrintableSelections(UIStore.getState()),
       json: {},
       matrix: null,
+      matrices: null,
       enableComputedProps: null,
       enableReactionPredict: null,
       hasSampleExplorer: isUIComponentEnabled('sampleExplorer'),
+      hasReactionPrediction: isUIComponentEnabled('reactionPrediction'),
     };
 
     this.onUIStoreChange = this.onUIStoreChange.bind(this);
@@ -116,6 +118,18 @@ export default class SelectionGenerateButton extends React.Component {
     if (hasSampleExplorer !== this.state.hasSampleExplorer) {
       this.setState({ hasSampleExplorer });
     }
+    const hasReactionPrediction = isUIComponentEnabled('reactionPrediction', state);
+    if (hasReactionPrediction !== this.state.hasReactionPrediction) {
+      this.setState({ hasReactionPrediction });
+    }
+    // The UI matrices (/ui/initialize) and the current user load independently;
+    // re-check the feature flags when the matrices arrive after the user.
+    if (state.matrices !== this.state.matrices) {
+      this.setState({
+        matrices: state.matrices,
+        ...this.featureFlags(this.state.matrix),
+      });
+    }
   }
 
   onUserStoreChange(state) {
@@ -123,10 +137,17 @@ export default class SelectionGenerateButton extends React.Component {
     if (this.state.matrix !== storeMatrix) {
       this.setState({
         matrix: storeMatrix,
-        enableComputedProps: MatrixCheck(storeMatrix, 'computedProp'),
-        enableReactionPredict: MatrixCheck(storeMatrix, 'reactionPrediction'),
+        ...this.featureFlags(storeMatrix),
       });
     }
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  featureFlags(matrix) {
+    return {
+      enableComputedProps: MatrixCheck(matrix, 'computedProp'),
+      enableReactionPredict: MatrixCheck(matrix, 'reactionPrediction'),
+    };
   }
 
   async downloadPrintCodesPDF(template) {
@@ -169,7 +190,7 @@ export default class SelectionGenerateButton extends React.Component {
 
   render() {
     const {
-      json, selectionsByType, enableComputedProps, enableReactionPredict, hasSampleExplorer
+      json, selectionsByType, enableComputedProps, enableReactionPredict, hasSampleExplorer, hasReactionPrediction
     } = this.state;
     const hasPrintableSelection = Object.values(selectionsByType)
       .some(({ checkedIds, checkedAll }) => checkedIds?.size > 0 || checkedAll);
@@ -233,7 +254,7 @@ export default class SelectionGenerateButton extends React.Component {
             </>
           )}
 
-          {enableReactionPredict && (
+          {hasReactionPrediction && enableReactionPredict && (
             <>
               <Dropdown.Divider />
               <Dropdown.Item onClick={ElementActions.showPredictionContainer} title="Predict">

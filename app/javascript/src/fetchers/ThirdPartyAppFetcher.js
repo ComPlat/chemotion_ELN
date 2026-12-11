@@ -34,4 +34,27 @@ export default class ThirdPartyAppFetcher {
     const url = `${TPA_ENDPOINT}/url?${queryParams}`;
     return ApiClient.getJson(url);
   }
+
+  // POST: the row selection can be hundreds of uuids, too long for a query string.
+  // Rejects with the server's error message, so the caller never opens an error body as a URL.
+  static fetchVariationsToken(reactionID, appID, variationUuids, columnOrder = []) {
+    return ApiClient.postJson(`${TPA_ENDPOINT}/variations_token`, {
+      body: {
+        reactionID, appID, variationUuids, columnOrder
+      },
+      // An error answer may be an HTML page (a proxy's 502 or 413): report its status then.
+      handleResponseSuccess: (response) => {
+        if (response.ok) {
+          // A login page served with 200 after the session expired is not JSON either.
+          return response.json().catch(() => {
+            throw new Error('Unexpected answer from the server. Reload the page and try again.');
+          });
+        }
+        return response.json().catch(() => ({})).then((json) => {
+          throw new Error(json?.error ?? `Request failed with status ${response.status}`);
+        });
+      },
+      handleResponseError: (error) => { throw error; },
+    });
+  }
 }

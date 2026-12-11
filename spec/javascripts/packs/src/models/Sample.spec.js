@@ -1290,6 +1290,60 @@ describe('Sample', async () => {
   });
 
   describe('Sample.calculateTotalMixtureMass()', () => {
+    it('preserves explicit volume and establishes density for solids without solvent or initial density', () => {
+      const s = new Sample({
+        sample_type: 'Mixture',
+        sample_details: { total_mixture_volume_l: 0.01 },
+        solvent: [],
+        density: 0,
+        amount_value: 0.01,
+        amount_unit: 'l',
+      });
+      s.components = [{ material_group: 'solid', amount_g: 2 }];
+
+      s.calculateTotalMixtureMass();
+
+      expect(s.amount_unit).toBe('l');
+      expect(s.amount_value).toBeCloseTo(0.01, 8);
+      expect(s.amount_l).toBeCloseTo(0.01, 8);
+      expect(s.total_mixture_mass_g).toBeCloseTo(12, 8);
+      expect(s.amount_g).toBeCloseTo(12, 8);
+      expect(s.density).toBeCloseTo(1.2, 8);
+    });
+
+    [undefined, 0].forEach((volume) => {
+      it(`keeps a dry mixture in grams when total volume is ${volume}`, () => {
+        const s = new Sample({
+          sample_type: 'Mixture',
+          sample_details: { total_mixture_volume_l: volume },
+          solvent: [],
+          density: 0,
+        });
+        s.components = [{ material_group: 'solid', amount_g: 2 }];
+
+        s.calculateTotalMixtureMass();
+
+        expect(s.amount_unit).toBe('g');
+        expect(s.amount_g).toBe(2);
+        expect(s.total_mixture_mass_g).toBe(2);
+        expect(s.amount_l).toBe(0);
+        expect(s.density).toBe(0);
+      });
+    });
+
+    it('allows clearing an explicit total volume to zero', () => {
+      const s = new Sample({ sample_type: 'Mixture', solvent: [], density: 0 });
+      s.components = [{ material_group: 'solid', amount_g: 2, handleTotalVolumeChanges: () => {} }];
+      s.setTotalMixtureVolume(0.01);
+
+      s.setTotalMixtureVolume(0);
+
+      expect(s.total_mixture_volume_l).toBe(0);
+      expect(s.amount_l).toBe(0);
+      expect(s.total_mixture_mass_g).toBe(2);
+      expect(s.density).toBe(0);
+    });
+
     it('sums solids and liquids, and includes solvents when total volume is NOT present', () => {
       const s = new Sample();
       s.sample_type = 'Mixture';

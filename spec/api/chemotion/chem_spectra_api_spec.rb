@@ -145,6 +145,64 @@ describe Chemotion::ChemSpectraAPI do
     end
   end
 
+  describe 'POST /api/v1/chemspectra/file/combine_spectra_comparison' do
+    let(:owner) { create(:person) }
+    let(:sample) { create(:sample, creator: owner, collections: [create(:collection, user: owner)]) }
+    let(:analysis) { create(:analysis_container, parent: sample.container.analyses_container) }
+    let!(:dataset) { create(:container, parent: analysis, container_type: 'dataset', name: 'Comparison') }
+    let!(:spectrum) do
+      create(:attachment, :with_spectra_file, attachable: dataset, created_by: owner.id, created_for: owner.id)
+    end
+    let(:image) do
+      Tempfile.new(['combined', '.png']).tap do |file|
+        IO.copy_stream(Rails.root.join('spec/fixtures/upload.png'), file.path)
+      end
+    end
+    let(:params) { { spectra_ids: [spectrum.id], front_spectra_idx: 0, container_id: analysis.id } }
+
+    before do
+      allow(Chemotion::Jcamp::CombineImg).to receive(:combine).and_return([nil, image])
+    end
+
+    after { image.close! }
+
+    context 'when the user owns the analysis' do
+      let(:current_user) { owner }
+
+      it 'saves the comparison' do
+        post '/api/v1/chemspectra/file/combine_spectra_comparison', params: params, as: :json
+
+        expect(response).to have_http_status(:created)
+        expect(parsed_json_response['dataset_id']).to eq(dataset.id)
+      end
+    end
+
+    context 'when the user cannot change the analysis' do
+      it 'refuses and leaves the dataset unchanged' do
+        post '/api/v1/chemspectra/file/combine_spectra_comparison', params: params, as: :json
+
+        expect(response).to have_http_status(:unauthorized)
+        expect(Chemotion::Jcamp::CombineImg).not_to have_received(:combine)
+        expect(dataset.reload.attachments.pluck(:id)).to eq([spectrum.id])
+      end
+    end
+
+    context 'when saving fails' do
+      let(:current_user) { owner }
+
+      before do
+        allow(Usecases::Containers::ComparisonCombineSpectra).to receive(:execute!).and_raise('internal detail')
+      end
+
+      it 'answers with a generic error' do
+        post '/api/v1/chemspectra/file/combine_spectra_comparison', params: params, as: :json
+
+        expect(response).to have_http_status(:internal_server_error)
+        expect(response.body).not_to include('internal detail')
+      end
+    end
+  end
+
   describe 'GET /api/v1/chemspectra/spectra_layouts' do
     let(:data_type_file) { Rails.root.join('tmp', "data_type_#{SecureRandom.hex(4)}.json") }
     let(:layouts) { { 'datatypes' => { 'INFRARED' => ['INFRARED SPECTRUM'] } } }

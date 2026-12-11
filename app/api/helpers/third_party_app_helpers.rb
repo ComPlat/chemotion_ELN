@@ -36,11 +36,16 @@ module ThirdPartyAppHelpers
   def parse_payload(payload = @payload)
     @attachment = Attachment.find(payload['attID']&.to_i)
     @user = User.find(payload['userID']&.to_i)
-    @app = payload['appID'].to_i.zero? ? ThirdPartyApp.new : ThirdPartyApp.find(payload['appID']&.to_i)
+    @app = find_third_party_app(payload['appID'])
 
     error!('No read access to attachment', 403) unless read_access?(@attachment, @user)
   rescue ActiveRecord::RecordNotFound
     error!('Record not found', 404)
+  end
+
+  # desc: appID 0 stands for the generic chemotion:// handler, which has no record.
+  def find_third_party_app(app_id)
+    app_id.to_i.zero? ? ThirdPartyApp.new : ThirdPartyApp.find(app_id.to_i)
   end
 
   # desc: decrement the counters / check if token permission is expired
@@ -103,11 +108,14 @@ module ThirdPartyAppHelpers
     { message: 'File uploaded successfully' }
   end
 
-  def encode_and_cache_token(payload = @payload)
+  # Encodes the JWT and caches it with its download and upload counters.
+  #
+  # @param extra [Hash] flow-specific data kept server-side next to the counters
+  def encode_and_cache_token(payload = @payload, upload: 10, **extra)
     @token = JsonWebToken.encode(payload, expiry_time)
     cache.write(
       cache_key,
-      { token: @token, download: 3, upload: 10 },
+      { token: @token, download: 3, upload: upload, **extra },
       expires_at: expiry_time,
     )
   end

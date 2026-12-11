@@ -1915,16 +1915,11 @@ export default class Sample extends Element {
   setTotalMixtureVolume(totalVolume) {
     this.initializeSampleDetails();
 
-    // Store the volume values before calculateTotalMixtureMass overwrites them
     this.sample_details.total_mixture_volume_l = totalVolume;
 
-    // updates the mass and density
-    // Note: calculateTotalMixtureMass() sets amount_unit to 'g' and amount_value to mass,
-    // so we need to restore volume values after it runs
     this.calculateTotalMixtureMass();
 
-    // Restore volume values after mass calculation
-    // This ensures amount_l getter returns the correct volume value
+    // Keep an explicitly cleared volume in liters as well.
     this.amount_value = totalVolume;
     this.amount_unit = 'l';
 
@@ -2882,10 +2877,11 @@ export default class Sample extends Element {
       });
     }
     this.sample_details.total_mixture_mass_g = totalMass;
-    // Set amount directly without triggering updateMixtureComponentAmounts()
-    // to preserve user's amount_mol inputs when calculating total mass
-    this.amount_value = totalMass;
-    this.amount_unit = 'g';
+    // Preserve explicit volume before calculating density, without triggering
+    // component amount recalculations. Mixtures without volume stay in grams.
+    const explicitVolumeL = this.total_mixture_volume_l;
+    this.amount_value = explicitVolumeL > 0 ? explicitVolumeL : totalMass;
+    this.amount_unit = explicitVolumeL > 0 ? 'l' : 'g';
 
     // Calculation of the density in g/ml = total mass/total volume. So density is recalculated here.
     this.updateMixtureDensity();

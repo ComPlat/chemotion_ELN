@@ -609,7 +609,7 @@ class Sample < ApplicationRecord
 
   def preferred_label
     external_label.presence || molecule_name_hash[:label].presence ||
-      molecule.iupac_name
+      molecule&.iupac_name
   end
 
   def preferred_tag
