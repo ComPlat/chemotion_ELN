@@ -74,7 +74,8 @@ const DeviceMetadataTab = () => {
   }
 
   const deviceMetaDataDates = () => {
-    if (!deviceMetadata.dates) { return null; }
+    // dates are stored as sent: only a list of dates is shown
+    if (!Array.isArray(deviceMetadata.dates)) { return null; }
 
     let dateForms = [];
     deviceMetadata.dates.map((dateItem, index) => {
@@ -84,7 +85,7 @@ const DeviceMetadataTab = () => {
             <Form.Label key={`date-label-${index}`}>Date</Form.Label>
             <Form.Control
               type="text"
-              value={dateItem.date}
+              value={dateItem?.date}
               placeholder="Date e.g. '2020-01-01'"
               onChange={event => updateDeviceMetadataDate(index, 'date', event.target.value)}
             />
@@ -93,7 +94,7 @@ const DeviceMetadataTab = () => {
             <Form.Label>Date Type</Form.Label>
             <Form.Control
               type="text"
-              value={dateItem.dateType}
+              value={dateItem?.dateType}
               placeholder="DateType e.g. 'Created'"
               onChange={event => updateDeviceMetadataDate(index, 'dateType', event.target.value)}
             />
