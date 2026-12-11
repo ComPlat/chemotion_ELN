@@ -1328,7 +1328,7 @@ export default class SampleForm extends React.Component {
                   {this.nextInventoryLabel(sample)}
                 </Col>
                 <Col>{this.textInput(sample, 'location', 'Location')}</Col>
-                <Col xs={2}>{this.drySolventCheckbox(sample)}</Col>
+                <Col xs="auto">{this.drySolventCheckbox(sample)}</Col>
               </Row>
 
               {sample.decoupled && (
