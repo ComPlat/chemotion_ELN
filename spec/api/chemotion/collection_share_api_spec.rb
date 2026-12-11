@@ -427,6 +427,31 @@ describe Chemotion::CollectionShareAPI do
     end
   end
 
+  # A negative detail level was stored as sent; the sharee's sample list (GET /samples?collection_id) then
+  # answered 500, as SampleEntity#molecule anonymizes the molecule only above level 0.
+  describe 'detail level validation' do
+    it 'rejects a negative detail level on create' do
+      post '/api/v1/collection_shares/',
+           params: { collection_id: collection.id, user_ids: [other_user.id], sample_detail_level: -1 }
+
+      expect(response).to have_http_status(:bad_request)
+      expect(CollectionShare.where(collection: collection)).not_to exist
+    end
+
+    it 'rejects a negative detail level on update' do
+      put "/api/v1/collection_shares/#{collection_share.id}", params: { sample_detail_level: -1 }
+
+      expect(response).to have_http_status(:bad_request)
+      expect(collection_share.reload.sample_detail_level).not_to eq(-1)
+    end
+
+    it 'rejects a detail level above the full level 10' do
+      put "/api/v1/collection_shares/#{collection_share.id}", params: { reaction_detail_level: 11 }
+
+      expect(response).to have_http_status(:bad_request)
+    end
+  end
+
   describe 'sharing a collection with its own owner' do
     it 'is refused' do
       post '/api/v1/collection_shares/', params: { collection_id: collection.id, user_ids: [user.id] }
