@@ -48,7 +48,7 @@ class MlContainer extends Component {
 
     return (
       <DetailCard
-        titleIcon={<i className="fa fa-percent" />}
+        titleIcon={<i className="fa fa-lightbulb-o" />}
         title="Machine learning for Chemistry"
         onClose={this.onClose}
         headerToolbar={headerToolbar}
