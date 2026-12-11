@@ -2072,7 +2072,9 @@ export default class Sample extends Element {
   }
 
   get inventory_label() {
-    return this.xref?.inventory_label;
+    const label = this.xref?.inventory_label;
+    // xref is stored as sent, so the label can be an object, which cannot be shown
+    return label !== null && typeof label === 'object' ? undefined : label;
   }
 
   set inventory_label(inventory_label) {

@@ -982,7 +982,8 @@ export default class SampleDetails extends React.Component {
   moleculeCas() {
     const { sample, isCasLoading, validCas } = this.state;
     const { molecule, xref } = sample;
-    const cas = xref?.cas ?? '';
+    // xref is stored as sent, so the CAS number can be an object, which cannot be shown
+    const cas = typeof xref?.cas === 'object' ? '' : (xref?.cas ?? '');
     const casArr = Array.isArray(molecule?.cas) ? molecule?.cas?.filter((el) => el !== null) : [];
     if (cas && !casArr.includes(cas)) {
       casArr.push(cas);
