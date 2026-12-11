@@ -4,7 +4,7 @@ require 'rails_helper'
 
 # Links in mails take host, protocol and port from the default_url_options in config/routes.rb,
 # which reads them from Tenant.root_uri (public_url).
-RSpec.describe 'Links in mails' do
+RSpec.describe 'Links in mails' do # rubocop:disable RSpec/DescribeClass -- spans every mailer, no single class
   let(:user) { create(:person) }
   let(:body) { Devise::Mailer.reset_password_instructions(user, 'token').body.to_s }
 

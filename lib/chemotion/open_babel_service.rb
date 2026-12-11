@@ -1,5 +1,7 @@
 require Rails.root.join('lib/chemotion/forked_timeout')
 
+# The module is as long as on main; splitting it is outside this change.
+# rubocop:disable Metrics/ModuleLength
 module Chemotion::OpenBabelService
   # Wall-clock bound for svg_from_molfile: some organometallic molfiles make OpenBabel's
   # native SVG writer hang indefinitely (confirmed reproducer: CCDC record EKOWOR, a
@@ -742,3 +744,4 @@ M  END
     svg
   end
 end
+# rubocop:enable Metrics/ModuleLength

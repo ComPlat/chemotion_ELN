@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# The schema annotation is generated; its index lines may run long.
+# rubocop:disable Layout/LineLength
 # == Schema Information
 #
 # Table name: user_roles
@@ -26,6 +28,7 @@
 #  fk_rails_...  (granted_by => users.id) ON DELETE => nullify
 #  fk_rails_...  (user_id => users.id)
 #
+# rubocop:enable Layout/LineLength
 require 'rails_helper'
 
 RSpec.describe UserRole do

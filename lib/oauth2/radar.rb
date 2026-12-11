@@ -10,7 +10,7 @@ module Oauth2
       ].index_with do |partial_config_key|
         app_config.get_value("radar.#{partial_config_key}")
       end.compact
-      raise 'RADAR credentials not initialized!' unless radar.present?
+      raise 'RADAR credentials not initialized!' if radar.blank?
 
       radar
     end
@@ -19,20 +19,20 @@ module Oauth2
       radar = radar_config
       authorize_path = '/radar-backend/oauth/authorize'
       authorize_params = {
-        :response_type => 'code',
-        :client_id => radar[:client_id],
-        :redirect_uri => radar[:redirect_uri],
-        :state => state
+        response_type: 'code',
+        client_id: radar[:client_id],
+        redirect_uri: radar[:redirect_uri],
+        state: state,
       }
 
-      radar[:url] + authorize_path + '?' + authorize_params.to_query
+      "#{radar[:url]}#{authorize_path}?#{authorize_params.to_query}"
     end
 
     def self.get_basic_auth
       radar = radar_config
       {
-        :username => radar[:client_id],
-        :password => radar[:client_secret]
+        username: radar[:client_id],
+        password: radar[:client_secret],
       }
     end
 

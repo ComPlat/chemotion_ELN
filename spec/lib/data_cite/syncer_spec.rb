@@ -47,7 +47,7 @@ describe DataCite::Syncer do
       end
     end
 
-    context 'when DOI does not exist on DataCite' do
+    context 'when DOI exists on DataCite' do
       before do
         stub_request(:get, "https://api.test.datacite.org/dois/#{doi}")
           .to_return(status: 200,

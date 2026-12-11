@@ -2,6 +2,8 @@
 
 # A role grant, optionally scoped by (scope_type, scope_id). Deliberately NOT paranoid: revoking deletes the
 # row; granted_by, the timestamps and the role.granted / role.revoked audit events carry the trail.
+# The schema annotation is generated; its index lines may run long.
+# rubocop:disable Layout/LineLength
 # == Schema Information
 #
 # Table name: user_roles
@@ -28,6 +30,7 @@
 #  fk_rails_...  (granted_by => users.id) ON DELETE => nullify
 #  fk_rails_...  (user_id => users.id)
 #
+# rubocop:enable Layout/LineLength
 class UserRole < ApplicationRecord
   include Auditable
 
