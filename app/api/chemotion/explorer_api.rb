@@ -5,7 +5,7 @@ module Chemotion
     helpers CollectionHelpers
 
     # Disabled unless the Sample Explorer UI component is turned on in
-    # config/ui_components.yml (kept in sync with the frontend). Respond with a
+    # config/app_config.yml (kept in sync with the frontend). Respond with a
     # generic 404 so a disabled feature is indistinguishable from a route that
     # does not exist.
     before do

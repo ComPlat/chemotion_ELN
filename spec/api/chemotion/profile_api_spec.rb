@@ -30,22 +30,15 @@ describe Chemotion::ProfileAPI do
         response_body = JSON.parse(response.body)
         expect(response_body['data']).not_to be_nil
         # Profiles with no stored layout still receive the configured defaults.
-        expect(response_body.dig('data', 'layout', 'sample')).to eq(
-          Rails.configuration.profile_default.layout.dig(:layout, :sample),
-        )
+        expect(response_body.dig('data', 'layout', 'sample')).to eq(Profile.default_layout['sample'])
       end
 
-      it 'does not mutate the shared default-layout config' do
-        # The layout config is one hash shared across every request. Deep-freeze
-        # it: the old code leaked a reference into the per-request data and then
-        # mutated it, which (a) corrupted process-wide state and (b) made
-        # concurrent first-time sign-ins raise
-        # "can't add a new key into hash during iteration". Mutating a frozen
-        # hash raises here instead, so a regression fails this test loudly.
-        frozen = Rails.configuration.profile_default.layout.deep_dup
+      it 'does not mutate the default-layout config' do
+        # Frozen defaults make any mutation of the shared profile_default config raise, so a regression fails loudly.
+        frozen = Profile.default_layouts.deep_dup
         frozen.each_value { |v| v.freeze if v.is_a?(Hash) }
         frozen.freeze
-        allow(Rails.configuration.profile_default).to receive(:layout).and_return(frozen)
+        allow(Profile).to receive(:default_layouts).and_return(frozen)
 
         get '/api/v1/profiles', headers: headers
 
@@ -75,12 +68,10 @@ describe Chemotion::ProfileAPI do
 
     context 'when the config default omits a built-in element' do
       before do
-        # A site whose profile_default.yml predates vessel, or that dropped it
-        # deliberately. The file is the single source of truth, so the endpoint
+        # A site whose profile_default.layout predates vessel, or that dropped it
+        # deliberately. The configuration is the single source of truth, so the endpoint
         # must not reinstate the element behind the administrator's back.
-        stale_config = ActiveSupport::OrderedOptions.new
-        stale_config.layout = { layout: { sample: 1, reaction: 2 } }
-        allow(Rails.configuration).to receive(:profile_default).and_return(stale_config)
+        allow(Profile).to receive(:default_layouts).and_return('layout' => { 'sample' => 1, 'reaction' => 2 })
         user.profile.update!(data: user.profile.data.merge('layout' => { 'sample' => 1, 'reaction' => 2 }))
       end
 
@@ -96,15 +87,11 @@ describe Chemotion::ProfileAPI do
     end
 
     context 'when the layout configuration is blank' do
-      # The initializer's rescue path, or a hand-emptied :layout: key. The
-      # allow-list would be empty, and filtering on it would strip every element
-      # out of the layout - the very failure this endpoint was fixed for.
+      # An empty allow-list must not strip every element out of the layout.
       let(:stored_layout) { { 'sample' => 1, 'reaction' => 2, 'vessel' => -1 } }
 
       before do
-        blank_config = ActiveSupport::OrderedOptions.new
-        blank_config.layout = {}
-        allow(Rails.configuration).to receive(:profile_default).and_return(blank_config)
+        allow(Profile).to receive(:default_layouts).and_return({})
         allow(user).to receive(:matrix_check_by_name).and_call_original
         allow(user).to receive(:matrix_check_by_name).with('genericElement').and_return(true)
         user.profile.update!(data: user.profile.data.merge('layout' => stored_layout))
@@ -163,6 +150,36 @@ describe Chemotion::ProfileAPI do
         expect(layout.keys).to all(be_a(String))
         expect(layout.keys.uniq.size).to eq(layout.keys.size)
       end
+    end
+  end
+
+  describe 'GET /api/v1/profiles (layout defaults)' do
+    let(:defaults) { Profile.default_layouts }
+
+    before do
+      # GET also reads the user's ketcher templates; leftovers of other runs (not JSON) would break it
+      FileUtils.rm_rf(folder_path)
+      user.profile.update!(data: user.profile.data.merge('layout' => { 'reaction' => 1, 'sample' => 2 }))
+      get '/api/v1/profiles', headers: headers
+    end
+
+    it 'fills a missing detail layout from the defaults (renumbered by the GET, same tabs)' do
+      expect(parsed_json_response['data']['layout_detail_sample'].keys)
+        .to match_array(defaults['layout_detail_sample'].keys)
+    end
+
+    it 'keeps the own arrangement and adds the elements not placed yet', :aggregate_failures do
+      layout = parsed_json_response['data']['layout']
+
+      expect(layout.slice('reaction', 'sample')).to eq('reaction' => 1, 'sample' => 2)
+      expect(layout.keys).to include('wellplate', 'screen')
+    end
+
+    it 'does not write the defaults into the stored profile', :aggregate_failures do
+      stored = user.profile.reload.data
+
+      expect(stored['layout']).to eq('reaction' => 1, 'sample' => 2)
+      expect(stored).not_to have_key('layout_detail_sample')
     end
   end
 

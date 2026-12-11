@@ -1,5 +1,7 @@
 /* eslint-disable react/prop-types, jsx-a11y/no-autofocus */
-import React, { useState, useCallback, useContext } from 'react';
+import React, {
+  useState, useCallback, useContext, useEffect
+} from 'react';
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import { aviatorNavigationToApp, startRouteForRole } from 'src/utilities/routesUtils';
@@ -31,12 +33,23 @@ const handleLoginSubmit = async ({ form, url }) => {
   const response = await submitAsForm({
     url, form, prefix: 'user', method: 'POST'
   });
+  // undefined after a network error; a body that is no JSON is read as empty
+  if (!response) return { status: 0 };
 
   return {
     status: response.status,
-    ...(await response.json())
+    ...(await response.json().catch(() => ({})))
   };
 };
+
+const loginErrorMessage = (loginResult) => {
+  // expired CSRF token
+  if (loginResult.status === 422) return 'Your session has expired. Please reload the page and log in again.';
+
+  return loginResult.message || loginResult.error || 'Login failed. Please try again later.';
+};
+
+const isOtpPrompt = (loginResult) => loginResult.status === 401 && loginResult.otp_required === true;
 
 const applyLoginResult = (loginResult, userStore, rememberMe) => {
   userStore.setAuthToken(loginResult.token, { persist: !!rememberMe });
@@ -55,16 +68,16 @@ const LinksForDeviseForm = (currentRoute, extraRules, deviseMappings) =>
         {currentRoute !== '/sign_in' && (
           <Button variant="neat" onClick={() => aviatorNavigationToApp('/sign_in')}>Sign in</Button>
         )}
-        {currentRoute !== '/sign_up' && deviseMappings?.registerable && !extraRules.disable_signup === true && (
+        {currentRoute !== '/sign_up' && deviseMappings?.registerable && extraRules.signup_enabled && (
           <Button variant="neat" onClick={() => aviatorNavigationToApp('/sign_up')}>Sign up</Button>
         )}
         {!['/sign_up', '/password', '/edit_password'].includes(currentRoute) && deviseMappings?.recoverable
-          && !extraRules.disable_signup === true && (
+          && extraRules.db_login_enabled && (
           <Button variant="neat" onClick={() => aviatorNavigationToApp('/password')}>
             Forgot your password?
           </Button>
         )}
-        {currentRoute !== '/new_confirmation' && deviseMappings?.confirmable && (
+        {currentRoute !== '/new_confirmation' && deviseMappings?.confirmable && extraRules.signup_enabled && (
           <Button variant="neat" onClick={() => aviatorNavigationToApp('/new_confirmation')}>
             Didn&apos;t receive confirmation instructions?
           </Button>
@@ -84,7 +97,7 @@ const LinksForDeviseForm = (currentRoute, extraRules, deviseMappings) =>
 const ExtendedSignInForm = observer(() => {
   const url = '/users/sign_in';
   const userStore = useContext(StoreContext).user;
-  const { currentRoute, extraRules, deviseMappings } = userStore;
+  const { currentRoute, omniauthProviders, extraRules, deviseMappings } = userStore;
   const [form, setForm] = useFormValues({
     login: '',
     password: '',
@@ -101,22 +114,31 @@ const ExtendedSignInForm = observer(() => {
     const loginResult = await handleLoginSubmit({ form, url });
     if (loginResult.status === 200) {
       applyLoginResult(loginResult, userStore, form.remember_me);
-    } else if (loginResult.status === 400) {
-      // handle bad username/password combination
-      userStore.setLoginStatus('failed');
-      userStore.setDeviseErrorMessages(loginResult.message);
-    } else if (loginResult.status === 401 && loginResult.otp_required === true) {
+    } else if (isOtpPrompt(loginResult)) {
       setShowOtp(true);
       setWrongOtp(loginResult.otp_wrong);
+    } else {
+      userStore.setLoginStatus('failed');
+      userStore.setDeviseErrorMessages(loginErrorMessage(loginResult));
     }
   }, [form, setForm, userStore]);
 
-  if (extraRules?.disable_db_login && !extraRules?.disable_db_login === true) {
-    return null;
-  }
+  const omniauthButtons = Object.keys(omniauthProviders).length > 0 && Object.keys(omniauthProviders).map((key) => (
+    <Button
+      key={key}
+      className="omniauth-btn"
+      style={{ textAlign: 'left', marginRight: '10px' }}
+      href={`/users/auth/${key}`}
+    >
+      Login with
+      {' '}
+      {omniauthLabel(omniauthProviders[key].icon, omniauthProviders[key].label || key)}
+    </Button>
+  ));
 
   return (
     <>
+      {omniauthButtons.length !== 0 && <div className="mb-4">{omniauthButtons}</div>}
       {userStore?.deviseErrorMessages && (
         <Alert variant="warning">{userStore.deviseErrorMessages}</Alert>
       )}
@@ -194,14 +216,14 @@ const SignInForm = () => {
     const loginResult = await handleLoginSubmit({ form, url });
     if (loginResult.status === 200) {
       applyLoginResult(loginResult, userStore, form.remember_me);
-    } else if (loginResult.status === 400) {
-      // handle bad username/password combination
-      userStore.setLoginStatus('failed');
-      userStore.setDeviseErrorMessages(loginResult.message);
-      aviatorNavigationToApp('/sign_in');
-    } else if (loginResult.status === 401 && loginResult.otp_required === true) {
+    } else if (isOtpPrompt(loginResult)) {
       setShowOtp(true);
       setWrongOtp(loginResult.otp_wrong);
+    } else {
+      // the /sign_in page shows the message
+      userStore.setLoginStatus('failed');
+      userStore.setDeviseErrorMessages(loginErrorMessage(loginResult));
+      aviatorNavigationToApp('/sign_in');
     }
   }, [form, setForm, userStore]);
 
@@ -267,6 +289,11 @@ const NewSession = () => {
   const { userStore } = useContext(StoreContext);
   const { omniauthProviders, extraRules } = userStore;
 
+  // the login buttons and the tenant's login rules; until they arrive the store's defaults apply
+  useEffect(() => {
+    userStore.fetchOmniauthProviders();
+  }, [userStore]);
+
   const items = Object.keys(omniauthProviders).length > 0 && Object.keys(omniauthProviders).map((key) => (
     <Button
       key={uuid.v4()}
@@ -280,8 +307,9 @@ const NewSession = () => {
     </Button>
   ));
 
-  const showSignIn = !extraRules.disable_db_login === true;
-  const showSignUp = !extraRules.disable_signup === true;
+  // The /sign_in page keeps the password form even with devise.db_login_enabled off, so an admin can still log in.
+  const showSignIn = extraRules.db_login_enabled;
+  const showSignUp = extraRules.signup_enabled;
 
   return (
     <Row className="g-3 align-items-center">
@@ -304,4 +332,6 @@ const NewSession = () => {
 
 export default observer(NewSession);
 
-export { ExtendedSignInForm, LinksForDeviseForm };
+export {
+  ExtendedSignInForm, LinksForDeviseForm, handleLoginSubmit, loginErrorMessage
+};

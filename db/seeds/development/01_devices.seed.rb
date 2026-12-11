@@ -5,16 +5,10 @@
 # Idempotent: will not create a device if it already exists.
 # but will create collector folders for each device and touch files for each user.
 
-# Prepare the collector root directory according to the datacollectors example config
-# copy, load, and remove the example config to set up the collector root directory temporarily
-# So that the devices can be seeded.
-# NB seeded devices cannot be updated if the collector root directory config is not set up accordingly
-config_file_example = Rails.root.join('config/datacollectors.yml.example')
-config_name = :tmp_datacollectors
-config_path = Rails.root.join("config/#{config_name}.yml")
-FileUtils.cp_r(config_file_example, config_path)
-Rails.configuration.datacollectors = Rails.application.config_for(config_name)
-FileUtils.rm(config_path)
+# The collector root must lie in the operator allowlist datacollectors.localcollectors; unless ENV sets one, this
+# process uses tmp/datacollector (absolute: the device validation compares absolute paths). Seeded devices cannot
+# be updated later if the allowlist does not cover their directory.
+ENV['DATACOLLECTORS__LOCALCOLLECTORS'] ||= [{ path: Rails.root.join('tmp/datacollector').to_s }].to_json
 
 require 'factory_bot'
 require 'faker'

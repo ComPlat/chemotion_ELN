@@ -3,7 +3,7 @@ import UIStore from 'src/stores/alt/stores/UIStore';
 // Checks whether an optional UI component is enabled.
 //
 // The backend delivers the ui_components configuration
-// (config/ui_components.yml) via GET /api/v1/ui/initialize. Keys are camelized
+// (config/app_config.yml) via GET /api/v1/ui/initialize. Keys are camelized
 // by the fetcher, so a config entry `weighing_tasks` is read here as
 // `weighingTasks`.
 //

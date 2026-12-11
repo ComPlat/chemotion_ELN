@@ -53,14 +53,13 @@ services:
     command: supervisord -n
 
   # PDF text service for reading safety data sheets. Optional in development:
-  # the dev image has Ghostscript, and without config/sds_text_service.yml the
-  # ELN runs it in the app container. Start this to exercise the service path:
+  # the dev image has Ghostscript, and without SDS_TEXT_SERVICE__URL the ELN
+  # runs it in the app container. Start this to exercise the service path:
   #     docker compose -f docker-compose.dev.yml -f docker-compose.services.yml \
   #       --env-file .dockerenv --profile pdftext up -d pdftext
-  # then `cp config/sds_text_service.yml.example config/sds_text_service.yml`
-  # (its url is http://pdftext:8080) and restart the app. Remove the yml again
-  # to go back to local Ghostscript: with the yml and no running service,
-  # extraction answers 503.
+  # then set SDS_TEXT_SERVICE__URL=http://pdftext:8080 for the app (read per
+  # request, no restart). Unset it again to go back to local Ghostscript: with
+  # the url and no running service, extraction answers 503.
   #
   # Behind a profile because the image is only published from the release that
   # ships it on; until then, set IMG_PDFTEXT=complat/dev:pdftext (see

@@ -23,6 +23,16 @@
 require 'rails_helper'
 
 RSpec.describe TextTemplate, type: :model do
+  # Regression: an STI subclass defined a second time in the parent's file deadlocks concurrent
+  # Zeitwerk autoloads.
+  describe 'file layout' do
+    it 'defines each class in the one file Zeitwerk expects', :aggregate_failures do
+      Rails.root.glob('app/models/*text_template.rb').each do |path|
+        expect(path.read.scan(/^class (\w+)/).flatten).to eq([path.basename('.rb').to_s.camelize])
+      end
+    end
+  end
+
   describe PersonalTextTemplate do
     subject(:template) { build(:personal_text_template) }
 

@@ -65,6 +65,12 @@ RSpec.describe 'queuing of a recurring job through delayed_job initializer' do
     expect(delayed_job_scope.where("handler like '%PubchemLookupJob%'")).to be_present
   end
 
+  it 'schedules AuditPruneJob from CRON_CONFIG_AUDIT_PRUNE' do
+    `#{env_vars} CRON_CONFIG_AUDIT_PRUNE='5 5 * * 1' TEST_QUEUE_ADAPTER=delayed_job bundle exec rake db:version`
+
+    expect(delayed_job_scope.where("handler like '%AuditPruneJob%'").where(cron: '5 5 * * 1')).to be_present
+  end
+
   # The two folded-in classes keep disabled entries only so their stale recurring rows are
   # cleaned up by the destroy step rather than continuing to fire on the old schedule.
   it 'leaves no recurring entry for either folded-in job' do

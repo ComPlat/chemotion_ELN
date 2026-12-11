@@ -172,7 +172,7 @@ module Import
       return [logger, extract_log_path(logger)] if logger
 
       log_file = File.basename(generate_log_path)
-      url = File.join(Rails.application.config.root_url, 'import_logs', log_file)
+      url = File.join(Tenant.root_uri.to_s, 'import_logs', log_file)
       [Logger.new(Rails.public_path.join('import_logs', log_file)), url]
     end
 

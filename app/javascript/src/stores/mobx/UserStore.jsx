@@ -211,40 +211,15 @@ const UnitSystem = types.model(
     fields: types.array(UnitSystemField)
   }
 );
-const MatrixConfiguration = types.model(
-  'MatrixConfiguration',
-  {
-    id: types.identifierNumber,
-    enabled: types.boolean,
-    name: types.string,
-    label: types.string,
-    configs: types.frozen({}),
-    include_ids: types.array(types.integer),
-    include_users: types.array(types.model(
-      'IncludeUserConfiguration',
-      {
-        value: types.integer,
-        name: types.string,
-        label: types.string
-      }
-    )),
-    exclude_ids: types.array(types.integer),
-    exclude_users: types.array(types.model(
-      'ExcludeUserConfiguration',
-      {
-        value: types.integer,
-        name: types.string,
-        label: types.string
-      }
-    )),
-  }
-);
 
+// The tenant settings devise.db_login_enabled and devise.sign_up_enabled, as answered by
+// /api/v1/public/omniauth_providers (extra_rules). Until they are fetched, both follow the defaults in
+// config/app_config.yml.
 const ExtraRule = types.model(
   'ExtraRule',
   {
-    disable_db_login: types.optional(types.boolean, false),
-    disable_signup: types.optional(types.boolean, false)
+    db_login_enabled: types.optional(types.boolean, true),
+    signup_enabled: types.optional(types.boolean, true)
   }
 );
 
@@ -295,7 +270,7 @@ const UserStore = types.model(
     dsKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me,
     dsAdminKlasses: types.array(types.frozen({})), // must be serialized later, currently the full datastructure is unknown to me,
     unitsSystem: types.optional(UnitSystem, { fields: [] }),
-    matriceConfigs: types.array(MatrixConfiguration),
+    enabledStructureEditors: types.frozen([]),
     omniauthProviders: types.frozen({}),
     extraRules: types.optional(ExtraRule, {}),
     bao: types.array(BaoOrHeader),
@@ -462,7 +437,7 @@ const UserStore = types.model(
   fetchEditors: flow(function* fetchEditors() {
     const result = yield UsersFetcher.listEditors();
     if (!result.error) {
-      self.matriceConfigs = result.matrices.map((entry) => MatrixConfiguration.create(entry));
+      self.enabledStructureEditors = result || [];
     }
   }),
   fetchOmniauthProviders: flow(function* fetchOmniauthProviders() {
@@ -470,7 +445,7 @@ const UserStore = types.model(
     if (result && Object.keys(result?.omniauth_providers).length >= 1) {
       self.omniauthProviders = result.omniauth_providers;
     }
-    self.extraRules = ExtraRule.create(result?.extraRules);
+    self.extraRules = ExtraRule.create(result?.extra_rules);
   }),
   fetchDeviseMappings: flow(function* fetchDeviseMappings() {
     const result = yield UsersFetcher.fetchDeviseMappings();

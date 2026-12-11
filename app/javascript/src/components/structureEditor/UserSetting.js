@@ -8,7 +8,7 @@ import UsersFetcher from 'src/fetchers/UsersFetcher';
 
 const DEFAULT_EDITOR = 'ketcher';
 
-function UserSetting() {
+const UserSetting = () => {
   const [editors, setEditors] = useState([]);
   const [editor, setEditor] = useState({ default: DEFAULT_EDITOR, selected: DEFAULT_EDITOR, changing: false });
 
@@ -28,7 +28,7 @@ function UserSetting() {
 
   const initEditor = () => {
     UsersFetcher.listEditors().then((result) => {
-      setEditors(result.matrices || []);
+      setEditors(result || []);
     }).catch((error) => {
       console.log(error);
       setEditors([]);
@@ -36,24 +36,9 @@ function UserSetting() {
   };
 
   const collectionOptions = () => {
-    const seenLabels = new Set();
-    const result = [];
-
-    const firstOption = { value: '', label: 'Select an option' };
-    if (!seenLabels.has(firstOption.label)) {
-      result.push(firstOption);
-      seenLabels.add(firstOption.label);
-    }
-
+    const result = [{ value: '', label: 'Select an option' }];
     editors.forEach((e) => {
-      const label = `${e.label} (${e.configs.editor})`;
-      if (!seenLabels.has(label)) {
-        result.push({
-          value: e.configs.editor,
-          label
-        });
-        seenLabels.add(label);
-      }
+      result.push(e);
     });
 
     return result;

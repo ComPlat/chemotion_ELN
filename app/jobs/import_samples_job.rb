@@ -165,7 +165,7 @@ class ImportSamplesJob < ApplicationJob
     return {} if result[:report_attachment_id].blank?
 
     {
-      url: "#{Rails.application.config.root_url}/api/v1/attachments/#{result[:report_attachment_id]}",
+      url: "#{Tenant.root_uri}/api/v1/attachments/#{result[:report_attachment_id]}",
       urlTitle: "Download #{result[:report_filename]}",
       # Tells the notification handler to refresh the Inbox, so the report appears there when the
       # notification does instead of only after the next manual reload.

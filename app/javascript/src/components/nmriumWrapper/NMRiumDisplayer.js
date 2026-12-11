@@ -146,7 +146,7 @@ export default class NMRiumDisplayer extends React.Component {
     UIFetcher.fetchNMRDisplayerHost().then(({ nmrium_url }) => {
       if (!nmrium_url) return;
       // The configured url may be a path rather than an absolute url, when the
-      // wrapper assets are self-hosted out of public/ (see spectra.yml.example).
+      // wrapper assets are self-hosted out of public/ (spectra.nmriumwrapper.url in config/app_config.yml).
       // Resolving against our own origin then yields the origin the same-origin
       // iframe will post messages from, so receiveMessage's check still holds.
       const { origin } = new URL(nmrium_url, window.location.origin);

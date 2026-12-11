@@ -78,7 +78,7 @@ export async function getEditorById(editorId, configs = {}, availableEditors = n
       available = await getEditorPropertiesFromUI(editorAlias);
       configAlias = { editor: editorAlias };
     }
-    loadEditor(editorAlias, available.extJs);
+    loadEditor(editorAlias, available?.extJs);
     const editorConfigs = {
       ...EditorAttrs[editorAlias],
       ...available,
@@ -91,20 +91,19 @@ export async function getEditorById(editorId, configs = {}, availableEditors = n
 }
 
 /**
- * Asynchronously creates a map of editor instances based on matrice configurations.
+ * Asynchronously creates a map of editor instances based on app_config.yml enabled_structure_editors.
  *
- * @param {Object} [_state={}] - Optional state object containing matriceConfigs.
- * @param {Array} [_state.matriceConfigs] - Array of matrice configuration objects.
+ * @param {Object} [_state={}] - Optional state object containing enabledStructureEditors.
+ * @param {Array} [_state.enabledStructureEditors] - Array of enabled structure editors objects.
  * @returns {Promise<Object>} A promise that resolves to an object mapping editor IDs to their instances.
  */
 export async function createEditors(_state = {}) {
-  const matriceConfigs = _state.matriceConfigs || rootStore.userStore.matriceConfigs || [];
+  const enabledStructureEditors = _state.enabledStructureEditors || rootStore.userStore.enabledStructureEditors || [];
   const availableEditors = UIStore.getState().structureEditors?.editors || {};
 
-  const editorPromises = matriceConfigs.map(({ configs }) => {
-    const id = configs.editor;
-    return getEditorById(id, configs, availableEditors);
-  });
+  const editorPromises = enabledStructureEditors.map(
+    ({ value }) => getEditorById(value, { editor: value }, availableEditors)
+  );
 
   const resolvedEditors = await Promise.all(editorPromises);
 

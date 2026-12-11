@@ -360,7 +360,7 @@ const NoticeButton = () => {
       applicationTag[0].src.indexOf(documentIndex)
     );
     MessagesFetcher.configuration().then((result) => {
-      const newMessageEnable = result.messageEnable === 'true';
+      const newMessageEnable = result.messageEnable;
       const newMessageAutoInterval = result.messageAutoInterval;
 
       // Sync refs before starting interval so messageFetch sees correct values

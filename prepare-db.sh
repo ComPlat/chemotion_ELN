@@ -1,30 +1,38 @@
 #!/bin/bash
 
 # prepare rails database
-# assume default database configuration
-DATABASE_NAME=${DATABASE_NAME:-chemotion_dev}
-DATABASE_USER=${DATABASE_USER:-postgres}
-DATABASE_HOST=${DATABASE_HOST:-postgres}
-DATABASE_PORT=${DATABASE_PORT:-5432}
+# Reads the development connection from config/database.yml (ERB and aliases resolved like
+# Rails does). An unclear answer stops the script: it must never fall through to
+# create/migrate/seed on an existing database.
+# value of the development block; the optional second argument is the fallback for an empty value
+read_db() {
+  local value
+  value=$(ruby -ryaml -rerb -e "puts YAML.load(ERB.new(File.read('config/database.yml')).result, aliases: true)['development']['$1']")
+  echo "${value:-$2}"
+}
 
-# check if yq is installed
-# if yq is installed parse config/database.yml file for the actual values
-# if yq is not installed, then keep the set values default values
-if command -v yq &> /dev/null
-then
-  DATABASE_NAME=$(yq -r .development.database config/database.yml)
-  DATABASE_USER=$(yq -r .development.username config/database.yml)
-  DATABASE_HOST=$(yq -r .development.host config/database.yml)
-  DATABASE_PORT=$(yq -r .development.port config/database.yml)
+DATABASE_NAME=$(read_db database)
+if [ -z "$DATABASE_NAME" ]; then
+  echo "!!! Could not read the development database from config/database.yml. Aborting."
+  exit 1
 fi
+DATABASE_USER=$(read_db username postgres)
+DATABASE_HOST=$(read_db host postgres)
+DATABASE_PORT=$(read_db port 5432)
+
 echo "DATABASE_NAME: $DATABASE_NAME"
 echo "DATABASE_USER: $DATABASE_USER"
 echo "DATABASE_HOST: $DATABASE_HOST"
 echo "DATABASE_PORT: $DATABASE_PORT"
 
 # check if the database for the given environment configuration exists
-db_exists=$( psql -h $DATABASE_HOST -U $DATABASE_USER -p $DATABASE_PORT -XtAc "SELECT 1 FROM pg_database WHERE datname='$DATABASE_NAME'" )
+if ! db_exists=$( psql -w -h $DATABASE_HOST -U $DATABASE_USER -p $DATABASE_PORT -d postgres \
+  -XtAc "SELECT 1 FROM pg_database WHERE datname='$DATABASE_NAME'" ); then
+  echo "!!! Could not reach the database server. Aborting, nothing created or seeded."
+  exit 1
+fi
 echo "Database exists: $db_exists"
+
 if [ "$db_exists" = '1' ]
 then
   echo "==================================================="
@@ -62,5 +70,3 @@ else
     bundle exec rake db:schema:load
   fi
 fi
-
-

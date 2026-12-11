@@ -9,8 +9,9 @@ module Usecases
         return if user.blank?
         # valid_for_authentication? (Devise :lockable) counts failed attempts,
         # locks the account after too many of them and rejects locked accounts
-        # even when the password is correct.
-        return unless user.valid_for_authentication? { user.valid_password?(params[:password]) }
+        # even when the password is correct. valid_password_login? also says no
+        # when the tenant has switched password login off.
+        return unless user.valid_for_authentication? { user.valid_password_login?(params[:password]) }
 
         payload = {
           first_name: user.first_name,

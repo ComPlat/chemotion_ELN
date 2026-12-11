@@ -118,69 +118,78 @@ describe Chemotion::MessageAPI do
     end
 
     describe 'GET config' do
-      # Isolates each example's ENV stub instead of a shared `around`, since only two keys ever
-      # need overriding here and different examples override different subsets.
-      def fetch_config
-        get '/api/v1/messages/config'
+      def with_messaging_env(values)
+        keys = %w[MESSAGING__ENABLE MESSAGING__AUTO_INTERVAL MESSAGING__IDLE_TIME
+                  MESSAGE_ENABLE MESSAGE_AUTO_INTERNAL MESSAGE_IDLE_TIME]
+        saved = keys.index_with { |key| ENV.fetch(key, nil) }
+        keys.each { |key| ENV.delete(key) }
+        values.each { |key, value| ENV[key] = value }
+        yield
+      ensure
+        saved.each { |key, value| ENV[key] = value }
+      end
+
+      def fetch_config(env = {})
+        with_messaging_env(env) { get '/api/v1/messages/config' }
         JSON.parse(response.body)
       end
 
-      it 'defaults to messageAutoInterval 6000 and idleTimeout 12 when unset' do
-        allow(ENV).to receive(:[]).and_call_original
-        allow(ENV).to receive(:[]).with('MESSAGE_AUTO_INTERNAL').and_return(nil)
-        allow(ENV).to receive(:[]).with('MESSAGE_IDLE_TIME').and_return(nil)
-
+      it 'serves the app_config.yml defaults when nothing is set' do
         config = fetch_config
 
-        expect(config['messageAutoInterval']).to eq(6000)
-        expect(config['idleTimeout']).to eq(12)
+        expect(config).to include('messageEnable' => true, 'messageAutoInterval' => 6000, 'idleTimeout' => 12)
       end
 
-      # A misconfigured .env must not be able to drive every client into a runaway polling loop —
+      it 'serves messageEnable as the string the frontend expects when disabled' do
+        config = fetch_config('MESSAGING__ENABLE' => 'false')
+
+        expect(config['messageEnable']).to be false
+      end
+
+      # A misconfigured setting must not be able to drive every client into a runaway polling loop —
       # the served value is floored regardless of what the deployment sets it to.
       it 'floors messageAutoInterval at 500 and idleTimeout at 5 when set below that' do
-        allow(ENV).to receive(:[]).and_call_original
-        allow(ENV).to receive(:[]).with('MESSAGE_AUTO_INTERNAL').and_return('1')
-        allow(ENV).to receive(:[]).with('MESSAGE_IDLE_TIME').and_return('0')
+        config = fetch_config('MESSAGING__AUTO_INTERVAL' => '1', 'MESSAGING__IDLE_TIME' => '0')
 
-        config = fetch_config
-
-        expect(config['messageAutoInterval']).to eq(500)
-        expect(config['idleTimeout']).to eq(5)
-      end
-
-      # .to_i coerces non-numeric garbage to 0, which then hits the same floor as an explicit
-      # too-low value — no separate guard needed for a malformed (as opposed to merely small) var.
-      it 'floors non-numeric garbage the same way' do
-        allow(ENV).to receive(:[]).and_call_original
-        allow(ENV).to receive(:[]).with('MESSAGE_AUTO_INTERNAL').and_return('not-a-number')
-        allow(ENV).to receive(:[]).with('MESSAGE_IDLE_TIME').and_return('also-not-a-number')
-
-        config = fetch_config
-
-        expect(config['messageAutoInterval']).to eq(500)
-        expect(config['idleTimeout']).to eq(5)
+        expect(config).to include('messageAutoInterval' => 500, 'idleTimeout' => 5)
       end
 
       it 'passes through a value already above the floor unchanged' do
-        allow(ENV).to receive(:[]).and_call_original
-        allow(ENV).to receive(:[]).with('MESSAGE_AUTO_INTERNAL').and_return('8000')
-        allow(ENV).to receive(:[]).with('MESSAGE_IDLE_TIME').and_return('20')
+        config = fetch_config('MESSAGING__AUTO_INTERVAL' => '8000', 'MESSAGING__IDLE_TIME' => '20')
 
-        config = fetch_config
+        expect(config).to include('messageAutoInterval' => 8000, 'idleTimeout' => 20)
+      end
 
-        expect(config['messageAutoInterval']).to eq(8000)
-        expect(config['idleTimeout']).to eq(20)
+      # The old names are refused at boot (config/initializers/00_app_config_setup.rb), there is no fallback
+      it 'ignores the old MESSAGE_* names' do
+        config = fetch_config('MESSAGE_ENABLE' => 'false', 'MESSAGE_AUTO_INTERNAL' => '7000',
+                              'MESSAGE_IDLE_TIME' => '30')
+
+        expect(config).to include('messageEnable' => true, 'messageAutoInterval' => 6000, 'idleTimeout' => 12)
+      end
+
+      it 'fails on non-numeric garbage instead of silently flooring it' do
+        expect { fetch_config('MESSAGING__AUTO_INTERVAL' => 'not-a-number') }.to raise_error(ArgumentError)
       end
     end
 
     describe 'publish a message' do
-      before do
-        post '/api/v1/messages/new', params: { channel_id: m_sys.channel_id, content: m_sys.content[:data] }.to_json,
-                                     headers: { 'CONTENT_TYPE' => 'application/json' }
+      # A plain helper, not a `let`: nothing here is worth memoizing, and the
+      # group is at the limit for memoized helpers.
+      def publish_params
+        { channel_id: m_sys.channel_id, content: m_sys.content[:data] }.to_json
       end
 
-      it 'returns 201' do
+      it 'returns 401 for a plain user (deny-by-default)' do
+        post '/api/v1/messages/new', params: publish_params, headers: { 'CONTENT_TYPE' => 'application/json' }
+        expect(response.code).to eq '401'
+      end
+
+      it 'returns 201 for an instance Admin' do
+        # Grape/Warden offers no per-example seam for current_user.
+        allow_any_instance_of(WardenAuthentication).to receive(:current_user) # rubocop:disable RSpec/AnyInstance
+          .and_return(create(:admin))
+        post '/api/v1/messages/new', params: publish_params, headers: { 'CONTENT_TYPE' => 'application/json' }
         expect(response.code).to eq '201'
       end
     end

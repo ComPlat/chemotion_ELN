@@ -20,7 +20,7 @@ RSpec.describe Datacollector::Mailcollector do
     end
 
     it 'returns the server address' do
-      expect(mail_collector.server).to eq(Rails.configuration.datacollectors[:mailcollector][:server])
+      expect(mail_collector.server).to eq(AppConfig.get('datacollectors.mailcollector.server'))
     end
   end
 

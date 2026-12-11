@@ -93,35 +93,23 @@ class Device < ApplicationRecord
     super.merge(email: nil, name_abbreviation: nil)
   end
 
-  def name_abbr_config
-    props = Rails.configuration.respond_to?(:user_props) ? (Rails.configuration.user_props&.name_abbr || {}) : {}
-    @name_abbr_config ||= props
-  end
-
   def name_abbreviation_reserved_list
-    return unless (name_abbr_config[:reserved_list] || []).include?(name_abbreviation)
+    return unless name_abbreviation.in?(AppConfig.get('user_props.name_abbreviation.reserved_list'))
 
     errors.add(:name_abbreviation, :reserved)
   end
 
   def name_abbreviation_format
-    format_abbr_default = /\A[a-zA-Z][a-zA-Z0-9\-_]*[a-zA-Z0-9]\Z/
-    format_err_msg_default = "Can be alphanumeric, middle '_' and '-' are allowed,"
-    format_err_msg_default += " but leading digit, or trailing '-' and '_' are not."
+    return if name_abbreviation&.match?(AppConfig.get('user_props.name_abbreviation.format'))
 
-    format_abbr = name_abbr_config[:format_abbr].presence || format_abbr_default.presence
-    format_err_msg = name_abbr_config[:format_abbr_err_msg].presence || format_err_msg_default.presence
-
-    return if name_abbreviation&.match?(format_abbr)
-
-    errors.add(:name_abbreviation, message: format_err_msg)
+    errors.add(:name_abbreviation, AppConfig.get('user_props.name_abbreviation.format_error_message'))
   end
 
   def name_abbreviation_length
-    min_val = name_abbr_config[:length_device]&.first || 2
-    max_val = name_abbr_config[:length_device]&.last || 5
+    min_val = AppConfig.get('user_props.name_abbreviation.minimum_length_for_device')
+    max_val = AppConfig.get('user_props.name_abbreviation.maximum_length_for_device')
 
-    return unless name_abbreviation.blank? || !name_abbreviation.length.between?(min_val, max_val)
+    return if name_abbreviation.to_s.length.between?(min_val, max_val)
 
     errors.add(:name_abbreviation, :wrong_length, min: min_val, max: max_val)
   end
@@ -169,20 +157,23 @@ class Device < ApplicationRecord
   def datacollector_localpath_config
     return unless datacollector_pathname.directory?
 
+    # Allowlist entries may be relative: resolve them against Rails.root before comparing them with
+    # the absolute realpath of the device directory.
+    realpath = datacollector_pathname.realpath.to_path
     localpath =
-      Rails.configuration.datacollectors.localcollectors.find do |e|
-        datacollector_pathname.realpath.to_path.start_with?(e[:path])
-      end
+      Array(AppConfig.get('datacollectors.localcollectors'))
+      .map { |e| File.expand_path(e[:path], Rails.root) }
+      .find { |path| realpath.start_with?(path) }
 
     return if localpath.nil?
 
-    datacollector_pathname.realpath.to_path.sub(localpath[:path], '')
+    realpath.sub(localpath, '')
   end
 
   def datacollector_key_dir_path
     return if datacollector_key_name.blank?
 
-    keydir = Rails.configuration.datacollectors&.keydir
+    keydir = AppConfig.get('datacollectors.keydir')
     return if keydir.blank?
 
     if keydir&.start_with?('/')

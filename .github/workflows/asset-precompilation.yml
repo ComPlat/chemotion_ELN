@@ -42,9 +42,6 @@ jobs:
         run: |
           cd config
           cp database.yml.ci database.yml
-          cp -f profile_default.yml.example profile_default.yml
-          cp -f shrine.yml.example shrine.yml
-          cp -f storage.yml.example storage.yml
           touch klasses.json
           bundle config set without ''
 
@@ -74,4 +71,3 @@ jobs:
         run: |
           yarn add update-browserslist-db@latest
           yarn update-browserslist-db
-
