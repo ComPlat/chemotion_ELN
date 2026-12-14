@@ -20,15 +20,20 @@ class ApplicationController < ActionController::Base
   end
 
   # The CSRF check also compares the browser's Origin header with the URL the
-  # application sees. Behind a reverse proxy that does not forward the original host
-  # and scheme they differ, and every form post fails: say so in the log.
+  # application sees, and refuses "Origin: null". Name the likely cause in the log:
+  # a Referrer-Policy of no-referrer for "null", otherwise possibly a reverse proxy
+  # that does not forward the original host and scheme.
   def log_origin_mismatch
     origin = request.origin
     return if origin.blank? || origin == request.base_url
 
+    hint = if origin == 'null'
+             'The browser sent Origin: null; a Referrer-Policy of no-referrer causes this.'
+           else
+             'Behind a reverse proxy, check that it forwards the Host (with port) and X-Forwarded-Proto headers.'
+           end
     Rails.logger.warn(
-      "CSRF check failed: Origin #{origin.inspect} does not match the request URL #{request.base_url.inspect}. " \
-      'A reverse proxy must forward the Host and X-Forwarded-Proto headers.',
+      "CSRF check failed: Origin #{origin.inspect} does not match the request URL #{request.base_url.inspect}. #{hint}",
     )
   end
 

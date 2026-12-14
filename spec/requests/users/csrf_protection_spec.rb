@@ -36,6 +36,18 @@ RSpec.describe 'CSRF protection of the Rails pages' do
       expect(Rails.logger).to have_received(:warn).with(/X-Forwarded-Proto/)
     end
 
+    it 'logs the referrer policy as the cause of Origin: null' do
+      token = fetch_csrf_token
+      allow(Rails.logger).to receive(:warn)
+
+      expect do
+        post '/users/sign_in', params: { user: { login: user.name_abbreviation, password: 'testtest' } },
+                               headers: csrf_header(token).merge('Origin' => 'null')
+      end.to raise_error(ActionController::InvalidAuthenticityToken)
+      expect(Rails.logger).to have_received(:warn).with(/Referrer-Policy/)
+      expect(Rails.logger).not_to have_received(:warn).with(/X-Forwarded-Proto/)
+    end
+
     it 'answers a JSON request without a token with 422' do
       post '/users/sign_in', params: { user: { login: user.name_abbreviation, password: 'testtest' } }, as: :json
 
