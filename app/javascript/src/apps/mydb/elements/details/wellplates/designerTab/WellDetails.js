@@ -67,15 +67,17 @@ const sampleVisualisation = (well, onChange, readOnly) => {
 };
 
 const readoutSection = (readouts, readoutTitles) => {
-  if (!readouts || readouts.every((readout) => readout.unit === '' && readout.value === '')) return null;
+  // readouts are stored as sent: only a list is shown
+  if (!Array.isArray(readouts)
+    || readouts.every((readout) => !readout || (readout.unit === '' && readout.value === ''))) return null;
 
   const readoutListItems = readouts.map((readout, index) => (
-    <li key={`readout_${readout.value}`}>
+    <li key={`readout_${readout?.value}`}>
       <strong>
-        {readoutTitles[index]}
+        {readoutTitles?.[index]}
         :
       </strong>
-      {readout.value}
+      {readout?.value}
     </li>
   ));
 

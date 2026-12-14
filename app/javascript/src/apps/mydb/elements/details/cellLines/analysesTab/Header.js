@@ -3,6 +3,7 @@ import QuillViewer from 'src/components/QuillViewer';
 import PropTypes from 'prop-types';
 import ImageModal from 'src/components/common/ImageModal';
 import { Button } from 'react-bootstrap';
+import { oneLineContent } from 'src/utilities/quillFormat';
 
 export default class Header extends React.Component {
   handleUndoDeletionOfContainer = (container, e) => {
@@ -61,13 +62,7 @@ export default class Header extends React.Component {
 
     const kind = container.extended_metadata.kind?.split('|')[1] || '';
 
-    const contentOneLine = {
-      ops: content.ops.map((x) => {
-        const c = { ...x };
-        if (c.insert) c.insert = c.insert.replace(/\n/g, ' ');
-        return c;
-      }),
-    };
+    const contentOneLine = oneLineContent(content);
 
     return (
       <div className="analysis-header d-flex align-items-start flex-grow-1 justify-content-between gap-2 pe-2">

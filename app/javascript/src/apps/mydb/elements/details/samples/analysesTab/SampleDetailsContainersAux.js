@@ -8,7 +8,7 @@ import SpectraActions from 'src/stores/alt/actions/SpectraActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import { BuildSpcInfos, JcampIds, BuildSpcInfosForNMRDisplayer, isNMRKind } from 'src/utilities/SpectraHelper';
 import { hNmrCheckMsg, cNmrCheckMsg, msCheckMsg, instrumentText } from 'src/utilities/ElementUtils';
-import { contentToText } from 'src/utilities/quillFormat';
+import { contentToText, oneLineContent } from 'src/utilities/quillFormat';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import { chmoConversions } from 'src/components/OlsComponent';
@@ -28,6 +28,8 @@ const qCheckFail = (msg, kind, atomNum = '') => (
 );
 
 const qCheckMsg = (sample, container) => {
+  // a sample saved without molecule has no formula to check the analysis against
+  if (!sample.molecule || !container.extended_metadata) { return ''; }
   if (sample.molecule && container.extended_metadata &&
     ((typeof container.extended_metadata.kind === 'undefined' || container.extended_metadata.kind == null ||
       container.extended_metadata.kind.split('|').length < 2) ||
@@ -181,13 +183,7 @@ const AnalysesHeader = ({
   const insText = instrumentText(container);
   const status = container.extended_metadata.status || '';
   const content = container.extended_metadata.content || { ops: [{ insert: '' }] };
-  const contentOneLine = {
-    ops: content.ops.map((x) => {
-      const c = Object.assign({}, x);
-      if (c.insert) c.insert = c.insert.replace(/\n/g, ' ');
-      return c;
-    }),
-  };
+  const contentOneLine = oneLineContent(content);
   return (
     <div className={`analysis-header w-100 d-flex gap-3 lh-base ${mode === 'edit' ? '' : 'order pe-2'}`}>
       <div className="preview border d-flex align-items-center">

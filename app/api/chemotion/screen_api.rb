@@ -189,7 +189,12 @@ module Chemotion
 
         screen = Screen.create(attributes)
 
-        screen.container = update_datamodel(params[:container], element: screen, creating: true)
+        screen.container = if params[:container].present?
+                             update_datamodel(params[:container], element: screen, creating: true)
+                           else
+                             # like every other element, with the analyses the details expect
+                             Container.create_root_container
+                           end
         update_element_labels(screen, params[:user_labels], current_user.id)
         screen.save!
         screen.save_segments(segments: params[:segments], current_user_id: current_user.id)

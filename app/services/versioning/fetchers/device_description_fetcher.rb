@@ -21,8 +21,7 @@ module Versioning
                                                                           "Attachment: #{attachment.filename}"].compact)
         end
 
-        analyses_container = device_description.container.children.where(container_type: :analyses).first
-        analyses_container.children.where(container_type: :analysis).with_deleted.with_log_data.each do |analysis|
+        Container.analyses_of(device_description.container).with_deleted.with_log_data.each do |analysis|
           versions += Versioning::Serializers::ContainerSerializer.call(analysis, ["Analysis: #{analysis.name}"])
 
           analysis.children.with_deleted.with_log_data.each do |dataset|

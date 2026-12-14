@@ -379,6 +379,9 @@ module Chemotion
           melting_point_upperbound = params['melting_point_upperbound'].presence || Float::INFINITY
           attributes['boiling_point'] = Range.new(boiling_point_lowerbound, boiling_point_upperbound)
           attributes['melting_point'] = Range.new(melting_point_lowerbound, melting_point_upperbound)
+          if [attributes['boiling_point'], attributes['melting_point']].any? { |range| range.begin > range.end }
+            error!('A lower bound is above its upper bound', 400)
+          end
           attributes.delete(:boiling_point_lowerbound)
           attributes.delete(:boiling_point_upperbound)
           attributes.delete(:melting_point_lowerbound)
@@ -524,6 +527,9 @@ module Chemotion
         melting_point_upperbound = params['melting_point_upperbound'].presence || Float::INFINITY
         attributes['boiling_point'] = Range.new(boiling_point_lowerbound, boiling_point_upperbound)
         attributes['melting_point'] = Range.new(melting_point_lowerbound, melting_point_upperbound)
+        if [attributes['boiling_point'], attributes['melting_point']].any? { |range| range.begin > range.end }
+          error!('A lower bound is above its upper bound', 400)
+        end
 
         # otherwise ActiveRecord::UnknownAttributeError appears
         # TODO should be in params validation
@@ -564,7 +570,7 @@ module Chemotion
         sample.collections = collections.uniq
 
         sample.container = update_datamodel(params[:container], element: sample, creating: true)
-        sample.update_inventory_label(params[:xref][:inventory_label], params[:collection_id])
+        sample.update_inventory_label(params[:xref]&.dig(:inventory_label), params[:collection_id])
         sample.save!
 
         create_literatures_and_literals(sample, literatures)

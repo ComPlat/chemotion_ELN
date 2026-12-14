@@ -3,14 +3,14 @@ import Screen from 'src/models/Screen';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
 import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class ScreensFetcher {
   static fetchByCollectionId(id, params = {}) {
     return ApiClient.getJson(`/api/v1/screens?${preparedCollectionParams(id, params)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.screens.map((screen) => (new Screen(screen))),
+          elements: buildListElements(json.screens, (screen) => new Screen(screen)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

@@ -5,7 +5,7 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
 import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 import {
   extractApiParameter,
@@ -21,7 +21,7 @@ export default class CellLinesFetcher {
     return ApiClient.getJson(`/api/v1/cell_lines?${preparedCollectionParams(id, params)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.cell_lines.map((cellLine) => (CellLine.createFromRestResponse(id, cellLine))),
+          elements: buildListElements(json.cell_lines, (cellLine) => CellLine.createFromRestResponse(id, cellLine)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

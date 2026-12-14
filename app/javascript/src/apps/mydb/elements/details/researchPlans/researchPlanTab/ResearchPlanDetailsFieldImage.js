@@ -126,14 +126,14 @@ export default class ResearchPlanDetailsFieldImage extends Component {
   }
 
   isLegacyImage(publicName) {
-    if (!publicName) {
+    if (!publicName || typeof publicName !== 'string') {
       return true;
     }
     return publicName.includes('.');
   }
 
   generateSrcOfImage(publicName) {
-    if (!publicName) { return; }
+    if (!publicName || typeof publicName !== 'string') { return; }
     let src;
     if (publicName.startsWith('blob')) {
       this.setState({ imageSrc: publicName });

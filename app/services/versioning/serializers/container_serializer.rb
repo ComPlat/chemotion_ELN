@@ -82,7 +82,9 @@ class Versioning::Serializers::ContainerSerializer < Versioning::Serializers::Ba
       kind: :quill,
       formatter: lambda { |key, value|
         value = fix_malformed_value_formatter.call(key, value)
-        normalize_quill_delta(JSON.parse(jsonb_formatter('content').call(key, value) || '{}'))
+        content = jsonb_formatter('content').call(key, value) || '{}'
+        content = parse_json(content) { |text| { 'ops' => [{ 'insert' => text }] } }
+        normalize_quill_delta(content)
       },
       revert: %i[extended_metadata.content],
       revertible_value_formatter: lambda { |key, value|
@@ -99,12 +101,20 @@ class Versioning::Serializers::ContainerSerializer < Versioning::Serializers::Ba
         result = jsonb_formatter('hyperlinks').call(key, value)
         return '' if result.blank?
 
-        JSON.parse(result).join("\n")
+        parse_json(result) { |text| [text] }.join("\n")
       },
       revert: %i[extended_metadata.hyperlinks],
       revertible_value_formatter: lambda { |key, value|
         jsonb_formatter('hyperlinks').call(key, value).presence || EMPTY_HYPERLINKS
       },
     }
+  end
+
+  # The hstore keeps what PUT /containers was sent: a value stored as plain text instead of JSON is given by the
+  # block, as ContainerEntity reads it.
+  def parse_json(value)
+    JSON.parse(value)
+  rescue JSON::ParserError
+    yield value
   end
 end

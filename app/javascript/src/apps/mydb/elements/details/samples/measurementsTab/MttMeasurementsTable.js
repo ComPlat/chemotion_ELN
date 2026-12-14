@@ -37,6 +37,12 @@ const GENERAL_INFO_FIELDS = [
 
 const norm = (s) => (s || '').toString().trim().toLowerCase();
 
+// Measurement metadata is stored as sent: a label or a problem can be a number or an object, shown as text.
+const asText = (value, fallback) => {
+  if (value === undefined || value === null || value === '') { return fallback; }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+};
+
 const getGeneralInfoFields = (genericEl) => {
   const layer = genericEl?.properties?.layers?.general_information;
   return Array.isArray(layer?.fields) ? layer.fields : [];
@@ -169,11 +175,11 @@ class MttMeasurementsTable extends Component {
     const analyses = measurements
       .map(m => ({
         id: m.id,
-        sampleLabel: m.header?.short_label || '-',
-        timestamp: m.metadata?.analysis_timestamp || 'Unknown',
+        sampleLabel: asText(m.header?.short_label, '-'),
+        timestamp: asText(m.metadata?.analysis_timestamp, 'Unknown'),
         genericElementId: m.metadata?.generic_element_id,
-        elementShortLabel: m.metadata?.element_short_label || '-',
-        klassLabel: m.metadata?.element_klass_label || 'Generic Element Analysis',
+        elementShortLabel: asText(m.metadata?.element_short_label, '-'),
+        klassLabel: asText(m.metadata?.element_klass_label, 'Generic Element Analysis'),
         result: normalizeMttResult(m.metadata?.results?.[0])
       }))
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -263,7 +269,7 @@ class MttMeasurementsTable extends Component {
                         <td>{fmtNum(result.asymptote_two)}</td>
                         <td>
                           {result.Problems ? (
-                            <Badge bg="warning" className="small">{result.Problems}</Badge>
+                            <Badge bg="warning" className="small">{asText(result.Problems)}</Badge>
                           ) : (
                             <Badge bg="success" className="small">OK</Badge>
                           )}

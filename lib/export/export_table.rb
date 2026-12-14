@@ -65,9 +65,9 @@ module Export
         nil
       end
 
-      return nil if solvent_hash.nil?
+      return nil unless solvent_hash.is_a?(Array)
 
-      solvent_values = solvent_hash.map { |solvent| solvent&.fetch('label', nil) }
+      solvent_values = solvent_hash.map { |solvent| solvent['label'] if solvent.is_a?(Hash) }
       solvent_values.compact.join('-')
     end
 

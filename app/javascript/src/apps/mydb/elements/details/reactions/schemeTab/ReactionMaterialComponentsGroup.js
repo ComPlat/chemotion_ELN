@@ -135,7 +135,8 @@ class ReactionMaterialComponentsGroup extends React.Component {
 
     return (
       <tr key={`${solvent.label}-${solvent.inchikey}`}>
-        <td>{solvent.label}</td>
+        {/* solvents are stored as sent, so a label can be an object */}
+        <td>{typeof solvent.label === 'object' ? '' : solvent.label}</td>
         <td>
           <NumeralInputWithUnitsCompo
             value={solvent.amount_l || 0}

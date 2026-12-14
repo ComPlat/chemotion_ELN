@@ -10,7 +10,7 @@ import React, {
 import PropTypes from 'prop-types';
 import { CloseButton, Popover } from 'react-bootstrap';
 import { List } from 'immutable';
-import { isEmpty, set } from 'lodash';
+import { isEmpty, isPlainObject, set } from 'lodash';
 import { reaction } from 'mobx';
 import TabLayoutEditor from 'src/apps/mydb/elements/tabLayout/TabLayoutEditor';
 import ConfigOverlayButton from 'src/components/common/ConfigOverlayButton';
@@ -103,7 +103,8 @@ const ElementDetailSortTab = ({
       ? profile?.data?.[`layout_detail_${type}`]
       : collectionTabs[`${type}`];
 
-    updateTabLayout(layout);
+    // collections and profiles take any Hash, so a stored layout can be another value than { tab: order }
+    updateTabLayout(isPlainObject(layout) ? layout : undefined);
   }, [getOpenedFromCollection, type, updateTabLayout]);
 
   const updateLayout = useCallback(async () => {

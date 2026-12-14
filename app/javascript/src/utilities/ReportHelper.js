@@ -42,7 +42,8 @@ const GetTypeIds = (objs, type) => {
 const UserSerial = (molecule, molSerials = []) => {
   let output = 'xx';
   molSerials.forEach((ms) => {
-    if (ms.mol.id === molecule.id && ms.value) output = ms.value;
+    // a sample can be saved without molecule
+    if (ms.mol.id === molecule?.id && ms.value) output = ms.value;
   });
   return output;
 };

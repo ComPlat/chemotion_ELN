@@ -245,8 +245,10 @@ const deleteComponentButton = (element, store, field, type, i) => {
 const componentInput = (element, store, label, field, type, rowFields, info) => {
   let components = [];
 
-  if (element[field] !== null && Object.keys(element[field]).length > 0 && element[field][type]) {
+  // setup_descriptions is stored as the API was sent it: only a list of components is shown
+  if (element[field] && Array.isArray(element[field][type])) {
     element[field][type].forEach((row, i) => {
+      if (!row) { return; }
       let fields = [];
       rowFields.map((entry, j) => {
         if (row['device_description_id'] === '') {
@@ -364,9 +366,13 @@ const mulipleRowInput = (element, store, label, field, rowFields, info) => {
   );
 }
 
+// A stored date as the date picker takes it. The rows are kept as the API sent them; a value it cannot parse is
+// shown empty, as the picker throws on it.
+const pickerDate = (value) => (value && !Number.isNaN(new Date(value).getTime()) ? value : null);
+
 const datePickerInput = (element, store, field, label, info) => {
   const value = elementFieldValue(element, store, field);
-  const selectedDate = value ? value : null;
+  const selectedDate = pickerDate(value);
 
   return (
     <Form.Group key={`${store.key_prefix}-${label}`}>
@@ -385,7 +391,7 @@ const datePickerInput = (element, store, field, label, info) => {
 
 const timePickerInput = (element, store, field, label, info) => {
   const value = elementFieldValue(element, store, field);
-  const selectedDate = value ? value : null;
+  const selectedDate = pickerDate(value);
 
   return (
     <Form.Group key={`${store.key_prefix}-${label}`}>
@@ -408,7 +414,7 @@ const timePickerInput = (element, store, field, label, info) => {
 }
 
 const dateTimePickerInput = (element, store, field, label, info) => {
-  const selectedDate = element[field] ? new Date(element[field]) : null;
+  const selectedDate = pickerDate(element[field]) ? new Date(element[field]) : null;
 
   return (
     <Form.Group key={`${store.key_prefix}-${label}`}>

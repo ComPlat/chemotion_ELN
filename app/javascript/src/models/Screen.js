@@ -164,11 +164,7 @@ export default class Screen extends Element {
   }
 
   get componentGraphData() {
-    if (this.component_graph_data == {}) {
-      return { nodes: {}, edges: {} }
-    } else {
-      return this.component_graph_data
-    }
+    return this.component_graph_data || { nodes: [], edges: [] };
   }
 
   set componentGraphData(data) {

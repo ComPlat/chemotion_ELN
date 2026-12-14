@@ -118,19 +118,29 @@ const doiValid = (doi) => {
   return sanitized && sanitized.match(/10.\w+\/\S+/) && true;
 };
 
+// The stored BibTeX as a citation, or null when citation-js cannot read it (the API stores any string).
+const parseBibtex = (bibtex) => {
+  let litBibtex = bibtex;
+  if (litBibtex.split('{').length > 1) {
+    let indexData = litBibtex.split('{')[1];
+    indexData = indexData.substr(0, indexData.lastIndexOf(','));
+    litBibtex = litBibtex.replace(indexData, indexData.replace(/[^a-zA-Z0-9\-_]/g, ''));
+  }
+  try {
+    return new Cite(litBibtex);
+  } catch (e) {
+    return null;
+  }
+};
+
 const literatureContent = (literature, onlyText) => {
   let content;
+  const citation = literature.refs && !literature.refs.bibliography && literature.refs.bibtex
+    ? parseBibtex(literature.refs.bibtex) : null;
   if (literature.refs && literature.refs.bibliography) {
     const { bibliography } = literature.refs;
     content = bibliography;
-  } else if (literature.refs && literature.refs.bibtex) {
-    let litBibtex = literature.refs.bibtex;
-    if (litBibtex.split('{').length > 1) {
-      let indexData = litBibtex.split('{')[1];
-      indexData = indexData.substr(0, indexData.lastIndexOf(','));
-      litBibtex = litBibtex.replace(indexData, indexData.replace(/[^a-zA-Z0-9\-_]/g, ''));
-    }
-    const citation = new Cite(litBibtex);
+  } else if (citation) {
     if (onlyText) {
       content = citation.format('bibliography', { format: 'text', template: 'apa' });
     } else {

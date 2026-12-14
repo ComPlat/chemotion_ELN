@@ -29,14 +29,18 @@ class D3LineChart {
     const { data, el, xAxisLabel, yAxisLabel } = props
 
     // Convert hh:mm:ss to hour decimal
-    let decimalData = data.data.map(function (d) {
+    // the API stores the data as sent: it can be another value than a list, hold null points, or times that
+    // are numbers or have no seconds
+    const points = Array.isArray(data.data) ? data.data.filter(Boolean) : []
+    let decimalData = points.map(function (d) {
       if (!d.time) return { time: "0", value: "21" }
 
-      let timeArray = d.time.split(':')
+      let timeArray = String(d.time).split(':')
+      const part = (index) => parseFloat(String(timeArray[index] || '').match(/\d+/g)) || 0
 
-      let hours = parseFloat(timeArray[0].match(/\d+/g))
-      let minutes = parseFloat(timeArray[1].match(/\d+/g))
-      let seconds = parseFloat(timeArray[2].match(/\d+/g))
+      let hours = part(0)
+      let minutes = part(1)
+      let seconds = part(2)
 
       let time = parseFloat((((seconds / 60) + minutes) / 60) + hours)
       time = time.toFixed(4)

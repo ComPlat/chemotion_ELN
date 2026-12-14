@@ -1,4 +1,4 @@
-= "#{@entry.creator.name} #{@type} calendar entry #{@entry.kind.capitalize}: #{@entry.range} #{@entry.title}"
+= "#{@entry.creator.name} #{@type} calendar entry #{@entry.kind.to_s.capitalize}: #{@entry.range} #{@entry.title}"
 - if @entry.description
   = "#{@entry.description}"
 

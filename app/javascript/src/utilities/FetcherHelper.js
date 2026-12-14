@@ -94,7 +94,19 @@ const preparedCollectionParams = (id, params) => {
   return filteredSearchParams(decamelizeKeys(collectionParams));
 };
 
+// The elements of a list page, built one by one: a record its model cannot be built from (stored by the API or by
+// an older version in a shape the model does not expect) is left out and logged, instead of the whole page failing.
+const buildListElements = (records, build) => (records || []).reduce((elements, record) => {
+  try {
+    elements.push(build(record));
+  } catch (error) {
+    console.error(`Record ${record?.id} could not be listed:`, error);
+  }
+  return elements;
+}, []);
+
 export {
+  buildListElements,
   getFileName, downloadBlob, parseBase64ToArrayBuffer, preparedCollectionParams,
   camelizeKeys, decamelizeKeys, shallowCamelizeKeys, camelize, decamelize, classifyString, filteredSearchParams
 };

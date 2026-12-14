@@ -290,4 +290,27 @@ describe Export::ExportResearchPlan do
       expect(retained_tempfiles).to be_empty
     end
   end
+
+  # PUT /research_plans takes body as an Array of anything: it can hold null entries, and fields without a value.
+  describe 'a body with null entries and fields without a value' do
+    let(:user) { create(:person) }
+    let(:research_plan) do
+      create(:research_plan, creator: user).tap do |plan|
+        plan.update_columns(body: [ # rubocop:disable Rails/SkipsModelValidations
+          nil,
+          { 'id' => 'f1', 'type' => 'table', 'value' => nil },
+          { 'id' => 'f2', 'type' => 'table', 'value' => { 'columns' => [nil], 'rows' => nil } },
+          { 'id' => 'f3', 'type' => 'ketcher', 'value' => nil },
+          { 'id' => 'f4', 'type' => 'sample', 'value' => nil },
+          { 'id' => 'f5', 'type' => 'reaction', 'value' => nil },
+        ])
+      end
+    end
+
+    it 'exports the fields it can' do
+      html = described_class.new(user, research_plan, 'html').to_relative_html
+
+      expect(html).to include('<table')
+    end
+  end
 end

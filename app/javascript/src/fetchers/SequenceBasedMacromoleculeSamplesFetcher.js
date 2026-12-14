@@ -2,7 +2,7 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 import SequenceBasedMacromoleculeSample from 'src/models/SequenceBasedMacromoleculeSample';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 import { dateToUnixTimestamp } from 'src/utilities/timezoneHelper';
 
 export default class SequenceBasedMacromoleculeSamplesFetcher {
@@ -12,8 +12,10 @@ export default class SequenceBasedMacromoleculeSamplesFetcher {
     return ApiClient.getJson(`/api/v1/sequence_based_macromolecule_samples?${searchParams}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.sequence_based_macromolecule_samples
-            .map((sbmmSample) => new SequenceBasedMacromoleculeSample(sbmmSample)),
+          elements: buildListElements(
+            json.sequence_based_macromolecule_samples,
+            (sbmmSample) => new SequenceBasedMacromoleculeSample(sbmmSample),
+          ),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

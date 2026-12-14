@@ -789,6 +789,15 @@ describe Chemotion::SampleAPI do
         end
       end
 
+      context 'when a lower bound is above its upper bound' do
+        let(:params) { super().merge(boiling_point_lowerbound: 150.0) }
+
+        it 'returns 400 and keeps the sample' do
+          expect(response).to have_http_status :bad_request
+          expect(sample1.reload.name).to eq 'old'
+        end
+      end
+
       context 'when updating sample inventory label' do
         let(:sample1) { create(:sample_with_valid_inventory_label, collections: [collection]) }
         let(:params) do
@@ -942,6 +951,34 @@ describe Chemotion::SampleAPI do
       it 'can be set to false' do
         sample.dry_solvent = false
         expect(sample.dry_solvent).to be(false)
+      end
+    end
+
+    context 'without xref' do
+      let(:params) { super().except(:xref) }
+
+      it 'creates the sample' do
+        expect(response).to have_http_status :created
+        expect(Sample.find_by(name: 'test')).not_to be_nil
+      end
+    end
+
+    context 'when a lower bound is above its upper bound' do
+      let(:params) { super().merge(melting_point_lowerbound: 300) }
+
+      it 'returns 400 and creates no sample' do
+        expect(response).to have_http_status :bad_request
+        expect(Sample.find_by(name: 'test')).to be_nil
+      end
+    end
+
+    context 'with a null xref' do
+      let(:params) { super().merge(xref: nil) }
+
+      it 'creates a sample that can be read back' do
+        expect(response).to have_http_status :created
+        get "/api/v1/samples/#{JSON.parse(response.body)['sample']['id']}"
+        expect(response).to have_http_status :ok
       end
     end
 

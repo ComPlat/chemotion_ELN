@@ -102,8 +102,8 @@ class ResearchPlanDetailsAttachments extends Component {
   };
 
   isAttachmentInBody(attachment) {
-    return this.props.researchPlan.body.some(
-      (field) => field.type === 'image' && field.value.public_name === attachment.identifier
+    return (this.props.researchPlan.body || []).some(
+      (field) => field?.type === 'image' && field.value?.public_name === attachment.identifier
     );
   }
 

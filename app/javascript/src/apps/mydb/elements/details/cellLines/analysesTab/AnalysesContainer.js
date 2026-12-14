@@ -37,6 +37,12 @@ class AnalysesContainer extends Component {
     const { cellLineDetailsStore } = this.context;
     const newContainer = cellLineDetailsStore.addEmptyContainer(item.id);
     const { currentElement } = ElementStore.getState();
+    // a root container stored without children has no analyses container yet
+    if (!currentElement.container.children[0]) {
+      const analyses = Container.buildEmpty();
+      analyses.container_type = 'analyses';
+      currentElement.container.children.push(analyses);
+    }
     currentElement.container.children[0].children.push(newContainer);
     this.handleChange(true);
   };
@@ -169,7 +175,7 @@ class AnalysesContainer extends Component {
 
   renderContainerPanel = () => {
     const { currentElement } = ElementStore.getState();
-    const containers = currentElement.container.children[0].children;
+    const containers = currentElement.container.children[0]?.children || [];
 
     const { mode } = this.state;
 

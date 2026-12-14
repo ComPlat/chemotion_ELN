@@ -6,6 +6,8 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import ElementsList from 'src/apps/mydb/elements/list/ElementsList';
 import ElementDetails from 'src/apps/mydb/elements/details/ElementDetails';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
+import UIStore from 'src/stores/alt/stores/UIStore';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import PanelCollapseButton from 'src/apps/mydb/mainNavigation/PanelCollapseButton';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import { observer } from 'mobx-react';
@@ -19,6 +21,8 @@ function Elements() {
   const [showDetailView, setShowDetailView] = useState(false);
   const [isCollapsed, setCollapsed] = useState(true);
   const [returnLayout, setReturnLayout] = useState(null);
+  const [currentElementKey, setCurrentElementKey] = useState(null);
+  const [currentCollectionId, setCurrentCollectionId] = useState(null);
   const panelRef = useRef(null);
 
   useEffect(() => {
@@ -30,11 +34,22 @@ function Elements() {
         sequenceBasedMacromoleculeSamples.addSequenceBasedMacromoleculeSampleToOpen(currentElement);
       }
       setShowDetailView(currentElement !== null);
+      setCurrentElementKey(currentElement ? `${currentElement.type}-${currentElement.id}` : null);
     };
 
     ElementStore.listen(onElementStoreChange);
     onElementStoreChange(ElementStore.getState());
     return () => ElementStore.unlisten(onElementStoreChange);
+  }, []);
+
+  useEffect(() => {
+    const onUIStoreChange = ({ currentCollection }) => {
+      setCurrentCollectionId(currentCollection ? currentCollection.id : null);
+    };
+
+    UIStore.listen(onUIStoreChange);
+    onUIStoreChange(UIStore.getState());
+    return () => UIStore.unlisten(onUIStoreChange);
   }, []);
 
   const toggleListView = useCallback(() => {
@@ -74,7 +89,9 @@ function Elements() {
         className="w-0"
       >
         <div className="h-100 pt-4 px-4 overflow-x-auto min-w-0">
-          <ElementsList overview={!showDetailView} />
+          <ErrorBoundary resetKeys={[currentCollectionId]}>
+            <ElementsList overview={!showDetailView} />
+          </ErrorBoundary>
         </div>
       </Panel>
 
@@ -91,7 +108,9 @@ function Elements() {
           >
             <div className="h-100 pt-4 px-4 overflow-x-auto">
               <div className="h-100">
-                <ElementDetails />
+                <ErrorBoundary resetKeys={[currentElementKey]}>
+                  <ElementDetails />
+                </ErrorBoundary>
               </div>
             </div>
           </Panel>

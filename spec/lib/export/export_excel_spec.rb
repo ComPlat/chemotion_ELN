@@ -61,6 +61,18 @@ RSpec.describe 'Export::ExportExcel' do
     end
   end
 
+  describe '.extract_label_from_solvent_column' do
+    it 'joins the labels of a solvent list' do
+      expect(exporter.extract_label_from_solvent_column('[{"label":"A"},{"label":"B"}]')).to eq('A-B')
+    end
+
+    ['"text"', '1', '{"label":"A"}', '[null, "A", {"label":"B"}]'].each do |stored|
+      it "does not raise on a solvent column holding #{stored}" do
+        expect { exporter.extract_label_from_solvent_column(stored) }.not_to raise_error
+      end
+    end
+  end
+
   describe '.header_key' do
     let(:samples) { instance_double(ActiveRecord::Result, columns: %w[s_id user_labels updated_at]) }
 

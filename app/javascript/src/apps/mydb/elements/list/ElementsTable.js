@@ -498,8 +498,9 @@ export default class ElementsTable extends React.Component {
       'textarea'
     ];
 
-    Object.entries(layers).forEach((layerEntry) => {
-      layerEntry[1].fields
+    // the template is released as it was stored: it can have no layers, or a layer without fields
+    Object.entries(layers || {}).forEach((layerEntry) => {
+      (layerEntry[1].fields || [])
         .filter((field) => (allowedTypes.includes(field.type)))
         .forEach((field) => {
           if (Object.keys(optionsHash).length < 11) {

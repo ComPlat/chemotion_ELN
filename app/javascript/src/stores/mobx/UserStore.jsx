@@ -41,7 +41,8 @@ const User = types.model(
     vessels_count: types.optional(types.integer, 0),
     sequence_based_macromolecule_samples_count: types.optional(types.integer, 0),
     type: types.maybeNull(types.string),
-    reaction_name_prefix: types.optional(types.string, ''),
+    // nullable column, and PUT /users/reaction_short_label stores null as sent
+    reaction_name_prefix: types.optional(types.maybeNull(types.string), ''),
     // layout: types.???, // this column appears to be orphaned and moved to profile, just without deleting the field in the users table
     email: types.optional(types.string, ''),
     unconfirmed_email: types.maybeNull(types.string),
@@ -181,7 +182,7 @@ const Label = types.model(
     user_id: types.maybeNull(types.integer), // must be adapted when switching to uuids eventually
     access_level: types.integer,
     title: types.string,
-    description: types.optional(types.string, ''),
+    description: types.optional(types.maybeNull(types.string), ''), // null when saved without one
     color: types.string
   }
 );

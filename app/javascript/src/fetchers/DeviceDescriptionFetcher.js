@@ -2,14 +2,14 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 import DeviceDescription from 'src/models/DeviceDescription';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class DeviceDescriptionFetcher {
   static fetchByCollectionId(id, params = {}) {
     return ApiClient.getJson(`/api/v1/device_descriptions?${preparedCollectionParams(id, params)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.device_descriptions.map((deviceDescription) => (new DeviceDescription(deviceDescription))),
+          elements: buildListElements(json.device_descriptions, (record) => new DeviceDescription(record)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

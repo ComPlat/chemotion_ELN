@@ -2,6 +2,14 @@ import Element from 'src/models/Element';
 import Container from 'src/models/Container';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
+// The ontologies of a device description as its lists read them: the API takes data and paths as optional, so
+// an entry can come without them.
+export const listedOntologies = (element) => (Array.isArray(element?.ontologies) ? element.ontologies : [])
+  .filter(Boolean)
+  .map((ontology) => ((ontology.data && Array.isArray(ontology.paths)) ? ontology : {
+    ...ontology, data: ontology.data || {}, paths: Array.isArray(ontology.paths) ? ontology.paths : [],
+  }));
+
 export default class DeviceDescription extends Element {
   static buildEmpty(collectionID) {
     return new DeviceDescription({

@@ -24,9 +24,9 @@ import ViewSpectra from 'src/apps/mydb/elements/details/ViewSpectra';
 import NMRiumDisplayer from 'src/components/nmriumWrapper/NMRiumDisplayer';
 import TextTemplateActions from 'src/stores/alt/actions/TextTemplateActions';
 import SpectraEditorButton from 'src/components/common/SpectraEditorButton';
-import { truncateText } from 'src/utilities/textHelper';
 import AccordionHeaderWithButtons from 'src/components/common/AccordionHeaderWithButtons';
 import { CommentButton, CommentBox } from 'src/components/common/AnalysisCommentBoxComponent';
+import { oneLineContent } from 'src/utilities/quillFormat';
 
 export default class ResearchPlanDetailsContainers extends Component {
   static contextType = StoreContext;
@@ -213,13 +213,7 @@ export default class ResearchPlanDetailsContainers extends Component {
       const status = container.extended_metadata.status || '';
       const content = container.extended_metadata.content || { ops: [{ insert: '' }] };
 
-      const contentOneLine = {
-        ops: content.ops.map((x) => {
-          const c = Object.assign({}, x);
-          if (c.insert) c.insert = truncateText(c.insert.replace(/\n/g, ' '), 100);
-          return c;
-        }),
-      };
+      const contentOneLine = oneLineContent(content, 100);
       const onPreferredThumbnailChange = (preferredId) => {
         // eslint-disable-next-line no-param-reassign
         container.extended_metadata = {

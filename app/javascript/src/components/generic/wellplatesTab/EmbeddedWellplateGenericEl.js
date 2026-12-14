@@ -67,7 +67,11 @@ export default class EmbeddedWellplateGenericEl extends Component {
       return null;
     }
 
-    return parseFloat(value.toFixed(4));
+    // a sample shared below full detail level sends '***', and older values can be strings
+    const number = Number(value);
+    if (!Number.isFinite(number)) { return String(value); }
+
+    return parseFloat(number.toFixed(4));
   }
 
   renderWellplateMain(wellplate) {

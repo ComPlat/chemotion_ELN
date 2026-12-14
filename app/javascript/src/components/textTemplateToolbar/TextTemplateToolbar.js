@@ -11,12 +11,12 @@ const getNamesFromTemplate = (template) => {
   if (!template) return [];
 
   // eslint-disable-next-line no-underscore-dangle
-  const iconNames = template._toolbar || [];
+  const iconNames = Array.isArray(template._toolbar) ? template._toolbar : [];
   const dropdownNames = {};
 
   // TT dropdown uses stable keys _tt (data) and _tt_label (display name)
   // eslint-disable-next-line no-underscore-dangle
-  if (template._tt !== undefined) {
+  if (Array.isArray(template._tt)) {
     // eslint-disable-next-line no-underscore-dangle
     dropdownNames[template._tt_label || 'TT'] = template._tt;
   }

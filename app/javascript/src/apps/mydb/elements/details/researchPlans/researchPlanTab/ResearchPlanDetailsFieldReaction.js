@@ -67,7 +67,8 @@ class ResearchPlanDetailsFieldReaction extends Component {
   componentDidUpdate() {
     const { field } = this.props;
     const { idle, reaction } = this.state;
-    if (idle && field.value.reaction_id !== reaction.id && hasAuth(reaction.id)) {
+    // The API stores the id as sent, possibly as a string: compare it as one.
+    if (idle && String(field.value?.reaction_id) !== String(reaction.id) && hasAuth(reaction.id)) {
       this.setState({ idle: false }, this.fetch);
     }
   }

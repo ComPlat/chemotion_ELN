@@ -87,15 +87,15 @@ class Metadata < ApplicationRecord
 
     if self.metadata['keywords']
       radar_metadata['descriptiveMetadata']['keywords'] = {
-        'keyword' => self.metadata['keywords'].map {|keyword| {'value': keyword}}
+        'keyword' => radar_list('keywords').map {|keyword| {'value': keyword}}
       }
     end
 
     if self.metadata['creators']
       radar_metadata['descriptiveMetadata']['creators'] = {
-        'creator' => self.metadata['creators'].map do |creator|
+        'creator' => radar_list('creators').map do |creator|
           radar_creator = {
-            'creatorName' => creator['givenName'] + ' ' + creator['familyName'],
+            'creatorName' => [creator['givenName'], creator['familyName']].compact.join(' '),
             'givenName' => creator['givenName'],
             'familyName' => creator['familyName']
           }
@@ -108,9 +108,10 @@ class Metadata < ApplicationRecord
             }]
           end
 
-          if creator['affiliations']
+          affiliation = Array.wrap(creator['affiliations']).find { |entry| entry.is_a?(Hash) }
+          if affiliation
             radar_creator['creatorAffiliation'] = {
-              'value': creator['affiliations'][0]['affiliation']
+              'value': affiliation['affiliation']
             }
           end
 
@@ -121,9 +122,9 @@ class Metadata < ApplicationRecord
 
     if self.metadata['contributors']
       radar_metadata['descriptiveMetadata']['contributors'] = {
-        'contributor' => self.metadata['contributors'].map do |contributor|
+        'contributor' => radar_list('contributors').map do |contributor|
           radar_contributor = {
-            'contributorName' => contributor['givenName'] + ' ' + contributor['familyName'],
+            'contributorName' => [contributor['givenName'], contributor['familyName']].compact.join(' '),
             'contributorType' => contributor['contributorType'],
             'givenName' => contributor['givenName'],
             'familyName' => contributor['familyName']
@@ -137,9 +138,10 @@ class Metadata < ApplicationRecord
             }]
           end
 
-          if contributor['affiliations']
+          affiliation = Array.wrap(contributor['affiliations']).find { |entry| entry.is_a?(Hash) }
+          if affiliation
             radar_contributor['contributorAffiliation'] = {
-              'value': contributor['affiliations'][0]['affiliation']
+              'value': affiliation['affiliation']
             }
           end
 
@@ -162,17 +164,17 @@ class Metadata < ApplicationRecord
 
     if self.metadata['rightsHolders']
       radar_metadata['descriptiveMetadata']['rightsHolders'] = {
-        'rightsHolder' => self.metadata['rightsHolders'].map {|rights_holder| {'value': rights_holder}}
+        'rightsHolder' => radar_list('rightsHolders').map {|rights_holder| {'value': rights_holder}}
       }
     end
 
     if self.metadata['rights']
-      radar_metadata['descriptiveMetadata']['rights'] = self.metadata['rights'][0]
+      radar_metadata['descriptiveMetadata']['rights'] = radar_list('rights')[0]
     end
 
     if self.metadata['fundingReferences']
       radar_metadata['descriptiveMetadata']['fundingReferences'] = {
-        'fundingReference' => self.metadata['fundingReferences'].map do |fundingReference|
+        'fundingReference' => radar_list('fundingReferences').map do |fundingReference|
           radar_funding_reference = {
             'funderName': fundingReference['funderName']
           }
@@ -202,6 +204,12 @@ class Metadata < ApplicationRecord
     end
 
     radar_metadata.to_json
+  end
+
+  # The metadata is stored as POST /collections/metadata sent it: a single value where a list is expected is read as a
+  # list of one, and null entries are left out, as the metadata form does.
+  def radar_list(key)
+    Array.wrap(metadata[key]).compact
   end
 
   def set_radar_ids(dataset_id, file_id)

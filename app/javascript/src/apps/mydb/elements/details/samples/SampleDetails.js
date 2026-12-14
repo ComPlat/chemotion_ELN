@@ -148,7 +148,7 @@ export default class SampleDetails extends React.Component {
       validCas: true,
       showMolfileModal: false,
       trackMolfile: props.sample.molfile,
-      smileReadonly: !((typeof props.sample.molecule.inchikey === 'undefined')
+      smileReadonly: !((typeof props.sample.molecule?.inchikey === 'undefined')
         || props.sample.molecule.inchikey == null || props.sample.molecule.inchikey === 'DUMMY'),
       smilesInput: '',
       molfile: props.sample.molfile || '',
@@ -252,7 +252,7 @@ export default class SampleDetails extends React.Component {
         && (typeof (sample.molfile) === 'undefined'
           || (sample.molfile || '').length === 0)
       )
-      || (typeof (sample.molfile) !== 'undefined' && sample.molecule.inchikey === 'DUMMY')
+      || (typeof (sample.molfile) !== 'undefined' && sample.molecule?.inchikey === 'DUMMY')
     );
 
     // Sync casInputValue when CAS changes
@@ -982,7 +982,8 @@ export default class SampleDetails extends React.Component {
   moleculeCas() {
     const { sample, isCasLoading, validCas } = this.state;
     const { molecule, xref } = sample;
-    const cas = xref?.cas ?? '';
+    // xref is stored as sent, so the CAS number can be an object, which cannot be shown
+    const cas = typeof xref?.cas === 'object' ? '' : (xref?.cas ?? '');
     const casArr = Array.isArray(molecule?.cas) ? molecule?.cas?.filter((el) => el !== null) : [];
     if (cas && !casArr.includes(cas)) {
       casArr.push(cas);
@@ -1169,9 +1170,10 @@ export default class SampleDetails extends React.Component {
       const echa = pubchemLcss.Reference.filter((e) => e.SourceName
         === 'European Chemicals Agency (ECHA)').map((e) => e.ReferenceNumber);
       if (echa.length > 0) {
-        pubchemLcss = pubchemLcss.Section.find((e) => e.TOCHeading === 'Safety and Hazards') || [];
-        pubchemLcss = pubchemLcss.Section.find((e) => e.TOCHeading === 'Hazards Identification') || [];
-        pubchemLcss = pubchemLcss.Section[0].Information.filter((e) => echa.includes(e.ReferenceNumber)) || null;
+        // the record is stored as PubChem sent it: it can lack these sections
+        const hazards = pubchemLcss.Section?.find((e) => e.TOCHeading === 'Safety and Hazards')
+          ?.Section?.find((e) => e.TOCHeading === 'Hazards Identification');
+        pubchemLcss = hazards?.Section?.[0]?.Information?.filter((e) => echa.includes(e.ReferenceNumber)) || null;
       } else pubchemLcss = null;
     }
     const pubchemCid = sample.pubchem_tag && sample.pubchem_tag.pubchem_cid

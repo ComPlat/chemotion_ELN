@@ -6,6 +6,8 @@ import DetailCard from 'src/apps/mydb/elements/details/DetailCard';
 import { detailFooterButton } from 'src/apps/mydb/elements/details/DetailCardButton';
 
 const tryParse = function TryParseToJson(obj) {
+  // ContainerEntity leaves content out when an analysis has none stored
+  if (obj === undefined || obj === null) return { ops: [] };
   if (typeof obj === 'object') return obj;
   return JSON.parse(obj);
 };

@@ -31,7 +31,7 @@ module Reporter
       def load_svg_paths
         paths = {}
         svg_text_path = Proc.new do |s|
-          text = (s[:name].presence || s[:sum_formula].presence || s[:molecule][:iupac_name]) || ''
+          text = (s[:name].presence || s[:sum_formula].presence || s.dig(:molecule, :iupac_name)) || ''
           "svg_text/#{text}"
         end
 

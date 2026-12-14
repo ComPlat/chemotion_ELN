@@ -68,7 +68,8 @@ class ResearchPlanDetailsFieldSample extends Component {
   componentDidUpdate() {
     const { field } = this.props;
     const { idle, sample } = this.state;
-    if (idle && field.value.sample_id !== sample.id && hasAuth(sample.id)) {
+    // The API stores the id as sent, possibly as a string: compare it as one.
+    if (idle && String(field.value?.sample_id) !== String(sample.id) && hasAuth(sample.id)) {
       this.setState({ idle: false }, this.fetch);
     }
   }

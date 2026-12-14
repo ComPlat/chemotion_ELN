@@ -100,7 +100,10 @@ module Usecases
       end
 
       def add_readouts(row, well)
-        well.readouts.each_with_index do |readout, index|
+        # PUT /wellplates stores the readouts as sent: they can be an object or hold null entries
+        readouts = well.readouts.is_a?(Array) ? well.readouts : []
+        readouts.each_with_index do |readout, index|
+          next unless readout.is_a?(Hash)
           next if [readout['value'], readout['unit']].any?(&:blank?)
 
           row["readout_#{index + 1}_value"] = readout['value']

@@ -9,6 +9,7 @@ import GenericEl from 'src/models/GenericEl';
 import ResearchPlan from 'src/models/ResearchPlan';
 import SequenceBasedMacromoleculeSample from 'src/models/SequenceBasedMacromoleculeSample';
 import DeviceDescription from 'src/models/DeviceDescription';
+import { buildListElements } from 'src/utilities/FetcherHelper';
 
 export default class SearchFetcher {
   // listFilters: the element list's active chips (Cf. listFilterParams), passed only by callers that own the list.
@@ -61,44 +62,51 @@ export default class SearchFetcher {
       switch (key) {
         case 'samples':
           if (samples && samples.elements.length > 0) {
-            result.samples.elements = samples.elements.map((s) => (new Sample(s)));
+            result.samples.elements = buildListElements(samples.elements, (s) => new Sample(s));
           } else { result.samples = { elements: [], ids: [], totalElements: 0 }; }
           break;
         case 'reactions':
           if (reactions && reactions.elements.length > 0) {
-            result.reactions.elements = reactions.elements.map((r) => (new Reaction(r)));
+            result.reactions.elements = buildListElements(reactions.elements, (r) => new Reaction(r));
           } else { result.reactions = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'wellplates':
           if (wellplates && wellplates.elements.length > 0) {
-            result.wellplates.elements = wellplates.elements.map((s) => (new Wellplate(s)));
+            result.wellplates.elements = buildListElements(wellplates.elements, (s) => new Wellplate(s));
           } else { result.wellplates = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'screens':
           if (screens && screens.elements.length > 0) {
-            result.screens.elements = screens.elements.map((s) => (new Screen(s)));
+            result.screens.elements = buildListElements(screens.elements, (s) => new Screen(s));
           } else { result.screens = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'research_plans':
           if (research_plans && research_plans.elements.length > 0) {
-            result.research_plans.elements = research_plans.elements.map((s) => (new ResearchPlan(s)));
+            result.research_plans.elements = buildListElements(research_plans.elements, (s) => new ResearchPlan(s));
           } else { result.research_plans = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'sequence_based_macromolecule_samples':
           if (sequence_based_macromolecule_samples && sequence_based_macromolecule_samples.elements.length > 0) {
-            result.sequence_based_macromolecule_samples.elements = sequence_based_macromolecule_samples.elements
-              .map((s) => (new SequenceBasedMacromoleculeSample(s)));
+            result.sequence_based_macromolecule_samples.elements = buildListElements(
+              sequence_based_macromolecule_samples.elements,
+              (s) => new SequenceBasedMacromoleculeSample(s),
+            );
           } else { result.sequence_based_macromolecule_samples = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'device_descriptions':
           if (device_descriptions && device_descriptions.elements.length > 0) {
-            result.device_descriptions.elements = device_descriptions.elements.map((s) => (new DeviceDescription(s)));
+            result.device_descriptions.elements = buildListElements(
+              device_descriptions.elements,
+              (s) => new DeviceDescription(s),
+            );
           } else { result.device_descriptions = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'cell_lines':
           if (cell_lines && cell_lines.elements.length > 0) {
-            result.cell_lines.elements = cell_lines.elements
-              .map((s) => (new CellLine(CellLine.createFromRestResponse(collectionId, s))));
+            result.cell_lines.elements = buildListElements(
+              cell_lines.elements,
+              (s) => new CellLine(CellLine.createFromRestResponse(collectionId, s)),
+            );
           } else { result.cell_lines = { elements: [], totalElements: 0, ids: [] }; }
           break;
         case 'structure_svg':
@@ -106,7 +114,7 @@ export default class SearchFetcher {
           break;
         default:
           if (result[`${key}`] && result[`${key}`].elements !== undefined && result[`${key}`].elements.length > 0) {
-            result[`${key}`].elements = result[`${key}`].elements.map((s) => (new GenericEl(s)));
+            result[`${key}`].elements = buildListElements(result[`${key}`].elements, (s) => new GenericEl(s));
           } else { result[`${key}`] = { elements: [], totalElements: 0, ids: [] }; }
           break;
       }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import SelectionShareModal from 'src/apps/mydb/elements/list/selectionActions/SelectionShareModal';
 import CollectionSharesEditModal from 'src/apps/mydb/collections/CollectionSharesEditModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import { DEFAULT_COLLECTION_SHARE_PERMISSIONS } from 'src/utilities/collectionConstants';
 
 // Shared "share a collection" wiring for the collection trees (sidebar +
@@ -49,25 +50,29 @@ export default function useCollectionShares(collectionsStore) {
   const shareModals = (
     <>
       {manageSharesNode && (
-        <CollectionSharesEditModal
-          node={manageSharesNode}
-          updateNode={openEditShare}
-          deleteNode={deleteShare}
-          onHide={closeManageShares}
-        />
+        <ErrorBoundary onHide={closeManageShares}>
+          <CollectionSharesEditModal
+            node={manageSharesNode}
+            updateNode={openEditShare}
+            deleteNode={deleteShare}
+            onHide={closeManageShares}
+          />
+        </ErrorBoundary>
       )}
       {shareModal && (
-        <SelectionShareModal
-          title={shareModal.action === 'create'
-            ? `Share "${shareModal.node.label}"`
-            : `Edit Permissions of "${shareModal.node.sharedWith}" at "${shareModal.node.label}"`}
-          collectionId={shareModal.node.id}
-          collectionShareId={shareModal.node.collectionShareId}
-          onHide={closeShareModal}
-          collectionPermissions={permissions}
-          showUserSelect={shareModal.action === 'create'}
-          shareType={shareModal.action}
-        />
+        <ErrorBoundary onHide={closeShareModal}>
+          <SelectionShareModal
+            title={shareModal.action === 'create'
+              ? `Share "${shareModal.node.label}"`
+              : `Edit Permissions of "${shareModal.node.sharedWith}" at "${shareModal.node.label}"`}
+            collectionId={shareModal.node.id}
+            collectionShareId={shareModal.node.collectionShareId}
+            onHide={closeShareModal}
+            collectionPermissions={permissions}
+            showUserSelect={shareModal.action === 'create'}
+            shareType={shareModal.action}
+          />
+        </ErrorBoundary>
       )}
     </>
   );

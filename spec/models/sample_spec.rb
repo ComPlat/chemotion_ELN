@@ -409,6 +409,21 @@ RSpec.describe Sample do
       end
     end
 
+    context 'when given l & molarity without density' do
+      before do
+        sample.target_amount_value = 0.001991
+        sample.target_amount_unit = 'l'
+        sample.molarity_value = 1.23
+        sample.density = nil
+        sample.save!
+      end
+
+      it 'converts with the molarity' do
+        expect(sample.amount_ml.round(3)).to eq(1.991)
+        expect(sample.amount_mmol.round(3)).to eq(2.449)
+      end
+    end
+
     context 'when given mol' do
       before do
         sample.target_amount_value = 0.00119

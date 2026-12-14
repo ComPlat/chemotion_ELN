@@ -119,7 +119,7 @@ export default class ReactionDetailsPurification extends Component {
                     isDisabled={!permitOn(reaction) || reaction.isMethodDisabled('purification')}
                     options={purificationOptions}
                     onChange={this.handlePurificationChange}
-                    value={purificationOptions.filter(({ value }) => reaction.purification.includes(value))}
+                    value={purificationOptions.filter(({ value }) => reaction.purification?.includes(value))}
                   />
                 </Form.Group>
               </Col>

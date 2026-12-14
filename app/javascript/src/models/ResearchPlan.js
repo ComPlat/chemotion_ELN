@@ -43,6 +43,11 @@ const columns = [
 export default class ResearchPlan extends Element {
   constructor(args) {
     super(args);
+    // the API stores the body as sent, so it can hold null entries
+    if (Array.isArray(this.body) && !this.body.every(Boolean)) {
+      this.body = this.body.filter(Boolean);
+      this.updateChecksum();
+    }
     this.mode = args.mode ? args.mode : 'view';
   }
 
@@ -84,6 +89,8 @@ export default class ResearchPlan extends Element {
   }
 
   addBodyField(type) {
+    // a plan created through the API without a body has none to add to
+    if (!Array.isArray(this.body)) { this.body = []; }
     switch (type) {
       case 'richtext':
         this.body.push({
@@ -159,7 +166,8 @@ export default class ResearchPlan extends Element {
 
   // returns the body element with the given id, or undefined if not found
   getBodyElementById(id) {
-    return this.body.find((el) => el.id === id);
+    // a plan created through the API without a body has no fields
+    return (this.body || []).find((el) => el.id === id);
   }
 
   get attachmentCount() {
@@ -172,9 +180,10 @@ export default class ResearchPlan extends Element {
   }
 
   get svgPath() {
-    for (let i = 0; i < this.body.length; i += 1) {
-      if (this.body[i].type === 'ketcher') {
-        return `/images/research_plans/${this.body[i].value.svg_file}`;
+    const body = this.body || [];
+    for (let i = 0; i < body.length; i += 1) {
+      if (body[i].type === 'ketcher' && body[i].value?.svg_file) {
+        return `/images/research_plans/${body[i].value.svg_file}`;
       }
     }
     return '/images/wild_card/no_image_180.svg';
@@ -268,10 +277,10 @@ export default class ResearchPlan extends Element {
   }
 
   convertTemporaryImageFieldsInBody() {
-    this.body
-      .filter((field) => field.type === 'image')
+    (this.body || [])
+      .filter((field) => field?.type === 'image')
       .map((field) => field.value)
-      .filter((value) => value.identifier)
+      .filter((value) => value?.identifier)
       .forEach((value) => {
         value.public_name = value.identifier;
         delete value.identifier;

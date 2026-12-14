@@ -42,12 +42,13 @@ class ResearchPlanDetailsFieldTableSchemasModal extends Component {
 
   static renderSchemaColumns(node) {
     const schema = node.data;
-    return schema.value.columns.map((column) => column.headerName).join(', ');
+    const columns = Array.isArray(schema.value?.columns) ? schema.value.columns : [];
+    return columns.map((column) => column?.headerName).join(', ');
   }
 
   static renderRows(node) {
     const schema = node.data;
-    return schema.value.rows.length;
+    return Array.isArray(schema.value?.rows) ? schema.value.rows.length : 0;
   }
 
   renderButtons = (node) => {

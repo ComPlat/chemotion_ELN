@@ -3,14 +3,14 @@ import Wellplate from 'src/models/Wellplate';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
-import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
+import { buildListElements, preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class WellplatesFetcher {
   static fetchByCollectionId(id, params = {}) {
     return ApiClient.getJson(`/api/v1/wellplates?${preparedCollectionParams(id, params)}`, {
       handleResponseSuccess: (response) => response.json()
         .then((json) => ({
-          elements: json.wellplates.map((wellplate) => (new Wellplate(wellplate))),
+          elements: buildListElements(json.wellplates, (wellplate) => new Wellplate(wellplate)),
           totalElements: parseInt(response.headers.get('X-Total'), 10),
           page: parseInt(response.headers.get('X-Page'), 10),
           pages: parseInt(response.headers.get('X-Total-Pages'), 10),

@@ -4,7 +4,8 @@ import { makeDav } from 'src/apps/mydb/elements/details/samples/qcTab/utils/comm
 import { contentToText } from 'src/utilities/quillFormat';
 import { emwInStr } from 'src/utilities/ElementUtils';
 
-const emm = s => s.molecule_exact_molecular_weight.toFixed(2);
+// a sample without molecule has no exact molecular weight
+const emm = s => Number(s.molecule_exact_molecular_weight || 0).toFixed(2);
 
 const isMatchMass = (xs, emMass) => {
   const emw = parseFloat(emMass, 10);

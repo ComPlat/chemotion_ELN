@@ -311,7 +311,12 @@ module Chemotion
           recent_ols_term_update('rxno', [params[:rxno]]) if params[:rxno].present?
 
           create_literatures_and_literals(reaction, literatures)
-          reaction.container = update_datamodel(container_info, element: reaction, creating: true)
+          reaction.container = if container_info.present?
+                                 update_datamodel(container_info, element: reaction, creating: true)
+                               else
+                                 # like every other element, with the analyses the details expect
+                                 Container.create_root_container
+                               end
           reaction.save!
           update_element_labels(reaction, params[:user_labels], current_user.id)
           reaction.save_segments(segments: params[:segments], current_user_id: current_user.id)

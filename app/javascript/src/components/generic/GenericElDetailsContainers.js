@@ -95,6 +95,10 @@ export default class GenericElDetailsContainers extends Component {
     container.container_type = 'analysis';
     container.extended_metadata.content = { ops: [{ insert: '' }] };
 
+    // an element stored without container (through the API) has no root container yet
+    if (!genericEl.container) {
+      genericEl.container = Container.init();
+    }
     if (genericEl.container.children.length === 0) {
       const analyses = Container.buildEmpty();
       analyses.container_type = 'analyses';

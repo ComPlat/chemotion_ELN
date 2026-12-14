@@ -17,6 +17,7 @@ import DevicesList from 'src/apps/admin/devices/DevicesList';
 import ThirdPartyApp from 'src/apps/admin/ThirdPartyApp';
 import InfoSupportLinks from 'src/apps/admin/InfoSupportLinks';
 import { StoreContext } from 'src/stores/mobx/RootStore';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 const ADMIN_PAGES = [
   { key: 0, label: 'Dashboard', component: AdminDashboard },
@@ -71,7 +72,7 @@ const AdminHome = () => {
           </div>
         </div>
         <div className="flex-grow-1 p-4">
-          {PageComponent ? <PageComponent /> : null}
+          {PageComponent ? <ErrorBoundary key={pageIndex}><PageComponent /></ErrorBoundary> : null}
         </div>
       </div>
       <Notifications />

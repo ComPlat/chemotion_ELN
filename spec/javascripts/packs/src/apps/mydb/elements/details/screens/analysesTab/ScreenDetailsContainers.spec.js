@@ -29,6 +29,15 @@ describe('ScreenDetailsContainers', () => {
     });
   });
 
+  describe('when it has no container', () => {
+    it('renders a screen stored without container instead of throwing', () => {
+      const screen = Screen.buildEmpty();
+      screen.container = null;
+      const wrapper = shallow(React.createElement(ScreenDetailsContainers, { screen, readOnly: false, handleScreenChanged: () => {} }));
+      expect(wrapper.exists()).toBe(true);
+    });
+  });
+
   describe('when it has analyses', () => {
     let screen;
 

@@ -30,5 +30,19 @@ RSpec.describe SendCalendarEntryNotificationJob do
       expect { described_class.perform_now(*args) }.to change { ActionMailer::Base.deliveries.count }.by(2)
       expect { described_class.perform_now(*args) }.to change(Message, :count).by(2)
     end
+
+    it 'notifies about an entry without kind' do
+      sample_calendar_entry.update!(kind: nil)
+      collection = create(:collection, user_id: user1.id)
+      sample.collections_samples.create(collection_id: collection.id)
+      Channel.create_with(
+        channel_type: 8,
+        msg_template: { data: '%<creator_name>s %<type>s calendar entry %<kind>s: %<range>s %<title>s.' },
+      ).find_or_create_by(subject: Channel::CALENDAR_ENTRY)
+
+      expect { described_class.perform_now(sample_calendar_entry.id, [user1.id], :created) }
+        .to change { ActionMailer::Base.deliveries.count }.by(1)
+        .and change(Message, :count).by(1)
+    end
   end
 end

@@ -63,7 +63,7 @@ module QuillUtils
 
   # desc: return the quill delta as string
   def parse_input(delta_ops)
-    delta_ops = JSON.parse delta_ops if delta_ops.is_a?(String)
+    delta_ops = parse_json_or_text(delta_ops) if delta_ops.is_a?(String)
     delta_ops = case delta_ops.class.name
                 when 'Array'
                   delta_ops.to_json
@@ -74,6 +74,13 @@ module QuillUtils
                 end
     # remove blank inserts that can break the conversion
     delta_ops.gsub('{"insert":""},', '').gsub('{"insert":""}]', ']')
+  end
+
+  # desc: a string that is not JSON is plain text, not a delta
+  def parse_json_or_text(string)
+    JSON.parse(string)
+  rescue JSON::ParserError
+    [{ 'insert' => "#{string}\n" }]
   end
 
   # remove image inserts from quill ops string

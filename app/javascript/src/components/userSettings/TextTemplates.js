@@ -17,7 +17,9 @@ const asEditorValue = (data) => {
   const closingLineBreak = data?.lastLineFormat
     ? { insert: '\n', attributes: data.lastLineFormat }
     : { insert: '\n' };
-  return { ...data, ops: [...(data?.ops || []), closingLineBreak] };
+  // the data is stored as sent, so ops can be something else than a list
+  const ops = Array.isArray(data?.ops) ? data.ops : [];
+  return { ...data, ops: [...ops, closingLineBreak] };
 };
 
 const TemplateListItem = ({ name, selected, onSelect, onRemove, readOnly }) => {
@@ -474,4 +476,5 @@ const TextTemplates = () => {
   );
 };
 
+export { asEditorValue };
 export default observer(TextTemplates);

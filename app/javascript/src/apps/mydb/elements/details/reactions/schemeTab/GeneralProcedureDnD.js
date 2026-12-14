@@ -53,7 +53,8 @@ const showReaction = (reaction) => {
 }
 
 const GpContent = ({ reaction }) => (
-  reaction.origin && reaction.origin.short_label
+  // origin is stored as sent, so its short label can be an object
+  reaction.origin && reaction.origin.short_label && typeof reaction.origin.short_label !== 'object'
     ? <span className="c-bs-primary gp-content">
       <span className="spacer-10" />
       <a role="link" onClick={() => { showReaction(reaction.origin) }}>{reaction.origin.short_label}</a>

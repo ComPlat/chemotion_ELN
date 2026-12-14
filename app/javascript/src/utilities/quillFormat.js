@@ -1,14 +1,28 @@
 import _ from 'lodash';
+import { truncateText } from 'src/utilities/textHelper';
 
 const contentToText = (content) => {
   if (typeof (content) === 'undefined' || !content ||
     typeof (content.ops) === 'undefined' || !content.ops) {
     return '';
   }
-  return (content.ops || []).reduce((txt, operation) => {
-    if (typeof operation.insert !== 'string') { return txt + ' ' };
+  return (Array.isArray(content.ops) ? content.ops : []).reduce((txt, operation) => {
+    if (typeof operation?.insert !== 'string') { return txt + ' ' };
     return txt + operation.insert;
   }, '');
+};
+
+// The content of an analysis as one line, for its header; each text shortened to maxLength when given. Content
+// stored without ops (e.g. through the API) and inserts that are not text (embeds) count as empty text.
+const oneLineContent = (content, maxLength) => {
+  const ops = Array.isArray(content?.ops) ? content.ops : [{ insert: '' }];
+  return {
+    ops: ops.map((op) => {
+      if (typeof op?.insert !== 'string') { return { ...op, insert: '' }; }
+      const line = op.insert.replace(/\n/g, ' ');
+      return { ...op, insert: maxLength ? truncateText(line, maxLength) : line };
+    }),
+  };
 };
 
 const keepSupSub = (value) => {
@@ -38,10 +52,14 @@ const keepSupSub = (value) => {
 
 const isImageOp = op => op && op.insert && typeof op.insert === 'object' && op.insert.image;
 
+// A delta is stored as the API was sent it: its ops can be something other than a list, or hold null, which Quill
+// fails on.
+const keptOps = (ops) => (Array.isArray(ops) ? ops : []).filter(op => op && !isImageOp(op));
+
 const stripImages = (value) => {
   if (!value) return value;
-  if (Array.isArray(value)) return value.filter(op => !isImageOp(op));
-  if (value.ops) return { ...value, ops: value.ops.filter(op => !isImageOp(op)) };
+  if (Array.isArray(value)) return keptOps(value);
+  if (value.ops) return { ...value, ops: keptOps(value.ops) };
   return value;
 };
 
@@ -49,8 +67,11 @@ const rmRedundantSpaceBreak = (target) => {
   return target.replace(/\n/g, '').replace(/\s\s+/g, ' ');
 };
 
+// Ops are stored as the API was sent them: a delta can have no ops, and an op an embed or no insert, which are
+// kept as they are.
 const rmOpsRedundantSpaceBreak = (ops) => {
-  const clearOps = ops.map((op) => {
+  const clearOps = (Array.isArray(ops) ? ops : []).map((op) => {
+    if (typeof op?.insert !== 'string') { return op; }
     op.insert = rmRedundantSpaceBreak(op.insert);
     return op;
   });
@@ -58,7 +79,7 @@ const rmOpsRedundantSpaceBreak = (ops) => {
 };
 
 const rmDeltaRedundantSpaceBreak = (delta) => {
-  const clearOps = rmOpsRedundantSpaceBreak(delta.ops);
+  const clearOps = rmOpsRedundantSpaceBreak(delta?.ops);
   return { ops: clearOps };
 };
 
@@ -84,6 +105,7 @@ const mapValueToGroupRegex = (content, matchedGroup) => {
 
 export {
   contentToText,
+  oneLineContent,
   keepSupSub,
   rmDeltaRedundantSpaceBreak,
   rmOpsRedundantSpaceBreak,

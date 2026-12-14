@@ -4,6 +4,13 @@ import Container from 'src/models/Container';
 
 const MAX_AMOUNT = 10e17;
 
+// The API returns null for the optional fields of a cell line sample or material that were never filled in (e.g.
+// one made through the API or by an agent). Left out instead, they take the defaults of the model below; null
+// fails its type check and the details could not open.
+const withoutNulls = (values) => Object.fromEntries(
+  Object.entries(values).filter(([, value]) => value !== null && value !== undefined)
+);
+
 const CellLineAnalysis = types
   .model({
     id: 0,
@@ -153,21 +160,22 @@ export const CellLineDetailsStore = types
     setMaterialProperties(id, properties) {
       const item = self.cellLineItem.get(id);
       if (item === undefined) { throw new Error(`no cellline with id found: ${id}`); }
+      const material = withoutNulls(properties);
 
-      item.bioSafetyLevel = properties.biosafety_level;
-      item.cellType = properties.cell_type;
-      item.cryopreservationMedium = properties.cryo_pres_medium;
-      item.materialDescription = properties.description;
-      item.disease = properties.disease;
-      item.gender = properties.gender;
-      this.changeOptimalGrowthTemp(id, properties.optimal_growth_temp);
-      item.organism = properties.organism;
-      item.tissue = properties.tissue;
-      item.variant = properties.variant;
-      item.mutation = properties.mutation;
-      item.source = properties.source;
-      item.growthMedium = properties.growth_medium;
-      item.created_by = properties.created_by?.toString();
+      item.bioSafetyLevel = material.biosafety_level;
+      item.cellType = material.cell_type;
+      item.cryopreservationMedium = material.cryo_pres_medium;
+      item.materialDescription = material.description;
+      item.disease = material.disease;
+      item.gender = material.gender;
+      this.changeOptimalGrowthTemp(id, material.optimal_growth_temp);
+      item.organism = material.organism;
+      item.tissue = material.tissue;
+      item.variant = material.variant;
+      item.mutation = material.mutation;
+      item.source = material.source;
+      item.growthMedium = material.growth_medium;
+      item.created_by = material.created_by?.toString();
     },
     convertJsModelToMobxModel(container) {
       return CellLineAnalysis.create({
@@ -182,7 +190,7 @@ export const CellLineDetailsStore = types
         return;
       }
 
-      self.cellLineItem.set(jsCellLineModel.id, CellLineItem.create({
+      self.cellLineItem.set(jsCellLineModel.id, CellLineItem.create(withoutNulls({
         cellLineId: jsCellLineModel.cellLineId,
         id: jsCellLineModel.id.toString(),
         organism: jsCellLineModel.organism,
@@ -207,7 +215,7 @@ export const CellLineDetailsStore = types
         itemName: jsCellLineModel.itemName,
         shortLabel: jsCellLineModel.short_label,
         created_by: jsCellLineModel.created_by?.toString(),
-      }));
+      })));
     }
   }))
   .views((self) => ({

@@ -24,7 +24,8 @@ export default class NmrSimTab extends React.Component {
 
   componentDidUpdate(prevProps) {
     const { sample } = this.props;
-    if (sample.molecule.id !== prevProps.sample.molecule.id) {
+    // a sample can be saved without molecule
+    if (sample.molecule?.id !== prevProps.sample.molecule?.id) {
       NmrSimActions.resetNMR.defer();
     }
   }
@@ -45,6 +46,7 @@ export default class NmrSimTab extends React.Component {
     const sample = this.props.sample;
     const spectrum = this.state.nmrSpectrum;
     const needToFetch = spectrum.data13C.length + spectrum.data1H.length === 0;
+    if (!sample.molecule) { return; }
     NmrSimActions.updateNmrdb(type, needToFetch, sample.molecule.id);
   }
 

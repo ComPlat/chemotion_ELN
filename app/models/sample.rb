@@ -288,7 +288,7 @@ class Sample < ApplicationRecord
             numericality: { greater_than_or_equal_to: 0.0, less_than_or_equal_to: 1.0, allow_nil: true }
   validate :has_collections
 
-  delegate :computed_props, to: :molecule, prefix: true
+  delegate :computed_props, to: :molecule, prefix: true, allow_nil: true
   delegate :inchikey, to: :molecule, prefix: true, allow_nil: true
 
   attr_writer :skip_reaction_svg_update
@@ -825,7 +825,7 @@ class Sample < ApplicationRecord
   end
 
   def has_molarity
-    molarity_value.present? && molarity_value.positive? && density.zero?
+    molarity_value.present? && molarity_value.positive? && density.to_f.zero?
   end
 
   def has_density

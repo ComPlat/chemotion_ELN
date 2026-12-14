@@ -13,11 +13,13 @@ class Versioning::Fetchers::ReactionFetcher
     versions = Versioning::Serializers::ReactionSerializer.call(reaction)
 
     reaction.reactions_samples.with_deleted.with_log_data.each do |reactions_sample|
-      sample = Sample.with_log_data.with_deleted.find(reactions_sample.sample_id)
+      sample = Sample.with_log_data.with_deleted.find_by(id: reactions_sample.sample_id)
+      # the sample of an old material row may be purged for good
+      next unless sample
 
       sample_type = label_for_sample_type(reactions_sample.type)
       sample_name = (!sample_type.in?(%w[Reactant
-                                         Solvent]) && sample.short_label).presence || sample.name.presence || sample.external_label.presence || sample.molecule.iupac_name || '-'
+                                         Solvent]) && sample.short_label).presence || sample.name.presence || sample.external_label.presence || sample.molecule&.iupac_name || '-'
 
       versions += Versioning::Serializers::ReactionsSampleSerializer.call(reactions_sample,
                                                                           ["#{sample_type}: #{sample_name}"])
@@ -34,8 +36,7 @@ class Versioning::Fetchers::ReactionFetcher
                                                                      - Elemental composition"])
       end
 
-      analyses_container = sample.container.children.where(container_type: :analyses).first
-      analyses_container.children.where(container_type: :analysis).with_deleted.with_log_data.each do |analysis|
+      Container.analyses_of(sample.container).with_deleted.with_log_data.each do |analysis|
         versions += Versioning::Serializers::ContainerSerializer.call(analysis,
                                                                       ["#{sample_type}: #{sample_name}",
                                                                        "Analysis: #{analysis.name}"])

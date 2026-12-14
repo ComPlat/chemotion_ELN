@@ -566,10 +566,12 @@ function updateVariationsOnAuxChange(variations, materials, gasMode, vesselVolum
   updatedVariations.forEach((row) => {
     Object.keys(materialTypes).forEach((materialType) => {
       materials[materialType].forEach((material) => {
-        if (!Object.prototype.hasOwnProperty.call(row[materialType], material.id.toString())) {
+        // rows are stored as sent: a row can lack a material type, and a material its aux
+        if (!row[materialType] || !row[materialType][material.id]) {
           return;
         }
-        if (row[materialType][material.id].aux.gasType !== getMaterialGasType(material, gasMode)) {
+        const { aux } = row[materialType][material.id];
+        if (aux && aux.gasType !== getMaterialGasType(material, gasMode)) {
           // Re-instantiate the entire material data because we need another set of entries if gas type changes.
           row[materialType][material.id] = getMaterialData(
             material,

@@ -2321,7 +2321,7 @@ export default class ReactionDetailsScheme extends React.Component {
             value={reaction.vessel_size?.amount ?? ''}
             disabled={reaction.can_update === false}
             onChange={(event) => this.updateVesselSize(event)}
-            onBlur={(event) => this.updateVesselSizeOnBlur(event, reaction.vessel_size.unit)}
+            onBlur={(event) => this.updateVesselSizeOnBlur(event, reaction.vessel_size?.unit)}
             className="flex-grow-1 Select-control"
           />
           <Button
@@ -2329,7 +2329,8 @@ export default class ReactionDetailsScheme extends React.Component {
             variant="light"
             onClick={() => this.changeVesselSizeUnit()}
           >
-            {reaction.vessel_size?.unit || 'ml'}
+            {/* vessel_size is stored as sent, so its unit can be an object */}
+            {typeof reaction.vessel_size?.unit === 'object' ? 'ml' : (reaction.vessel_size?.unit || 'ml')}
           </Button>
         </InputGroup>
       </Form.Group>

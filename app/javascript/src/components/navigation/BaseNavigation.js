@@ -7,6 +7,7 @@ import UserAuth from 'src/components/navigation/UserAuth';
 import NavNewSession from 'src/components/navigation/NavNewSession';
 import ChemotionLogo from 'src/components/common/ChemotionLogo';
 import SupportMenuButton from 'src/components/navigation/SupportMenuButton';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 
 const Navigation = () => {
@@ -32,7 +33,7 @@ const Navigation = () => {
       <div className="d-flex gap-2">
         <SupportMenuButton linkToEln variant="link" />
         {currentUser
-          ? (<UserAuth userMenuDropdownToggleVariant="link" />)
+          ? (<ErrorBoundary><UserAuth userMenuDropdownToggleVariant="link" /></ErrorBoundary>)
           : (!devicePaths.includes(currentRoute) ? <NavNewSession /> : '')}
       </div>
     </div>

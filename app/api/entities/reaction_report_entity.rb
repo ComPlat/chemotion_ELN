@@ -16,6 +16,11 @@ module Entities
 
     private
 
+    # a material row whose sample was purged has nothing to report
+    %i[products purification_solvents reactants solvents starting_materials].each do |materials|
+      define_method(materials) { super().select(&:sample) }
+    end
+
     def literatures
       Entities::LiteratureEntity.represent(
         Literature.by_element_attributes_and_cat(object.id, 'Reaction', 'detail').with_user_info,

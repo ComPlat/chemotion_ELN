@@ -140,7 +140,7 @@ module Reporter
                   sample_molecule_name_delta(p, font_size, true, idx, @std_rxn, @template) +
                   [{ 'attributes' => { 'font-size' => font_size },
                      'insert' => ' (' }] +
-                  mol_serial_delta(p[:molecule][:id], font_size) +
+                  mol_serial_delta(p.dig(:molecule, :id), font_size) +
                   [{ 'attributes' => { 'font-size' => font_size },
                      'insert' => ')' }] +
                   [{ 'attributes' => { 'font-size' => font_size },
@@ -164,7 +164,7 @@ module Reporter
         st_e_mass = st[:'Exact Mass']
         obj.products.each do |p|
           counter += 1
-          m = p[:molecule]
+          m = p[:molecule] || {}
           cas = (p[:xref] && p[:xref][:cas]) || '- '
           mol_name = sample_molecule_name_delta(p)
           delta += st_name ? name_delta(mol_name, counter, p) : []
@@ -190,7 +190,7 @@ module Reporter
         [{ 'insert' => 'Name ' }] +
           [
             { 'insert' => "{P#{counter}|" },
-            *mol_serial_delta(material[:molecule][:id]),
+            *mol_serial_delta(material.dig(:molecule, :id)),
             { 'insert' => '}' },
           ] +
           [{ 'insert' => ': ' }] +
@@ -307,7 +307,7 @@ module Reporter
             content = metadata[:content]
 
             output.push({
-                          sample: product[:molecule][:sum_formular],
+                          sample: product.dig(:molecule, :sum_formular),
                           name: analysis[:name],
                           kind: metadata[:kind],
                           status: metadata[:status],
@@ -326,13 +326,15 @@ module Reporter
       #   calculate_vessel_volume({ 'amount' => 100, 'unit' => 'ml' }) #=> 0.1
       #   calculate_vessel_volume({ 'amount' => 2, 'unit' => 'l' }) #=> 2.0
       def calculate_vessel_volume(vessel_size)
-        return nil if vessel_size['amount'].blank? || vessel_size['unit'].blank?
+        # vessel_size is stored as sent: the amount can be text or not a number
+        amount = Float(vessel_size['amount'], exception: false)
+        return nil if amount.nil? || vessel_size['unit'].blank?
 
         case vessel_size['unit']
         when 'ml'
-          vessel_size['amount'] * 0.001
+          amount * 0.001
         when 'l'
-          vessel_size['amount'].to_f
+          amount
         else
           0
         end
@@ -453,7 +455,7 @@ module Reporter
       end
 
       def assigned_metric_pref(material, index, metric_prefixes = %w[m n u])
-        metrics = material.metrics
+        metrics = material.metrics.to_s
 
         (metrics.length > index) && (metric_prefixes.include? metrics[index]) ? metrics[index] : 'm'
       end
@@ -537,7 +539,7 @@ module Reporter
 
       def material_hash(material, is_product = false)
         s = OpenStruct.new(material)
-        m = s.molecule
+        m = s.molecule || {}
         mass, vol, mmol = assigned_amount(s, is_product)
         mass_unit, vol_unit, mmol_unit = unit_conversion(s)
         is_weight_percentage_scheme = @obj.weight_percentage
@@ -730,14 +732,14 @@ module Reporter
         puri = obj.purification
         return puri if puri == '***'
 
-        puri.compact.join(', ')
+        Array(puri).compact.join(', ')
       end
 
       def dangerous_products
         dang = obj.dangerous_products
         return dang if dang == '***'
 
-        dang.compact.join(', ')
+        Array(dang).compact.join(', ')
       end
 
       def description
@@ -908,7 +910,7 @@ module Reporter
           m = material_hash(material, false)
           counter += 1
           delta += [{ 'insert' => "{#{alphabet(counter)}|" },
-                    *mol_serial_delta(material[:molecule][:id]),
+                    *mol_serial_delta(material.dig(:molecule, :id)),
                     { 'insert' => '} ' },
                     *sample_molecule_name_delta(m),
                     { 'insert' => " (#{m[:mass]} g, #{m[:mol]} mmol, " +
@@ -929,7 +931,7 @@ module Reporter
           p = material_hash(material, true)
           counter += 1
           delta += [{ 'insert' => "{P#{counter}|" },
-                    *mol_serial_delta(material[:molecule][:id]),
+                    *mol_serial_delta(material.dig(:molecule, :id)),
                     { 'insert' => "} = #{p[:equiv]} (#{p[:mass]} g, " +
                       "#{p[:mol]} mmol)" },
                     { 'insert' => '; ' }]

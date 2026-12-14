@@ -37,4 +37,11 @@ export default class GenericEl extends GenericElement {
   get wellplateIDs() {
     return this.wellplates.map((wp) => wp.id);
   }
+
+  // an element stored without container (through the API) has no analyses
+  analysesContainers() {
+    if (!this.container) { return []; }
+
+    return super.analysesContainers();
+  }
 }

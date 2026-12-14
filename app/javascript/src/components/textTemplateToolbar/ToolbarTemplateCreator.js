@@ -24,14 +24,14 @@ const getIconAndDropdown = (template) => {
     .map((k, idx) => ({ id: idx + 1, name: k, data: template[k] }));
 
   // eslint-disable-next-line no-underscore-dangle
-  const toolbarTemplate = template._toolbar || [];
+  const toolbarTemplate = Array.isArray(template._toolbar) ? template._toolbar : [];
 
   const mtDropdown = {
     id: TT_ID,
     // eslint-disable-next-line no-underscore-dangle
     name: template._tt_label || 'TT',
     // eslint-disable-next-line no-underscore-dangle
-    data: template._tt || [],
+    data: Array.isArray(template._tt) ? template._tt : [],
     isTT: true,
   };
 

@@ -199,15 +199,15 @@ module Chemotion
         requires :collection_id, type: Integer
         requires :user_ids, type: Array[Integer]
         optional :permission_level, type: Integer, values: CollectionShare::PERMISSION_LEVELS.values
-        optional :celllinesample_detail_level, type: Integer
-        optional :devicedescription_detail_level, type: Integer
-        optional :element_detail_level, type: Integer
-        optional :reaction_detail_level, type: Integer
-        optional :researchplan_detail_level, type: Integer
-        optional :sample_detail_level, type: Integer
-        optional :screen_detail_level, type: Integer
-        optional :sequencebasedmacromoleculesample_detail_level, type: Integer
-        optional :wellplate_detail_level, type: Integer
+        optional :celllinesample_detail_level, type: Integer, values: 0..10
+        optional :devicedescription_detail_level, type: Integer, values: 0..10
+        optional :element_detail_level, type: Integer, values: 0..10
+        optional :reaction_detail_level, type: Integer, values: 0..10
+        optional :researchplan_detail_level, type: Integer, values: 0..10
+        optional :sample_detail_level, type: Integer, values: 0..10
+        optional :screen_detail_level, type: Integer, values: 0..10
+        optional :sequencebasedmacromoleculesample_detail_level, type: Integer, values: 0..10
+        optional :wellplate_detail_level, type: Integer, values: 0..10
         optional :apply_to_subcollections, type: Boolean, default: false,
                                            desc: 'Also apply this share to the descendant collections'
       end
@@ -237,15 +237,15 @@ module Chemotion
       params do
         requires :id, type: Integer
         optional :permission_level, type: Integer, values: CollectionShare::PERMISSION_LEVELS.values
-        optional :celllinesample_detail_level, type: Integer
-        optional :devicedescription_detail_level, type: Integer
-        optional :element_detail_level, type: Integer
-        optional :reaction_detail_level, type: Integer
-        optional :researchplan_detail_level, type: Integer
-        optional :sample_detail_level, type: Integer
-        optional :screen_detail_level, type: Integer
-        optional :sequencebasedmacromoleculesample_detail_level, type: Integer
-        optional :wellplate_detail_level, type: Integer
+        optional :celllinesample_detail_level, type: Integer, values: 0..10
+        optional :devicedescription_detail_level, type: Integer, values: 0..10
+        optional :element_detail_level, type: Integer, values: 0..10
+        optional :reaction_detail_level, type: Integer, values: 0..10
+        optional :researchplan_detail_level, type: Integer, values: 0..10
+        optional :sample_detail_level, type: Integer, values: 0..10
+        optional :screen_detail_level, type: Integer, values: 0..10
+        optional :sequencebasedmacromoleculesample_detail_level, type: Integer, values: 0..10
+        optional :wellplate_detail_level, type: Integer, values: 0..10
         optional :apply_to_subcollections, type: Boolean, default: false,
                                            desc: 'Also apply this edit to the descendant collections'
         optional :include_new_subcollections, type: Boolean, default: false,
