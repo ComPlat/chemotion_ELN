@@ -17,6 +17,22 @@ const moleculeNameField = {
   label: 'Molecule name',
 };
 
+// Fields compared as numbers with a unit; they use their own matchers and can not be matched with free text
+const specialMatcherFields = ['temperature', 'duration', 'sequence_length'];
+
+// Searches the value in all other fields of the dropdown at once (see ConditionsForAdvancedSearch)
+const searchAllField = (fieldOptions) => ({
+  value: {
+    column: 'search_all',
+    label: 'Search all',
+    type: 'text',
+    fields: fieldOptions
+      .map(({ value }) => value)
+      .filter(({ column }) => !specialMatcherFields.includes(column)),
+  },
+  label: 'Search all',
+});
+
 const AdvancedSearchRow = ({ idx }) => {
   const { searchStore, userStore } = useContext(StoreContext);
   const selection = searchStore.advancedSearchValues[idx];
@@ -34,8 +50,8 @@ const AdvancedSearchRow = ({ idx }) => {
     return f.value.advanced === true && f.value.advanced !== undefined
   });
   if (searchElement.table === 'samples') { fieldOptions = [...fieldOptions, moleculeNameField]; }
+  const selectFieldOptions = fieldOptions?.length > 1 ? [searchAllField(fieldOptions), ...fieldOptions] : fieldOptions;
 
-  const specialMatcherFields = ['temperature', 'duration', 'sequence_length'];
   if (specialMatcherFields.includes(selection.field.column)) {
     mapperOptions = unitMapperFields;
   }
@@ -282,7 +298,7 @@ const AdvancedSearchRow = ({ idx }) => {
       </div>
       <div className="field-select">
         <Select
-          options={fieldOptions}
+          options={selectFieldOptions}
           isClearable={false}
           placeholder="Select search field"
           value={selectedFieldOption}

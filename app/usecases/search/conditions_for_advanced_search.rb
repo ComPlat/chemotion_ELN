@@ -25,6 +25,16 @@ module Usecases
       }.freeze
       # Field tables available for every element table (analyses, generic segments, references).
       SHARED_FIELD_TABLES = %w[containers datasets segments literals literatures].freeze
+      FLOAT_FIELDS = %w[
+        boiling_point melting_point density molarity_value target_amount_value purity
+        temperature duration molecular_mass amount passage optimal_growth_temp
+      ].freeze
+      # Pseudo column of the "Search all" field, whose 'fields' are searched at once.
+      SEARCH_ALL_COLUMN = 'search_all'
+      # Fields that are compared as numbers with a unit and can not be matched with free text.
+      SEARCH_ALL_EXCLUDED_COLUMNS = (FLOAT_FIELDS + %w[sequence_length solvent search_all]).freeze
+      SEARCH_ALL_FIELD_KEYS = %w[column opt opt_type table type].freeze
+      NEGATED_MATCHES = { 'NOT ILIKE' => 'ILIKE', 'NOT LIKE' => 'LIKE' }.freeze
 
       attr_reader :params, :detail_levels
 
@@ -49,12 +59,16 @@ module Usecases
       end
 
       def filter!
+        isolate_rows = isolate_search_rows?
         @params.each_with_index do |filter, i|
+          next add_search_all_conditions(filter, i) if search_all?(filter)
+
           @conditions[:error] = "Your search for #{filter['field']['column']} is not allowed"
           next unless table_or_detail_level_is_not_allowed?(filter)
 
           @conditions[:error] = ''
-          add_filter_conditions(filter, i)
+          condition = isolate_rows ? filter_subquery(filter, i) : filter_conditions(filter, i)
+          add_to_query(filter, condition)
         rescue InvalidFilterError
           return invalid_filter!(filter)
         end
@@ -64,16 +78,81 @@ module Usecases
 
       private
 
-      def add_filter_conditions(filter, number)
+      def filter_conditions(filter, number)
         basic_conditions_by_filter(filter)
         table_or_tab_types
         validate_column_identifier
         special_and_generic_conditions_by_filter(filter, number)
-        conditions_for_query = conditions
+        conditions
+      end
+
+      def add_to_query(filter, conditions_for_query)
         return if conditions_for_query.blank?
 
         link = LINKS.include?(filter['link']) ? filter['link'] : ''
         @conditions[:query] = "#{@conditions[:query]} #{link} (#{conditions_for_query}) "
+      end
+
+      def search_all?(filter)
+        filter.dig('field', 'column') == SEARCH_ALL_COLUMN
+      end
+
+      def isolate_search_rows?
+        @params.any? { |row| search_all?(row) } && @params.any? { |row| row['link'] == 'OR' }
+      end
+
+      # "Search all" matches an element if any of its fields matches the value, or, for a negated
+      # match (NOT LIKE), if none of them does. Fields not allowed by the detail levels are skipped.
+      def add_search_all_conditions(filter, number)
+        subqueries = search_all_filters(filter).filter_map do |sub_filter|
+          next unless table_or_detail_level_is_not_allowed?(sub_filter)
+
+          filter_subquery(sub_filter, number)
+        end
+        @conditions[:error] = subqueries.empty? ? "Your search for #{SEARCH_ALL_COLUMN} is not allowed" : ''
+        return if subqueries.empty?
+
+        add_to_query(filter, search_all_condition(filter, subqueries))
+      end
+
+      def search_all_condition(filter, subqueries)
+        query = subqueries.join(' OR ')
+        query = "NOT (#{query})" if NEGATED_MATCHES.key?(filter['match'])
+        # The class scopes the whole row, including when the field matches are negated.
+        return query unless filter['table'] == 'elements' && filter['element_id'] != 0
+
+        "elements.element_klass_id = #{bind(filter['element_id'].to_i)} AND (#{query})"
+      end
+
+      def search_all_filters(filter)
+        match = NEGATED_MATCHES.fetch(filter['match'], filter['match'])
+        Array(filter.dig('field', 'fields')).filter_map do |field|
+          next unless field.respond_to?(:to_h)
+
+          field = field.to_h.stringify_keys.slice(*SEARCH_ALL_FIELD_KEYS)
+          next if field['column'].blank? || SEARCH_ALL_EXCLUDED_COLUMNS.include?(field['column'])
+
+          {
+            'link' => '', 'match' => match, 'table' => filter['table'], 'element_id' => 0,
+            'search_all' => true,
+            'field' => field, 'value' => filter['value'].to_s, 'unit' => '', 'smiles' => '',
+            'sub_values' => [], 'available_options' => []
+          }
+        end
+      end
+
+      # Every field is matched in its own subquery, so that the (inner) joins one field needs
+      # do not drop the elements that only match another field.
+      def filter_subquery(sub_filter, number)
+        joins = @conditions[:joins]
+        @conditions[:joins] = []
+        condition = filter_conditions(sub_filter, number)
+        return if condition.blank?
+
+        table = @conditions[:model_name].table_name
+        "#{table}.id IN (SELECT #{table}.id FROM #{table} #{@conditions[:joins].join(' ')} WHERE #{condition})"
+      ensure
+        @conditions[:joins] = joins
       end
 
       # Discard everything built so far so that no partial or unsafe SQL is used.
@@ -279,11 +358,7 @@ module Usecases
       end
 
       def sanitize_float_fields?(filter)
-        fields = %w[
-          boiling_point melting_point density molarity_value target_amount_value purity
-          temperature duration molecular_mass amount passage optimal_growth_temp
-        ]
-        fields.include?(filter['field']['column']) && filter['field']['table'] != 'segments'
+        FLOAT_FIELDS.include?(filter['field']['column']) && filter['field']['table'] != 'segments'
       end
 
       def sanitize_words(filter)
@@ -714,6 +789,12 @@ module Usecases
       end
 
       def field_options_for_general_tags(filter)
+        if filter['search_all']
+          @conditions[:joins] << 'CROSS JOIN unnest(device_descriptions.general_tags) AS tags(tag)'
+          @conditions[:field] = 'tags.tag'
+          return
+        end
+
         @conditions[:first_condition] = "#{bind(filter['value'])} = ANY(general_tags)"
         @conditions[:words][0] = ''
         @conditions[:field] = ''
