@@ -83,9 +83,8 @@ RSpec.describe Versioning::Serializers::DeviceDescriptionSerializer do
     old_history = DeviceDescription.with_log_data.find(device.id).log_data.data.deep_dup
     old_history['h'].each { |version| version['c'].delete('data_storage_locations') }
     DeviceDescription.without_logging do
-      # rubocop:disable Rails/SkipsModelValidations -- seed the backfill and old history without callbacks or timestamp changes
+      # rubocop:disable-next Rails/SkipsModelValidations -- seed old history without callbacks or timestamp changes
       device.update_columns(data_storage_locations: previous, log_data: Logidze::History.new(old_history))
-      # rubocop:enable Rails/SkipsModelValidations
     end
     as_request { device.update!(data_storage_locations: []) }
     history = described_class.call(DeviceDescription.with_log_data.find(device.id))
