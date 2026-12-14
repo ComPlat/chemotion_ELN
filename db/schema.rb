@@ -216,6 +216,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.integer "wellplate_detail_level", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "log_data"
     t.index ["collection_id", "shared_with_id"], name: "index_collection_shares_on_collection_id_and_shared_with_id", unique: true
     t.index ["collection_id"], name: "index_collection_shares_on_collection_id"
     t.index ["shared_with_id"], name: "index_collection_shares_on_shared_with_id"
@@ -233,6 +234,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.jsonb "tabs_segment", default: {}
     t.bigint "inventory_id"
     t.boolean "shared", default: false, null: false
+    t.jsonb "log_data"
     t.index ["ancestry"], name: "index_collections_on_ancestry", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
     t.index ["deleted_at"], name: "index_collections_on_deleted_at"
     t.index ["inventory_id"], name: "index_collections_on_inventory_id"
@@ -2841,6 +2843,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
   SQL
   create_trigger :logidze_on_elements_wellplates, sql_definition: <<-SQL
       CREATE TRIGGER logidze_on_elements_wellplates BEFORE INSERT OR UPDATE ON public.elements_wellplates FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
+  SQL
+  create_trigger :logidze_on_collections, sql_definition: <<-SQL
+      CREATE TRIGGER logidze_on_collections BEFORE INSERT OR UPDATE ON public.collections FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
+  SQL
+  create_trigger :logidze_on_collection_shares, sql_definition: <<-SQL
+      CREATE TRIGGER logidze_on_collection_shares BEFORE INSERT OR UPDATE ON public.collection_shares FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
   SQL
 
   create_view "literal_groups", sql_definition: <<-SQL
