@@ -119,6 +119,26 @@ describe Chemotion::InboxAPI do
         end
       end
 
+      describe 'get samples by a filename that is only an underscore part' do
+        let(:search_string) { '_2.pdf' }
+
+        before { get "/api/v1/inbox/samples?search_string=#{search_string}" }
+
+        it 'returns no samples' do
+          expect(JSON.parse(response.body)['samples']).to be_empty
+        end
+      end
+
+      describe 'get samples by a filename with a bare trailing underscore' do
+        let(:search_string) { 'JB-R23-A_.pdf' }
+
+        before { get "/api/v1/inbox/samples?search_string=#{search_string}" }
+
+        it 'keeps the underscore' do
+          expect(JSON.parse(response.body)['samples']).to be_empty
+        end
+      end
+
       describe 'get samples by a prefixed filename' do
         let(:search_string) { 'SVS-1265.jpg' }
         let!(:sample_prefixed) do
@@ -187,6 +207,14 @@ describe Chemotion::InboxAPI do
 
         it 'return fitting reactions' do
           expect(JSON.parse(response.body)['reactions'].size).to eq(2)
+        end
+      end
+
+      describe 'get reactions by a filename that is only an underscore part' do
+        before { get '/api/v1/inbox/reactions?search_string=_UV.jpg' }
+
+        it 'returns no reactions' do
+          expect(JSON.parse(response.body)['reactions']).to be_empty
         end
       end
 

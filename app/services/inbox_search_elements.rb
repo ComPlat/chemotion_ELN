@@ -26,9 +26,9 @@ class InboxSearchElements
 
   # Strip a trailing `_<alphanumerics>` part, such as a counter or a method tag:
   # the stems of `SVS-1265_2.jpg` and `SVS-1265_UV.jpg` both become `SVS-1265`.
-  # Only the last `_` part is removed.
+  # Only the last `_` part is removed; a bare trailing `_` is kept.
   def strip_underscore_part(stem)
-    stem.sub(/_[A-Za-z0-9]*\z/, '')
+    stem.sub(/_[A-Za-z0-9]+\z/, '')
   end
 
   def records
@@ -58,17 +58,21 @@ class InboxSearchElements
     scope
       .joins(:collections_samples)
       .where(collections_samples: { collection_id: collection_ids })
-      .includes(:reactions)
+      .includes(:reactions_samples)
       .distinct
   end
 
   def substring_sample_matches
+    return Sample.none if @search_string.blank?
+
     Sample.by_name(@search_string)
           .or(Sample.by_external_label(@search_string))
           .or(Sample.by_short_label(@search_string))
   end
 
   def anchored_sample_matches(stem)
+    return Sample.none if stem.blank?
+
     pattern = "^#{Regexp.escape(stem)}(-?[a-z])?$"
     Sample.where(
       'samples.name ~* :pattern OR samples.external_label ~* :pattern OR samples.short_label ~* :pattern',
@@ -77,6 +81,8 @@ class InboxSearchElements
   end
 
   def reactions
+    return Reaction.none if @search_string.blank?
+
     Reaction
       .by_name(@search_string)
       .or(Reaction.by_short_label(@search_string))

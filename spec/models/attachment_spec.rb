@@ -1756,6 +1756,20 @@ RSpec.describe Attachment do
       end
     end
 
+    context 'when the filename is only an underscore part' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: '_2.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+
+      before { create(:sample, name: 'unrelated', external_label: '', creator: user, collections: [collection]) }
+
+      it 'does not auto-transfer' do
+        expect(attachment.resolve_unique_match).to eq([nil, nil])
+      end
+    end
+
     context 'when a reaction also matches alongside a single product sample' do
       let(:product_sample) { create(:sample, name: 'JB-R23-A', creator: user, collections: [collection]) }
       let(:reactant_sample) { create(:sample, name: 'JB-R23-B', creator: user, collections: [collection]) }
