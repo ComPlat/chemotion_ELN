@@ -5,15 +5,6 @@ require 'rails_helper'
 load Rails.root.join('db/migrate/20261004200000_repair_conversion_derivatives.rb').to_s
 
 RSpec.describe 'migration 20261004200000: RepairConversionDerivatives' do # rubocop:disable RSpec/DescribeClass
-  # The TIFF factory builds derivatives through AttachmentUploader, whose temp file can be
-  # garbage-collected under the converter (see repair_conversion_derivatives_task_spec.rb).
-  around do |example|
-    GC.disable
-    example.run
-  ensure
-    GC.enable
-  end
-
   let(:container) { create(:container) }
   let(:attachment) { create(:attachment, :with_tif_file, attachable: container) }
 

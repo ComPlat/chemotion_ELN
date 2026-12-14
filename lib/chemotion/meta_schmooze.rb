@@ -4,6 +4,8 @@ require 'schmooze'
 
 module Chemotion
   class MetaSchmooze
+    TERMINATION_TIMEOUT = 5
+
     attr_reader :schmooze_klass, :root, :env, :schmooze_methods, :schmooze_dependencies
 
     def initialize(schmooze_methods: {}, schmooze_dependencies: {}, var: {}, root: __dir__, env: {})
@@ -22,7 +24,13 @@ module Chemotion
       elsif var.present?
         var.each { |method_name, v| recompose_schmooze_method(method_name, v) }
       end
-      schmooze_klass.new(root, env).send(method)
+      schmooze = schmooze_klass.new(root, env)
+      # One node process per call: always stop it, also when the conversion raises (see #terminate).
+      begin
+        schmooze.send(method)
+      ensure
+        terminate_quietly(schmooze)
+      end
     end
     # rubocop:enable Style/OptionalBooleanParameter
 
@@ -43,9 +51,33 @@ module Chemotion
 
     private
 
+    # The conversion's own error has to stay the one that surfaces, so a failure to clean up is
+    # logged and nothing more.
+    def terminate_quietly(schmooze)
+      pid = schmooze.terminate(TERMINATION_TIMEOUT)
+      return if pid.nil?
+
+      Rails.logger.error("MetaSchmooze: node process #{pid} did not exit within #{TERMINATION_TIMEOUT} s")
+    rescue StandardError => e
+      Rails.logger.error("MetaSchmooze: terminating the node process failed with #{e.class}: #{e.message}")
+    end
+
     def compose_schmooze_class
       @schmooze_klass = Class.new(Schmooze::Base) do
         # dependencies schmooze_dependencies
+
+        # schmooze 0.2.0 (latest release) stops node only from a GC finalizer that waits for node to exit;
+        # under Ruby 3.3 that wait hung the whole process. So: drop the finalizer, close the pipes (EOF on
+        # stdin makes node exit) and wait at most `timeout` seconds. Returns nil once node is gone, else its pid.
+        def terminate(timeout)
+          ObjectSpace.undefine_finalizer(self)
+          [@_schmooze_stdin, @_schmooze_stdout, @_schmooze_stderr].each do |io|
+            io.close unless io.nil? || io.closed?
+          end
+          return if @_schmooze_process_thread.nil? || @_schmooze_process_thread.join(timeout)
+
+          @_schmooze_process_thread.pid
+        end
       end
       @schmooze_klass.send(:dependencies, schmooze_dependencies)
     end

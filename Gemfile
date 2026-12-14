@@ -2,7 +2,7 @@
 
 source 'https://rubygems.org'
 
-ruby '3.2.11'
+ruby '3.3.14'
 
 gem 'aasm'
 gem 'activejob-status'
@@ -182,7 +182,7 @@ group :development, :test do
 end
 
 group :test do
-  gem 'capybara'
+  gem 'capybara', '~> 3.40'
   gem 'cypress-on-rails'
 
   gem 'database_cleaner'
@@ -199,6 +199,8 @@ group :test do
   gem 'simplecov', require: false
   gem 'simplecov-lcov', require: false
 
-  gem 'webdrivers'
+  # Still pinned at 4.44: raising it is a gem update of its own. webdrivers is gone:
+  # discontinued, and it capped selenium below 4.11. The chromedriver comes from SE_CHROMEDRIVER.
+  gem 'selenium-webdriver', '~> 4.44.0'
   gem 'webmock'
 end
