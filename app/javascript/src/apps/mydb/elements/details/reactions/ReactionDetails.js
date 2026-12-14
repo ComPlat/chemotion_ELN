@@ -39,6 +39,8 @@ import { rfValueFormat } from 'src/utilities/ElementUtils';
 import ExportSamplesButton from 'src/apps/mydb/elements/details/ExportSamplesButton';
 import { permitOn } from 'src/components/common/uis';
 import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import ElementGraphTab from 'src/apps/mydb/elements/details/elementGraph/ElementGraphTab';
+import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import AppModal from 'src/components/common/AppModal';
 import { List } from 'immutable';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
@@ -1142,6 +1144,14 @@ export default class ReactionDetails extends Component {
         </Tab>
       ),
     };
+
+    if (isUIComponentEnabled('elementGraph') && !reaction.isNew) {
+      tabContentsMap.graph = (
+        <Tab eventKey="graph" title="Graph" key={`graph_${reaction.id}`}>
+          <ElementGraphTab element={reaction} />
+        </Tab>
+      );
+    }
 
     addSegmentTabs(reaction, this.handleSegmentsChange, tabContentsMap);
 

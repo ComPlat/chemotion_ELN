@@ -24,6 +24,8 @@ import UIActions from 'src/stores/alt/actions/UIActions';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import MatrixCheck from 'src/components/common/MatrixCheck';
+import ElementGraphTab from 'src/apps/mydb/elements/details/elementGraph/ElementGraphTab';
+import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
 import CommentSection from 'src/components/comments/CommentSection';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
@@ -372,6 +374,14 @@ export default class ScreenDetails extends Component {
         </Tab>
       ),
     };
+
+    if (isUIComponentEnabled('elementGraph') && !screen.isNew) {
+      tabContentsMap.graph = (
+        <Tab eventKey="graph" title="Graph" key={`graph_${screen.id}`}>
+          <ElementGraphTab element={screen} />
+        </Tab>
+      );
+    }
 
     addSegmentTabs(screen, this.handleSegmentsChange, tabContentsMap);
 

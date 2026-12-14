@@ -28,6 +28,8 @@ import { notification, renderFlowModal } from 'src/apps/generic/Utils';
 import GenericAttachments from 'src/components/generic/GenericAttachments';
 import GenericElWellplates from 'src/components/generic/wellplatesTab/GenericElWellplates';
 import GenericElementVariations from 'src/components/generic/variationsTab/GenericElementVariations';
+import ElementGraphTab from 'src/apps/mydb/elements/details/elementGraph/ElementGraphTab';
+import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import { SegmentTabs } from 'src/components/generic/SegmentDetails';
 import ElementDetailCard from 'src/apps/mydb/elements/details/ElementDetailCard';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
@@ -466,6 +468,15 @@ export default class GenericElDetails extends Component {
     );
   }
 
+  graphTab(ind) {
+    const { genericEl } = this.state;
+    return (
+      <Tab eventKey={ind} title="Graph" key={`Graph_${genericEl.id}`} mountOnEnter>
+        <ElementGraphTab element={genericEl} elementType="element" />
+      </Tab>
+    );
+  }
+
   render() {
     const { genericEl, visible } = this.state;
     const { openedFromCollectionId } = this.props;
@@ -476,6 +487,10 @@ export default class GenericElDetails extends Component {
       attachments: this.attachmentsTab.bind(this),
       variations: this.variationsTab.bind(this),
     };
+
+    if (isUIComponentEnabled('elementGraph') && !genericEl.isNew) {
+      tabContents.graph = this.graphTab.bind(this);
+    }
 
     const segTabs = SegmentTabs(genericEl, this.handleSegmentsChange);
     tabContents = merge(tabContents, segTabs);

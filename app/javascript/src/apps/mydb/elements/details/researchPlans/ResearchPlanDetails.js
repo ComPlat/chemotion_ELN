@@ -29,6 +29,8 @@ import ResearchPlanDetailsContainers from
 import ElementDetailCard from 'src/apps/mydb/elements/details/ElementDetailCard';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
 import ButtonGroupToggleButton from 'src/components/common/ButtonGroupToggleButton';
+import ElementGraphTab from 'src/apps/mydb/elements/details/elementGraph/ElementGraphTab';
+import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import CommentSection from 'src/components/comments/CommentSection';
@@ -532,6 +534,14 @@ export default class ResearchPlanDetails extends Component {
         </Tab>
       ),
     };
+
+    if (isUIComponentEnabled('elementGraph') && !researchPlan.isNew) {
+      tabContentsMap.graph = (
+        <Tab eventKey="graph" title="Graph" key={`graph_${researchPlan.id}`}>
+          <ElementGraphTab element={researchPlan} />
+        </Tab>
+      );
+    }
 
     addSegmentTabs(researchPlan, this.handleSegmentsChange, tabContentsMap);
 

@@ -56,6 +56,8 @@ import FastInput from 'src/apps/mydb/elements/details/samples/FastInput';
 import ScifinderSearch from 'src/components/scifinder/ScifinderSearch';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
 import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import ElementGraphTab from 'src/apps/mydb/elements/details/elementGraph/ElementGraphTab';
+import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import MeasurementsTab from 'src/apps/mydb/elements/details/samples/measurementsTab/MeasurementsTab';
 import { validateCas } from 'src/utilities/CasValidation';
 import ChemicalTab from 'src/components/chemicals/ChemicalTab';
@@ -1693,7 +1695,16 @@ export default class SampleDetails extends React.Component {
       literature: 'References',
       qc_curation: 'QC & curation',
       nmr_sim: 'NMR Simulation',
+      graph: 'Graph',
     };
+
+    if (isUIComponentEnabled('elementGraph') && !sample.isNew) {
+      tabContentsMap.graph = (
+        <Tab eventKey="graph" title="Graph" key={`graph_${sample.id}`}>
+          <ElementGraphTab element={sample} />
+        </Tab>
+      );
+    }
 
     addSegmentTabs(sample, this.handleSegmentsChange, tabContentsMap);
     const stb = [];
