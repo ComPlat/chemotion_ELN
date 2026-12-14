@@ -1728,6 +1728,34 @@ RSpec.describe Attachment do
       end
     end
 
+    context 'when the filename names an underscore child of another sample' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'JB-R23_1.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+      let!(:child) { create(:sample, name: 'JB-R23_1', creator: user, collections: [collection]) }
+
+      before { create(:sample, name: 'JB-R23', creator: user, collections: [collection]) }
+
+      it 'auto-transfers to the child, not the parent' do
+        expect(attachment.resolve_unique_match).to eq([child, nil])
+      end
+    end
+
+    context 'when the filename has an underscore part that no sample carries' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'JB-R23_UV.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+      let!(:sample) { create(:sample, name: 'JB-R23', creator: user, collections: [collection]) }
+
+      it 'falls back to the stem without that part' do
+        expect(attachment.resolve_unique_match).to eq([sample, nil])
+      end
+    end
+
     context 'when a reaction also matches alongside a single product sample' do
       let(:product_sample) { create(:sample, name: 'JB-R23-A', creator: user, collections: [collection]) }
       let(:reactant_sample) { create(:sample, name: 'JB-R23-B', creator: user, collections: [collection]) }

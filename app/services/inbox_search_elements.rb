@@ -8,8 +8,11 @@ class InboxSearchElements
   # @param anchored [Boolean] match samples on the whole stem (optionally followed by a
   #   single letter suffix such as `-A`) instead of a substring. Used by inbox
   #   auto-transfer, where a single hit is assigned without user confirmation.
+  #   The stem with its `_<alphanumerics>` part is tried first, so `JB-R23_1.pdf`
+  #   finds `JB-R23_1` rather than its parent `JB-R23`.
   def initialize(search_string:, current_user:, element:, anchored: false)
-    @search_string = normalize(search_string)
+    @stem = search_string.chomp(File.extname(search_string))
+    @search_string = strip_underscore_part(@stem)
     @current_user = current_user
     @element = element
     @anchored = anchored
@@ -21,11 +24,11 @@ class InboxSearchElements
 
   private
 
-  # Strip the extension and a trailing `_<alphanumerics>` part in front of it,
-  # such as a counter or a method tag: `SVS-1265_2.jpg` and `SVS-1265_UV.jpg`
-  # both become `SVS-1265`. Only the last `_` part is removed.
-  def normalize(str)
-    str.chomp(File.extname(str)).sub(/_[A-Za-z0-9]*\z/, '')
+  # Strip a trailing `_<alphanumerics>` part, such as a counter or a method tag:
+  # the stems of `SVS-1265_2.jpg` and `SVS-1265_UV.jpg` both become `SVS-1265`.
+  # Only the last `_` part is removed.
+  def strip_underscore_part(stem)
+    stem.sub(/_[A-Za-z0-9]*\z/, '')
   end
 
   def records
@@ -38,28 +41,35 @@ class InboxSearchElements
   end
 
   def samples
+    return in_editable_collections(substring_sample_matches) unless @anchored
+
+    full_stem_matches = in_editable_collections(anchored_sample_matches(@stem))
+    return full_stem_matches if @stem == @search_string || full_stem_matches.exists?
+
+    in_editable_collections(anchored_sample_matches(@search_string))
+  end
+
+  def in_editable_collections(scope)
     collection_ids = Collection.own_collections_for(@current_user).ids
     collection_ids += Collection.shared_with_minimum_permission_level(
       @current_user, CollectionShare.permission_level(:edit_elements)
     ).ids
 
-    sample_matches
+    scope
       .joins(:collections_samples)
       .where(collections_samples: { collection_id: collection_ids })
       .includes(:reactions)
       .distinct
   end
 
-  def sample_matches
-    return anchored_sample_matches if @anchored
-
+  def substring_sample_matches
     Sample.by_name(@search_string)
           .or(Sample.by_external_label(@search_string))
           .or(Sample.by_short_label(@search_string))
   end
 
-  def anchored_sample_matches
-    pattern = "^#{Regexp.escape(@search_string)}(-?[a-z])?$"
+  def anchored_sample_matches(stem)
+    pattern = "^#{Regexp.escape(stem)}(-?[a-z])?$"
     Sample.where(
       'samples.name ~* :pattern OR samples.external_label ~* :pattern OR samples.short_label ~* :pattern',
       pattern: pattern,
