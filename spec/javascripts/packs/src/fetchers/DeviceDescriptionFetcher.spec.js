@@ -11,6 +11,7 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
   let sandbox;
   let device;
   let post;
+  let containerUpload;
   let upload;
   let get;
   const savedImage = { id: 301, content_type: 'image/png', filename: 'device.png', thumb: true };
@@ -18,7 +19,7 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
   beforeEach(() => {
     sandbox = sinon.createSandbox();
     device = DeviceDescription.buildEmpty(1);
-    sandbox.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
+    containerUpload = sandbox.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
     upload = sandbox.stub(AttachmentFetcher, 'updateAttachables').resolves();
     post = sandbox.stub(ApiClient, 'postJson').resolves({
       device_description: { id: 200, type: 'device_description', attachments: [] },
@@ -65,15 +66,70 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
     sinon.assert.notCalled(get);
   });
 
-  it('propagates rejected uploads without fetching stale preview data or dropping the local image', async () => {
+  it('includes the saved device when attachment uploads fail after creation', async () => {
     const pending = { id: 'pending', is_new: true, file: { type: 'image/png' } };
     device.attachments = [pending];
-    upload.rejects(new Error('Upload failed'));
+    const uploadError = new Error('Upload failed');
+    upload.rejects(uploadError);
 
-    await expect(DeviceDescriptionFetcher.createDeviceDescription(device)).rejects.toThrow('Upload failed');
+    const error = await DeviceDescriptionFetcher.createDeviceDescription(device).catch((failure) => failure);
 
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe('Upload failed');
+    expect(error.cause).toBe(uploadError);
+    expect(error.savedDeviceDescription).toBeInstanceOf(DeviceDescription);
+    expect(error.savedDeviceDescription.id).toBe(200);
+    expect(error.savedDeviceDescription.isNew).toBe(false);
     sinon.assert.notCalled(get);
     expect(device.imageAttachment).toBe(pending);
+  });
+
+  it('includes the saved device when refreshing uploaded attachments fails', async () => {
+    device.attachments = [{ id: 'pending', is_new: true, file: { type: 'image/png' } }];
+    get.rejects(new Error('Refresh failed'));
+
+    const error = await DeviceDescriptionFetcher.createDeviceDescription(device).catch((failure) => failure);
+
+    expect(error.message).toBe('Refresh failed');
+    expect(error.savedDeviceDescription.id).toBe(200);
+    expect(error.savedDeviceDescription.isNew).toBe(false);
+    sinon.assert.callOrder(post, upload, get);
+  });
+
+  it('includes the saved device when attachment processing throws synchronously', async () => {
+    upload.throws(new Error('Invalid attachment'));
+
+    const error = await DeviceDescriptionFetcher.createDeviceDescription(device).catch((failure) => failure);
+
+    expect(error.message).toBe('Invalid attachment');
+    expect(error.savedDeviceDescription.id).toBe(200);
+    sinon.assert.notCalled(get);
+  });
+
+  it('keeps container upload failures distinct from failures after creation', async () => {
+    const uploadError = new Error('Container upload failed');
+    containerUpload.rejects(uploadError);
+
+    const error = await DeviceDescriptionFetcher.createDeviceDescription(device).catch((failure) => failure);
+
+    expect(error).toBe(uploadError);
+    expect(error.savedDeviceDescription).toBeUndefined();
+    sinon.assert.notCalled(post);
+    sinon.assert.notCalled(upload);
+    expect(device.isNew).toBe(true);
+  });
+
+  it('keeps rejected creation requests distinct from failures after creation', async () => {
+    const createError = new Error('Create failed');
+    post.rejects(createError);
+
+    const error = await DeviceDescriptionFetcher.createDeviceDescription(device).catch((failure) => failure);
+
+    expect(error).toBe(createError);
+    expect(error.savedDeviceDescription).toBeUndefined();
+    sinon.assert.notCalled(upload);
+    sinon.assert.notCalled(get);
+    expect(device.isNew).toBe(true);
   });
 
   it('uploads additions and deletions before updating an existing device and returns the new image', async () => {

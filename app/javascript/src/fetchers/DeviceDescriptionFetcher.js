@@ -39,8 +39,17 @@ export default class DeviceDescriptionFetcher {
       .then(() => ApiClient.postJson('/api/v1/device_descriptions', { body: deviceDescription }))
       .then((json) => {
         const { id } = json.device_description;
-        return AttachmentFetcher.updateAttachables(newFiles, 'DeviceDescription', id, [])
-          .then(() => (newFiles.length > 0 ? this.fetchById(id) : this.deviceDescriptionElement(json, id)));
+        const savedDeviceDescription = this.deviceDescriptionElement(json, id);
+        return Promise.resolve()
+          .then(() => AttachmentFetcher.updateAttachables(newFiles, 'DeviceDescription', id, []))
+          .then(() => (newFiles.length > 0 ? this.fetchById(id) : savedDeviceDescription))
+          .catch((error) => {
+            // Creation succeeded even when uploading attachments or refreshing the record fails.
+            const attachmentError = new Error(error?.message || 'Attachment processing failed.');
+            attachmentError.cause = error;
+            attachmentError.savedDeviceDescription = savedDeviceDescription;
+            throw attachmentError;
+          });
       });
   }
 

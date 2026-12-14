@@ -932,17 +932,26 @@ class ElementActions {
   }
 
   createDeviceDescription(params) {
-    return (dispatch) => {
-      DeviceDescriptionFetcher.createDeviceDescription(params)
-        .then((result) => {
+    return (dispatch) => DeviceDescriptionFetcher.createDeviceDescription(params)
+      .then((result) => {
+        DetailActions.close(params, true);
+        dispatch(result);
+      }).catch((errorMessage) => {
+        if (errorMessage?.savedDeviceDescription) {
           DetailActions.close(params, true);
-          dispatch(result);
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
-        });
-    };
+          dispatch(errorMessage.savedDeviceDescription);
+          rootStore.notificationsStore.add({
+            title: 'Device saved, but attachment processing failed',
+            message: `The device was saved. ${errorMessage.message} Check its attachments before retrying.`,
+            level: 'error',
+            position: 'tr',
+            autoDismiss: 0,
+          });
+        }
+        console.log(errorMessage);
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   copyDeviceDescriptionFromClipboard(collection_id) {
