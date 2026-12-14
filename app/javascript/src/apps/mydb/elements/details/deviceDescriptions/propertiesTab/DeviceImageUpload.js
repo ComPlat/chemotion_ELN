@@ -38,7 +38,6 @@ const DeviceImageUpload = ({ deviceDescription, store, readonly = false }) => {
             <ImageModal
               attachment={image}
               disableHover
-              useOriginalImage
               popObject={{ title: deviceDescription.name }}
               imageStyle={{ width: '100%', maxHeight: 200, objectFit: 'contain' }}
             />

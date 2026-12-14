@@ -1,5 +1,6 @@
 import React from 'react';
 import expect from 'expect';
+import sinon from 'sinon';
 import { act } from 'react-dom/test-utils';
 import { OverlayTrigger } from 'react-bootstrap';
 import { afterEach, describe, it } from 'mocha';
@@ -14,6 +15,7 @@ import PropertiesForm from 'src/apps/mydb/elements/details/deviceDescriptions/pr
 import DeviceImageUpload from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/DeviceImageUpload';
 import Dropzone from 'src/components/common/Dropzone';
 import ImageModal from 'src/components/common/ImageModal';
+import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 
 configure({ adapter: new Adapter() });
 
@@ -51,6 +53,7 @@ describe('Device description PropertiesForm', () => {
 
   afterEach(() => {
     if (wrapper) wrapper.unmount();
+    sinon.restore();
   });
 
   it('hides the legacy inputs while preserving their values and showing the software table', () => {
@@ -108,12 +111,46 @@ describe('Device description PropertiesForm', () => {
     expect(store.device_description.device_image_identifier).toBe(image.identifier);
     expect(store.filteredAttachments).toEqual(store.device_description.attachments);
     expect(wrapper.find(ImageModal).prop('attachment')).toBe(image);
-    expect(wrapper.find(ImageModal).prop('useOriginalImage')).toBe(true);
+    expect(wrapper.find(ImageModal).prop('useOriginalImage')).toBe(false);
     expect(wrapper.find(ImageModal).find(OverlayTrigger).length).toBe(0);
     expect(wrapper.find('img[src="blob:mock-url"]').length).toBe(1);
     expect(wrapper.find(DeviceImageUpload).find(Dropzone).length).toBe(0);
     expect(wrapper.find(DeviceImageUpload).text()).not.toContain('The first uploaded image');
     expect(store.device_description.application_name).toBe(originalFields.application_name);
+  });
+
+  [true, false].forEach((thumb) => {
+    it(`loads a saved TIFF only on click when its thumbnail is ${thumb ? 'available' : 'missing'}`, async () => {
+      const thumbnail = sinon.stub(AttachmentFetcher, 'fetchThumbnail').resolves('dGh1bWI=');
+      const fullImage = sinon.stub(AttachmentFetcher, 'fetchImageAttachment').resolves({
+        type: 'image/png', data: 'blob:converted-tiff',
+      });
+      const image = {
+        id: 11, identifier: 'device-photo', filename: 'microscope.tiff', content_type: 'image/tiff', thumb,
+      };
+
+      await act(async () => {
+        render([image], false, { device_image_identifier: 'device-photo' });
+        await new Promise((resolve) => setImmediate(resolve));
+      });
+      wrapper.update();
+
+      const preview = wrapper.find(ImageModal).find('.preview-table');
+      expect(preview.find('img').prop('src')).toBe(thumb
+        ? 'data:image/png;base64,dGh1bWI=' : '/images/wild_card/no_attachment.svg');
+      if (thumb) sinon.assert.calledOnceWithExactly(thumbnail, { id: 11 });
+      else sinon.assert.notCalled(thumbnail);
+      sinon.assert.notCalled(fullImage);
+
+      await act(async () => {
+        preview.simulate('click');
+        await new Promise((resolve) => setImmediate(resolve));
+      });
+      wrapper.update();
+
+      sinon.assert.calledOnceWithExactly(fullImage, { id: 11 });
+      expect(wrapper.find(ImageModal).state('modalPreviewSrc')).toBe('blob:converted-tiff');
+    });
   });
 
   it('explains a rejected non-image selection without changing existing attachments', async () => {
