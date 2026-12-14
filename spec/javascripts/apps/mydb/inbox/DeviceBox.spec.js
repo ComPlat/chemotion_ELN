@@ -5,8 +5,10 @@ import { configure, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import alt from 'src/stores/alt/alt';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
+import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import InboxFetcher from 'src/fetchers/InboxFetcher';
 import InboxStore from 'src/stores/alt/stores/InboxStore';
+import LoadingStore from 'src/stores/alt/stores/LoadingStore';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import ContainerFetcher from 'src/fetchers/ContainerFetcher';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
@@ -979,7 +981,7 @@ describe('Inbox container request sequencing', () => {
   let fetchContainer;
 
   beforeEach(() => {
-    alt.recycle(InboxStore);
+    alt.recycle(InboxStore, LoadingStore);
     InboxActions.toggleInboxModal();
     InboxActions.setInboxVisible({ inboxVisible: true });
     alt.dispatch(fetchInboxActionId, { inbox: inboxPayload() });
@@ -993,6 +995,7 @@ describe('Inbox container request sequencing', () => {
 
   afterEach(() => {
     sinon.restore();
+    alt.recycle(LoadingStore);
   });
 
   it('keeps page 3 when an older page-2 response arrives last', async () => {
@@ -1000,17 +1003,62 @@ describe('Inbox container request sequencing', () => {
     const newer = sinon.promise();
     fetchContainer.onFirstCall().returns(older);
     fetchContainer.onSecondCall().returns(newer);
+    LoadingActions.start();
     InboxActions.fetchInboxContainer(100, 2);
     InboxActions.fetchInboxContainer(100, 3);
 
+    expect(LoadingStore.getState().loading).toBe(true);
     newer.resolve(response(100, 3));
     await flushRequests();
+    expect(LoadingStore.getState().loading).toBe(false);
     expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(3);
     older.resolve(response(100, 2));
     await flushRequests();
 
     expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(3);
     expect(InboxStore.getState().inbox.children[0].children).toEqual([dataset(103)]);
+  });
+
+  it('stops loading without changing folder data when a container request fails', async () => {
+    const pending = sinon.promise();
+    fetchContainer.returns(pending);
+    sinon.stub(console, 'log');
+    const before = InboxStore.getState();
+    LoadingActions.start();
+    InboxActions.fetchInboxContainer(100, 2);
+    expect(LoadingStore.getState().loading).toBe(true);
+
+    pending.reject(new Error('Container fetch failed'));
+    await flushRequests();
+
+    expect(LoadingStore.getState().loading).toBe(false);
+    expect(InboxStore.getState()).toEqual(before);
+  });
+
+  [false, true].forEach((newerFailsFirst) => {
+    it(`stops loading when the newer request fails ${newerFailsFirst ? 'before' : 'after'} the older response is dropped`, async () => {
+      const older = sinon.promise();
+      const newer = sinon.promise();
+      fetchContainer.onFirstCall().returns(older);
+      fetchContainer.onSecondCall().returns(newer);
+      sinon.stub(console, 'log');
+      const before = InboxStore.getState();
+      LoadingActions.start();
+      InboxActions.fetchInboxContainer(100, 2);
+      InboxActions.fetchInboxContainer(100, 3);
+      expect(LoadingStore.getState().loading).toBe(true);
+
+      const settleOlder = () => older.resolve(response(100, 2));
+      const settleNewer = () => newer.reject(new Error('Container fetch failed'));
+      (newerFailsFirst ? settleNewer : settleOlder)();
+      await flushRequests();
+      expect(LoadingStore.getState().loading).toBe(false);
+      (newerFailsFirst ? settleOlder : settleNewer)();
+      await flushRequests();
+
+      expect(LoadingStore.getState().loading).toBe(false);
+      expect(InboxStore.getState()).toEqual(before);
+    });
   });
 
   it('ignores an older response even when both requests target the same page', async () => {
@@ -1035,12 +1083,17 @@ describe('Inbox container request sequencing', () => {
     it(`preserves selection ${selection} when a previous folder response arrives`, async () => {
       const pending = sinon.promise();
       fetchContainer.returns(pending);
+      LoadingActions.start();
       InboxActions.fetchInboxContainer(100, 2);
       InboxActions.setActiveDeviceBoxId(selection);
+      const before = InboxStore.getState();
+      expect(LoadingStore.getState().loading).toBe(true);
 
       pending.resolve(response(100, 2));
       await flushRequests();
 
+      expect(LoadingStore.getState().loading).toBe(false);
+      expect(InboxStore.getState()).toEqual(before);
       expect(InboxStore.getState().activeDeviceBoxId).toBe(selection);
       expect(InboxStore.getState().inbox.children[0].datasetPage).toBe(1);
     });
