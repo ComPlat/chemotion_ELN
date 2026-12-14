@@ -83,8 +83,8 @@ RSpec.describe Versioning::Serializers::DeviceDescriptionSerializer do
     old_history = DeviceDescription.with_log_data.find(device.id).log_data.data.deep_dup
     old_history['h'].each { |version| version['c'].delete('data_storage_locations') }
     DeviceDescription.without_logging do
-      # rubocop:disable-next Rails/SkipsModelValidations -- seed old history without callbacks or timestamp changes
-      device.update_columns(data_storage_locations: previous, log_data: Logidze::History.new(old_history))
+      # Seed old history without callbacks or timestamp changes.
+      device.update_columns(data_storage_locations: previous, log_data: Logidze::History.new(old_history)) # rubocop:disable Rails/SkipsModelValidations
     end
     as_request { device.update!(data_storage_locations: []) }
     history = described_class.call(DeviceDescription.with_log_data.find(device.id))
@@ -95,5 +95,94 @@ RSpec.describe Versioning::Serializers::DeviceDescriptionSerializer do
       'db_id' => device.id, 'fields' => [{ 'name' => 'data_storage_locations', 'value' => change[:revertible_value] }],
     )
     expect(device.reload.data_storage_locations).to eq(previous)
+  end
+
+  [
+    ['named software', ['Control', '1', 'https://vendor.example'], true],
+    ['cleared software', ['Control', '1', 'https://vendor.example'], true, true],
+    ['version-only software', [nil, '1', 'https://vendor.example'], true],
+    ['no legacy software', [nil, nil, nil], false],
+    ['empty legacy values', ['', '', ''], false],
+    ['whitespace legacy values', [' ', '', ' '], true],
+  ].each do |description, legacy_values, backfilled_software, clear_software|
+    it "reverts the first software/data edit to the unlogged backfill with #{description}" do
+      application_name, application_version, vendor_url = legacy_values
+      device.update!(application_name: application_name, application_version: application_version,
+                     vendor_url: vendor_url)
+      software = if backfilled_software
+                   [{ 'role' => '', 'name' => application_name || '', 'version' => application_version || '',
+                      'installed' => nil, 'deactivated' => nil, 'comment' => '' }]
+                 else
+                   []
+                 end
+      previous = {
+        'software' => software,
+        'data_formats' => [],
+        'instrument_web_page' => vendor_url == '' ? nil : vendor_url,
+      }
+      old_history = DeviceDescription.with_log_data.find(device.id).log_data.data.deep_dup
+      old_history['h'].each { |version| previous.each_key { |key| version['c'].delete(key) } }
+      DeviceDescription.without_logging do
+        # Reproduce the migration's unlogged backfill.
+        device.update_columns(previous.merge('log_data' => Logidze::History.new(old_history))) # rubocop:disable Rails/SkipsModelValidations
+      end
+      as_request do
+        device.update!(software: clear_software ? [] : [{ 'name' => 'Analysis' }],
+                       data_formats: ['TIFF (*.tif)'], instrument_web_page: 'https://instrument.example')
+      end
+      history = described_class.call(DeviceDescription.with_log_data.find(device.id))
+      changes = history.last[:changes]
+
+      previous.each do |field, value|
+        expect(changes.fetch(field).slice(:old_value, :revertible_value)).to eq(
+          { old_value: field == 'data_formats' ? '' : value, revertible_value: value }.compact,
+        )
+      end
+      Versioning::Reverters::DeviceDescriptionReverter.call(
+        'db_id' => device.id,
+        'fields' => previous.keys.map { |field| { 'name' => field, 'value' => changes[field][:revertible_value] } },
+      )
+      expect(device.reload.attributes.slice(*previous.keys)).to eq(previous)
+    end
+  end
+
+  it 'uses logged software, formats and URL values instead of the legacy backfill' do
+    previous = {
+      'software' => [{ 'name' => 'Analysis' }],
+      'data_formats' => ['TIFF (*.tif)'],
+      'instrument_web_page' => nil,
+    }
+    device.update!(previous.merge('application_name' => 'Control', 'application_version' => '1',
+                                  'vendor_url' => 'https://vendor.example'))
+    as_request do
+      device.update!(software: [], data_formats: ['HDF5 (*.hdf5, *.h5)'],
+                     instrument_web_page: 'https://instrument.example')
+    end
+    history = described_class.call(DeviceDescription.with_log_data.find(device.id))
+    changes = history.last[:changes]
+
+    previous.each do |field, value|
+      expect(changes.fetch(field).slice(:old_value, :revertible_value)).to eq(
+        { old_value: field == 'data_formats' ? value.join("\n") : value, revertible_value: value }.compact,
+      )
+    end
+    Versioning::Reverters::DeviceDescriptionReverter.call(
+      'db_id' => device.id,
+      'fields' => previous.keys.map { |field| { 'name' => field, 'value' => changes[field][:revertible_value] } },
+    )
+    expect(device.reload.attributes.slice(*previous.keys)).to eq(previous)
+  end
+
+  it 'recomputes histories cached before software/data backfill values were included' do
+    previous = device.software.deep_dup
+    as_request { device.update!(software: []) }
+    logged = DeviceDescription.with_log_data.find(device.id)
+    cache = ActiveSupport::Cache::MemoryStore.new
+    cache.write("versions/#{logged.cache_key}", [], version: "7-#{logged.cache_version}")
+    allow(Rails).to receive(:cache).and_return(cache)
+
+    history = described_class.call(logged)
+
+    expect(history.last[:changes].fetch('software')).to include(revertible_value: previous)
   end
 end

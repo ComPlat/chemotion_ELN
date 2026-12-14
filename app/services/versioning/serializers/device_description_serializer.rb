@@ -312,11 +312,25 @@ module Versioning
 
       # Backfilled rows are absent from old snapshots, including when the first edit clears every row.
       def initial_state
-        return { 'data_storage_locations' => [] } if record.data_storage_location.blank? &&
-                                                     record.data_storage_valid_from.blank?
+        software = []
+        unless record.application_name.to_s.empty? && record.application_version.to_s.empty?
+          software = [{ 'role' => '', 'name' => record.application_name || '',
+                        'version' => record.application_version || '', 'installed' => nil,
+                        'deactivated' => nil, 'comment' => '' }]
+        end
+        {
+          'software' => software,
+          'data_formats' => [],
+          'instrument_web_page' => record.vendor_url == '' ? nil : record.vendor_url,
+          'data_storage_locations' => initial_storage_locations,
+        }
+      end
 
-        { 'data_storage_locations' => [{ 'location' => record.data_storage_location || '', 'link' => '',
-                                         'valid_from' => record.data_storage_valid_from&.utc&.iso8601(6) }] }
+      def initial_storage_locations
+        return [] if record.data_storage_location.blank? && record.data_storage_valid_from.blank?
+
+        [{ 'location' => record.data_storage_location || '', 'link' => '',
+           'valid_from' => record.data_storage_valid_from&.utc&.iso8601(6) }]
       end
     end
   end

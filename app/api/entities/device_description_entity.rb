@@ -63,6 +63,7 @@ module Entities
     expose :changed
     expose :container, using: 'Entities::ContainerEntity'
     expose :attachments, using: 'Entities::AttachmentEntity'
+    expose :device_image_identifier
     expose :ontologies
     expose :segments, using: 'Labimotion::SegmentEntity'
     expose :comments, using: 'Entities::CommentEntity'

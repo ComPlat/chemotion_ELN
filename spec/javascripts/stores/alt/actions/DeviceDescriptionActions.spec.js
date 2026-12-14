@@ -29,14 +29,20 @@ describe('Device description create recovery', () => {
   beforeEach(() => {
     sandbox = sinon.createSandbox();
     device = DeviceDescription.buildEmpty(1);
-    device.attachments = [{ id: 'pending', is_new: true, file: { type: 'image/png' } }];
+    device.attachments = [{ id: 'pending', identifier: 'pending', is_new: true, file: { type: 'image/png' } }];
+    device.device_image_identifier = 'pending';
     containerUpload = sandbox.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
     post = sandbox.stub(ApiClient, 'postJson').resolves({
-      device_description: { id: 200, type: 'device_description', name: 'Saved device', attachments: [] },
+      device_description: {
+        id: 200, type: 'device_description', name: 'Saved device', device_image_identifier: 'pending', attachments: [],
+      },
     });
     upload = sandbox.stub(AttachmentFetcher, 'updateAttachables').resolves();
     get = sandbox.stub(ApiClient, 'getJson').resolves({
-      device_description: { id: 200, type: 'device_description', attachments: [{ id: 301 }] },
+      device_description: {
+        id: 200, type: 'device_description', device_image_identifier: 'pending',
+        attachments: [{ id: 301, identifier: 'pending', content_type: 'image/png' }],
+      },
     });
     // Capture the real action payload without running the router or refreshing lists.
     dispatch = sandbox.stub(alt, 'dispatch');
@@ -63,6 +69,7 @@ describe('Device description create recovery', () => {
       expect(saved.id).toBe(200);
       expect(saved.isNew).toBe(false);
       expect(saved.name).toBe('Saved device');
+      expect(saved.device_image_identifier).toBe('pending');
       sinon.assert.calledOnceWithExactly(dispatch, ElementActions.createDeviceDescription.id,
         saved, ElementActions.createDeviceDescription.data);
       sinon.assert.calledOnceWithExactly(close, device, true);
@@ -106,7 +113,7 @@ describe('Device description create recovery', () => {
     const saved = dispatch.firstCall.args[1];
     expect(saved.id).toBe(200);
     expect(saved.isNew).toBe(false);
-    expect(saved.attachments).toEqual([{ id: 301 }]);
+    expect(saved.imageAttachment.id).toBe(301);
     sinon.assert.notCalled(notify);
   });
 

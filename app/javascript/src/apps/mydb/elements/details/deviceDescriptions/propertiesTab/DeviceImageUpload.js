@@ -12,8 +12,10 @@ const DeviceImageUpload = ({ deviceDescription, store, readonly = false }) => {
     if (readonly || image) return;
     const images = files.filter((file) => file.type.startsWith('image/'));
     if (images.length !== 1) return;
-    const attachments = (deviceDescription.attachments || []).concat(Attachment.fromFile(images[0]));
+    const attachment = Attachment.fromFile(images[0]);
+    const attachments = (deviceDescription.attachments || []).concat(attachment);
     store.changeDeviceDescription('attachments', attachments);
+    store.changeDeviceDescription('device_image_identifier', attachment.identifier);
     store.setFilteredAttachments(attachments);
   };
 

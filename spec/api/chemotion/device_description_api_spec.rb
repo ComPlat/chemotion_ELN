@@ -90,6 +90,68 @@ describe Chemotion::DeviceDescriptionAPI do
     end
   end
 
+  describe 'device image selection' do
+    let(:image_identifier) { '00000000-0000-4000-8000-000000000001' }
+    let(:screenshot_identifier) { '00000000-0000-4000-8000-000000000002' }
+
+    it 'persists a Properties image selected before upload alongside ordinary image attachments' do
+      post '/api/v1/device_descriptions', params: {
+        collection_id: collection.id,
+        device_image_identifier: image_identifier,
+      }, as: :json
+      created_id = parsed_json_response.fetch('device_description').fetch('id')
+
+      post '/api/v1/attachable/update_attachments_attachable', params: {
+        attachable_type: 'DeviceDescription',
+        attachable_id: created_id,
+        attfilesIdentifier: [screenshot_identifier, image_identifier],
+        files: [
+          Rack::Test::UploadedFile.new(Rails.root.join('spec/fixtures/upload.jpg'), 'image/jpeg'),
+          Rack::Test::UploadedFile.new(Rails.root.join('spec/fixtures/upload.png'), 'image/png'),
+        ],
+      }
+      get "/api/v1/device_descriptions/#{created_id}"
+      saved = parsed_json_response.fetch('device_description')
+
+      expect(saved['device_image_identifier']).to eq(image_identifier)
+      expect(saved.fetch('attachments').pluck('identifier')).to contain_exactly(screenshot_identifier, image_identifier)
+      expect(DeviceDescription.find(created_id).device_image_identifier).to eq(image_identifier)
+    end
+
+    it 'preserves selection on unrelated edits and allows explicitly clearing it' do
+      device_description.update!(device_image_identifier: image_identifier)
+      put "/api/v1/device_descriptions/#{device_description.id}", params: { name: 'Updated device' }, as: :json
+
+      expect(parsed_json_response.fetch('device_description')['device_image_identifier']).to eq(image_identifier)
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { device_image_identifier: nil }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(device_description.reload.device_image_identifier).to be_nil
+    end
+
+    it 'saves a replacement selection and returns it on reload' do
+      device_description.update!(device_image_identifier: image_identifier)
+      put "/api/v1/device_descriptions/#{device_description.id}",
+          params: { device_image_identifier: screenshot_identifier }, as: :json
+      get "/api/v1/device_descriptions/#{device_description.id}"
+
+      expect(response).to have_http_status(:ok)
+      expect(parsed_json_response.fetch('device_description')['device_image_identifier']).to eq(screenshot_identifier)
+      expect(device_description.reload.device_image_identifier).to eq(screenshot_identifier)
+    end
+
+    it 'clears selection on a split that does not copy attachments' do
+      device_description.update!(device_image_identifier: image_identifier)
+
+      split = device_description.create_sub_device_description(user, [collection.id])
+
+      expect(split.device_image_identifier).to be_nil
+      expect(split.attachments).to be_empty
+      expect(device_description.reload.device_image_identifier).to eq(image_identifier)
+    end
+  end
+
   describe 'POST /api/v1/device_descriptions/ui_state/' do
     before do
       device_description_collection

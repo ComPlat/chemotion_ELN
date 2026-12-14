@@ -68,6 +68,7 @@ module Chemotion
         optional :application_name, type: String
         optional :application_version, type: String
         optional :vendor_url, type: String
+        optional :device_image_identifier, type: String
         optional :software, type: Array, except_values: -> { [nil] } do
           optional :role, type: String
           optional :name, type: String

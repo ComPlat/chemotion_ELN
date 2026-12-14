@@ -672,7 +672,7 @@ module Import
         attachment = Attachment.where(
           'id IN (?) AND filename LIKE ? ',
           @attachments,
-          fields.fetch('identifier') << '%',
+          "#{fields.fetch('identifier')}%",
         ).first
 
         if attachable.present? && attachment.present?
@@ -699,6 +699,15 @@ module Import
               # created_at: fields.fetch('created_at'),
               # updated_at: fields.fetch('updated_at')
             )
+            if attachable_type == 'DeviceDescription'
+              source_device = @data.fetch('DeviceDescription', {}).fetch(attachable_uuid, {})
+              selected = if source_device.key?('device_image_identifier')
+                           source_device['device_image_identifier'] == fields['identifier']
+                         else
+                           attachable.device_image_identifier.nil? && attachment.type_image?
+                         end
+              attachable.update!(device_image_identifier: attachment.identifier) if selected
+            end
           end
         end
         # TODO: if attachment.checksum != fields.fetch('checksum')

@@ -97,6 +97,7 @@ describe('Device description PropertiesForm', () => {
     const image = store.device_description.imageAttachment;
     expect(store.device_description.attachments[0]).toBe(document);
     expect(image.file).toBe(file);
+    expect(store.device_description.device_image_identifier).toBe(image.identifier);
     expect(store.filteredAttachments).toEqual(store.device_description.attachments);
     expect(wrapper.find(ImageModal).prop('attachment')).toBe(image);
     expect(wrapper.find(ImageModal).prop('useOriginalImage')).toBe(true);
@@ -119,7 +120,8 @@ describe('Device description PropertiesForm', () => {
   });
 
   it('hides image upload controls for read-only Properties', () => {
-    render([{ id: 11, filename: 'device.png', content_type: 'image/png' }], true);
+    render([{ id: 11, identifier: 'device-photo', filename: 'device.png', content_type: 'image/png' }],
+      true, { device_image_identifier: 'device-photo' });
 
     expect(wrapper.find(DeviceImageUpload).find(Dropzone).length).toBe(0);
     expect(wrapper.find('button[aria-label="Delete device image"]').length).toBe(0);
@@ -137,8 +139,8 @@ describe('Device description PropertiesForm', () => {
 
   it('marks a saved image for deletion and permits a replacement while preserving documents', () => {
     const document = { id: 10, filename: 'manual.pdf', content_type: 'application/pdf' };
-    const image = { id: 11, filename: 'old.png', content_type: 'image/png' };
-    render([document, image]);
+    const image = { id: 11, identifier: 'device-photo', filename: 'old.png', content_type: 'image/png' };
+    render([document, image], false, { device_image_identifier: 'device-photo' });
 
     wrapper.find('button[aria-label="Delete device image"]').simulate('click');
 
@@ -154,6 +156,23 @@ describe('Device description PropertiesForm', () => {
     expect(store.device_description.imageAttachment.file).toBe(replacement);
     expect(store.device_description.attachments[1].is_deleted).toBe(true);
     expect(wrapper.find(DeviceImageUpload).find(Dropzone).length).toBe(0);
+  });
+
+  it('allows a Properties image when screenshots already exist and keeps the single-image limit', () => {
+    const screenshot = { id: 10, identifier: 'screenshot', filename: 'plot.png', content_type: 'image/png' };
+    render([screenshot]);
+    const photo = new window.File(['photo'], 'device.png', { type: 'image/png' });
+    act(() => wrapper.find(DeviceImageUpload).find(Dropzone).prop('onDrop')([photo]));
+    wrapper.update();
+
+    expect(store.device_description.attachments[0]).toBe(screenshot);
+    expect(store.device_description.imageAttachment.file).toBe(photo);
+    expect(wrapper.find(DeviceImageUpload).find(Dropzone).length).toBe(0);
+
+    wrapper.find('button[aria-label="Delete device image"]').simulate('click');
+    expect(store.device_description.attachments[0].is_deleted).not.toBe(true);
+    expect(store.device_description.imageAttachment).toBeUndefined();
+    expect(wrapper.find(DeviceImageUpload).find(Dropzone).length).toBe(1);
   });
 
   it('deletes an unsaved image locally so it will be excluded from uploads', () => {

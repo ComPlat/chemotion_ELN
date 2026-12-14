@@ -80,6 +80,7 @@ export default class DeviceDescription extends Element {
       can_copy: false,
       container: Container.init(),
       attachments: [],
+      device_image_identifier: null,
       segments: [],
     });
   }
@@ -109,8 +110,11 @@ export default class DeviceDescription extends Element {
   }
 
   get imageAttachment() {
+    if (!this.device_image_identifier) return undefined;
+
     return (this.attachments || []).find((attachment) => (
-      !attachment.is_deleted && (attachment.file?.type || attachment.content_type || '').startsWith('image/')
+      !attachment.is_deleted && attachment.identifier === this.device_image_identifier
+      && (attachment.file?.type || attachment.content_type || '').startsWith('image/')
     ));
   }
 
@@ -128,7 +132,8 @@ export default class DeviceDescription extends Element {
     device_description.short_label = DeviceDescription.buildNewShortLabel();
     device_description.container = Container.init();
     device_description.can_copy = false;
-    device_description.attachments = []
+    device_description.attachments = [];
+    device_description.device_image_identifier = null;
     return device_description;
   }
 }

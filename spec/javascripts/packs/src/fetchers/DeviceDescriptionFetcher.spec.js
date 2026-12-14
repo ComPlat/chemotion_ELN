@@ -14,25 +14,30 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
   let containerUpload;
   let upload;
   let get;
-  const savedImage = { id: 301, content_type: 'image/png', filename: 'device.png', thumb: true };
+  const savedImage = {
+    id: 301, identifier: 'pending', content_type: 'image/png', filename: 'device.png', thumb: true,
+  };
 
   beforeEach(() => {
     sandbox = sinon.createSandbox();
     device = DeviceDescription.buildEmpty(1);
+    device.device_image_identifier = 'pending';
     containerUpload = sandbox.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
     upload = sandbox.stub(AttachmentFetcher, 'updateAttachables').resolves();
     post = sandbox.stub(ApiClient, 'postJson').resolves({
-      device_description: { id: 200, type: 'device_description', attachments: [] },
+      device_description: { id: 200, type: 'device_description', device_image_identifier: 'pending', attachments: [] },
     });
     get = sandbox.stub(ApiClient, 'getJson').resolves({
-      device_description: { id: 200, type: 'device_description', attachments: [savedImage] },
+      device_description: {
+        id: 200, type: 'device_description', device_image_identifier: 'pending', attachments: [savedImage],
+      },
     });
   });
 
   afterEach(() => sandbox.restore());
 
   it('waits for new attachments before fetching the device with its saved image', async () => {
-    const pending = { id: 'pending', is_new: true, file: { type: 'image/png' } };
+    const pending = { id: 'pending', identifier: 'pending', is_new: true, file: { type: 'image/png' } };
     device.attachments = [pending];
     let finishUpload;
     upload.callsFake(() => new Promise((resolve) => { finishUpload = resolve; }));
@@ -48,6 +53,8 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
     sinon.assert.callOrder(post, upload, get);
     expect(saved).toBeInstanceOf(DeviceDescription);
     expect(saved.imageAttachment).toEqual(savedImage);
+    expect(post.firstCall.args[1].body.device_image_identifier).toBe('pending');
+    expect(saved.device_image_identifier).toBe('pending');
   });
 
   it('uses the creation response without an extra fetch when there are no new attachments', async () => {
@@ -67,7 +74,7 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
   });
 
   it('includes the saved device when attachment uploads fail after creation', async () => {
-    const pending = { id: 'pending', is_new: true, file: { type: 'image/png' } };
+    const pending = { id: 'pending', identifier: 'pending', is_new: true, file: { type: 'image/png' } };
     device.attachments = [pending];
     const uploadError = new Error('Upload failed');
     upload.rejects(uploadError);
@@ -134,12 +141,14 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
 
   it('uploads additions and deletions before updating an existing device and returns the new image', async () => {
     device.id = 200;
-    const pending = { id: 'pending', is_new: true, file: { type: 'image/png' } };
+    const pending = { id: 'pending', identifier: 'pending', is_new: true, file: { type: 'image/png' } };
     const deleted = { id: 302, is_deleted: true, content_type: 'image/jpeg' };
     device.attachments = [deleted, pending];
     const annotations = sandbox.stub(AnnotationsFetcher, 'updateAnnotations').resolves();
     const put = sandbox.stub(ApiClient, 'putJson').resolves({
-      device_description: { id: 200, type: 'device_description', attachments: [savedImage] },
+      device_description: {
+        id: 200, type: 'device_description', device_image_identifier: 'pending', attachments: [savedImage],
+      },
     });
 
     const saved = await DeviceDescriptionFetcher.updateDeviceDescription(device);
@@ -148,6 +157,7 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
     sinon.assert.callOrder(upload, annotations, put);
     sinon.assert.notCalled(get);
     expect(saved.imageAttachment).toEqual(savedImage);
+    expect(put.firstCall.args[1].body.device_image_identifier).toBe('pending');
     expect(saved.updated).toBe(true);
   });
 });
