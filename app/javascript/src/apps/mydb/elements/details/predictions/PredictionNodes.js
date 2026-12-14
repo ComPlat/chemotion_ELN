@@ -190,7 +190,8 @@ const MoleculeNodeBox = ({
   const isRoot = type === 'root';
   // Only retrosynthesis molecules (type 'custom') can be expanded further.
   const canExpand = type === 'custom' && !data.expanded;
-
+  const hasLineOut = data.expanded && !data.folded;
+  
   return (
     <div
       className={classNames('retro-node', {
@@ -201,7 +202,13 @@ const MoleculeNodeBox = ({
       // eslint-disable-next-line react/jsx-props-no-spreading
       {...hoverHandlers}
     >
-      <NodeToolbar isVisible={hovered} position={Position.Top} offset={4} {...hoverHandlers}>
+      <NodeToolbar
+        isVisible={hovered}
+        position={hasLineOut ? Position.Top : Position.Right}
+        align={hasLineOut ? 'center' : 'start'}
+        offset={4}
+        {...hoverHandlers}
+      >
         <MoleculePopup smiles={data.smiles} />
       </NodeToolbar>
       <NodeHandles />
