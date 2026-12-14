@@ -196,10 +196,10 @@ class RetroContainer extends Component {
     const shownNodes = this.nodeCache.shownNodes(nodes, selectedId);
 
     return (
-      <div>
+      <div className="prediction-tab">
         {loading && <PredictionLoading label="Searching retrosynthesis tree…" />}
         {!loading && (
-          <div>
+          <>
             <PredictionHelp
               details="Use + (or double-click a molecule) to find its precursors, and the arrow to hide or show a
                 branch. Hover a box for details. Everything is saved to your MLGenerated collection (created on
@@ -274,7 +274,7 @@ class RetroContainer extends Component {
               </PredictionFlowContext.Provider>
               {nodes.length > 0 && <PredictionLegend variant="retro" />}
             </div>
-          </div>
+          </>
         )}
       </div>
     );

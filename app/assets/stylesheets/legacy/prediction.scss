@@ -424,11 +424,31 @@
     border-bottom: 1px solid var(--bs-border-color, #dee2e6);
   }
 
-  // reactflow needs a definite height; use the viewport so the canvas grows
-  // in full-screen instead of staying pinned at 700px.
+  // the canvas takes whatever height is left in the panel, also in full-screen
+  > .detail-card__scroll-container > .card-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .card-body > .tab-content {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .tab-content > .tab-pane.active {
+    height: 100%;
+  }
+
+  .prediction-tab {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
   .prediction-flow {
     position: relative;
-    height: 65vh;
+    flex: 1;
     min-height: 25rem;
   }
 

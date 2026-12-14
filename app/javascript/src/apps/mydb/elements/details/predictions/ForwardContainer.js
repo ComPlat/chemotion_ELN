@@ -121,10 +121,10 @@ class ForwardContainer extends Component {
     const shownNodes = this.nodeCache.shownNodes(nodes, selectedId);
 
     return (
-      <div>
+      <div className="prediction-tab">
         {loading && <PredictionLoading label="Running forward synthesis…" />}
         {!loading && (
-          <div>
+          <>
             <PredictionHelp
               details="Reagent and Solvent are optional, one sample each. The top 5 products are shown; Show more
                 adds the next 5. Hover a product for its vendors and prices. Saved molecules go to your MLGenerated
@@ -185,7 +185,7 @@ class ForwardContainer extends Component {
               </PredictionFlowContext.Provider>
               {outcomes?.length > 0 && <PredictionLegend variant="forward" />}
             </div>
-          </div>
+          </>
         )}
       </div>
     );
