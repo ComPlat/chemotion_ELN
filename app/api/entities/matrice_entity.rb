@@ -2,7 +2,7 @@
 
 module Entities
   class MatriceEntity < ApplicationEntity
-    expose :id, :enabled, :name, :label, :configs
+    expose :id, :enabled, :name, :label
 
     expose_timestamps
 

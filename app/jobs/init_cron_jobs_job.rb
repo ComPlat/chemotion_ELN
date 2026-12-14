@@ -96,21 +96,21 @@ class InitCronJobsJob < ApplicationJob
   end
 
   ################################################################################################
-  # default schedules: job schedules can be set through env variables or get a weekly default
+  # default schedules: job schedules can be set through AppConfig (cron_config_*) or get a weekly default
   ################################################################################################
 
-  # desc: get a default weekly cron_schedule for the job unless cron env variable is defined
+  # desc: get a default weekly cron_schedule for the job unless its cron_config key is set
   def cron_schedule_default
-    env_var = ENV.fetch(job[:cron_variable], nil)
-    return "#{rand(0..59)} #{rand(0..23)} * * #{rand(6..7)}" if env_var.blank?
+    schedule = AppConfig.get(job[:cron_config])
+    return "#{rand(0..59)} #{rand(0..23)} * * #{rand(6..7)}" if schedule.blank?
 
-    return nil if env_var == 'disabled'
+    return nil if schedule == 'disabled'
 
-    to_cron(env_var)
+    to_cron(schedule)
   end
 
   ################################################################################################
-  # datacollector schedules: set through the datacollector config config/datacollectors.yml
+  # datacollector schedules: datacollectors.services (AppConfig)
   ################################################################################################
 
   # desc: lookup hash to map a job class to a datacollector config service name
@@ -123,7 +123,7 @@ class InitCronJobsJob < ApplicationJob
   }.freeze
 
   def datacollector_config
-    @datacollector_config ||= Rails.configuration.datacollectors&.dig(:services) || []
+    @datacollector_config ||= AppConfig.get('datacollectors.services') || []
   end
 
   # desc: get the datacollector config for a datacollector job

@@ -80,6 +80,19 @@ const SignUp = () => {
 
   if (!deviseMappings) { return null; }
 
+  // Tenant setting devise.sign_up_enabled; the server refuses a sign-up as well while it is off.
+  if (!extraRules.signup_enabled) {
+    return (
+      <div>
+        <BaseNavigation />
+        <Container className="mt-5">
+          <Alert variant="info">Sign up is not available on this instance.</Alert>
+          {LinksForDeviseForm(currentRoute, extraRules, deviseMappings)}
+        </Container>
+      </div>
+    );
+  }
+
   return (
     <div>
       <BaseNavigation />

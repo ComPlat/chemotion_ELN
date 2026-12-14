@@ -1,5 +1,23 @@
 # frozen_string_literal: true
 
+# == Schema Information
+#
+# Table name: nmr_sim_nmr_simulations
+#
+#  id          :integer          not null, primary key
+#  deleted_at  :datetime
+#  path_13c    :text
+#  path_1h     :text
+#  source      :text
+#  created_at  :datetime         not null
+#  updated_at  :datetime         not null
+#  molecule_id :integer
+#
+# Indexes
+#
+#  index_nmr_sim_nmr_simulations_on_deleted_at              (deleted_at)
+#  index_nmr_sim_nmr_simulations_on_molecule_id_and_source  (molecule_id,source) UNIQUE
+#
 require 'rails_helper'
 
 RSpec.describe NmrSimulation do

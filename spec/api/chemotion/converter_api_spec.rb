@@ -9,14 +9,16 @@ describe Chemotion::ConverterAPI do
   let(:upload) { fixture_file_upload(Rails.root.join('spec/fixtures/upload.txt')) }
 
   before do
-    config = ActiveSupport::OrderedOptions.new
-    config.url = converter_url
-    config.profile = 'chemotion'
-    config.secret_key = 'secret'
-    config.timeout = 30
-    allow(Rails.configuration).to receive(:converter).and_return(config)
+    app_config = AppConfig.new
+    allow(AppConfig).to receive(:new).and_return(app_config)
+    allow(app_config).to receive(:get_value).and_call_original
+    allow(app_config).to receive(:get_value).with('converter.url').and_return(converter_url)
+    allow(app_config).to receive(:get_value).with('converter.profile').and_return('chemotion')
+    allow(app_config).to receive(:get_value).with('converter.secret_key').and_return('secret')
+    allow(app_config).to receive(:get_value).with('converter.timeout').and_return(30)
+    allow(Rails.configuration).to receive(:converter).and_return(ConverterConfig.new(app_config))
 
-    admin.profile.update!(data: admin.profile.data.merge('converter_admin' => true))
+    admin.grant_role!(UserRole::CONVERTER_ADMIN)
   end
 
   describe 'converter_admin gating' do
@@ -52,6 +54,20 @@ describe Chemotion::ConverterAPI do
       get '/api/v1/converter/profiles'
 
       expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe 'with an empty converter.url' do
+    let(:converter_url) { '' }
+
+    before do
+      allow_any_instance_of(WardenAuthentication).to receive(:current_user).and_return(user) # rubocop:disable RSpec/AnyInstance
+    end
+
+    it 'answers 406 without calling the converter' do
+      get '/api/v1/converter/profiles'
+
+      expect(response).to have_http_status(:not_acceptable)
     end
   end
 

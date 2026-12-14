@@ -20,25 +20,34 @@ RSpec.describe InitCronJobsJob do
     ActiveJob::Base.queue_adapter = previous_adapter
   end
 
+  # a real key: the schedule is read through AppConfig, which knows only keys from config/app_config.yml.
+  # Set under its old environment variable name, CRON_CONFIG_DISK_USAGE, which still applies.
   let(:cron_job_list) do
-    [{ job_class: DummyJob, enabled: :default, cron_variable: 'DUMMY_CRON' }]
+    [{ job_class: DummyJob, enabled: :default, cron_config: 'cron_config_disk_usage' }]
   end
   let(:cron_schedule) { '5 5 * * 5' }
 
-  it "initializes cron jobs at #{Time.zone.now.strftime('%Y-%m-%d-%A %H:%M:%S')} (#{ENV.fetch('DUMMY_CRON', nil)})" do
-    ENV['DUMMY_CRON'] = cron_schedule
+  around do |example|
+    saved = ENV.fetch('CRON_CONFIG_DISK_USAGE', nil)
+    example.run
+  ensure
+    saved.nil? ? ENV.delete('CRON_CONFIG_DISK_USAGE') : ENV['CRON_CONFIG_DISK_USAGE'] = saved
+  end
+
+  it "initializes cron jobs at #{Time.zone.now.strftime('%Y-%m-%d-%A %H:%M:%S')}" do
+    ENV['CRON_CONFIG_DISK_USAGE'] = cron_schedule
     Delayed::Job.where(queue: 'dummy').delete_all
     described_class.perform_now(cron_job_list)
     expect(Delayed::Job.where(queue: 'dummy').last&.cron).to(
       eq(cron_schedule),
-      "Cron schedule is not set to #{cron_schedule}.\n - ENV[DUMMY_CRON]: #{ENV.fetch('DUMMY_CRON', nil)}\n " \
+      "Cron schedule is not set to #{cron_schedule}.\n " \
+      "- ENV[CRON_CONFIG_DISK_USAGE]: #{ENV.fetch('CRON_CONFIG_DISK_USAGE', nil)}\n " \
       "- dummy DJ count: #{Delayed::Job.where(queue: 'dummy').count}",
     )
   end
 
-  it "has initialized a reccuring job running next weekend at #{Time.zone.now.strftime('%Y-%m-%d-%a %H:%M:%S')} " \
-     "(#{ENV.fetch('DUMMY_CRON', nil)})" do
-    ENV['DUMMY_CRON'] = nil
+  it "has initialized a reccuring job running next weekend at #{Time.zone.now.strftime('%Y-%m-%d-%a %H:%M:%S')}" do
+    ENV.delete('CRON_CONFIG_DISK_USAGE')
     Delayed::Job.where(queue: 'dummy').delete_all
     described_class.perform_now(cron_job_list)
 
@@ -52,7 +61,7 @@ RSpec.describe InitCronJobsJob do
     ).to(
       eq(1),
       "Did not found a dummy job with a random weekend schedule.\n " \
-      "- ENV[DUMMY_CRON]: #{ENV.fetch('DUMMY_CRON', nil)}\n " \
+      "- ENV[CRON_CONFIG_DISK_USAGE]: #{ENV.fetch('CRON_CONFIG_DISK_USAGE', nil)}\n " \
       "- dummy DJ count: #{(dj = Delayed::Job.where(queue: 'dummy')).count}\n " \
       "- #{dj.pluck(:run_at, :cron)}",
     )

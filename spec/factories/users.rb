@@ -22,29 +22,17 @@ FactoryBot.define do
       profile = user.profile
       data = profile&.data
       unless data.nil?
-        data[:layout] = {
-          'sample' => 1,
-          'reaction' => 2,
-          'wellplate' => 3,
-          'screen' => 4,
-          'research_plan' => 5,
-          'cell_line' => -1000,
-          'device_description' => -1100,
-          'sequence_based_macromolecule_sample' => -1200,
-          'vessel' => -1300,
-        }
+        # the configured default (profile_default.layout), for every user type — Profile only
+        # seeds it for a Person
+        data[:layout] = Profile.default_layouts['layout']
         profile.update_columns(data: data) # rubocop:disable Rails/SkipsModelValidations
       end
     end
 
     factory :generic_user do
       callback(:after_create) do |user|
-        profile = user.profile
-        data = profile&.data
-        unless data.nil?
-          data[:generic_admin] = { elements: true, segments: true, datasets: true }
-          # data.merge!(generic_admin: { elements: true, segments: true, datasets: true })
-          profile.update_columns(data: data)
+        UserRole::GENERIC_ADMIN_SCOPES.each do |scope|
+          user.grant_role!(UserRole::GENERIC_ADMIN, scope_type: scope)
         end
       end
     end

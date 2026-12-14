@@ -16,13 +16,11 @@ module Chemotion
       # @return [Hash] { smiles: String, cas: String, source: String }
       # @raise [StandardError] if both APIs fail
       def fetch_by_cas(cas_number)
-        fast_input = Matrice.fast_input
-        cas_api_key = (fast_input[:feature_enabled] && fast_input[:cas_api_key].presence) || ''
-
-        return fetch_from_pubchem(cas_number) if cas_api_key.blank?
+        api_key = cas_api_key
+        return fetch_from_pubchem(cas_number) if api_key.blank?
 
         begin
-          result = fetch_from_cas(cas_number, cas_api_key)
+          result = fetch_from_cas(cas_number, api_key)
           return result if result
         rescue StandardError => e
           Rails.logger.info "CAS API failed for #{cas_number}: #{e.message}, falling back to PubChem"
@@ -35,6 +33,13 @@ module Chemotion
       end
 
       private
+
+      # '' unless fast input is enabled; only the global fastInput flag is checked here (FastInput.js checks per user).
+      def cas_api_key
+        return '' unless Matrice.find_by(name: 'fastInput')&.enabled
+
+        AppConfig.get('fast_input.cas_api_key').presence || ''
+      end
 
       # Fetch from CAS API
       # @param cas_number [String] The CAS Registry Number

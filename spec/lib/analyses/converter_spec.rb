@@ -18,8 +18,7 @@ describe Labimotion::Converter do
             .to receive(:post)
             .and_return(response_ng)
 
-          Rails.configuration.converter = OpenStruct.new
-          Rails.configuration.converter.url = 'fakeURL'
+          allow(Rails.configuration.converter).to receive(:url).and_return('fakeURL')
         end
 
         it 'attachment of converted file was not created' do
@@ -36,8 +35,7 @@ describe Labimotion::Converter do
             .to receive(:post)
             .and_return(response_ok)
 
-          Rails.configuration.converter = OpenStruct.new
-          Rails.configuration.converter.url = 'fakeURL'
+          allow(Rails.configuration.converter).to receive(:url).and_return('fakeURL')
         end
 
         it 'attachment of converted file was created' do

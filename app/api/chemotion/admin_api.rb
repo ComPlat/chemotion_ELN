@@ -10,7 +10,8 @@ module Chemotion
   class AdminAPI < Grape::API
     resource :admin do
       before do
-        error!(401) unless current_user.is_a?(Admin)
+        # error! without an explicit status answers HTTP 500 (Grape default status)
+        error!('401 Unauthorized', 401) unless current_user.is_a?(Admin)
       end
 
       desc 'Check disk space'
@@ -37,7 +38,7 @@ module Chemotion
       namespace :listLocalCollector do
         desc 'List all local collectors'
         get 'all' do
-          { listLocalCollector: Rails.configuration.datacollectors&.localcollectors || [] }
+          { listLocalCollector: AppConfig.get('datacollectors.localcollectors') || [] }
         end
       end
 

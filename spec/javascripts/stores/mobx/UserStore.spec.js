@@ -317,3 +317,32 @@ describe('tokenUserId', () => {
     expect(tokenUserId(null)).toBe(null);
   });
 });
+
+describe('UserStore#fetchOmniauthProviders', () => {
+  let fetchStub;
+
+  beforeEach(() => {
+    fetchStub = sinon.stub(UsersFetcher, 'fetchOmniauthProviders');
+  });
+
+  afterEach(() => {
+    fetchStub.restore();
+  });
+
+  it('allows password login and sign-up before the rules are fetched, like the app_config defaults', () => {
+    const store = UserStore.create({});
+
+    expect(store.extraRules.db_login_enabled).toBe(true);
+    expect(store.extraRules.signup_enabled).toBe(true);
+  });
+
+  it('takes the login rules from extra_rules', async () => {
+    fetchStub.resolves({ omniauth_providers: {}, extra_rules: { db_login_enabled: false, signup_enabled: false } });
+    const store = UserStore.create({});
+
+    await store.fetchOmniauthProviders();
+
+    expect(store.extraRules.db_login_enabled).toBe(false);
+    expect(store.extraRules.signup_enabled).toBe(false);
+  });
+});

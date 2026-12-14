@@ -15,7 +15,7 @@ module Usecases
       end
 
       def execute! # rubocop:disable Metrics/AbcSize
-        file_name = ActiveStorage::Filename.new(params[:filename]).sanitized
+        file_name = FilenameSanitizer.call(params[:filename])
         FileUtils.mkdir_p(Rails.root.join('tmp/uploads/full'))
         entries = Dir["#{Rails.root.join('tmp/uploads/chunks', params[:key])}*"].sort_by do |s|
           s.scan(/\d+/).last.to_i

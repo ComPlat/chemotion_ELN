@@ -4,9 +4,10 @@ RSpec.describe Chemotion::AdminDeviceMetadataAPI do
   let!(:admin1) { create(:admin) }
   let(:warden_instance) { instance_double(WardenAuthentication) }
   let(:device) { create(:device) }
+  let(:data_cite_prefix) { AppConfig.get('datacite.prefix') }
   let(:device_metadata) do
-    create(:device_metadata, data_cite_prefix: ENV.fetch('DATA_CITE_PREFIX', nil),
-                             doi: "#{ENV.fetch('DATA_CITE_PREFIX', nil)}/DEVICE-3", device: device)
+    create(:device_metadata, data_cite_prefix: data_cite_prefix,
+                             doi: "#{data_cite_prefix}/DEVICE-3", device: device)
   end
 
   before do
@@ -23,12 +24,12 @@ RSpec.describe Chemotion::AdminDeviceMetadataAPI do
 
   describe 'PUT /api/v1/admin_device_metadata' do
     before do
-      stub_request(:get, "https://api.test.datacite.org/dois/#{ENV.fetch('DATA_CITE_PREFIX', nil)}/DEVICE-3")
+      stub_request(:get, "https://api.test.datacite.org/dois/#{data_cite_prefix}/DEVICE-3")
         .to_return(status: 200,
                    body: Rails.root.join('spec/fixtures/data_cite/get_doi_response.json').read,
                    headers: { 'Content-Type' => 'application/json' })
 
-      stub_request(:put, "https://api.test.datacite.org/dois/#{ENV.fetch('DATA_CITE_PREFIX', nil)}/DEVICE-3")
+      stub_request(:put, "https://api.test.datacite.org/dois/#{data_cite_prefix}/DEVICE-3")
         .to_return(status: 200,
                    body: Rails.root.join('spec/fixtures/data_cite/update_doi_response.json').read,
                    headers: { 'Content-Type' => 'application/json' })
@@ -83,7 +84,7 @@ RSpec.describe Chemotion::AdminDeviceMetadataAPI do
 
       it 'creates device metadata' do
         post '/api/v1/admin_device_metadata', params: params
-        new_doi_from_data_cite = "#{ENV.fetch('DATA_CITE_PREFIX', nil)}/DEVICE-1"
+        new_doi_from_data_cite = "#{data_cite_prefix}/DEVICE-1"
         expect(device.device_metadata.doi).to eql(new_doi_from_data_cite)
 
         attributes = params.merge(doi: new_doi_from_data_cite).deep_stringify_keys
@@ -100,7 +101,7 @@ RSpec.describe Chemotion::AdminDeviceMetadataAPI do
 
       it 'Updates device metadata' do
         post '/api/v1/admin_device_metadata', params: update_params
-        new_doi_from_data_cite = "#{ENV.fetch('DATA_CITE_PREFIX', nil)}/DEVICE-1"
+        new_doi_from_data_cite = "#{data_cite_prefix}/DEVICE-1"
         expect(device.device_metadata.doi).to eql(new_doi_from_data_cite)
 
         attributes = update_params.merge(doi: new_doi_from_data_cite).deep_stringify_keys

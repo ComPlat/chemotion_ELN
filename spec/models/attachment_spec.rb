@@ -866,6 +866,8 @@ RSpec.describe Attachment do
         let(:analysis_container) { create(:container, container_type: 'analysis') }
         let(:dataset_container) { create(:container, container_type: 'dataset', parent: analysis_container) }
         let(:attachment) { create(:attachment, :with_spectra_file, attachable: dataset_container) }
+        # transferred: the row must stay unprocessed (queueing), so its own creation must not
+        # call ChemSpectra (require_peaks_generation? -> generate_img_only).
         let!(:queueing_edit) do
           # Created edited (a state require_peaks_generation? always short-circuits on, via
           # peaked?/edited?) and only afterwards flipped to queueing via update_column, which
@@ -875,7 +877,7 @@ RSpec.describe Attachment do
           # chem-spectra processing for this fixture, independent of generate_att below.
           att = create(
             :attachment, filename: 'spectra_file.edit.jdx', attachable: dataset_container,
-                         aasm_state: 'edited', parent: attachment
+                         aasm_state: 'edited', parent: attachment, transferred: true
           )
           att.update_column(:aasm_state, 'queueing') # rubocop:disable Rails/SkipsModelValidations
           att

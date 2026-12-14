@@ -156,7 +156,10 @@ RSpec.describe Device do
                      datacollector_authentication: 'keyfile', datacollector_key_name: 'id_test')
     end
 
-    before { allow(Rails.configuration.datacollectors).to receive(:keydir).and_return(keydir) }
+    before do
+      allow(AppConfig).to receive(:get).and_call_original
+      allow(AppConfig).to receive(:get).with('datacollectors.keydir').and_return(keydir)
+    end
 
     after { FileUtils.remove_entry(keydir) }
 
@@ -179,10 +182,46 @@ RSpec.describe Device do
     end
 
     it 'reports the key file as not found when no key directory is configured' do
-      allow(Rails.configuration.datacollectors).to receive(:keydir).and_return(nil)
+      allow(AppConfig).to receive(:get).with('datacollectors.keydir').and_return(nil)
 
       expect(sftp_device).not_to be_valid
       expect(sftp_device.errors.details[:datacollector_key_name]).to eq [{ error: :not_found }]
+    end
+  end
+
+  describe 'local datacollector allowlist' do
+    let(:collector_root) { Dir.mktmpdir('collector-', Rails.root.join('tmp')) }
+    let(:relative_root) { Pathname.new(collector_root).relative_path_from(Rails.root).to_s }
+    let(:local_device) do
+      build(:device, datacollector_method: 'filewatcherlocal', datacollector_dir: File.join(collector_root, 'dev'))
+    end
+
+    before do
+      FileUtils.mkdir_p(File.join(collector_root, 'dev'))
+      allow(AppConfig).to receive(:get).and_call_original
+      allow(AppConfig).to receive(:get).with('datacollectors.localcollectors').and_return([{ path: relative_root }])
+    end
+
+    after { FileUtils.rm_rf(collector_root) }
+
+    it 'accepts a directory below a relative allowlist entry' do
+      local_device.valid?
+
+      expect(local_device.errors[:datacollector_dir]).to be_empty
+    end
+
+    it 'resolves the path relative to the allowlist entry' do
+      expect(local_device.send(:datacollector_localpath_config)).to eq('/dev')
+    end
+
+    it 'rejects a directory outside the allowlist' do
+      outside = Dir.mktmpdir('outside-')
+      local_device.datacollector_dir = outside
+      local_device.valid?
+
+      expect(local_device.errors.details[:datacollector_dir]).to include(error: :whitelist)
+    ensure
+      FileUtils.rm_rf(outside)
     end
   end
 end

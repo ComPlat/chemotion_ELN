@@ -5,7 +5,6 @@ require 'rails_helper'
 RSpec.describe JsonWebToken do
   let(:payload) { { user_id: 42 } }
   let(:token_generated_time) { Time.utc(2022, 4, 10, 12, 15, 25) }
-  let(:token_expiration_time) { Time.utc(2022, 10, 10, 12, 15, 25) }
 
   before { travel_to(token_generated_time) }
 
@@ -25,8 +24,15 @@ RSpec.describe JsonWebToken do
     context 'when the expire time is missing' do
       let(:token) { described_class.encode(payload, purpose: :login) }
 
-      it 'expires after six months' do
-        expect(Time.zone.at(claims['exp'])).to eq(token_expiration_time)
+      it 'expires after the default TTL (JWT_TTL_HOURS, 336 hours = 2 weeks)' do
+        expect(Time.zone.at(claims['exp'])).to eq(token_generated_time + 336.hours)
+      end
+
+      it 'expires after the TTL configured via JWT_TTL_HOURS' do
+        allow(ENV).to receive(:[]).and_call_original
+        allow(ENV).to receive(:[]).with('JWT_TTL_HOURS').and_return('24')
+
+        expect(Time.zone.at(claims['exp'])).to eq(token_generated_time + 24.hours)
       end
     end
 
@@ -36,7 +42,7 @@ RSpec.describe JsonWebToken do
       end
 
       it 'overrides them' do
-        expect(claims).to include('purpose' => 'editor', 'exp' => 6.months.from_now.to_i)
+        expect(claims).to include('purpose' => 'editor', 'exp' => 336.hours.from_now.to_i)
       end
     end
 
@@ -54,6 +60,18 @@ RSpec.describe JsonWebToken do
     end
   end
 
+  describe '.ttl' do
+    it 'defaults to 336 hours (2 weeks)' do
+      expect(described_class.ttl).to eq(336.hours)
+    end
+
+    it 'reads JWT_TTL_HOURS at call time' do
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('JWT_TTL_HOURS').and_return('48')
+      expect(described_class.ttl).to eq(48.hours)
+    end
+  end
+
   describe '.decode' do
     subject(:decoded_token) { described_class.decode(token, purpose: :login) }
 
@@ -66,7 +84,7 @@ RSpec.describe JsonWebToken do
       end
 
       it 'returns the expiration time as unix timestamp' do
-        expect(Time.zone.at(decoded_token[:exp])).to eq(token_expiration_time)
+        expect(Time.zone.at(decoded_token[:exp])).to eq(token_generated_time + 336.hours)
       end
     end
 

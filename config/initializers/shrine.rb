@@ -1,16 +1,18 @@
-require "shrine"
-require "shrine/storage/file_system"
-shrine_storage = Rails.application.config_for :shrine
+# frozen_string_literal: true
 
-Rails.application.configure do
-  config.shrine_storage = ActiveSupport::OrderedOptions.new
-  config.shrine_storage.maximum_size = shrine_storage[:maximum_size]
+require 'shrine'
+require 'shrine/storage/file_system'
+
+# The storage folders (shrine.cache, shrine.store in app_config.yml) are set in to_prepare:
+# AppConfig is not available in an initializer, and Shrine copies the storages into a subclass
+# (AttachmentUploader) when that class loads — to_prepare runs ahead of eager loading.
+Rails.application.config.to_prepare do
+  config = AppConfig.new
+  Shrine.storages = {
+    cache: Shrine::Storage::FileSystem.new(config.get_value('shrine.cache')), # temporary
+    store: Shrine::Storage::FileSystem.new(config.get_value('shrine.store')), # permanent
+  }
 end
-
-Shrine.storages = {
-  cache: Shrine::Storage::FileSystem.new(shrine_storage[:cache]), # temporary
-  store: Shrine::Storage::FileSystem.new(shrine_storage[:store]) # permanent
-}
 
 Shrine.plugin :activerecord           # loads Active Record integration
 Shrine.plugin :derivatives

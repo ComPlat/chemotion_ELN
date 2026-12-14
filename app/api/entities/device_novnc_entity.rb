@@ -10,9 +10,10 @@ module Entities
     def target
       target = object.novnc_target
       if (token = object.novnc_token)
-        if ENV['NOVNC_SECRET'].present?
+        secret = AppConfig.get('novnc_secret')
+        if secret.present?
           token = JWT.encode(
-            { token: token, exp: 2.seconds.from_now.to_i }, ENV['NOVNC_SECRET'], 'HS256'
+            { token: token, exp: 2.seconds.from_now.to_i }, secret, 'HS256'
           )
         end
         target = "#{target}?token=#{token}"

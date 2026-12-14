@@ -6,7 +6,6 @@ import PrintCodeFetcher from 'src/fetchers/PrintCodeFetcher';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import MatrixCheck from 'src/components/common/MatrixCheck';
-import { PDFDocument } from 'pdf-lib';
 import Utils from 'src/utilities/Functions';
 import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import 'whatwg-fetch';
@@ -56,27 +55,23 @@ const SelectionGenerateButton = () => {
   }, []);
 
   const downloadPrintCodesPDF = async (idsArray, template) => {
-    const fetchedData = await PrintCodeFetcher.fetchPrintCodes(idsArray.length > 0 ? idsArray : null, template, json);
+    let newUrl = `/api/v1/code_logs/print_codes?element_type=sample&ids[]=${idsArray}`;
+    Object.entries(json).forEach(([configKey, configValue]) => {
+      if (configKey === template) {
+        Object.entries(configValue).forEach(([key, value]) => {
+          newUrl += `&${key}=${value}`;
+        });
+      }
+    });
+    // print_codes returns a single PDF (one page per element) as a blob URL, not one PDF per element.
+    const preview = await PrintCodeFetcher.fetchPrintCodes(newUrl);
 
-    if (!Array.isArray(fetchedData) || fetchedData.length === 0) {
+    if (!preview) {
       console.error('No data received or data is not in expected format');
       return;
     }
 
-    const mergedPdf = await PDFDocument.create();
-    const pdfPromises = fetchedData.map(async (base64String) => {
-      const pdfBytes = Uint8Array.from(atob(base64String), (c) => c.charCodeAt(0));
-      const pdf = await PDFDocument.load(pdfBytes);
-      const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
-      copiedPages.forEach((page) => mergedPdf.addPage(page));
-    });
-
-    await Promise.all(pdfPromises);
-    const mergedPdfBytes = await mergedPdf.save();
-    const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-
-    Utils.downloadFile({ contents: url, name: 'print_codes_merged.pdf' });
+    Utils.downloadFile({ contents: preview, name: 'print_codes_merged.pdf' });
   };
 
   return (

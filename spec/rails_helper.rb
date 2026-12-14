@@ -2,13 +2,13 @@
 
 require 'simplecov'
 require 'simplecov-lcov'
-require "simplecov-html"
+require 'simplecov-html'
 
 SimpleCov::Formatter::LcovFormatter.config.report_with_single_file = true
 SimpleCov.formatters = SimpleCov::Formatter::MultiFormatter.new([
-  SimpleCov::Formatter::HTMLFormatter,
-  SimpleCov::Formatter::LcovFormatter,
-])
+                                                                  SimpleCov::Formatter::HTMLFormatter,
+                                                                  SimpleCov::Formatter::LcovFormatter,
+                                                                ])
 
 SimpleCov.start 'rails' do
   add_group 'GraphQL', 'app/graphql'
@@ -20,6 +20,36 @@ end
 # This file is copied to spec/ when you run 'rails generate rspec:install'
 ENV['RAILS_ENV'] ||= 'test'
 require 'spec_helper'
+
+# Test configuration as operator ENV, set before Rails boots. Plain `=`, not `
+
+# watcher_sleep 0: the collector specs must not wait for files to age.
+require 'tmpdir'
+ENV['DATACOLLECTORS__SERVICES'] =
+  '[{"name":"folderwatcherlocal","watcher_sleep":0},{"name":"filewatcherlocal","watcher_sleep":0},' \
+  '{"name":"folderwatchersftp","watcher_sleep":0},{"name":"filewatchersftp","watcher_sleep":0}]'
+ENV['DATACOLLECTORS__KEYDIR'] = "#{Dir.home}/.ssh/"
+ENV['DATACOLLECTORS__LOCALCOLLECTORS'] = %([{"path":"#{Dir.mktmpdir(%w[chemotion_collector_test-])}"}])
+ENV['DATACOLLECTORS__MAILCOLLECTOR__SERVER'] = 'imap.server.de'
+ENV['DATACOLLECTORS__MAILCOLLECTOR__MAIL_ADDRESS'] = 'service@mail'
+ENV['DATACOLLECTORS__MAILCOLLECTOR__PASSWORD'] = 'password'
+ENV['DATACOLLECTORS__MAILCOLLECTOR__ALIASES'] = '["alias_one@kit.edu","alias_two@kit.edu"]'
+
+ENV['SHRINE__CACHE'] = 'uploads/test/cache'
+ENV['SHRINE__STORE'] = 'uploads/test'
+ENV['STORAGE__STORES'] =
+  '{"tmp":{"data_folder":"uploads/test/cache","thumbnail_folder":"uploads/test/cache"},' \
+  '"local":{"data_folder":"uploads/test","thumbnail_folder":"uploads/test"}}'
+
+ENV['RADAR__URL'] = 'https://radar.example.com'
+ENV['RADAR__CLIENT_ID'] = 'test_id'
+ENV['RADAR__CLIENT_SECRET'] = 'test_secret'
+ENV['RADAR__REDIRECT_URI'] = 'https://redirect.example.com'
+
+# .env.development switches the optional UI components on; specs that need one stub UiComponents.
+ENV['UI_COMPONENTS__WEIGHING_TASKS'] = 'false'
+ENV['UI_COMPONENTS__SAMPLE_EXPLORER'] = 'false'
+
 require File.expand_path('../config/environment', __dir__)
 require 'rspec/rails'
 # require 'capybara/rails'
@@ -41,7 +71,7 @@ require 'devise'
 # directory. Alternatively, in the individual `*_spec.rb` files, manually
 # require only the support files necessary.
 #
-Dir[Rails.root.join('spec/support/**/*.rb')].each { |f| require f }
+Rails.root.glob('spec/support/**/*.rb').sort.each { |f| require f }
 
 ActiveRecord::Migration.maintain_test_schema!
 
