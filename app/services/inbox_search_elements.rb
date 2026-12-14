@@ -5,7 +5,7 @@ class InboxSearchElements
     new(**args).call
   end
 
-  # @param anchored [Boolean] match samples on the whole stem (optionally followed by a
+  # @param anchored [Boolean] match on the whole stem (optionally followed by a
   #   single letter suffix such as `-A`) instead of a substring. Used by inbox
   #   auto-transfer, where a single hit is assigned without user confirmation.
   #   The stem with its `_<alphanumerics>` part is tried first, so `JB-R23_1.pdf`
@@ -43,10 +43,18 @@ class InboxSearchElements
   def samples
     return in_editable_collections(substring_sample_matches) unless @anchored
 
-    full_stem_matches = in_editable_collections(anchored_sample_matches(@stem))
+    full_stem_first do |stem|
+      in_editable_collections(anchored_matches(Sample, %w[name external_label short_label], stem))
+    end
+  end
+
+  # Yields the full stem and returns its matches, unless there are none and the
+  # stem has an `_` part: then returns the matches for the stem without it.
+  def full_stem_first
+    full_stem_matches = yield(@stem)
     return full_stem_matches if @stem == @search_string || full_stem_matches.exists?
 
-    in_editable_collections(anchored_sample_matches(@search_string))
+    yield(@search_string)
   end
 
   def in_editable_collections(scope)
@@ -70,17 +78,18 @@ class InboxSearchElements
           .or(Sample.by_short_label(@search_string))
   end
 
-  def anchored_sample_matches(stem)
-    return Sample.none if stem.blank?
+  # Records with any of the columns equal to the stem, case-insensitively,
+  # optionally followed by a single letter suffix (`-A` or `a`).
+  def anchored_matches(model, columns, stem)
+    return model.none if stem.blank?
 
-    pattern = "^#{Regexp.escape(stem)}(-?[a-z])?$"
-    Sample.where(
-      'samples.name ~* :pattern OR samples.external_label ~* :pattern OR samples.short_label ~* :pattern',
-      pattern: pattern,
-    )
+    table = model.table_name
+    condition = columns.map { |column| "#{table}.#{column} ~* :pattern" }.join(' OR ')
+    model.where(condition, pattern: "^#{Regexp.escape(stem)}(-?[a-z])?$")
   end
 
   def reactions
+    return full_stem_first { |stem| anchored_matches(Reaction, %w[name short_label], stem) } if @anchored
     return Reaction.none if @search_string.blank?
 
     Reaction

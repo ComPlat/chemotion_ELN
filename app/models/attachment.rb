@@ -341,7 +341,9 @@ class Attachment < ApplicationRecord
 
   def matching_reactions
     search_string = filename.sub(/-v\d+.*$/i, '')
-    InboxSearchElements.call(search_string: search_string, current_user: recipient, element: :reaction)
+    InboxSearchElements.call(
+      search_string: search_string, current_user: recipient, element: :reaction, anchored: true,
+    )
   end
 
   def unique_match_among(samples, reactions)
