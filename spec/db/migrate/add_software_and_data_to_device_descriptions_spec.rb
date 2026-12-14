@@ -14,27 +14,47 @@ RSpec.describe AddSoftwareAndDataToDeviceDescriptions do
     connection.execute <<~SQL.squish
       CREATE TEMPORARY TABLE device_descriptions (
         id serial PRIMARY KEY, application_name varchar, application_version varchar,
-        vendor_url varchar, deleted_at timestamp
+        vendor_url varchar, deleted_at timestamp,
+        updated_at timestamp DEFAULT CURRENT_TIMESTAMP, log_data jsonb
       )
+    SQL
+    connection.execute <<~SQL.squish
+      CREATE TRIGGER software_logidze BEFORE INSERT OR UPDATE ON device_descriptions
+      FOR EACH ROW WHEN (COALESCE(current_setting('logidze.disabled', true), '') <> 'on')
+      EXECUTE FUNCTION public.logidze_logger('null', 'updated_at')
     SQL
     connection.execute <<~SQL.squish
       INSERT INTO device_descriptions (application_name, application_version, vendor_url, deleted_at)
       VALUES ('Control', '1.2', 'https://vendor.example', NULL),
              (NULL, '2.0', NULL, '2026-01-01'),
-             ('', NULL, 'https://only-vendor.example', NULL)
+             ('', NULL, 'https://only-vendor.example', NULL),
+             ('Analysis', '', '', NULL),
+             (NULL, NULL, NULL, NULL)
     SQL
   end
 
   after { connection.execute('DROP TABLE IF EXISTS pg_temp.device_descriptions') }
 
-  it 'starts software empty for all records while preserving the independent legacy values' do
-    legacy_fields = %w[application_name application_version vendor_url deleted_at]
+  it 'copies legacy software and vendor URLs including deleted records without changing history' do
     original_rows = connection.select_all('SELECT * FROM device_descriptions ORDER BY id').to_a
     migration.suppress_messages { migration.up }
     rows = connection.select_all('SELECT * FROM device_descriptions ORDER BY id').to_a
 
-    expect(rows.map { |row| JSON.parse(row['software']) }).to eq([[], [], []])
-    expect(rows.map { |row| row.slice(*legacy_fields) }).to eq(original_rows.map { |row| row.slice(*legacy_fields) })
+    expected_software = [
+      [{ 'role' => '', 'name' => 'Control', 'version' => '1.2',
+         'installed' => nil, 'deactivated' => nil, 'comment' => '' }],
+      [{ 'role' => '', 'name' => '', 'version' => '2.0',
+         'installed' => nil, 'deactivated' => nil, 'comment' => '' }],
+      [],
+      [{ 'role' => '', 'name' => 'Analysis', 'version' => '',
+         'installed' => nil, 'deactivated' => nil, 'comment' => '' }],
+      [],
+    ]
+    expect(rows.map { |row| JSON.parse(row['software']) }).to eq(expected_software)
+    expect(rows.map { |row| row['instrument_web_page'] }).to eq(
+      ['https://vendor.example', nil, 'https://only-vendor.example', nil, nil],
+    )
+    expect(rows.map { |row| row.slice(*original_rows.first.keys) }).to eq(original_rows)
   end
 
   it 'leaves devices without legacy software empty and supplies empty format arrays' do
@@ -46,15 +66,21 @@ RSpec.describe AddSoftwareAndDataToDeviceDescriptions do
     expect(row['data_storage_valid_from']).to be_nil
   end
 
-  it 'can roll back without dropping the legacy values' do
+  it 'defaults new records to empty software and an empty instrument web page' do
+    migration.suppress_messages { migration.up }
+    row = connection.select_one('INSERT INTO device_descriptions DEFAULT VALUES RETURNING *')
+
+    expect(JSON.parse(row['software'])).to eq([])
+    expect(row['instrument_web_page']).to be_nil
+  end
+
+  it 'can roll back without changing legacy values or history' do
+    original_rows = connection.select_all('SELECT * FROM device_descriptions ORDER BY id').to_a
     migration.suppress_messages do
       migration.up
       migration.down
     end
-    row = connection.select_one('SELECT * FROM device_descriptions WHERE id = 1')
 
-    expect(row).to include('application_name' => 'Control', 'application_version' => '1.2',
-                           'vendor_url' => 'https://vendor.example')
-    expect(row).not_to have_key('software')
+    expect(connection.select_all('SELECT * FROM device_descriptions ORDER BY id').to_a).to eq(original_rows)
   end
 end

@@ -11,6 +11,26 @@ class AddSoftwareAndDataToDeviceDescriptions < ActiveRecord::Migration[6.1]
       table.text :data_storage_comment
       table.string :instrument_web_page
     end
+
+    # Preserve the legacy columns for existing exports and clients.
+    execute "SET LOCAL logidze.disabled = 'on'"
+    execute <<~SQL.squish
+      UPDATE device_descriptions
+      SET software = jsonb_build_array(jsonb_build_object(
+        'role', '',
+        'name', COALESCE(application_name, ''),
+        'version', COALESCE(application_version, ''),
+        'installed', NULL,
+        'deactivated', NULL,
+        'comment', ''
+      ))
+      WHERE COALESCE(application_name, '') <> '' OR COALESCE(application_version, '') <> ''
+    SQL
+    execute <<~SQL.squish
+      UPDATE device_descriptions
+      SET instrument_web_page = vendor_url
+      WHERE COALESCE(vendor_url, '') <> ''
+    SQL
   end
 
   def down
