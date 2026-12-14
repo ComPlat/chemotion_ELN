@@ -26,6 +26,30 @@ describe Chemotion::DeviceDescriptionAPI do
       expect(parsed_json_response['device_descriptions'].size).to be(1)
     end
 
+    it 'loads attachments for multiple listed devices in one query' do
+      create(:collections_device_description, device_description: device_description2, collection: collection)
+      devices = [device_description, device_description2]
+      attachments = devices.map do |device|
+        create(:attachment, :with_image, attachable: device, created_by: user.id)
+      end
+      queries = []
+      counter = lambda do |*args|
+        sql = args.last[:sql]
+        queries << sql if sql.match?(/\ASELECT\b/i) && sql.match?(/\bFROM\s+"attachments"/i)
+      end
+
+      ActiveRecord::Base.uncached do
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
+          get '/api/v1/device_descriptions/', params: params
+        end
+      end
+
+      expect(response).to have_http_status(:ok)
+      listed_attachments = parsed_json_response.fetch('device_descriptions').flat_map { |device| device['attachments'] }
+      expect(listed_attachments.pluck('id')).to match_array(attachments.map(&:id))
+      expect(queries.size).to eq(1)
+    end
+
     context 'when collection_id points to a collection shared with the user' do
       let(:shared_collection) do
         create(:collection, user: create(:person)).tap do |c|

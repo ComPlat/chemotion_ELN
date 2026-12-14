@@ -52,9 +52,9 @@ function ListItem({ element, showDetails }) {
           <ElementCollectionLabels element={element} />
         </div>
       </div>
-      {element.previewAttachment && (
+      {element.imageAttachment && (
         <div className="attachment-row-image ms-2">
-          <ImageModal attachment={element.previewAttachment} popObject={{}} placement="left" />
+          <ImageModal attachment={element.imageAttachment} popObject={{}} placement="left" />
         </div>
       )}
     </div>
