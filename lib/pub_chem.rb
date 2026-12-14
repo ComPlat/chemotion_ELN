@@ -245,6 +245,18 @@ module PubChem
     end
   end
 
+  # SMILES go in the POST body: their / and # break a URL path. PubChem answers CID 0 for an unknown one.
+  def self.get_cid_from_smiles(smiles)
+    return nil if smiles.blank?
+
+    options = { timeout: 10, body: { smiles: smiles }, format: 'plain' }
+    resp = HTTParty.post("#{http_s}#{PUBCHEM_HOST}/rest/pug/compound/smiles/cids/JSON", options)
+    raise "PubChem CID lookup failed: #{resp.code}" unless resp.success?
+
+    cid = JSON.parse(resp.body, symbolize_names: true).dig(:IdentifierList, :CID)&.first
+    cid&.positive? ? cid : nil
+  end
+
   # Resolve a name or a CAS number to a CID; PubChem indexes both as synonyms.
   def self.get_cid_from_identifier(identifier)
     return nil if identifier.blank?
@@ -270,10 +282,11 @@ module PubChem
   # Chemical Vendors entries for a CID; each carries the vendor's own catalogue URL.
   def self.get_vendor_sources_from_cid(cid)
     cid = Integer(cid, exception: false) unless cid.is_a?(Integer)
-    result = cid && fetch_categories_from_cid(cid)
-    return [] unless result
+    vendor_sources(cid && fetch_categories_from_cid(cid))
+  end
 
-    categories = result.dig(:SourceCategories, :Categories) || []
+  def self.vendor_sources(result)
+    categories = result&.dig(:SourceCategories, :Categories) || []
     vendors = categories.find { |category| category[:Category] == 'Chemical Vendors' }
     vendors ? Array(vendors[:Sources]) : []
   end

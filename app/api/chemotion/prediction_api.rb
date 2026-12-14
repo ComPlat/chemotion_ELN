@@ -94,6 +94,18 @@ module Chemotion
         end
       end
 
+      resource :compound_info do
+        desc 'CAS number and vendor links of a SMILES, from PubChem'
+        params do
+          requires :smiles, type: String
+        end
+        get do
+          Ai::CompoundInfo.lookup(params[:smiles]) || {}
+        rescue StandardError => e
+          Ai::Forwardinf.error_body(e)
+        end
+      end
+
       resource :celery do
         desc 'Fetch celery task status by id'
         params do

@@ -4,9 +4,9 @@ import React, {
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
 import { Handle, NodeToolbar, Position } from 'reactflow';
-import { cheapestPrice } from 'src/apps/mydb/elements/details/predictions/retroTree';
 import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
 import CopyButton from 'src/components/common/CopyButton';
+import ApiClient from 'src/api_clients/ChemotionApiClient';
 
 // Node boxes for the forward and retrosynthesis canvases. They live at module
 // level so reactflow keeps the same component types between renders, and each
@@ -87,39 +87,99 @@ PriceBadge.defaultProps = {
   price: null,
 };
 
-const MoleculePopup = ({ smiles, sources }) => (
-    <div className="retro-popup">
-      <div className="retro-popup__smiles">
-        {smiles}
-        <CopyButton text={smiles} variant="light" size="xxsm" className="ms-1" tooltipId="copy_smiles" />
+const SHOWN_VENDORS = 5;
+
+const compoundInfoCache = new Map();
+
+const fetchCompoundInfo = (smiles) => {
+  if (!compoundInfoCache.has(smiles)) {
+    const request = ApiClient.getJson(`/api/v1/prediction/compound_info?smiles=${encodeURIComponent(smiles)}`)
+      .then((json) => {
+        if (!json || json.error) compoundInfoCache.delete(smiles);
+        return json || { error: 'PubChem lookup failed' };
+      });
+    compoundInfoCache.set(smiles, request);
+  }
+  return compoundInfoCache.get(smiles);
+};
+
+const useCompoundInfo = (smiles) => {
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetchCompoundInfo(smiles).then((json) => { if (live) setInfo(json); });
+    return () => { live = false; };
+  }, [smiles]);
+  return info;
+};
+
+const ExternalLink = ({ href, children }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+);
+
+ExternalLink.propTypes = {
+  href: PropTypes.string.isRequired,
+  children: PropTypes.node.isRequired,
+};
+
+const CompoundInfo = ({ smiles }) => {
+  const info = useCompoundInfo(smiles);
+  if (!info) {
+    return (
+      <div className="retro-popup__note">
+        <i className="fa fa-spinner fa-spin me-1" aria-hidden="true" />
+        Loading…
       </div>
-      {sources.length > 0 ? (
-        <table className="retro-popup__sources">
-          <thead>
-            <tr>
-              <th>Source</th>
-              <th>Price</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sources.map((source) => (
-              // eslint-disable-next-line no-underscore-dangle
-              <tr key={source._id || `${source.source}-${source.ppg}`}>
-                <td>{source.source}</td>
-                <td>{cheapestPrice({ result: [source] }) === null ? '–' : formatPrice(Number(source.ppg))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <div className="retro-popup__note">No vendor found</div>
+    );
+  }
+  if (info.error) return <div className="retro-popup__note">PubChem lookup failed</div>;
+  if (!info.cid) return <div className="retro-popup__note">Not found in PubChem</div>;
+
+  return (
+    <>
+      {info.cas && (
+        <div>
+          {`CAS ${info.cas}`}
+          <CopyButton text={info.cas} variant="light" size="xxsm" className="ms-1" tooltipId="copy_cas" />
+        </div>
       )}
-    </div>
+      <div className="fw-semibold mt-2">Vendors</div>
+      {info.vendors.length > 0 ? (
+        <ul className="ps-3 my-1">
+          {info.vendors.slice(0, SHOWN_VENDORS).map((vendor) => (
+            <li key={vendor.name}>
+              {vendor.url ? <ExternalLink href={vendor.url}>{vendor.name}</ExternalLink> : vendor.name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="retro-popup__note">No vendor sells this molecule</div>
+      )}
+      <ExternalLink href={info.pubchem_url}>
+        {info.vendors.length > SHOWN_VENDORS
+          ? `+${info.vendors.length - SHOWN_VENDORS} more vendors on PubChem`
+          : 'View on PubChem'}
+      </ExternalLink>
+    </>
   );
+};
+
+CompoundInfo.propTypes = {
+  smiles: PropTypes.string.isRequired,
+};
+
+const MoleculePopup = ({ smiles }) => (
+  <div className="retro-popup">
+    <div className="retro-popup__smiles">
+      {smiles}
+      <CopyButton text={smiles} variant="light" size="xxsm" className="ms-1" tooltipId="copy_smiles" />
+    </div>
+    <CompoundInfo smiles={smiles} />
+  </div>
+);
 
 MoleculePopup.propTypes = {
   smiles: PropTypes.string.isRequired,
-  sources: PropTypes.arrayOf(PropTypes.object).isRequired,
 };
 
 const MoleculeNodeBox = ({
@@ -142,7 +202,7 @@ const MoleculeNodeBox = ({
       {...hoverHandlers}
     >
       <NodeToolbar isVisible={hovered} position={Position.Top} offset={4} {...hoverHandlers}>
-        <MoleculePopup smiles={data.smiles} sources={data.buyables?.result || []} />
+        <MoleculePopup smiles={data.smiles} />
       </NodeToolbar>
       <NodeHandles />
 

@@ -639,18 +639,6 @@
       word-break: break-all;
     }
 
-    &__sources {
-      width: 100%;
-
-      th,
-      td { padding: .125rem .75rem .125rem 0; }
-
-      th {
-        font-weight: 600;
-        color: var(--bs-secondary-color, #6c757d);
-      }
-    }
-
     &__note { color: var(--bs-secondary-color, #6c757d); }
 
     &--reaction {
