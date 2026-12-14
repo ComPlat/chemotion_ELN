@@ -15,7 +15,6 @@ import MatrixCheck from 'src/components/common/MatrixCheck';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import { PDFDocument } from 'pdf-lib';
 import Utils from 'src/utilities/Functions';
-import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import {
   buildPrintCodeUrls,
   fetchCollectionIds,
@@ -75,7 +74,6 @@ export default class SelectionGenerateButton extends React.Component {
       matrix: null,
       enableComputedProps: null,
       enableReactionPredict: null,
-      hasSampleExplorer: isUIComponentEnabled('sampleExplorer'),
     };
 
     this.onUIStoreChange = this.onUIStoreChange.bind(this);
@@ -111,10 +109,6 @@ export default class SelectionGenerateButton extends React.Component {
     const selectionsByType = getPrintableSelections(state);
     if (!selectionsEqual(selectionsByType, this.state.selectionsByType)) {
       this.setState({ selectionsByType });
-    }
-    const hasSampleExplorer = isUIComponentEnabled('sampleExplorer', state);
-    if (hasSampleExplorer !== this.state.hasSampleExplorer) {
-      this.setState({ hasSampleExplorer });
     }
   }
 
@@ -169,7 +163,7 @@ export default class SelectionGenerateButton extends React.Component {
 
   render() {
     const {
-      json, selectionsByType, enableComputedProps, enableReactionPredict, hasSampleExplorer
+      json, selectionsByType, enableComputedProps, enableReactionPredict
     } = this.state;
     const hasPrintableSelection = Object.values(selectionsByType)
       .some(({ checkedIds, checkedAll }) => checkedIds?.size > 0 || checkedAll);
@@ -215,12 +209,6 @@ export default class SelectionGenerateButton extends React.Component {
           <Dropdown.Item onClick={ElementActions.showFormatContainer} title="Analyses Formatting">
             Format Analyses
           </Dropdown.Item>
-
-          {hasSampleExplorer && (
-            <Dropdown.Item onClick={ElementActions.showExplorerDetails} title="Explorer">
-              Explorer
-            </Dropdown.Item>
-          )}
 
           {enableComputedProps && (
             <>

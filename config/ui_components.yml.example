@@ -20,13 +20,14 @@
 development:
   # Weighing Tasks (sample scan / weighing task inbox) shown in the top navigation bar.
   :weighing_tasks: true
-  # Sample Explorer (graph view of a collection's samples/reactions) selection-menu entry.
-  :sample_explorer: true
+  # Element relation graph tab in the details of samples, reactions, wellplates, research plans,
+  # screens and generic elements.
+  :element_graph: true
 
 test:
   :weighing_tasks: false
-  :sample_explorer: false
+  :element_graph: false
 
 production:
   :weighing_tasks: false
-  :sample_explorer: false
+  :element_graph: false
