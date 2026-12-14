@@ -115,11 +115,16 @@ class Sample < ApplicationRecord
     molecule: :cano_smiles,
   }
 
-  pg_search_scope :search_by_substring, against: %i[
+  pg_search_scope :ranked_substring_matches, against: %i[
     name short_label external_label
   ], associated_against: {
     molecule: %i[sum_formular iupac_name inchistring inchikey cano_smiles],
   }, using: { trigram: { threshold: 0.0001 } }
+
+  scope :search_by_substring, lambda { |term|
+    name_matches = where(id: by_molecule_name(term))
+    Usecases::Search::QuickSearch.with_molecule_name_matches(ranked_substring_matches(term), name_matches)
+  }
 
   pg_search_scope :search_by_sample_name, against: :name
   pg_search_scope :search_by_sample_short_label, against: :short_label
