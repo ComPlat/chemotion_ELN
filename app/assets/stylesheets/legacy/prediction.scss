@@ -210,12 +210,6 @@
   }
 
 
-  .react-flow__node.selected {
-    border: 2px solid blue !important;
-    background-color: lightblue !important;
-    transform: scale(1.1);
-  }
-
 
   // .dropzone {
   //   min-height: 50px;
@@ -527,8 +521,7 @@
     &--root { border: 2px solid var(--bs-primary, #0d6efd); }
 
     &--selected {
-      outline: 3px solid var(--bs-primary, #0d6efd);
-      outline-offset: 2px;
+      border-color: var(--bs-primary, #0d6efd);
     }
 
     &__label {
@@ -597,8 +590,7 @@
     }
 
     &--selected {
-      outline: 3px solid var(--bs-primary, #0d6efd);
-      outline-offset: 2px;
+      border-color: var(--bs-primary, #0d6efd);
     }
 
     // Small pill used in the legend.
