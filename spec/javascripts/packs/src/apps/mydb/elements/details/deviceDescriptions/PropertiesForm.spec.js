@@ -41,6 +41,14 @@ describe('Device description PropertiesForm', () => {
     );
   };
 
+  const chooseImageFiles = async (files) => {
+    await act(async () => {
+      wrapper.find(DeviceImageUpload).find('input[type="file"]').simulate('change', { target: { files } });
+      await new Promise((resolve) => setImmediate(resolve));
+    });
+    wrapper.update();
+  };
+
   afterEach(() => {
     if (wrapper) wrapper.unmount();
   });
@@ -108,15 +116,29 @@ describe('Device description PropertiesForm', () => {
     expect(store.device_description.application_name).toBe(originalFields.application_name);
   });
 
-  it('ignores rejected or non-image files without changing the existing attachments', () => {
+  it('explains a rejected non-image selection without changing existing attachments', async () => {
+    const document = { id: 10, filename: 'existing.pdf', content_type: 'application/pdf' };
+    render([document]);
+    const original = store.device_description;
+
+    await chooseImageFiles([new window.File(['document'], 'manual.pdf', { type: 'application/pdf' })]);
+
+    expect(store.device_description).toBe(original);
+    expect(store.device_description.attachments).toEqual([document]);
+    expect(wrapper.find('[role="alert"]').text()).toContain(
+      'Choose one image file. Use Attachments for other files or multiple images.'
+    );
+  });
+
+  it('keeps an empty selection silent and leaves attachments unchanged', async () => {
     render();
     const original = store.device_description;
-    const onDrop = wrapper.find(DeviceImageUpload).find(Dropzone).prop('onDrop');
-    onDrop([]);
-    onDrop([new window.File(['document'], 'manual.pdf', { type: 'application/pdf' })]);
+
+    await chooseImageFiles([]);
 
     expect(store.device_description).toBe(original);
     expect(store.device_description.attachments).toEqual([]);
+    expect(wrapper.find('[role="alert"]').length).toBe(0);
   });
 
   it('hides image upload controls for read-only Properties', () => {
@@ -128,12 +150,51 @@ describe('Device description PropertiesForm', () => {
     expect(wrapper.find(ImageModal).length).toBe(1);
   });
 
-  it('rejects multiple images in one Properties drop', () => {
+  it('explains why multiple images are rejected in one Properties selection', async () => {
     render();
     const original = store.device_description;
     const files = ['first.png', 'second.png'].map((name) => new window.File(['image'], name, { type: 'image/png' }));
-    act(() => wrapper.find(DeviceImageUpload).find(Dropzone).prop('onDrop')(files));
+    await chooseImageFiles(files);
 
+    expect(store.device_description).toBe(original);
+    expect(wrapper.find('[role="alert"]').text()).toContain('Choose one image file.');
+  });
+
+  it('rejects a mixed image and document selection without partially attaching the image', async () => {
+    render();
+    const original = store.device_description;
+
+    await chooseImageFiles([
+      new window.File(['image'], 'device.png', { type: 'image/png' }),
+      new window.File(['document'], 'manual.pdf', { type: 'application/pdf' }),
+    ]);
+
+    expect(store.device_description).toBe(original);
+    expect(store.device_description.attachments).toEqual([]);
+    expect(wrapper.find('[role="alert"]').text()).toContain('Use Attachments for other files or multiple images.');
+  });
+
+  it('clears the rejection alert when a valid image is subsequently selected', async () => {
+    render();
+    await chooseImageFiles([new window.File(['document'], 'manual.pdf', { type: 'application/pdf' })]);
+    expect(wrapper.find('[role="alert"]').length).toBe(1);
+    const photo = new window.File(['image'], 'device.png', { type: 'image/png' });
+
+    await chooseImageFiles([photo]);
+
+    expect(wrapper.find('[role="alert"]').length).toBe(0);
+    expect(store.device_description.imageAttachment.file).toBe(photo);
+    expect(store.device_description.attachments.length).toBe(1);
+  });
+
+  it('allows dismissing the rejection alert without changing the device', async () => {
+    render();
+    const original = store.device_description;
+    await chooseImageFiles([new window.File(['document'], 'manual.pdf', { type: 'application/pdf' })]);
+
+    wrapper.find('[role="alert"]').find('button').simulate('click');
+
+    expect(wrapper.find('[role="alert"]').length).toBe(0);
     expect(store.device_description).toBe(original);
   });
 

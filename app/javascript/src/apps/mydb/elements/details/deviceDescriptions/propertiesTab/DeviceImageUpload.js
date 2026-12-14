@@ -1,18 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import PropTypes from 'prop-types';
-import { Button, Form } from 'react-bootstrap';
+import { Alert, Button, Form } from 'react-bootstrap';
 import Dropzone from 'src/components/common/Dropzone';
 import ImageModal from 'src/components/common/ImageModal';
 import Attachment from 'src/models/Attachment';
 import DeviceDescription from 'src/models/DeviceDescription';
 
 const DeviceImageUpload = ({ deviceDescription, store, readonly = false }) => {
+  const [uploadError, setUploadError] = useState('');
   const image = deviceDescription.imageAttachment;
-  const handleDrop = (files) => {
+  const handleDrop = (files, rejectedFiles = []) => {
     if (readonly || image) return;
-    const images = files.filter((file) => file.type.startsWith('image/'));
-    if (images.length !== 1) return;
-    const attachment = Attachment.fromFile(images[0]);
+    if (files.length === 0 && rejectedFiles.length === 0) return;
+    if (rejectedFiles.length > 0 || files.length !== 1 || !files[0].type.startsWith('image/')) {
+      setUploadError('Choose one image file. Use Attachments for other files or multiple images.');
+      return;
+    }
+    setUploadError('');
+    const attachment = Attachment.fromFile(files[0]);
     const attachments = (deviceDescription.attachments || []).concat(attachment);
     store.changeDeviceDescription('attachments', attachments);
     store.changeDeviceDescription('device_image_identifier', attachment.identifier);
@@ -22,6 +27,11 @@ const DeviceImageUpload = ({ deviceDescription, store, readonly = false }) => {
   return (
     <Form.Group className="mb-4">
       <Form.Label>Image</Form.Label>
+      {!readonly && uploadError && (
+        <Alert variant="danger" dismissible onClose={() => setUploadError('')}>
+          {uploadError}
+        </Alert>
+      )}
       {image && (
         <div className="d-flex align-items-start gap-3">
           <div className="flex-grow-1" style={{ minWidth: 0 }}>
