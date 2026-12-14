@@ -32,6 +32,13 @@ RSpec.describe 'Account changes with sign up disabled' do
     expect(user.reload.email).not_to eq('changed@example.com')
   end
 
+  it 'asks for the code to delete the account without user params' do
+    delete '/users'
+
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(User.find_by(id: user.id)).to be_present
+  end
+
   it 'asks for the code to delete the account' do
     delete '/users', params: { user: { current_password: 'testtest' } }
 

@@ -17,6 +17,7 @@
 * An administrator's lock lasts until the administrator unlocks the account; it also deactivates the account, and unlocking reactivates only what the lock deactivated.
 * Two-factor sign in: a wrong one-time code counts as a failed attempt; a locked account or a wrong password gets the usual sign in answer and leaves the code unused.
 * After a password reset, accounts with two-factor sign in continue at the sign in page.
+* With `DEVISE_DISABLED_SIGN_UP=true`, account changes and deletion use the same controller as with sign up enabled: users can delete their own account, and accounts with two-factor sign in confirm changes and deletion with a one-time code.
 * Two-factor e-mail links: enabling and disabling use separate links, disabling asks for a confirmation, and an enable link stops working once two-factor sign in is on.
 * The session cookie is HttpOnly, and form posts of the Rails pages verify the CSRF token.
 * Malformed sign in requests get 400; unreadable tokens get 401.
