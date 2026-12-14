@@ -2,9 +2,10 @@
 
 module Entities
   class ContainerEntity < ApplicationEntity
-    # dataset nodes and analysis nodes used for spectra comparison
+    # dataset nodes, mof_cif nodes (a MOF sample's reference CIF, held directly without a
+    # dataset) and analysis nodes used for spectra comparison
     EXPOSE_ATTACHMENTS = lambda { |object, _options|
-      return true if object.container_type == 'dataset'
+      return true if %w[dataset mof_cif].include?(object.container_type)
       return false unless object.container_type == 'analysis'
 
       Entities::ContainerEntity.comparison_flag?(object.extended_metadata&.[]('is_comparison'))

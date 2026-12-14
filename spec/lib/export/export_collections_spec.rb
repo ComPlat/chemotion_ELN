@@ -62,6 +62,26 @@ RSpec.describe 'ExportCollection' do
     end
   end
 
+  context 'with a MOF sample and its reference CIF' do
+    let(:cif) do
+      cif_container = sample.container.children.create!(container_type: 'mof_cif', name: 'MOF structure (CIF)')
+      create(:attachment, attachable: cif_container, filename: 'upload.cif',
+                          file_path: Rails.root.join('spec/fixtures/upload.cif'))
+    end
+
+    before do
+      cif
+      export = Export::ExportCollections.new(job_id, [collection.id], 'zip', true)
+      export.prepare_data
+      export.to_file
+    end
+
+    it 'exports the CIF container and its file' do
+      expect(elements_in_json['Container'].values.pluck('container_type')).to include('mof_cif')
+      expect(file_names).to include("attachments/#{cif.identifier}.cif")
+    end
+  end
+
   context 'with a researchplan' do # rubocop:disable RSpec/MultipleMemoizedHelpers
     let(:collection) { create(:collection, user_id: user.id, label: 'collection-with-rp') }
     let(:research_plan) { create(:research_plan, collections: [collection]) }
