@@ -31,6 +31,16 @@ RSpec.describe 'Analysis selection history', type: :request do
 
   after { FileUtils.remove_entry(public_directory) }
 
+  type_attributes = {
+    sample: {
+      target_amount_value: 1, target_amount_unit: 'mg', description: '', purity: 1,
+      location: '', is_top_secret: false, decoupled: true, xref: {}
+    },
+    wellplate: { wells: [], width: 1, height: 1 },
+    reaction: { materials: {} },
+    screen: { wellplate_ids: [], research_plan_ids: [] },
+  }
+
   request_methods = %i[post put]
   %i[sample wellplate reaction screen].each do |type|
     selections = {
@@ -58,17 +68,8 @@ RSpec.describe 'Analysis selection history', type: :request do
           }
         end
         let(:attributes) do
-          type_attributes = {
-            sample: {
-              target_amount_value: 1, target_amount_unit: 'mg', description: '', purity: 1,
-              location: '', is_top_secret: false, decoupled: true, xref: {}
-            },
-            wellplate: { wells: [], width: 1, height: 1 },
-            reaction: { materials: {} },
-            screen: { wellplate_ids: [], research_plan_ids: [] }
-          }.fetch(type)
           { name: 'Ontology history regression', container: container_payload, collection_id: collection.id }
-            .merge(type_attributes)
+            .merge(type_attributes.fetch(type).deep_dup)
         end
 
         request_methods.each do |method|
