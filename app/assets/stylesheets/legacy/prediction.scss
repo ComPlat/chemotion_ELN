@@ -170,14 +170,6 @@
   }
 
 
-  .tab-content-wrapper.active {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 100%;
-  }
-
 
   .dropzone {
     min-height: 50px;
@@ -438,6 +430,12 @@
     position: relative;
     height: 65vh;
     min-height: 25rem;
+  }
+
+  // ponytail: v11 MiniMap has no size prop; keep 4:3 so it scales, use width/height props after a v12+ upgrade
+  .react-flow__minimap svg {
+    width: 120px;
+    height: 90px;
   }
 
   .prediction-thumb {

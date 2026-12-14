@@ -200,11 +200,12 @@ class RetroContainer extends Component {
         {loading && <PredictionLoading label="Searching retrosynthesis tree…" />}
         {!loading && (
           <div>
-            <PredictionHelp>
-              Perform retro synthesis. Drag and drop a sample into the drop field. Click a molecule and use
-              Save Molecule to keep it, or click a reaction and use Save Reaction. Use + (or double-click a
-              molecule) to find its precursors, and the arrow to hide or show a branch. Hover a box for details.
-              Everything is saved to your MLGenerated collection (created on first save).
+            <PredictionHelp
+              details="Use + (or double-click a molecule) to find its precursors, and the arrow to hide or show a
+                branch. Hover a box for details. Everything is saved to your MLGenerated collection (created on
+                first save)."
+            >
+              1. Drop a sample → 2. Click a molecule or reaction → 3. Save it, or Expand Molecule
             </PredictionHelp>
             <div className="dropzone">
               <DropTargetMolecule onChange={this.handleChange} />

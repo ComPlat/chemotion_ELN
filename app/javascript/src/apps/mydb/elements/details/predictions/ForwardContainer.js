@@ -125,11 +125,12 @@ class ForwardContainer extends Component {
         {loading && <PredictionLoading label="Running forward synthesis…" />}
         {!loading && (
           <div>
-            <PredictionHelp>
-              Perform single step forward synthesis. Drag and drop a sample onto Reactant, and optionally onto
-              Reagent and Solvent (one sample each), then click Synthesize. The top 5 products are shown; use
-              Show more for the next 5. Hover a product for its vendors and prices; click one and use Save
-              Molecule to save it to your MLGenerated collection (created on first save).
+            <PredictionHelp
+              details="Reagent and Solvent are optional, one sample each. The top 5 products are shown; Show more
+                adds the next 5. Hover a product for its vendors and prices. Saved molecules go to your MLGenerated
+                collection (created on first save)."
+            >
+              1. Drop a sample on Reactant → 2. Click Synthesize → 3. Click a product and Save Molecule
             </PredictionHelp>
             <PredictionToolbar>
               <Button

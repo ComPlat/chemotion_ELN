@@ -60,24 +60,16 @@ class MlContainer extends Component {
           id="askcos-tabs"
         >
           <Tab eventKey="forward" title="Forward Synthesis">
-            <div title="Perform single step forward synthesis with reactants, reagents and solvents">
-              <ForwardContainer width={100} height={100} />
-            </div>
+            <ForwardContainer width={100} height={100} />
           </Tab>
-          <Tab className="tab-content-wrapper" eventKey="retro" title="Retro Synthesis">
-            <div title="Perform directed retrosynthesis tree search to find precursors">
-              <RetroContainer width={100} height={100} />
-            </div>
+          <Tab eventKey="retro" title="Retro Synthesis">
+            <RetroContainer width={100} height={100} />
           </Tab>
           {/* <Tab className="tab-content-wrapper" eventKey="template" title="Reaction Template">
-            <div title="Search reaction template in reaxys database with template ID">
-              <TemplateContainer width={100} height={100} />
-            </div>
+            <TemplateContainer width={100} height={100} />
           </Tab> */}
           <Tab eventKey="impurity" title="Impurity Prediction">
-            <div title="Predict possible impurities that may arise from reaction">
-              <ImpurityContainer width={100} height={100} />
-            </div>
+            <ImpurityContainer width={100} height={100} />
           </Tab>
         </Tabs>
       </DetailCard>

@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { OverlayTrigger, Popover } from 'react-bootstrap';
 import MlCollectionFetcher from 'src/fetchers/MlCollectionFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
@@ -10,15 +11,28 @@ import { rootStore } from 'src/stores/mobx/RootStore';
  * the styling into legacy/prediction.scss.
  */
 
-export const PredictionHelp = ({ children }) => (
+export const PredictionHelp = ({ children, details }) => (
   <div className="prediction-help">
-    <i className="fa fa-info-circle" aria-hidden="true" />
     <span>{children}</span>
+    {details && (
+      <OverlayTrigger
+        placement="bottom"
+        trigger={['hover', 'focus']}
+        overlay={<Popover id="prediction-help-details"><Popover.Body>{details}</Popover.Body></Popover>}
+      >
+        <i className="fa fa-info-circle" role="button" tabIndex={0} aria-label="More help" />
+      </OverlayTrigger>
+    )}
   </div>
 );
 
 PredictionHelp.propTypes = {
   children: PropTypes.node.isRequired,
+  details: PropTypes.node,
+};
+
+PredictionHelp.defaultProps = {
+  details: null,
 };
 
 export const PredictionLoading = ({ label }) => (
