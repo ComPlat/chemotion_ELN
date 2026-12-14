@@ -9,8 +9,9 @@ module Usecases
         return if user.blank?
         # valid_for_authentication? (Devise :lockable) counts failed attempts,
         # locks the account after too many of them and rejects locked accounts
-        # even when the password is correct.
-        return unless user.valid_for_authentication? { user.valid_password?(params[:password]) }
+        # even when the password is correct. valid_password_login? also says no
+        # when the tenant has switched password login off.
+        return unless user.valid_for_authentication? { user.valid_password_login?(params[:password]) }
 
         by_user(user)
       end
@@ -24,7 +25,8 @@ module Usecases
           last_name: user.last_name,
         }
 
-        JsonWebToken.encode(payload, 2.weeks.from_now, purpose: :login)
+        # TTL: JWT_TTL_HOURS (default 336 h = 2 weeks) — see JsonWebToken.ttl
+        JsonWebToken.encode(payload, purpose: :login)
       end
     end
   end

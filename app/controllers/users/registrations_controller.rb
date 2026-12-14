@@ -6,6 +6,9 @@ module Users
     # created, updated or destroyed.
     prepend_before_action :ensure_json_request, only: %i[create update destroy]
     before_action :check_otp, only: %i[destroy update]
+    # devise.sign_up_enabled is a tenant setting, read per request: the single-page app hides
+    # the sign-up page while it is off, and this refuses a direct request
+    before_action :refuse_sign_up_disabled, only: %i[new create]
 
     def new
       build_resource({})
@@ -65,6 +68,15 @@ module Users
     end
 
     protected
+
+    def refuse_sign_up_disabled
+      return if AppConfig.get('devise.sign_up_enabled')
+
+      message = t('devise.registrations.sign_up_disabled')
+      return render json: { error: message }, status: :forbidden if request.format.json?
+
+      redirect_to new_user_session_path, alert: message
+    end
 
     def check_otp
       return unless resource.otp_required_for_login &&

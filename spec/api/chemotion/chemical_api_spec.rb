@@ -420,7 +420,7 @@ describe Chemotion::ChemicalAPI do
         settings.url = misconfigured ? nil : 'http://pdftext:8080'
         settings.timeout = 25
         settings.misconfigured = misconfigured
-        allow(Rails.configuration).to receive(:sds_text_service).and_return(settings)
+        allow(Chemotion::SdsTextService).to receive(:settings).and_return(settings)
         allow(Chemotion::SdsExtractor).to receive(:saved_sheet_path)
           .and_return(Rails.root.join('spec/fixtures/upload.pdf'))
         get '/api/v1/chemicals/extract_sds', params: { path: link }

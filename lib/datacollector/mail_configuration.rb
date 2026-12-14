@@ -18,18 +18,25 @@ module Datacollector
     # Get the email configuration
     #
     # @return [Hash] the email configuration
+    # The datacollectors.mailcollector.* settings, read through AppConfig (port and ssl have their
+    # defaults in app_config.yml). Without a server there is no mail collection to configure.
     def initialize(device = MailDevice.new('mailcollector', 'Mail Collector'))
       super
 
-      mail_config = config&.mailcollector
-      raise 'No mailcollector configuration!' if mail_config.blank?
+      @server = setting(:server)
+      raise 'No mailcollector configuration!' if @server.blank?
 
-      @server = mail_config[:server]
-      @mail_address = mail_config[:mail_address]
-      @password = mail_config[:password]
-      @aliases = mail_config[:aliases] || []
-      @port = mail_config.key?(:port) ? mail_config[:port] : 993
-      @ssl = mail_config.key?(:ssl) ? mail_config[:ssl] : true
+      @mail_address = setting(:mail_address)
+      @password = setting(:password)
+      @aliases = setting(:aliases) || []
+      @port = setting(:port)
+      @ssl = setting(:ssl)
+    end
+
+    private
+
+    def setting(name)
+      AppConfig.get("datacollectors.mailcollector.#{name}")
     end
   end
 end

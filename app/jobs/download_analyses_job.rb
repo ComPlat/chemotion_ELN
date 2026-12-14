@@ -46,7 +46,7 @@ class DownloadAnalysesJob < ApplicationJob
     @file_path = Rails.public_path.join('zip', @filename)
 
     begin
-      @link = "#{Rails.application.config.root_url}/zip/#{@filename}"
+      @link = "#{Tenant.root_uri}/zip/#{@filename}"
       @expires_at = 24.hours.from_now
 
       zip_file = Zip::OutputStream.write_buffer do |zip|

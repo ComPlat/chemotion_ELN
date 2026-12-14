@@ -25,5 +25,6 @@ FactoryBot.define do
     factory :wellplate_text_template, class: 'WellplateTextTemplate'
     factory :device_description_text_template, class: 'DeviceDescriptionTextTemplate'
     factory :personal_text_template, class: 'PersonalTextTemplate'
+    factory :group_text_template, class: 'GroupTextTemplate'
   end
 end

@@ -17,11 +17,6 @@ module Datacollector
     # (see COLLECTOR_METHODS_HASH)
     COLLECTOR_METHODS = COLLECTOR_METHODS_HASH.keys.freeze
 
-    # @return [OrderedOptions] the datacollector configuration
-    def self.config
-      Rails.configuration.datacollectors
-    end
-
     # Validate the configuration and return a new config instance given a device
     #
     # @return [Configuration] the configuration object
@@ -37,8 +32,10 @@ module Datacollector
     def self.sleep_time(method = nil)
       return 20 if method.blank?
 
-      config.services&.find { |service| service[:name] == method }
-            &.dig(:watcher_sleep)&.to_i || 20
+      # read per call, not memoized on the class: a class-level memo would hand the first
+      # method's value to every other method
+      service = Array(AppConfig.get('datacollectors.services')).find { |entry| entry[:name] == method }
+      service&.dig(:watcher_sleep)&.to_i || 20
     end
 
     # @return [Device] the device to collect from
@@ -65,7 +62,6 @@ module Datacollector
 
     def validate
       info = device.info
-      raise Errors::DatacollectorError, 'No datacollector system configuration!' if config.blank?
       raise Errors::DatacollectorError, "Invalid collector-method! #{info}" if collector_method.blank?
       raise Errors::DatacollectorError, "No openable SFTP client for #{info}!" if sftp_collector? && !sftp.open?
       raise Errors::DatacollectorError, "Not a valid sftp dir for #{info}!" unless valid_sftp_dir?(collector_dir)
@@ -77,11 +73,6 @@ module Datacollector
     ##################################################################
     # some device attributes aliases
     ##################################################################
-
-    # @return [OrderedOptions] the datacollector configuration
-    def config
-      @config ||= self.class.config
-    end
 
     def collector_dir
       device.datacollector_dir.to_s
@@ -143,7 +134,7 @@ module Datacollector
     def valid_local_dir?(dir)
       return true unless local_collector?
 
-      config.localcollectors.any? do |local|
+      Array(AppConfig.get('datacollectors.localcollectors')).any? do |local|
         root = Pathname(local[:path]).realpath.to_s
         Pathname(dir).realpath.to_s.start_with?(root)
       end
@@ -176,7 +167,8 @@ module Datacollector
     #
     # @return [String] the password
     def password_for_device
-      config.sftpusers&.find { |entry| entry[:user] == device.datacollector_user }&.fetch(:password, nil)
+      users = Array(AppConfig.get('datacollectors.sftpusers'))
+      users.find { |entry| entry[:user] == device.datacollector_user }&.fetch(:password, nil)
     end
 
     # Get the key path for the device
@@ -219,9 +211,10 @@ module Datacollector
     # @return [Pathname] the key directory, symlinks resolved
     # @raise [Errors::DatacollectorError] if no key directory is configured, or it does not exist or cannot be read
     def key_dir_path
-      raise Errors::DatacollectorError, 'No datacollector key directory (keydir) configured!' if config.keydir.blank?
+      keydir = AppConfig.get('datacollectors.keydir')
+      raise Errors::DatacollectorError, 'No datacollector key directory (keydir) configured!' if keydir.blank?
 
-      key_dir = Pathname.new(config.keydir)
+      key_dir = Pathname.new(keydir)
       key_dir = Rails.root.join(key_dir) if key_dir.relative?
       raise Errors::DatacollectorError, "Key directory #{key_dir} not found!" unless key_dir.directory?
 

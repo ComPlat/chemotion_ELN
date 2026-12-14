@@ -132,6 +132,57 @@ module Chemotion
           present template, with: Entities::TextTemplateEntity
         end
       end
+
+      resource :group do
+        rescue_from Usecases::TextTemplates::Group::Forbidden do
+          error!('403 Forbidden', 403)
+        end
+
+        helpers do
+          def group_templates
+            @group_templates ||= Usecases::TextTemplates::Group.new(current_user)
+          end
+
+          def present_group_template(template)
+            present template, with: Entities::GroupTextTemplateEntity,
+                              administrated_group_ids: group_templates.administrated_group_ids
+          end
+        end
+
+        desc 'Get the text templates of all groups of the current user'
+        get do
+          present group_templates.list, with: Entities::GroupTextTemplateEntity, root: :text_templates,
+                                        administrated_group_ids: group_templates.administrated_group_ids
+        end
+
+        desc 'Create a text template for a group the current user administrates'
+        params do
+          requires :group_id, type: Integer, desc: 'Group ID'
+          requires :name, type: String, desc: 'Template name'
+          optional :data, type: Hash, desc: 'Template data'
+        end
+        post do
+          present_group_template(group_templates.create(params))
+        end
+
+        desc 'Update a group text template'
+        params do
+          requires :id, type: Integer, desc: 'Template ID'
+          requires :name, type: String, desc: 'Template name'
+          optional :data, type: Hash, desc: 'Template data'
+        end
+        put ':id' do
+          present_group_template(group_templates.update(params))
+        end
+
+        desc 'Delete a group text template'
+        params do
+          requires :id, type: Integer, desc: 'Template ID'
+        end
+        delete ':id' do
+          present_group_template(group_templates.destroy(params))
+        end
+      end
     end
   end
 end

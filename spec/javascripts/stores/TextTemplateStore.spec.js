@@ -23,6 +23,20 @@ describe('TextTemplateStore', () => {
 
   });
 
+  describe('fetchGroupTemplates action', () => {
+    it('dispatches fetched templates to groupTemplates state', (done) => {
+      const templates = [{ id: 7, name: 'Workup', group_name: 'NMR Lab', data: {} }];
+      sinon.stub(TextTemplatesFetcher, 'fetchGroupTemplates').resolves(templates);
+
+      TextTemplateActions.fetchGroupTemplates();
+
+      setTimeout(() => {
+        expect(TextTemplateStore.getState().groupTemplates).toEqual(templates);
+        done();
+      }, 50);
+    });
+  });
+
   describe('fetchPersonalTemplates action', () => {
     it('dispatches fetched templates to personalTemplates state', (done) => {
       const templates = [

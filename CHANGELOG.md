@@ -12,6 +12,49 @@
   * Attachment previews are generated for images and PDF files only; office, video and 3D files and pcx, dng, tga and ai images no longer get a thumbnail.
 * API clients: when the request carries a browser session, the session decides the user, not a login token or API token sent with it; a token of another user than the session's is answered with 401 and `session_mismatch: true`. Authenticated API responses carry the user's id in the `X-Chemotion-User-Id` header.
 * API clients: login tokens and API tokens (`chemtoken_…`) of accounts that cannot sign in (inactive, unconfirmed or locked) are answered with 401.
+* Configuration is declared in `config/app_config.yml`, one entry per key with type, default and whether a Tenant Admin may set it (#3785).
+  * A key is set through an environment variable named after the key in upper case with `__` instead of `.` (`smtp.address` becomes `SMTP__ADDRESS`).
+  * With the suffix `__DEFAULT` the value is only a default that the Tenant Admin may override. See `docs/multitenancy/upgrade.md`.
+* Seventeen configuration files under `config/` are no longer read: `converter.yml`, `datacollectors.yml`, `default_missing.yml`, `editors.yml`, `indigo_service.yml`, `inference.yml`, `ketcher_service.yml`, `profile_default.yml`, `radar.yml`, `scifinder_n.yml`, `sds_text_service.yml`, `shrine.yml`, `spectra.yml`, `storage.yml`, `structure_editors.yml`, `ui_components.yml`, `user_props.yml` (#3785).
+  * As long as one of them exists, startup stops and names the file.
+  * This affects almost every existing installation: the previous version created `profile_default.yml`, `ui_components.yml` and `user_props.yml` itself on first start. Remove them before the first start, and before `rails db:migrate`.
+* 38 environment variables are renamed, e.g. `SMTP_ADDRESS` is now `SMTP__ADDRESS` and `DATA_CITE_PREFIX` is now `DATACITE__PREFIX`. If an old name is set, even with an empty value, startup stops and lists all old names with their replacements at once, without values (#3785).
+* `DEVISE_DISABLED_SIGN_UP` is removed and its meaning inverted: self sign-up is now switched off with `DEVISE__SIGN_UP_ENABLED=false`. Remove the old line even if it is empty, as in the old example `DEVISE_DISABLED_SIGN_UP=''` (#3785).
+* `PUBLIC_URL` is required and has no default any more; links in mails, exports and notifications are built from it (#3785).
+* In production, `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY` and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` are required; without them the application does not start. These keys encrypt the secrets of tenant settings in the database (#3785).
+* The JSON configuration of the matrix administration is removed. The migration `MigrateMatriceConfigsToTenantConfigItems` moves the values entered there (compute server, reaction prediction, sign-in providers, CAS key, structure editors) into tenant settings; the matrix stays as a switch for features (#3785).
+* The matrix sign-in rules `userProvider.extra_rules` become the settings `devise.sign_up_enabled` and `devise.db_login_enabled` (#3785).
+* The role flags from `profiles.data` (Templates Moderator, Molecule Editor, Converter Admin, Global Text Template Editor, Generic Admin) are now stored in the table `user_roles`; the migration transfers them (#3785).
+* ActiveStorage, ActionText, ActionMailbox and ActionCable are no longer loaded; `config/cable.yml` is removed and `REDIS_URL` is no longer read (#3785).
+* `.env.production.example` is removed; the defaults in `config/app_config.yml` apply to production (#3785).
+* `SMTP__DISABLE_DELIVERY` is a Boolean and accepts only `true` or `false` (#3785).
+  * If you switched off delivery with `DISABLE_MAIL_DELIVERY='nomail'`, set `SMTP__DISABLE_DELIVERY=true`; the start message says so while `DISABLE_MAIL_DELIVERY` is set. The old value `nomail` under the new name counts as `false`, and mails go out again.
+  * `DEVISE__ALLOW_UNCONFIRMED` expects a number (days); an empty value as before causes an error when read, and unconfirmed accounts then cannot sign in. Without the variable the default of 10000 days applies; "unlimited" no longer exists.
+* The default list of file extensions for the converter (`converter.ext`) has 13 extensions. If you had your own list in `config/converter.yml`, set it as `CONVERTER__EXT` or as a tenant setting. A change to `converter.*` takes effect only after a restart of web server and worker, also as a tenant setting (#3785).
+
+## Features
+
+* Tenant settings: in the admin area under *Tenant Configs*, an admin sees all settings with their effective value and changes those available to tenant admins without a restart, except `datacollectors.services` and `converter.*`; what the operator sets through an environment variable is locked there. API: `GET` and `PUT /api/v1/admin/tenant_config_items` (#3785).
+* Secrets among the tenant settings are stored encrypted and never shown; the UI only shows whether a secret is set (#3785).
+* Audit: changes to settings and roles, failed sign-ins and operator tasks are stored as audit events, without IP address and without values (#3785).
+  * An admin sees them in the admin area under *Audit Events*, filterable by action and actor type.
+  * The API `GET /api/v1/admin/audit_events` also filters by actor, subject and time range.
+* Audit events are deleted after `audit.retention_days` (default 365), failed sign-ins after `audit.auth_retention_days` (default 30). The job runs weekly, `CRON_CONFIG_AUDIT_PRUNE` sets its own schedule; by hand: `rake audit:prune`, with `DRY_RUN=1` count only (#3785).
+* *Service Status* in the admin area shows the state of the shareable services: for Indigo it checks the version against `indigo_service.expected_version` (default `1.46.0`, a build suffix such as `1.46.0.0-g…` matches), for Converter and ChemSpectra only reachability, for Ketcher only whether an address is set. API: `GET /api/v1/admin/service_status` (#3785).
+* Metrics in Prometheus format at `GET /api/v1/public/metrics`, only when `METRICS__TOKEN` is set; the caller sends the token in the header `X-Metrics-Token` (#3785).
+* Sign-in per tenant: self sign-up (`devise.sign_up_enabled`), password sign-in (`devise.db_login_enabled`) and the sign-in providers OpenID Connect, ORCID, GitHub and Shibboleth are tenant settings and take effect without a restart. With password sign-in off, only admins sign in with a password (#3785).
+* Group assignment from identity provider attributes through the tenant setting `identity.group_rules`; rules only add, they never remove a membership (#3785).
+* Rake tasks for new instances: `tenant:seed_admin` creates the first admin account, `tenant:seed_accounts` several accounts from a YAML list on stdin, `tenant:harden_default_admin` deactivates the default admin account created by an early migration once another admin exists (#3785).
+* Operator defaults for sign-in through environment variables: `DEVISE__BCRYPT_COST`, `DEVISE__PASSWORD_MIN_LENGTH`, `DEVISE__PASSWORD_MAX_LENGTH`, `DEVISE__MAXIMUM_ATTEMPTS`, plus `JWT_TTL_HOURS` for the lifetime of API tokens (default 336 hours) (#3785).
+
+## Fixes
+
+* `POST /api/v1/messages/new` checks the recipients: only admins send to any user, a group admin only to members of their groups (#3785).
+* With self sign-up switched off, `POST /users` answers 403 with the message "Sign up is not available on this instance."; the sign-up page shows the same notice (#3785).
+* The sign-in rules from `/api/v1/public/omniauth_providers` reach the UI again; "Sign up" and "Forgot your password?" appear only when the respective setting is on (#3785).
+* The `/sign_in` page always shows the password form, so that an admin can sign in even with password sign-in switched off (#3785).
+* The compute server callback compares its token in constant time and answers 503 while `compute_config.receiving_secret` is not set (#3785).
+* SMTP settings are read for every mail; a change takes effect without a restart, also in the delayed_job worker (#3785).
 
 # [v4.0.2]
 > (2026-11-20)

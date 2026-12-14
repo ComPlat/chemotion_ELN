@@ -38,25 +38,9 @@ class Matrice < ApplicationRecord
     )
   end
 
-  def self.extra_rules
-    configs = find_by(name: 'userProvider')&.configs || {}
-    configs.dig('extra_rules', 'enable') == true ? configs['extra_rules'] : {}
-  end
-
   def self.molecule_viewer
-    configs_for('moleculeViewer')
+    { feature_enabled: find_by(name: 'moleculeViewer')&.enabled || false }.with_indifferent_access
   end
-
-  def self.fast_input
-    configs_for('fastInput')
-  end
-
-  def self.configs_for(name)
-    rec = find_by(name: name)
-    { feature_enabled: rec&.enabled || false }.merge(rec&.configs || {}).deep_symbolize_keys.with_indifferent_access
-  end
-
-  private_class_method :configs_for
 
   private
 

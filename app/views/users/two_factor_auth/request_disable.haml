@@ -1,0 +1,8 @@
+.message-container
+  .message-box
+    %h1 Disable two-factor authentication
+    %p Confirm that you want to switch off the second factor for this account. You can enable it again at any time from your profile.
+
+    = form_with url: "/users/two_factor_auth/disable", method: :post do |form|
+      = hidden_field_tag :jwt, params[:jwt]
+      = form.submit "Disable 2FA", class: "btn btn-primary mt-3"

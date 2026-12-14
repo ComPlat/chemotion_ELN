@@ -5,6 +5,7 @@ import { components as SelectComponents } from 'react-select';
 import { Select } from 'src/components/common/Select';
 import TextTemplateStore from 'src/stores/alt/stores/TextTemplateStore';
 import TextTemplateActions from 'src/stores/alt/actions/TextTemplateActions';
+import { groupTemplateKey, groupTemplateLabel } from 'src/components/textTemplateToolbar/groupTemplates';
 
 const noRootCloseComponents = {
   Menu: (props) => (
@@ -46,7 +47,9 @@ export default class ToolbarTemplateCreator extends React.Component {
 
     const [iconTemplates, dropdownTemplates] = getIconAndDropdown(props.template);
 
-    this.state = { iconTemplates, dropdownTemplates, personalTemplates: [] };
+    this.state = {
+      iconTemplates, dropdownTemplates, personalTemplates: [], groupTemplates: [],
+    };
 
     this.toolbarDdSelectRefs = dropdownTemplates.map(dd => ({
       id: dd.id,
@@ -59,6 +62,7 @@ export default class ToolbarTemplateCreator extends React.Component {
     this.id = Math.max(0, ...dropdownTemplates.map(d => d.id)) + 1;
 
     this.state.personalTemplates = TextTemplateStore.getState().personalTemplates || [];
+    this.state.groupTemplates = TextTemplateStore.getState().groupTemplates || [];
     this.onStoreChange = this.onStoreChange.bind(this);
     this.setTitleRef = this.setTitleRef.bind(this);
     this.onChangeDropdown = this.onChangeDropdown.bind(this);
@@ -71,14 +75,15 @@ export default class ToolbarTemplateCreator extends React.Component {
   componentDidMount() {
     TextTemplateStore.listen(this.onStoreChange);
     TextTemplateActions.fetchPersonalTemplates();
+    TextTemplateActions.fetchGroupTemplates();
   }
 
   componentWillUnmount() {
     TextTemplateStore.unlisten(this.onStoreChange);
   }
 
-  onStoreChange({ personalTemplates }) {
-    this.setState({ personalTemplates: personalTemplates || [] });
+  onStoreChange({ personalTemplates, groupTemplates }) {
+    this.setState({ personalTemplates: personalTemplates || [], groupTemplates: groupTemplates || [] });
   }
 
   componentDidUpdate(prevProps) {
@@ -186,18 +191,21 @@ export default class ToolbarTemplateCreator extends React.Component {
 
   render() {
     const { templateOptions } = this.props;
-    const { iconTemplates, dropdownTemplates, personalTemplates } = this.state;
+    const {
+      iconTemplates, dropdownTemplates, personalTemplates, groupTemplates,
+    } = this.state;
 
     const personalNames = personalTemplates.map(t => t.name);
     const allOptions = [
       ...templateOptions,
       ...personalNames.filter(n => !templateOptions.includes(n))
-    ].map(n => ({ label: n, value: n }));
+    ].map(n => ({ label: n, value: n }))
+      .concat(groupTemplates.map(t => ({ label: groupTemplateLabel(t), value: groupTemplateKey(t) })));
 
-    const validOptionNames = new Set(allOptions.map(o => o.value));
+    const optionsByValue = new Map(allOptions.map(o => [o.value, o]));
     const iconSelected = iconTemplates
-      .filter(n => validOptionNames.has(n))
-      .map(n => ({ label: n, value: n }));
+      .filter(n => optionsByValue.has(n))
+      .map(n => optionsByValue.get(n));
 
     const dropdownTemplateSelector = dropdownTemplates.map((template) => {
       const { name, id, isTT } = template;
@@ -210,8 +218,8 @@ export default class ToolbarTemplateCreator extends React.Component {
       if (!selectRef || !titleRef) { return null; }
 
       const ddSelected = template.data
-        .filter(n => validOptionNames.has(n))
-        .map(n => ({ label: n, value: n }));
+        .filter(n => optionsByValue.has(n))
+        .map(n => optionsByValue.get(n));
       const removeDropdown = () => this.removeDropdownTemplate(template);
 
       return (

@@ -178,7 +178,10 @@ RSpec.describe Chemotion::AdminDeviceAPI do
     end
 
     context 'with a local watch directory given through a symlink' do
-      let(:whitelisted) { Rails.configuration.datacollectors.localcollectors.first[:path] }
+      # Device resolves relative paths against Rails.root
+      let(:whitelisted) do
+        File.expand_path(Array(AppConfig.get('datacollectors.localcollectors')).first[:path], Rails.root)
+      end
       let(:target) { File.join(whitelisted, "real-#{SecureRandom.hex(4)}") }
       let(:link) { File.join(whitelisted, "link-#{SecureRandom.hex(4)}") }
 

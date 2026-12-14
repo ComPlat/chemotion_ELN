@@ -15,6 +15,7 @@
 #
 # Indexes
 #
+#  index_group_text_template           (user_id,name) UNIQUE WHERE ((type)::text = 'GroupTextTemplate'::text)
 #  index_personal_text_template        (user_id,name) UNIQUE WHERE ((type)::text = 'PersonalTextTemplate'::text)
 #  index_predefined_template           (name) UNIQUE WHERE ((type)::text = 'PredefinedTextTemplate'::text)
 #  index_text_templates_on_deleted_at  (deleted_at)
@@ -22,6 +23,4 @@
 #
 
 class DeviceDescriptionTextTemplate < TextTemplate
-  # STI: this file is only here because of rails model autoloading.
-  # place all code in app/models/text_template.rb.
 end

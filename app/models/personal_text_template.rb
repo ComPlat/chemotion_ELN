@@ -15,11 +15,13 @@
 #
 # Indexes
 #
+#  index_group_text_template           (user_id,name) UNIQUE WHERE ((type)::text = 'GroupTextTemplate'::text)
 #  index_personal_text_template        (user_id,name) UNIQUE WHERE ((type)::text = 'PersonalTextTemplate'::text)
 #  index_predefined_template           (name) UNIQUE WHERE ((type)::text = 'PredefinedTextTemplate'::text)
 #  index_text_templates_on_deleted_at  (deleted_at)
 #  index_text_templates_on_user_id     (user_id)
 #
+
 class PersonalTextTemplate < TextTemplate
   validates :name, presence: true, uniqueness: { scope: :user_id }
 end

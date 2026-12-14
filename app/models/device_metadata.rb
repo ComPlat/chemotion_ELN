@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # == Schema Information
 #
 # Table name: device_metadata
@@ -36,8 +38,6 @@
 class DeviceMetadata < ApplicationRecord
   self.inheritance_column = nil
   acts_as_paranoid
-  DATA_CITE_PREFIX = ENV['DATA_CITE_PREFIX']
-  DATA_CITE_DEVICE_PREFIX = ENV['DATA_CITE_DEVICE_PREFIX']
 
   belongs_to :device, optional: true
 
@@ -50,22 +50,23 @@ class DeviceMetadata < ApplicationRecord
   ALLOWED_DATACITE_STATE_TRANSITIONS = {
     'draft' => %w[draft registered],
     'registered' => %w[registered findable],
-    'findable' => %w[findable]
+    'findable' => %w[findable],
   }.freeze
 
   def data_cite_state=(new_state)
     return unless ALLOWED_DATACITE_STATE_TRANSITIONS.fetch(data_cite_state, []).include?(new_state)
 
-    super(new_state)
+    super
   end
 
   def generate_doi!
     doi_sequence = (self.class.maximum(:doi_sequence) || 0) + 1
-    doi = "#{DATA_CITE_PREFIX}/#{DATA_CITE_DEVICE_PREFIX}#{doi_sequence}"
+    prefix = AppConfig.get('datacite.prefix')
+    doi = "#{prefix}/#{AppConfig.get('datacite.device_prefix')}#{doi_sequence}"
     update!(
       doi: doi,
       doi_sequence: doi_sequence,
-      data_cite_prefix: DATA_CITE_PREFIX
+      data_cite_prefix: prefix,
     )
   end
 end

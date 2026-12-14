@@ -35,6 +35,14 @@ class TextTemplateActions {
     };
   }
 
+  fetchGroupTemplates() {
+    return (dispatch) => {
+      TextTemplatesFetcher.fetchGroupTemplates()
+        .then(result => dispatch(result || []))
+        .catch((errorMessage) => { console.log(errorMessage); });
+    };
+  }
+
   updateTextTemplates(elName, templates) {
     return (dispatch) => {
       TextTemplatesFetcher.updateTextTemplates(elName, templates)

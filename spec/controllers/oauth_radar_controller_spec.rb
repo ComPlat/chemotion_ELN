@@ -60,6 +60,22 @@ RSpec.describe Oauth::RadarController, type: :request do
   end
 
   describe 'archive workflow' do
+    before do
+      dummy_radar_config = {
+        'radar.email' => 'example@example.com',
+        'radar.backlink' => 'https://example.com',
+        'radar.publisher' => 'Example Publisher',
+        'radar.resource' => 'Example Resource',
+        'radar.resourceType' => 'Example',
+        'radar.softwareName' => 'Chemotion ELN',
+        'radar.softwareVersion' => '23.42',
+      }
+
+      dummy_radar_config.each do |key, value|
+        TenantConfigItem.create!(key: key, value: value)
+      end
+    end
+
     it 'when everything is okay' do
       get format('/oauth/radar/archive?collection_id=%i', user_collection.id)
       expect(response).to have_http_status(:redirect)

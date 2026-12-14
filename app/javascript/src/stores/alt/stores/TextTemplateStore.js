@@ -16,7 +16,8 @@ class TextTemplateStore {
       reactionDescription: Map(),
       predefinedTemplateNames: OrderedSet(),
       fetchedPredefinedTemplates: Map(),
-      personalTemplates: []
+      personalTemplates: [],
+      groupTemplates: [],
     };
 
     this.bindListeners({
@@ -25,6 +26,7 @@ class TextTemplateStore {
       handleUpdateTextTemplates: TextTemplateActions.updateTextTemplates,
       handleFetchTemplateByNames: TextTemplateActions.fetchPredefinedTemplateByNames,
       handleFetchPersonalTemplates: TextTemplateActions.fetchPersonalTemplates,
+      handleFetchGroupTemplates: TextTemplateActions.fetchGroupTemplates,
     });
   }
 
@@ -49,6 +51,10 @@ class TextTemplateStore {
 
   handleFetchPersonalTemplates(templates) {
     this.state.personalTemplates = templates;
+  }
+
+  handleFetchGroupTemplates(templates) {
+    this.state.groupTemplates = templates;
   }
 
   handleFetchTemplateByNames(templates) {

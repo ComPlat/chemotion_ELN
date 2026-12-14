@@ -15,6 +15,7 @@ const stubStoreAndActions = () => {
   sinon.stub(TextTemplateStore, 'listen').returns(undefined);
   sinon.stub(TextTemplateStore, 'unlisten').returns(undefined);
   sinon.stub(TextTemplateActions, 'fetchPersonalTemplates').returns(undefined);
+  sinon.stub(TextTemplateActions, 'fetchGroupTemplates').returns(undefined);
 };
 
 describe('TextTemplateToolbar', () => {
@@ -160,6 +161,29 @@ describe('TextTemplateToolbar', () => {
 
       const items = wrapper.find('ToolbarDropdown').prop('items');
       expect(Object.values(items)).toContain('personal1');
+    });
+
+    it('resolves group templates by id and labels them with the group name', () => {
+      sinon.restore();
+      sinon.stub(TextTemplateStore, 'getState').returns({
+        personalTemplates: [{ id: 1, name: 'Workup', data: {} }],
+        groupTemplates: [{ id: 7, name: 'Workup', group_name: 'NMR Lab', data: { text: 'group' } }],
+      });
+      stubStoreAndActions();
+      const applyTemplate = sinon.spy();
+
+      const wrapper = shallow(
+        React.createElement(TextTemplateToolbar, {
+          template: { _tt: ['group:7'], _tt_label: 'TT' },
+          predefinedTemplates: {},
+          applyTemplate,
+        })
+      );
+
+      const dropdown = wrapper.find('ToolbarDropdown');
+      expect(dropdown.prop('items')).toEqual({ 'Workup (NMR Lab)': 'group:7' });
+      dropdown.prop('onSelect')('Workup (NMR Lab)', 'group:7');
+      expect(applyTemplate.calledWith({ text: 'group' })).toBe(true);
     });
   });
 

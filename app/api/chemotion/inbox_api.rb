@@ -129,7 +129,7 @@ module Chemotion
 
           @attachment.update!(attachable: dataset)
 
-          @link = "#{Rails.application.config.root_url}/mydb/collection/all/sample/#{@sample.id}"
+          @link = "#{Tenant.root_uri}/mydb/collection/all/sample/#{@sample.id}"
 
           Message.create_msg_notification(
             channel_subject: Channel::ASSIGN_INBOX_TO_SAMPLE,
@@ -188,7 +188,7 @@ module Chemotion
           analysis_name = @attachment.filename.chomp(File.extname(@attachment.filename))
           dataset = @reaction.container.analyses_container.create_analysis_with_dataset!(name: analysis_name)
           @attachment.update!(attachable: dataset)
-          @link = "#{Rails.application.config.root_url}/mydb/collection/all/reaction/#{@reaction.id}"
+          @link = "#{Tenant.root_uri}/mydb/collection/all/reaction/#{@reaction.id}"
           @reaction.assign_attachment_to_variation(params[:variation], dataset.parent_id)
 
           Message.create_msg_notification(

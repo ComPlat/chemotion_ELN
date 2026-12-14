@@ -3,15 +3,18 @@
 module Chemotion
   # Publish-Subscription MessageAPI
   class MessageAPI < Grape::API
+    helpers GroupAdminHelpers
+
     resource :messages do
       desc 'Get message configuration'
       get 'config' do
-        # Floors protect every client from a misconfigured .env driving a runaway polling loop —
-        # regardless of what MESSAGE_AUTO_INTERNAL/MESSAGE_IDLE_TIME are set to (including non-numeric
-        # garbage, which .to_i coerces to 0), the served values can never go below these.
-        { messageEnable: ENV['MESSAGE_ENABLE'] || 'true',
-          messageAutoInterval: [(ENV['MESSAGE_AUTO_INTERNAL'] || 6000).to_i, 500].max,
-          idleTimeout: [(ENV['MESSAGE_IDLE_TIME'] || 12).to_i, 5].max }
+        # The floors keep a too-low setting from driving every client into a runaway polling loop.
+        app_config = AppConfig.new
+        {
+          messageEnable: app_config.get_value('messaging.enable'),
+          messageAutoInterval: [app_config.get_value('messaging.auto_interval').to_i, 500].max,
+          idleTimeout: [app_config.get_value('messaging.idle_time').to_i, 5].max,
+        }
       end
 
       desc 'Return messages of the current user'
@@ -22,7 +25,10 @@ module Chemotion
         messages = NotifyMessage.where(receiver_id: current_user.id)
         messages = messages.where(is_ack: params[:is_ack]) if params[:is_ack] < 9
         message_list = present(messages, with: Entities::MessageEntity, root: 'messages')
-        message_list[:version] = ENV['VERSION_ASSETS'] if ENV['VERSION_ASSETS']
+
+        # the pack file name changes with every deployment; the client compares it and asks the user to reload
+        pack_path = Shakapacker.manifest.send(:data)&.fetch('application.js', nil)
+        message_list[:version] = File.basename(pack_path) if pack_path
 
         # .ids does not work here as it uses the primary key which the database view notify_messages does not have.
         # A notification whose content is flagged silent (see CollectionShareNotifier) is delivered so
@@ -130,6 +136,12 @@ module Chemotion
                               coerce_with: ->(val) { val.filter { |id| id.is_a?(Integer) } }
         end
         post do
+          # Instance Admins send to any user; a group admin only to members of the groups they administrate.
+          unless current_user.is_a?(Admin)
+            target_ids = params[:user_ids].to_a.uniq
+            error!('401 Unauthorized', 401) if target_ids.empty? || (target_ids - administrated_member_ids).any?
+          end
+
           message = Message.create_msg_notification(
             channel_id: params[:channel_id],
             message_content: { data: params[:content] },

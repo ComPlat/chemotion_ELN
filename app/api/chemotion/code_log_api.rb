@@ -62,6 +62,8 @@ module Chemotion
           requires :molecule_name, type: Boolean
           requires :code_log, type: Boolean
           requires :code_type, type: String
+          requires :code_image_size, type: Integer
+          requires :text_position, type: String
         end
 
         before do
@@ -80,7 +82,7 @@ module Chemotion
 
           content_type('application/pdf')
           header 'Content-Disposition',
-                 "attachment; filename*=UTF-8''#{params[:element_type]}_codes_#{params[:size]}.pdf"
+                 "attachment; filename*=UTF-8''#{params[:element_type]}_codes.pdf"
           env['api.format'] = :binary
           body CodePdf.new(elements,
                            width: params[:width],

@@ -1,10 +1,6 @@
 # frozen_string_literal: true
 
 # This file is used to set the features of the ELN
-#
-# define version of the assets to notifiy the user to reload the page
-pack_path = Shakapacker.manifest.send(:data)&.fetch('application.js', nil)
-ENV['VERSION_ASSETS'] = pack_path && File.basename(pack_path)
 
 # PG Cartridge feature for structure search
 #
@@ -31,8 +27,8 @@ extension_installed = lambda do |name, version|
 end
 
 # get the name and version of the extension or use default values
-cartridge_name    = -> { ENV.fetch('PG_CARTRIDGE', 'rdkit') }
-cartridge_version = -> { ENV.fetch('PG_CARTRIDGE_VERSION', '4.4.0') }
+cartridge_name    = -> { ENV.fetch('PG_CARTRIDGE__NAME', 'rdkit') }
+cartridge_version = -> { ENV.fetch('PG_CARTRIDGE__VERSION', '4.4.0') }
 cartridge_setting_valid = ->(name, version) { name.in?(%w[rdkit]) && version.match?(/\d+\.\d+\.\d+/) }
 
 output_message = lambda do |level, message, name = '', version = ''|

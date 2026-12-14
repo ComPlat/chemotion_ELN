@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # Be sure to restart your server when you modify this file.
 
 # Define an application-wide content security policy
@@ -17,21 +19,20 @@ Rails.application.config.content_security_policy do |policy|
   # Allow WebSocket, blob, and specific external connections
   src = %i[self https data wss blob]
   src += ['https://commonchemistry.cas.org', 'https://dx.doi.org', 'https://doi.org', 'https://api.crossref.org', 'https://service.tib.eu']
-  script_src = %i[self]
-  if Rails.application.config.editors&.docserver_api.present?
-    script_src += [Rails.application.config.editors.docserver_api]
-  end
+  # docserver.uri is a tenant setting, so the lambda runs per request and a change applies without a restart;
+  # nil = editor off.
+  script_src = [:self, -> { DocumentEditorConfig.new.docserver_script_url.to_s }]
 
   # connect_src for log and webpack-dev-serverwebsockets in development
   if Rails.env.development?
-    url = URI.parse(ENV['PUBLIC_URL'] || '')
-    scheme = url.scheme || 'http'
-    host = url.host
-    port = url.port
+    uri = URI.parse(ENV.fetch('PUBLIC_URL', 'http://localhost:3000'))
+    scheme = uri.scheme || 'http'
+    host = uri.host
+    port = uri.port
 
     src += ['http://localhost:3035', 'http://webpacker:3035', 'ws://localhost:3035']
     src += ["ws://#{host}:3035", "#{scheme}://#{host}:3035"] if host.present?
-    src += ["#{scheme}://#{host}:#{url.port}"] if host.present? && port.present?
+    src += ["#{scheme}://#{host}:#{port}"] if host.present? && port.present?
     puts <<~CSPINFO
       connect_src: #{src}"
       script_src: #{script_src}"

@@ -29,7 +29,7 @@ module Mutations
     private
 
     def wrong_credentials?(user, password)
-      user.blank? || !user.valid_password?(password)
+      user.blank? || !user.valid_password_login?(password)
     end
   end
 end
