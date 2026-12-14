@@ -604,39 +604,73 @@ export default {
     {
       value: {
         type: 'headline',
-        label: 'Software and interfaces',
+        label: 'Software and data',
       },
-      label: 'Software and interfaces',
+      label: 'Software and data',
     },
     {
       value: {
-        column: 'application_name',
-        label: 'Application name',
+        column: 'software',
+        opt: 'name',
+        label: 'Software name',
         type: 'text',
         table: 'device_descriptions',
-        advanced: false,
+        advanced: true,
       },
-      label: 'Application name'
+      label: 'Software name'
     },
     {
       value: {
-        column: 'application_version',
-        label: 'Application version',
+        column: 'software',
+        opt: 'version',
+        label: 'Software version',
         type: 'text',
         table: 'device_descriptions',
-        advanced: false,
+        advanced: true,
       },
-      label: 'Application version'
+      label: 'Software version'
     },
     {
       value: {
-        column: 'vendor_url',
-        label: 'Vendor URL',
+        column: 'data_formats',
+        label: 'Data formats',
         type: 'text',
         table: 'device_descriptions',
-        advanced: false,
+        advanced: true,
       },
-      label: 'Vendor URL'
+      label: 'Data formats'
+    },
+    {
+      value: {
+        column: 'data_storage_locations',
+        opt: 'location',
+        label: 'Storage location',
+        type: 'text',
+        table: 'device_descriptions',
+        advanced: true,
+      },
+      label: 'Storage location'
+    },
+    {
+      value: {
+        column: 'data_storage_locations',
+        opt: 'link',
+        label: 'Storage link',
+        type: 'text',
+        table: 'device_descriptions',
+        advanced: true,
+      },
+      label: 'Storage link'
+    },
+    {
+      value: {
+        column: 'instrument_web_page',
+        label: 'Instrument web page',
+        type: 'text',
+        table: 'device_descriptions',
+        advanced: true,
+      },
+      label: 'Instrument web page'
     },
     {
       value: {
