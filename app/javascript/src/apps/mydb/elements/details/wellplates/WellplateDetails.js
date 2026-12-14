@@ -29,6 +29,8 @@ import DetailCardButton from 'src/apps/mydb/elements/details/DetailCardButton';
 import ExportSamplesButton from 'src/apps/mydb/elements/details/ExportSamplesButton';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
 import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import ElementGraphTab from 'src/apps/mydb/elements/details/elementGraph/ElementGraphTab';
+import isUIComponentEnabled from 'src/utilities/UIComponentHelper';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import CommentSection from 'src/components/comments/CommentSection';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
@@ -405,6 +407,14 @@ export default class WellplateDetails extends Component {
         </Tab>
       ),
     };
+
+    if (isUIComponentEnabled('elementGraph') && !wellplate.isNew) {
+      tabContentsMap.graph = (
+        <Tab eventKey="graph" title="Graph" key={`graph_${wellplate.id}`}>
+          <ElementGraphTab element={wellplate} />
+        </Tab>
+      );
+    }
 
     addSegmentTabs(wellplate, this.handleSegmentsChange, tabContentsMap);
 
