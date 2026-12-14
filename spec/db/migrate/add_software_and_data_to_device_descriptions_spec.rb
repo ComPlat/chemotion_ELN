@@ -51,7 +51,7 @@ RSpec.describe AddSoftwareAndDataToDeviceDescriptions do
       [],
     ]
     expect(rows.map { |row| JSON.parse(row['software']) }).to eq(expected_software)
-    expect(rows.map { |row| row['instrument_web_page'] }).to eq(
+    expect(rows.pluck('instrument_web_page')).to eq(
       ['https://vendor.example', nil, 'https://only-vendor.example', nil, nil],
     )
     expect(rows.map { |row| row.slice(*original_rows.first.keys) }).to eq(original_rows)
