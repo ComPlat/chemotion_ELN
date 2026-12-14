@@ -699,15 +699,7 @@ module Import
               # created_at: fields.fetch('created_at'),
               # updated_at: fields.fetch('updated_at')
             )
-            if attachable_type == 'DeviceDescription'
-              source_device = @data.fetch('DeviceDescription', {}).fetch(attachable_uuid, {})
-              selected = if source_device.key?('device_image_identifier')
-                           source_device['device_image_identifier'] == fields['identifier']
-                         else
-                           attachable.device_image_identifier.nil? && attachment.type_image?
-                         end
-              attachable.update!(device_image_identifier: attachment.identifier) if selected
-            end
+            select_device_image(attachable, attachable_uuid, attachment, fields) if attachable_type == 'DeviceDescription'
           end
         end
         # TODO: if attachment.checksum != fields.fetch('checksum')
@@ -718,6 +710,16 @@ module Import
       end
     rescue StandardError => e
       Rails.logger.error(e.backtrace)
+    end
+
+    def select_device_image(device, device_uuid, attachment, fields)
+      source_device = @data.fetch('DeviceDescription', {}).fetch(device_uuid, {})
+      selected = if source_device.key?('device_image_identifier')
+                   source_device['device_image_identifier'] == fields['identifier']
+                 else
+                   device.device_image_identifier.nil? && attachment.type_image?
+                 end
+      device.update!(device_image_identifier: attachment.identifier) if selected
     end
 
     def import_elements

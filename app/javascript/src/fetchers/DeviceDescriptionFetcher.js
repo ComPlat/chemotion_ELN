@@ -36,7 +36,12 @@ export default class DeviceDescriptionFetcher {
     const newFiles = (deviceDescription.attachments || []).filter((a) => a.is_new && !a.is_deleted);
 
     return AttachmentFetcher.uploadNewAttachmentsForContainer(deviceDescription.container)
-      .then(() => ApiClient.postJson('/api/v1/device_descriptions', { body: deviceDescription }))
+      .then(() => ApiClient.postJson('/api/v1/device_descriptions', {
+        body: {
+          ...deviceDescription,
+          device_image_identifier: deviceDescription.imageAttachment?.identifier || null,
+        },
+      }))
       .then((json) => {
         const { id } = json.device_description;
         const savedDeviceDescription = this.deviceDescriptionElement(json, id);
@@ -65,7 +70,10 @@ export default class DeviceDescriptionFetcher {
     return Promise.all(tasks)
       .then(() => AnnotationsFetcher.updateAnnotations(deviceDescription))
       .then(() => ApiClient.putJson(`/api/v1/device_descriptions/${deviceDescription.id}`, {
-        body: deviceDescription
+        body: {
+          ...deviceDescription,
+          device_image_identifier: deviceDescription.imageAttachment?.identifier || null,
+        },
       }))
       .then((json) => this.deviceDescriptionElement(json, deviceDescription.id, true));
   }

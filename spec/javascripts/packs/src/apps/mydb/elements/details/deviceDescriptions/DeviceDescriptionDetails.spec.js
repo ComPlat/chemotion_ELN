@@ -63,7 +63,9 @@ describe('DeviceDescriptionDetails saves', () => {
     wrapper.prop('onSave')();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    sinon.assert.calledOnceWithExactly(post, '/api/v1/device_descriptions', { body: device });
+    sinon.assert.calledOnceWithExactly(post, '/api/v1/device_descriptions', {
+      body: { ...device, device_image_identifier: null },
+    });
     sinon.assert.notCalled(close);
     sinon.assert.notCalled(navigate);
 

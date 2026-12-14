@@ -131,7 +131,9 @@ describe('Device description create recovery', () => {
     const updated = await DeviceDescriptionFetcher.updateDeviceDescription(saved);
 
     sinon.assert.calledOnce(post);
-    sinon.assert.calledOnceWithExactly(put, '/api/v1/device_descriptions/200', { body: saved });
+    sinon.assert.calledOnceWithExactly(put, '/api/v1/device_descriptions/200', {
+      body: { ...saved, device_image_identifier: null },
+    });
     expect(updated.id).toBe(200);
     expect(updated.name).toBe('Updated device');
   });

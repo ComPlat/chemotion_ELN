@@ -65,12 +65,17 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
     expect(saved.previewAttachment).toBeUndefined();
   });
 
-  it('does not upload or refetch an image deleted before the first save', async () => {
-    device.attachments = [{ id: 'deleted', is_new: true, is_deleted: true, file: { type: 'image/png' } }];
+  it('clears the saved image identifier when its pending upload was deleted before the first save', async () => {
+    device.attachments = [{
+      id: 'pending', identifier: 'pending', is_new: true, is_deleted: true, file: { type: 'image/png' },
+    }];
     await DeviceDescriptionFetcher.createDeviceDescription(device);
 
     sinon.assert.calledOnceWithExactly(upload, [], 'DeviceDescription', 200, []);
     sinon.assert.notCalled(get);
+    expect(post.firstCall.args[1].body.device_image_identifier).toBe(null);
+    expect(device.device_image_identifier).toBe('pending');
+    expect(device.attachments[0].is_deleted).toBe(true);
   });
 
   it('includes the saved device when attachment uploads fail after creation', async () => {
@@ -159,5 +164,83 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
     expect(saved.imageAttachment).toEqual(savedImage);
     expect(put.firstCall.args[1].body.device_image_identifier).toBe('pending');
     expect(saved.updated).toBe(true);
+  });
+
+  [true, false].forEach((deleted) => {
+    it(`clears a ${deleted ? 'deleted' : 'missing'} selection without promoting a screenshot`, async () => {
+      device.id = 200;
+      const photo = { ...savedImage, is_deleted: true };
+      const screenshot = { id: 302, identifier: 'screenshot', content_type: 'image/png' };
+      device.attachments = deleted ? [photo, screenshot] : [screenshot];
+      sandbox.stub(AnnotationsFetcher, 'updateAnnotations').resolves();
+      const put = sandbox.stub(ApiClient, 'putJson').resolves({
+        device_description: {
+          id: 200, type: 'device_description', device_image_identifier: null, attachments: [screenshot],
+        },
+      });
+
+      const saved = await DeviceDescriptionFetcher.updateDeviceDescription(device);
+
+      expect(put.firstCall.args[1].body.device_image_identifier).toBe(null);
+      sinon.assert.calledOnceWithExactly(upload, [], 'DeviceDescription', 200, deleted ? [photo] : []);
+      expect(saved.device_image_identifier).toBe(null);
+      expect(saved.imageAttachment).toBeUndefined();
+      expect(saved.attachments).toEqual([screenshot]);
+      expect(device.device_image_identifier).toBe('pending');
+    });
+  });
+
+  it('preserves the selected image when deletion is undone before saving', async () => {
+    device.id = 200;
+    const photo = { ...savedImage, is_deleted: true };
+    device.attachments = [photo];
+    photo.is_deleted = false;
+    sandbox.stub(AnnotationsFetcher, 'updateAnnotations').resolves();
+    const put = sandbox.stub(ApiClient, 'putJson').resolves({
+      device_description: {
+        id: 200, type: 'device_description', device_image_identifier: 'pending', attachments: [savedImage],
+      },
+    });
+
+    const saved = await DeviceDescriptionFetcher.updateDeviceDescription(device);
+
+    expect(put.firstCall.args[1].body.device_image_identifier).toBe('pending');
+    sinon.assert.calledOnceWithExactly(upload, [], 'DeviceDescription', 200, []);
+    expect(saved.imageAttachment).toEqual(savedImage);
+  });
+
+  it('keeps a replacement selected when the old image deletion is undone', async () => {
+    device.id = 200;
+    const original = { id: 302, identifier: 'original', content_type: 'image/jpeg', is_deleted: false };
+    const replacement = { id: 'pending', identifier: 'pending', is_new: true, file: { type: 'image/png' } };
+    device.attachments = [original, replacement];
+    sandbox.stub(AnnotationsFetcher, 'updateAnnotations').resolves();
+    const put = sandbox.stub(ApiClient, 'putJson').resolves({
+      device_description: {
+        id: 200, type: 'device_description', device_image_identifier: 'pending', attachments: [original, savedImage],
+      },
+    });
+
+    const saved = await DeviceDescriptionFetcher.updateDeviceDescription(device);
+
+    expect(put.firstCall.args[1].body.device_image_identifier).toBe('pending');
+    sinon.assert.calledOnceWithExactly(upload, [replacement], 'DeviceDescription', 200, []);
+    expect(saved.imageAttachment).toEqual(savedImage);
+  });
+
+  it('keeps the editor selection available for undo after an update fails', async () => {
+    device.id = 200;
+    const photo = { ...savedImage, is_deleted: true };
+    device.attachments = [photo];
+    sandbox.stub(AnnotationsFetcher, 'updateAnnotations').resolves();
+    const put = sandbox.stub(ApiClient, 'putJson').rejects(new Error('Save failed'));
+
+    await expect(DeviceDescriptionFetcher.updateDeviceDescription(device)).rejects.toThrow('Save failed');
+
+    expect(put.firstCall.args[1].body.device_image_identifier).toBe(null);
+    expect(device.device_image_identifier).toBe('pending');
+    expect(photo.is_deleted).toBe(true);
+    photo.is_deleted = false;
+    expect(device.imageAttachment).toBe(photo);
   });
 });
