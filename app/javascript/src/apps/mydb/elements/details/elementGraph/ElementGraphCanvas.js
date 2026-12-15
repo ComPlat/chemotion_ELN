@@ -1,6 +1,11 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, {
+  useMemo, useState, useCallback, useEffect, useRef,
+} from 'react';
 import PropTypes from 'prop-types';
-import ReactFlow, { Controls, MiniMap, Background } from 'reactflow';
+import ReactFlow, {
+  Controls, MiniMap, Background, Panel, useNodesState, useReactFlow,
+} from 'reactflow';
+import { Button, ButtonGroup } from 'react-bootstrap';
 
 import layoutElementGraph from 'src/apps/mydb/elements/details/elementGraph/elementGraphLayout';
 import { toReactFlow, nodeStyle, EDGE_STYLE } from 'src/apps/mydb/elements/details/elementGraph/elementGraphStyle';
@@ -8,6 +13,7 @@ import ElementGraphNode, {
   NODE_WIDTH, NODE_HEIGHT,
 } from 'src/apps/mydb/elements/details/elementGraph/ElementGraphNode';
 import ElementGraphLegend from 'src/apps/mydb/elements/details/elementGraph/ElementGraphLegend';
+import ElementGraphExportButton from 'src/apps/mydb/elements/details/elementGraph/ElementGraphExportButton';
 import { openNode } from 'src/apps/mydb/elements/details/elementGraph/elementGraphActions';
 
 // defined outside the component so reactflow does not warn about a new object per render
@@ -28,10 +34,90 @@ export const tooltipLines = (node, edges) => {
   ].filter(([, value]) => value);
 };
 
+export const canvasStyle = (isFullscreen) => (
+  isFullscreen
+    ? { flex: '1 1 0', minHeight: 0, background: '#fff' }
+    : { height: 'calc(100vh - 300px)', minHeight: 400 }
+);
+
+export const wrapperStyle = (isFullscreen) => (
+  isFullscreen
+    ? {
+      display: 'flex', flexDirection: 'column', height: '100vh', background: '#fff', padding: 8,
+    }
+    : undefined
+);
+
+export const GraphToolbar = ({
+  rootLabel, isFullscreen, canFullscreen, onReset, onToggleFullscreen,
+}) => {
+  const { fitView } = useReactFlow();
+
+  // the canvas size changes with fullscreen: fit again once the layout settled
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return undefined; }
+    const timer = setTimeout(() => fitView(), 100);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFullscreen]);
+
+  const reset = () => {
+    onReset();
+    setTimeout(() => fitView(), 0);
+  };
+
+  return (
+    <Panel position="top-right">
+      <ButtonGroup size="sm">
+        <Button variant="light" title="Reset layout" onClick={reset}>
+          <i className="fa fa-undo" />
+        </Button>
+        {canFullscreen && (
+          <Button
+            variant="light"
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            onClick={onToggleFullscreen}
+          >
+            <i className={isFullscreen ? 'fa fa-compress' : 'fa fa-expand'} />
+          </Button>
+        )}
+        <ElementGraphExportButton fileLabel={rootLabel} />
+      </ButtonGroup>
+    </Panel>
+  );
+};
+
+GraphToolbar.propTypes = {
+  rootLabel: PropTypes.string.isRequired,
+  isFullscreen: PropTypes.bool.isRequired,
+  canFullscreen: PropTypes.bool.isRequired,
+  onReset: PropTypes.func.isRequired,
+  onToggleFullscreen: PropTypes.func.isRequired,
+};
+
 const ElementGraphCanvas = ({ graph, onRecenter }) => {
   const [tooltip, setTooltip] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const wrapperRef = useRef(null);
+  const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
 
-  const { nodes, edges } = useMemo(() => {
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement
+      && document.fullscreenElement === wrapperRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    // both return promises that reject when the browser refuses (e.g. no user gesture, iframe policy)
+    const request = document.fullscreenElement
+      ? document.exitFullscreen()
+      : wrapperRef.current && wrapperRef.current.requestFullscreen();
+    if (request && request.catch) request.catch(() => {});
+  }, []);
+
+  const { nodes: layoutNodes, edges } = useMemo(() => {
     const positions = layoutElementGraph(graph.nodes, graph.edges);
     const flow = toReactFlow(graph, positions);
     return {
@@ -44,6 +130,12 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
       })),
     };
   }, [graph, onRecenter]);
+
+  // positions live in state so nodes can be dragged; a new graph re-seeds them
+  const [nodes, setNodes, onNodesChange] = useNodesState(layoutNodes);
+  useEffect(() => { setNodes(layoutNodes); }, [layoutNodes, setNodes]);
+  const resetLayout = useCallback(() => setNodes(layoutNodes), [layoutNodes, setNodes]);
+  const rootLabel = (graph.nodes.find((n) => n.id === graph.root) || {}).label || '';
 
   const onNodeClick = useCallback((_event, node) => openNode(node.data), []);
   const onNodeMouseEnter = useCallback((event, node) => {
@@ -59,10 +151,10 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
   const miniMapColor = useCallback((n) => nodeStyle(n.data).color, []);
 
   return (
-    <div>
+    <div ref={wrapperRef} style={wrapperStyle(isFullscreen)}>
       <div
         className="element-graph-canvas position-relative border rounded"
-        style={{ height: 'calc(100vh - 300px)', minHeight: 400 }}
+        style={canvasStyle(isFullscreen)}
       >
         <ReactFlow
           // fitView only applies on mount: a new root or radius remounts the flow so it is fitted again
@@ -72,7 +164,10 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
           nodeTypes={nodeTypes}
           fitView
           nodesConnectable={false}
-          nodesDraggable={false}
+          nodesDraggable
+          nodeDragThreshold={3}
+          onNodesChange={onNodesChange}
+          onNodeDragStart={onNodeMouseLeave}
           elementsSelectable
           onNodeClick={onNodeClick}
           onNodeMouseEnter={onNodeMouseEnter}
@@ -82,6 +177,13 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
           <Controls showInteractive={false} />
           <MiniMap nodeColor={miniMapColor} pannable zoomable />
           <Background />
+          <GraphToolbar
+            rootLabel={rootLabel}
+            isFullscreen={isFullscreen}
+            canFullscreen={canFullscreen}
+            onReset={resetLayout}
+            onToggleFullscreen={toggleFullscreen}
+          />
         </ReactFlow>
         {tooltip && (
           <div
