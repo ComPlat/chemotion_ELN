@@ -1146,8 +1146,8 @@ export default class ReactionDetails extends Component {
     };
 
     if (isUIComponentEnabled('elementGraph') && !reaction.isNew) {
-      tabContentsMap.graph = (
-        <Tab eventKey="graph" title="Graph" key={`graph_${reaction.id}`}>
+      tabContentsMap.relations = (
+        <Tab eventKey="relations" title="Relations" key={`relations_${reaction.id}`}>
           <ElementGraphTab element={reaction} />
         </Tab>
       );

@@ -409,8 +409,8 @@ export default class WellplateDetails extends Component {
     };
 
     if (isUIComponentEnabled('elementGraph') && !wellplate.isNew) {
-      tabContentsMap.graph = (
-        <Tab eventKey="graph" title="Graph" key={`graph_${wellplate.id}`}>
+      tabContentsMap.relations = (
+        <Tab eventKey="relations" title="Relations" key={`relations_${wellplate.id}`}>
           <ElementGraphTab element={wellplate} />
         </Tab>
       );

@@ -468,10 +468,10 @@ export default class GenericElDetails extends Component {
     );
   }
 
-  graphTab(ind) {
+  relationsTab(ind) {
     const { genericEl } = this.state;
     return (
-      <Tab eventKey={ind} title="Graph" key={`Graph_${genericEl.id}`} mountOnEnter>
+      <Tab eventKey={ind} title="Relations" key={`relations_${genericEl.id}`} mountOnEnter>
         <ElementGraphTab element={genericEl} elementType="element" />
       </Tab>
     );
@@ -489,7 +489,7 @@ export default class GenericElDetails extends Component {
     };
 
     if (isUIComponentEnabled('elementGraph') && !genericEl.isNew) {
-      tabContents.graph = this.graphTab.bind(this);
+      tabContents.relations = this.relationsTab.bind(this);
     }
 
     const segTabs = SegmentTabs(genericEl, this.handleSegmentsChange);

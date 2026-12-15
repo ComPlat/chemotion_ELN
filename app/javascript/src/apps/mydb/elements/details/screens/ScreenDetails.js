@@ -376,8 +376,8 @@ export default class ScreenDetails extends Component {
     };
 
     if (isUIComponentEnabled('elementGraph') && !screen.isNew) {
-      tabContentsMap.graph = (
-        <Tab eventKey="graph" title="Graph" key={`graph_${screen.id}`}>
+      tabContentsMap.relations = (
+        <Tab eventKey="relations" title="Relations" key={`relations_${screen.id}`}>
           <ElementGraphTab element={screen} />
         </Tab>
       );
