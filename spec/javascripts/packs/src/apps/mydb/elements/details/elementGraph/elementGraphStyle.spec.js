@@ -1,6 +1,6 @@
 import expect from 'expect';
 import {
-  NODE_STYLE, EDGE_STYLE, RELATION_GROUPS, nodeIcon, toReactFlow,
+  NODE_STYLE, EDGE_STYLE, RELATION_GROUPS, nodeIcon, toReactFlow, EDGE_COLOR,
 } from 'src/apps/mydb/elements/details/elementGraph/elementGraphStyle';
 
 const RELATIONS = [
@@ -70,6 +70,13 @@ describe('elementGraphStyle', () => {
     it('dashes dashed relations', () => {
       const g = { ...graph, edges: [{ ...graph.edges[0], relation: 'reference' }] };
       expect(toReactFlow(g, positions).edges[0].style.strokeDasharray).toBeTruthy();
+    });
+
+    it('styles edges and labels inline so that the image export keeps them', () => {
+      const [edge] = toReactFlow(graph, positions).edges;
+      expect(edge.style).toMatchObject({ stroke: EDGE_COLOR, fill: 'none' });
+      expect(edge.labelBgStyle).toEqual({ fill: '#ffffff' });
+      expect(edge.labelStyle.fontSize).toBe(10);
     });
   });
 });

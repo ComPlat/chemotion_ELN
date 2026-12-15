@@ -51,6 +51,8 @@ export const RELATION_GROUPS = {
 };
 
 const DEFAULT_NODE_STYLE = { color: '#757575', icon: 'fa fa-file-o' };
+export const EDGE_COLOR = '#9e9e9e';
+
 const DEFAULT_EDGE_STYLE = { label: '', dashed: false };
 
 export function nodeStyle(node) {
@@ -82,8 +84,14 @@ export function toReactFlow(graph, positions) {
         target: edge.target,
         label,
         animated: false,
-        markerEnd: { type: 'arrowclosed' },
-        style: dashed ? { strokeDasharray: '5 4' } : {},
+        // Inline SVG styles instead of the reactflow stylesheet: the image export clones the edge
+        // SVG without its CSS classes, so class-based styles (stroke, label background) are lost.
+        markerEnd: { type: 'arrowclosed', color: EDGE_COLOR },
+        style: {
+          stroke: EDGE_COLOR, strokeWidth: 1, fill: 'none', ...(dashed ? { strokeDasharray: '5 4' } : {}),
+        },
+        labelStyle: { fill: '#424242', fontSize: 10 },
+        labelBgStyle: { fill: '#ffffff' },
       };
     }),
   };
