@@ -1695,12 +1695,12 @@ export default class SampleDetails extends React.Component {
       literature: 'References',
       qc_curation: 'QC & curation',
       nmr_sim: 'NMR Simulation',
-      graph: 'Graph',
+      relations: 'Relations',
     };
 
     if (isUIComponentEnabled('elementGraph') && !sample.isNew) {
-      tabContentsMap.graph = (
-        <Tab eventKey="graph" title="Graph" key={`graph_${sample.id}`}>
+      tabContentsMap.relations = (
+        <Tab eventKey="relations" title="Relations" key={`relations_${sample.id}`}>
           <ElementGraphTab element={sample} />
         </Tab>
       );

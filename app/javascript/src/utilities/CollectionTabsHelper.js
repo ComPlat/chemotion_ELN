@@ -8,7 +8,7 @@ export const TAB_DISPLAY_NAMES = {
   references: 'References',
   computed_props: 'Computed Properties',
   green_chemistry: 'Green Chemistry',
-  graph: 'Graph',
+  relations: 'Relations',
   research_plan: 'Research Plan',
   sequence_based_macromolecule_sample: 'Sequence Based Macromolecule Sample',
 };

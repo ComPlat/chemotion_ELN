@@ -4,11 +4,11 @@
 
 ## Upgrade notes
 
-* The UI component key `:sample_explorer` in `config/ui_components.yml` is renamed to `:element_graph`; rename it in your own file (the example file enables it in development only). The collection Explorer ([#2764](https://github.com/ComPlat/chemotion_ELN/pull/2764)) is removed. The Graph tab is hidden by default; users enable it in the tab layout editor of the element details ([#3789](https://github.com/ComPlat/chemotion_ELN/issues/3789)).
+* The UI component key `:sample_explorer` in `config/ui_components.yml` is renamed to `:element_graph`; rename it in your own file (the example file enables it in development only). The collection Explorer ([#2764](https://github.com/ComPlat/chemotion_ELN/pull/2764)) is removed. The Relations tab is hidden by default; users enable it in the tab layout editor of the element details ([#3789](https://github.com/ComPlat/chemotion_ELN/issues/3789)).
 
 ## Features
 
-* A Graph tab in the details of samples, reactions, wellplates, research plans, screens and generic elements shows the element's relation graph (radius 1 to 10, default 5) and replaces the collection Explorer ([#3789](https://github.com/ComPlat/chemotion_ELN/issues/3789)).
+* A Relations tab in the details of samples, reactions, wellplates, research plans, screens and generic elements shows the element's relation graph (radius 1 to 10, default 5) and replaces the collection Explorer ([#3789](https://github.com/ComPlat/chemotion_ELN/issues/3789)).
 
 # [v4.0.2]
 > (2026-11-20)

@@ -536,8 +536,8 @@ export default class ResearchPlanDetails extends Component {
     };
 
     if (isUIComponentEnabled('elementGraph') && !researchPlan.isNew) {
-      tabContentsMap.graph = (
-        <Tab eventKey="graph" title="Graph" key={`graph_${researchPlan.id}`}>
+      tabContentsMap.relations = (
+        <Tab eventKey="relations" title="Relations" key={`relations_${researchPlan.id}`}>
           <ElementGraphTab element={researchPlan} />
         </Tab>
       );
