@@ -34,4 +34,19 @@ describe UiComponents do
       expect(described_class.enabled?('weighing_tasks')).to be(true)
     end
   end
+
+  describe '.with_defaults' do
+    it 'turns element_graph on when the configuration does not mention it' do
+      expect(described_class.with_defaults(weighing_tasks: false)).to eq(weighing_tasks: false, element_graph: true)
+    end
+
+    it 'keeps an explicit false' do
+      expect(described_class.with_defaults(element_graph: false)[:element_graph]).to be(false)
+    end
+
+    it 'handles a missing configuration and string keys' do
+      expect(described_class.with_defaults(nil)).to eq(element_graph: true)
+      expect(described_class.with_defaults('element_graph' => false)).to eq(element_graph: false)
+    end
+  end
 end

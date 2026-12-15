@@ -4,7 +4,7 @@
 
 ## Upgrade notes
 
-* The UI component key `:sample_explorer` in `config/ui_components.yml` is renamed to `:element_graph`; rename it in your own file (the example file enables it in development only). The collection Explorer ([#2764](https://github.com/ComPlat/chemotion_ELN/pull/2764)) is removed. The Relations tab is hidden by default; users enable it in the tab layout editor of the element details ([#3789](https://github.com/ComPlat/chemotion_ELN/issues/3789)).
+* The UI component key `:sample_explorer` in `config/ui_components.yml` is replaced by `:element_graph`, which is **on by default**, also when your file does not list it; set `:element_graph: false` to switch it off. The collection Explorer ([#2764](https://github.com/ComPlat/chemotion_ELN/pull/2764)) is removed. The Relations tab is hidden by default; users enable it in the tab layout editor of the element details ([#3789](https://github.com/ComPlat/chemotion_ELN/issues/3789)).
 
 ## Features
 

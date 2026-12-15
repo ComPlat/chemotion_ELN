@@ -10,6 +10,8 @@
 # NOTE: optional components are OPT-IN in production. They ship disabled here so
 # that a new or upgrading instance does not silently expose a component until an
 # admin explicitly turns it on (set the value to `true` and restart).
+# Exception: components listed in UiComponents::DEFAULTS (app/services/ui_components.rb),
+# currently :element_graph, are on unless set to `false` here.
 #
 # The parsed configuration is delivered to the frontend through
 # GET /api/v1/ui/initialize and is also enforced in the backend APIs that back
@@ -30,4 +32,5 @@ test:
 
 production:
   :weighing_tasks: false
-  :element_graph: false
+  # On by default (also when the key is missing, see UiComponents::DEFAULTS); set false to hide it.
+  :element_graph: true

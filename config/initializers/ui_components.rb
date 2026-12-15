@@ -16,7 +16,7 @@ begin
 
   Rails.application.configure do
     config.ui_components = ActiveSupport::OrderedOptions.new
-    ui_components_settings&.each do |component, enabled|
+    UiComponents.with_defaults(ui_components_settings).each do |component, enabled|
       config.ui_components[component] = enabled
     end
   end
