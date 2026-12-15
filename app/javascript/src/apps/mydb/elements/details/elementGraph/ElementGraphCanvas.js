@@ -3,7 +3,7 @@ import React, {
 } from 'react';
 import PropTypes from 'prop-types';
 import ReactFlow, {
-  Controls, MiniMap, Background, Panel, useNodesState, useReactFlow,
+  Controls, MiniMap, Background, Panel, useNodesState, useReactFlow, useNodesInitialized,
 } from 'reactflow';
 import { Button, ButtonGroup } from 'react-bootstrap';
 
@@ -14,10 +14,14 @@ import ElementGraphNode, {
 } from 'src/apps/mydb/elements/details/elementGraph/ElementGraphNode';
 import ElementGraphLegend from 'src/apps/mydb/elements/details/elementGraph/ElementGraphLegend';
 import ElementGraphExportButton from 'src/apps/mydb/elements/details/elementGraph/ElementGraphExportButton';
+import {
+  edgesWithHandles, nextLayoutSize,
+} from 'src/apps/mydb/elements/details/elementGraph/elementGraphEdges';
 import { openNode } from 'src/apps/mydb/elements/details/elementGraph/elementGraphActions';
 
 // defined outside the component so reactflow does not warn about a new object per render
 const nodeTypes = { elementNode: ElementGraphNode };
+const FIT_VIEW_OPTIONS = { padding: 0.05 };
 
 export const tooltipLines = (node, edges) => {
   const relations = [...new Set(
@@ -49,22 +53,32 @@ export const wrapperStyle = (isFullscreen) => (
 );
 
 export const GraphToolbar = ({
-  rootLabel, isFullscreen, canFullscreen, onReset, onToggleFullscreen,
+  rootLabel, isFullscreen, canFullscreen, onReset, onToggleFullscreen, layoutKey,
 }) => {
   const { fitView } = useReactFlow();
+
+  // fit whenever a new layout is in place and reactflow has measured its nodes; the timeout lets the
+  // re-seeded positions reach the store first. A drag does not change layoutKey, so it never refits.
+  const nodesInitialized = useNodesInitialized();
+  useEffect(() => {
+    if (!nodesInitialized) return undefined;
+    const timer = setTimeout(() => fitView(FIT_VIEW_OPTIONS), 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodesInitialized, layoutKey]);
 
   // the canvas size changes with fullscreen: fit again once the layout settled
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return undefined; }
-    const timer = setTimeout(() => fitView(), 100);
+    const timer = setTimeout(() => fitView(FIT_VIEW_OPTIONS), 100);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
   const reset = () => {
     onReset();
-    setTimeout(() => fitView(), 0);
+    setTimeout(() => fitView(FIT_VIEW_OPTIONS), 0);
   };
 
   return (
@@ -94,6 +108,11 @@ GraphToolbar.propTypes = {
   canFullscreen: PropTypes.bool.isRequired,
   onReset: PropTypes.func.isRequired,
   onToggleFullscreen: PropTypes.func.isRequired,
+  layoutKey: PropTypes.any,
+};
+
+GraphToolbar.defaultProps = {
+  layoutKey: undefined,
 };
 
 const ElementGraphCanvas = ({ graph, onRecenter }) => {
@@ -117,8 +136,28 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
     if (request && request.catch) request.catch(() => {});
   }, []);
 
-  const { nodes: layoutNodes, edges } = useMemo(() => {
-    const positions = layoutElementGraph(graph.nodes, graph.edges);
+  // canvas size, quantised by aspect ratio: only a notable ratio change (e.g. fullscreen) triggers a re-layout
+  const canvasRef = useRef(null);
+  const [layoutSize, setLayoutSize] = useState(null);
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return undefined;
+    const measure = () => setLayoutSize((last) => nextLayoutSize(last, {
+      width: el.clientWidth, height: el.clientHeight,
+    }));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const { nodes: layoutNodes, edges: baseEdges } = useMemo(() => {
+    // lay out once the canvas is measured, not first for a default ratio and then again
+    if (!layoutSize) return { nodes: [], edges: [] };
+    const positions = layoutElementGraph(graph.nodes, graph.edges, {
+      width: layoutSize?.width, height: layoutSize?.height,
+    });
     const flow = toReactFlow(graph, positions);
     return {
       edges: flow.edges,
@@ -129,11 +168,15 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
         data: { ...n.data, onRecenter },
       })),
     };
-  }, [graph, onRecenter]);
+  }, [graph, onRecenter, layoutSize]);
 
   // positions live in state so nodes can be dragged; a new graph re-seeds them
   const [nodes, setNodes, onNodesChange] = useNodesState(layoutNodes);
   useEffect(() => { setNodes(layoutNodes); }, [layoutNodes, setNodes]);
+  const edges = useMemo(
+    () => edgesWithHandles(baseEdges, nodes, NODE_WIDTH, NODE_HEIGHT),
+    [baseEdges, nodes]
+  );
   const resetLayout = useCallback(() => setNodes(layoutNodes), [layoutNodes, setNodes]);
   const rootLabel = (graph.nodes.find((n) => n.id === graph.root) || {}).label || '';
 
@@ -153,6 +196,7 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
   return (
     <div ref={wrapperRef} style={wrapperStyle(isFullscreen)}>
       <div
+        ref={canvasRef}
         className="element-graph-canvas position-relative border rounded"
         style={canvasStyle(isFullscreen)}
       >
@@ -163,6 +207,9 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
           edges={edges}
           nodeTypes={nodeTypes}
           fitView
+          fitViewOptions={FIT_VIEW_OPTIONS}
+          // the default minimum zoom (0.5) cannot show a graph of a few dozen elements as a whole
+          minZoom={0.05}
           nodesConnectable={false}
           nodesDraggable
           nodeDragThreshold={3}
@@ -183,6 +230,7 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
             canFullscreen={canFullscreen}
             onReset={resetLayout}
             onToggleFullscreen={toggleFullscreen}
+            layoutKey={layoutNodes}
           />
         </ReactFlow>
         {tooltip && (

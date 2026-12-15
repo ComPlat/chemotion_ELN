@@ -30,6 +30,14 @@ describe('ElementGraphNode', () => {
     expect(wrapper.find('i.fa-crosshairs')).toHaveLength(0);
   });
 
+  it('renders a hidden source and target handle on each side', () => {
+    const wrapper = render({ ...base });
+    ['top', 'right', 'bottom', 'left'].forEach((side) => {
+      expect(wrapper.find(`.react-flow__handle[data-handleid="s-${side}"]`).exists()).toBe(true);
+      expect(wrapper.find(`.react-flow__handle[data-handleid="t-${side}"]`).exists()).toBe(true);
+    });
+  });
+
   it('calls onRecenter from the button', () => {
     const onRecenter = sinon.spy();
     const wrapper = render({ ...base, onRecenter });

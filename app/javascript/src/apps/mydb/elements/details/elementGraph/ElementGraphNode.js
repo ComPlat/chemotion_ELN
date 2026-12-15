@@ -11,6 +11,10 @@ export const NODE_WIDTH = 160;
 export const NODE_HEIGHT = 60;
 const HIDDEN_HANDLE = { opacity: 0, pointerEvents: 'none' };
 
+const SIDES = [
+  ['top', Position.Top], ['right', Position.Right], ['bottom', Position.Bottom], ['left', Position.Left],
+];
+
 const ElementGraphNode = ({ data }) => {
   const { isRoot, restricted, label, svg_path: svgPath, onRecenter } = data;
   const { color } = nodeStyle(data);
@@ -31,7 +35,16 @@ const ElementGraphNode = ({ data }) => {
 
   return (
     <div className={`element-graph-node${isRoot ? ' root' : ''}${restricted ? ' restricted' : ''}`} style={style}>
-      <Handle type="target" position={Position.Top} isConnectable={false} style={HIDDEN_HANDLE} />
+      {SIDES.map(([side, position]) => (
+        <Handle
+          key={`t-${side}`}
+          id={`t-${side}`}
+          type="target"
+          position={position}
+          isConnectable={false}
+          style={HIDDEN_HANDLE}
+        />
+      ))}
       <div className="d-flex align-items-center justify-content-center gap-1">
         <i className={iconClass} style={{ color: restricted ? '#9e9e9e' : color }} />
         <span className="text-truncate">{restricted ? 'Restricted' : label}</span>
@@ -50,7 +63,16 @@ const ElementGraphNode = ({ data }) => {
           <i className="fa fa-crosshairs" />
         </button>
       )}
-      <Handle type="source" position={Position.Bottom} isConnectable={false} style={HIDDEN_HANDLE} />
+      {SIDES.map(([side, position]) => (
+        <Handle
+          key={`s-${side}`}
+          id={`s-${side}`}
+          type="source"
+          position={position}
+          isConnectable={false}
+          style={HIDDEN_HANDLE}
+        />
+      ))}
     </div>
   );
 };
