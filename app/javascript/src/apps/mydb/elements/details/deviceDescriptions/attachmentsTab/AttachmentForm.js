@@ -62,16 +62,8 @@ const AttachmentForm = ({ readonly }) => {
     deviceDescriptionsStore.setFilteredAttachments(filteredAttachments);
   };
 
-  const createAttachmentPreviewImage = useCallback(() => {
-    const attachments = deviceDescription.attachments.map((attachment) => {
-      if (attachment.preview !== undefined && attachment.preview !== '') { return attachment; }
-
-      attachment.preview = attachment.thumb
-        ? `/api/v1/attachments/${attachment.id}`
-        : '/images/wild_card/not_available.svg';
-      return attachment;
-    });
-    deviceDescriptionsStore.setFilteredAttachments(attachments);
+  const refreshAttachmentList = useCallback(() => {
+    deviceDescriptionsStore.setFilteredAttachments(deviceDescription.attachments);
   }, [deviceDescription.attachments, deviceDescriptionsStore]);
 
   const handleSortChange = (e) => {
@@ -80,15 +72,15 @@ const AttachmentForm = ({ readonly }) => {
   };
 
   useEffect(() => {
-    createAttachmentPreviewImage();
+    refreshAttachmentList();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (deviceDescription.updated) {
-      createAttachmentPreviewImage();
+      refreshAttachmentList();
     }
-  }, [deviceDescription.attachments, deviceDescription.updated, createAttachmentPreviewImage]);
+  }, [deviceDescription.attachments, deviceDescription.updated, refreshAttachmentList]);
 
   const toggleSortDirection = () => {
     const sortDirection = deviceDescriptionsStore.attachment_sort_direction === 'asc' ? 'desc' : 'asc';

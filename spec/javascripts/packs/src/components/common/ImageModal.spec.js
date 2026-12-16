@@ -86,6 +86,86 @@ describe('ImageModal', () => {
     expect(AttachmentFetcher.fetchImageAttachment.calledWith({ id: 8 })).toBe(true);
   });
 
+  describe('request lifecycle', () => {
+    let current;
+
+    beforeEach(() => {
+      current = null;
+      sandbox.stub(console, 'error');
+    });
+
+    afterEach(() => {
+      if (current) current.unmount();
+    });
+
+    const requests = [
+      {
+        name: 'attachment thumbnail', fetcher: 'fetchThumbnail', props: { attachment: png },
+        response: 'dGh1bWI=',
+        successState: { thumbnail: 'data:image/png;base64,dGh1bWI=' },
+        failureState: { thumbnail: '/images/wild_card/not_available.svg' },
+      },
+      {
+        name: 'preferred thumbnail', fetcher: 'fetchThumbnail',
+        props: {
+          container: {
+            children: [{ container_type: 'dataset', attachments: [png] }],
+            extended_metadata: { preferred_thumbnail: 8 },
+          },
+        },
+        response: 'dGh1bWI=',
+        successState: { thumbnail: 'data:image/png;base64,dGh1bWI=' },
+        failureState: { thumbnail: '/images/wild_card/not_available.svg' },
+      },
+      {
+        name: 'carousel thumbnails', fetcher: 'fetchThumbnails',
+        props: { container: { children: [{ container_type: 'dataset', attachments: [{ ...png, thumb: false }] }] } },
+        start: (wrapper) => wrapper.instance().fetchCarouselThumbnails(),
+        initialState: { thumbnails: [{ id: 8, filename: 'photo.png', thumbnail: 'previous-thumbnail' }] },
+        response: { thumbnails: [{ id: 8, thumbnail: 'dGh1bWI=' }] },
+        successState: { thumbnails: [{ id: 8, filename: 'photo.png', thumbnail: 'data:image/png;base64,dGh1bWI=' }] },
+        failureState: { thumbnails: [] },
+      },
+      {
+        name: 'full image', fetcher: 'fetchImageAttachment', props: { attachment: { ...png, thumb: false } },
+        start: (wrapper) => wrapper.instance().fetchLargeImage(8),
+        response: { type: 'image/png', data: 'blob:x' },
+        successState: { modalPreviewSrc: 'blob:x', isPdf: false, isLoading: false },
+        failureState: { modalPreviewSrc: '/images/wild_card/not_available.svg', isLoading: false },
+      },
+    ];
+
+    requests.forEach((request) => {
+      [false, true].forEach((rejected) => {
+        it(`drops late ${request.name} ${rejected ? 'failure' : 'success'} and updates a mounted viewer`, async () => {
+          let complete;
+          const fetcher = AttachmentFetcher[request.fetcher];
+          fetcher.onFirstCall().returns(new Promise((resolve, reject) => {
+            complete = rejected ? () => reject(new Error('Request failed')) : () => resolve(request.response);
+          }));
+          if (rejected) fetcher.onSecondCall().rejects(new Error('Request failed'));
+          else fetcher.onSecondCall().resolves(request.response);
+
+          const previous = render(request.props);
+          if (request.start) request.start(previous);
+          const instance = previous.instance();
+          previous.unmount();
+          const lateUpdates = sandbox.stub(instance, 'setState');
+
+          current = render(request.props);
+          if (request.initialState) current.setState(request.initialState);
+          if (request.start) request.start(current);
+          sinon.assert.calledTwice(fetcher);
+          complete();
+          await new Promise((resolve) => setImmediate(resolve));
+
+          sinon.assert.notCalled(lateUpdates);
+          expect(current.state()).toMatchObject(rejected ? request.failureState : request.successState);
+        });
+      });
+    });
+  });
+
   describe('with the original image preview enabled', () => {
     it('switches from a local upload to the original saved image without requesting a padded thumbnail', () => {
       const wrapper = render({
@@ -145,10 +225,10 @@ describe('ImageModal', () => {
     };
 
     it('shows the default thumbnail when the preferred file has none, but opens on the preferred', () => {
-      const png = {
+      const defaultPng = {
         id: 13, filename: 'plot.png', thumb: true, previewable: true, updated_at: '03.01.2026, 10:00:00 +0000',
       };
-      const analysis = { ...container([pdf, png]), extended_metadata: { preferred_thumbnail: '11' } };
+      const analysis = { ...container([pdf, defaultPng]), extended_metadata: { preferred_thumbnail: '11' } };
       const wrapper = render({ container: analysis });
 
       expect(AttachmentFetcher.fetchThumbnail.calledWith({ id: 13 })).toBe(true);

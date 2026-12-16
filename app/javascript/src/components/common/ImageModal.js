@@ -48,6 +48,7 @@ export default class ImageModal extends Component {
 
   constructor(props) {
     super(props);
+    this.mounted = false;
     const { preferredId } = ImageModal.derive(props);
     this.state = {
       showModal: false,
@@ -67,6 +68,7 @@ export default class ImageModal extends Component {
   }
 
   componentDidMount() {
+    this.mounted = true;
     this.fetchPreviewThumbnail();
   }
 
@@ -82,6 +84,10 @@ export default class ImageModal extends Component {
     if (preferredChanged) this.setState({ preferredId: curr.preferredId });
     if (attachmentChanged || preferredChanged || idsChanged
       || prevProps.useOriginalImage !== this.props.useOriginalImage) this.fetchPreviewThumbnail();
+  }
+
+  componentWillUnmount() {
+    this.mounted = false;
   }
 
   handleImageError() {
@@ -151,11 +157,13 @@ export default class ImageModal extends Component {
       const preferred = candidates.find((c) => c.id === preferredId);
       if (preferred?.thumb) {
         const src = await fetchImageSrcByAttachmentId(preferredId);
+        if (!this.mounted) return;
         this.setState({ thumbnail: src });
         return;
       }
       if (attachment?.thumb) {
         const src = await fetchImageSrcByAttachmentId(attachment.id);
+        if (!this.mounted) return;
         this.setState({ thumbnail: src });
       } else if (attachment?.is_new || attachment?.is_pending) {
         const isImage = attachment?.file?.type?.startsWith('image/');
@@ -164,6 +172,7 @@ export default class ImageModal extends Component {
         this.setState({ thumbnail: DEFAULT_NO_ATTACHMENT });
       }
     } catch (err) {
+      if (!this.mounted) return;
       // eslint-disable-next-line no-console
       console.error('Failed to fetch preview thumbnail', err);
       this.setState({ thumbnail: DEFAULT_UNAVAILABLE });
@@ -180,6 +189,7 @@ export default class ImageModal extends Component {
     const nameById = new Map(candidates.map((c) => [c.id, c.filename]));
     AttachmentFetcher.fetchThumbnails(candidateIds)
       .then((result) => {
+        if (!this.mounted) return;
         const thumbnails = (result.thumbnails || []).map(({ id, thumbnail }) => ({
           id,
           filename: nameById.get(id) || '',
@@ -192,6 +202,7 @@ export default class ImageModal extends Component {
         this.setState({ thumbnails });
       })
       .catch((err) => {
+        if (!this.mounted) return;
         // eslint-disable-next-line no-console
         console.error('Failed to fetch thumbnails', err);
         this.setState({ thumbnails: [] });
@@ -203,6 +214,7 @@ export default class ImageModal extends Component {
     this.setState({ isLoading: true, isPdf: false });
     AttachmentFetcher.fetchImageAttachment({ id })
       .then((result) => {
+        if (!this.mounted) return;
         if (!result?.data) throw new Error('No image data');
         this.setState({
           modalPreviewSrc: result.data,
@@ -211,6 +223,7 @@ export default class ImageModal extends Component {
         });
       })
       .catch((err) => {
+        if (!this.mounted) return;
         // eslint-disable-next-line no-console
         console.error('Failed to fetch full image', err);
         this.setState({ isLoading: false, modalPreviewSrc: DEFAULT_UNAVAILABLE });
