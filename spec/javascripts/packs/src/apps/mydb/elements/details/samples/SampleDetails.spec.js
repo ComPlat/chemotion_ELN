@@ -1,5 +1,6 @@
 import expect from 'expect';
 import sinon from 'sinon';
+import { cloneDeep } from 'lodash';
 import { configure, shallow } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 // Initialize the root store before the model/component graph's circular imports.
@@ -15,6 +16,7 @@ import UserActions from 'src/stores/alt/actions/UserActions';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
 import SamplesFetcher from 'src/fetchers/SamplesFetcher';
 import ChemicalFetcher from 'src/fetchers/ChemicalFetcher';
+import ComponentsFetcher from 'src/fetchers/ComponentsFetcher';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
 import * as routesUtils from 'src/utilities/routesUtils';
 
@@ -390,7 +392,10 @@ describe('SampleDetails Save and Close', () => {
   const buildInstance = () => {
     instance = new SampleDetails({ sample });
     instance.context = { notifications: { add: sinon.spy() } };
-    instance.setState = (patch) => Object.assign(instance.state, patch);
+    instance.setState = (patch, callback) => {
+      Object.assign(instance.state, typeof patch === 'function' ? patch(instance.state) : patch);
+      if (callback) callback();
+    };
     sinon.stub(instance, 'matchSelectedCollection').returns(false);
     sinon.stub(instance, 'checkMolfileChange');
   };
@@ -473,9 +478,6 @@ describe('SampleDetails Save and Close', () => {
         await updateAction.firstCall.returnValue;
 
         if (!inventoryFirst) {
-          // React receives the server response before the inventory callback.
-          instance.props = { sample: saved };
-          instance.componentDidUpdate({ sample });
           instance.handleInventorySaveComplete(true);
         }
 
@@ -497,8 +499,6 @@ describe('SampleDetails Save and Close', () => {
 
       instance.render().props.onSaveClose();
       await updateAction.firstCall.returnValue;
-      instance.props = { sample: saved };
-      instance.componentDidUpdate({ sample });
       DetailActions.select(1);
       instance.handleInventorySaveComplete(true);
 
@@ -563,10 +563,11 @@ describe('SampleDetails Save and Close', () => {
   });
 
   describe('with inventory edits', () => {
-    it('on an existing sample, saves the sample without closing and closes after the inventory save', () => {
+    it('on an existing sample, closes only after sample and inventory saving succeed', async () => {
       buildInstance();
       instance.state.isChemicalEdited = true;
-      const updateSample = sinon.stub(ElementActions, 'updateSample');
+      sinon.stub(SamplesFetcher, 'update').resolves(new Sample({ ...sample }));
+      const updateSample = sinon.spy(ElementActions, 'updateSample');
 
       instance.render().props.onSaveClose();
 
@@ -575,6 +576,7 @@ describe('SampleDetails Save and Close', () => {
       expect(instance.state.closeAfterInventorySave).toBe(true);
       expect(detailClose.called).toBe(false);
 
+      await updateSample.firstCall.returnValue;
       instance.handleInventorySaveComplete(true);
       expect(detailClose.calledOnceWith(sample, true)).toBe(true);
     });
@@ -665,7 +667,7 @@ describe('SampleDetails Save and Close', () => {
       expect(instance.state.closeAfterInventorySave).toBe(false);
     });
 
-    it('does not reopen the tab when the sample response arrives after the inventory closed it', async () => {
+    it('waits for the sample response when inventory saving finishes first', async () => {
       detailClose.restore();
       buildInstance();
       ElementStore.state.selecteds = [sample];
@@ -676,9 +678,10 @@ describe('SampleDetails Save and Close', () => {
       const updateAction = sinon.spy(ElementActions, 'updateSample');
 
       instance.render().props.onSaveClose();
-      // Inventory finishes first and closes the tab.
+      // Inventory success alone must not close a sample whose request is pending.
       instance.handleInventorySaveComplete(true);
-      expect(hasSampleTab(sample)).toBe(false);
+      expect(hasSampleTab(sample)).toBe(true);
+      expect(sample.isPendingToSave).toBe(true);
 
       resolveSave(new Sample({ ...sample }));
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -703,6 +706,248 @@ describe('SampleDetails Save and Close', () => {
 
       instance.handleInventorySaveComplete(true);
       expect(hasSampleTab(sample)).toBe(false);
+    });
+
+    describe('confirmed sample and inventory saving', () => {
+      let resolveSample;
+      let rejectSample;
+      let requestSample;
+      let updateAction;
+
+      const finishInventory = (didSave, hasNewerEdits = false) => {
+        instance.editChemical(!didSave || hasNewerEdits);
+        instance.state.saveInventoryAction = false;
+        instance.handleInventorySaveComplete(didSave, hasNewerEdits);
+      };
+      const finishSample = async () => {
+        resolveSample(new Sample(cloneDeep(requestSample)));
+        await updateAction.firstCall.returnValue;
+      };
+
+      beforeEach(() => {
+        buildInstance();
+        instance.state.isChemicalEdited = true;
+        ElementStore.state.selecteds = [sample];
+        ElementStore.state.currentElement = sample;
+        ElementStore.state.activeKey = 0;
+        sinon.stub(SamplesFetcher, 'update').callsFake((submitted) => {
+          requestSample = submitted;
+          return new Promise((resolve, reject) => { resolveSample = resolve; rejectSample = reject; });
+        });
+        updateAction = sinon.spy(ElementActions, 'updateSample');
+      });
+
+      [false, true].forEach((inventoryFirst) => {
+        it(`closes exactly once after both succeed, inventory ${inventoryFirst ? 'first' : 'last'}`, async () => {
+          instance.saveSampleOrChemical(true);
+          expect(sample.isPendingToSave).toBe(true);
+          expect(instance.render().props.saveDisabled).toBe(true);
+          if (inventoryFirst) finishInventory(true);
+          else await finishSample();
+          expect(detailClose.called).toBe(false);
+
+          if (inventoryFirst) await finishSample();
+          else finishInventory(true);
+
+          expect(detailClose.calledOnceWith(sample, true)).toBe(true);
+          expect(sample.isPendingToSave).toBe(false);
+          instance.handleInventorySaveComplete(true);
+          expect(detailClose.calledOnce).toBe(true);
+        });
+
+        it(`keeps the failed sample dirty when inventory succeeds ${inventoryFirst ? 'first' : 'last'}`, async () => {
+          instance.saveSampleOrChemical(true);
+          if (inventoryFirst) finishInventory(true);
+          rejectSample(new Error('Save refused'));
+          await updateAction.firstCall.returnValue;
+          if (!inventoryFirst) finishInventory(true);
+
+          expect(detailClose.called).toBe(false);
+          expect(sample.isPendingToSave).toBe(true);
+          expect(sample.name).toBe('Edited sample');
+          expect(instance.state.isSavingSample).toBe(false);
+          expect(instance.context.notifications.add.firstCall.args[0].title).toBe('Sample not saved');
+        });
+
+        it(`keeps failed inventory open when the sample succeeds ${inventoryFirst ? 'last' : 'first'}`, async () => {
+          instance.saveSampleOrChemical(true);
+          if (inventoryFirst) finishInventory(false);
+          await finishSample();
+          if (!inventoryFirst) finishInventory(false);
+
+          expect(detailClose.called).toBe(false);
+          expect(instance.state.isChemicalEdited).toBe(true);
+          expect(sample.isPendingToSave).toBe(false);
+        });
+      });
+
+      it('retains later edits and server-generated fields together', async () => {
+        instance.saveSampleOrChemical(true);
+        const saved = new Sample(cloneDeep(requestSample));
+        saved.updated_at = '2026-12-16T12:00:00Z';
+        saved.container.id = 600;
+        saved.container.isNew = false;
+        saved.container.children[0].id = 601;
+        saved.container.children[0].isNew = false;
+        saved.updateChecksum();
+        finishInventory(true);
+        sample.name = 'Newer sample edit';
+        sample.container.children[0].name = 'Newer analysis edit';
+        resolveSample(saved);
+        await updateAction.firstCall.returnValue;
+
+        expect(detailClose.called).toBe(false);
+        expect(instance.state.sample).toBe(sample);
+        expect(ElementStore.state.selecteds[0]).toBe(sample);
+        expect(sample.name).toBe('Newer sample edit');
+        expect(sample.updated_at).toBe(saved.updated_at);
+        expect(sample.container.id).toBe(600);
+        expect(sample.container.children[0].id).toBe(601);
+        expect(sample.container.children[0].name).toBe('Newer analysis edit');
+        expect(sample.isPendingToSave).toBe(true);
+      });
+
+      it('recognizes a clean save even when the response has a different property order', async () => {
+        instance.saveSampleOrChemical(true);
+        const saved = new Sample(Object.fromEntries(Object.entries(cloneDeep(requestSample)).reverse()));
+        finishInventory(true);
+        resolveSample(saved);
+        await updateAction.firstCall.returnValue;
+        expect(sample.isPendingToSave).toBe(false);
+        expect(detailClose.calledOnceWith(sample, true)).toBe(true);
+      });
+
+      it('keeps sample edits made after the sample response but before inventory completes', async () => {
+        instance.saveSampleOrChemical(true);
+        await finishSample();
+        sample.name = 'Edited after response';
+        finishInventory(true);
+        expect(detailClose.called).toBe(false);
+        expect(sample.isPendingToSave).toBe(true);
+      });
+
+      it('keeps inventory edits made before inventory finishes, even with queued React state', async () => {
+        instance.saveSampleOrChemical(true);
+        await finishSample();
+        const queued = [];
+        instance.setState = (patch, callback) => queued.push({ patch, callback });
+        finishInventory(true, true);
+        while (queued.length) {
+          const { patch, callback } = queued.shift();
+          Object.assign(instance.state, patch);
+          if (callback) callback();
+        }
+        expect(detailClose.called).toBe(false);
+        expect(instance.state.isChemicalEdited).toBe(true);
+      });
+
+      it('keeps inventory edits made after inventory succeeds while the sample is pending', async () => {
+        instance.saveSampleOrChemical(true);
+        finishInventory(true);
+        instance.editChemical(true);
+        await finishSample();
+        expect(detailClose.called).toBe(false);
+        expect(instance.state.isChemicalEdited).toBe(true);
+      });
+
+      it('prevents a second combined save while the sample request is pending', async () => {
+        instance.saveSampleOrChemical(true);
+        finishInventory(true);
+        instance.saveSampleOrChemical(true);
+        expect(updateAction.calledOnce).toBe(true);
+        expect(instance.render().props.saveDisabled).toBe(true);
+        await finishSample();
+      });
+
+      it('ordinary Save waits for success without closing', async () => {
+        instance.saveSampleOrChemical(false);
+        finishInventory(true);
+        await finishSample();
+        expect(detailClose.called).toBe(false);
+        expect(sample.isPendingToSave).toBe(false);
+      });
+
+      [false, true].forEach((inReaction) => {
+        it(`preserves the selected tab when the ${inReaction ? 'reaction' : 'standalone'} sample finishes in the background`, async () => {
+          detailClose.restore();
+          if (inReaction) sample.belongTo = reaction;
+          const first = { id: 98, type: 'sample' };
+          const second = { id: 99, type: 'sample' };
+          ElementStore.state.selecteds = [first, second, sample];
+          ElementStore.state.activeKey = 2;
+          const action = inReaction ? sinon.spy(ElementActions, 'updateSampleForReaction') : updateAction;
+          instance.saveSampleOrChemical(true);
+          DetailActions.select(1);
+          finishInventory(true);
+          resolveSample(new Sample(cloneDeep(requestSample)));
+          await action.firstCall.returnValue;
+
+          expect(hasSampleTab(sample)).toBe(false);
+          expect(ElementStore.state.currentElement).toBe(second);
+          expect(ElementStore.state.activeKey).toBe(1);
+        });
+
+        it(`waits for ${inReaction ? 'reaction' : 'standalone'} mixture components and saves them once`, async () => {
+          sample.sample_type = 'Mixture';
+          sample.components = [];
+          if (inReaction) sample.belongTo = reaction;
+          let resolveComponents;
+          const components = sinon.stub(ComponentsFetcher, 'saveOrUpdateComponents')
+            .returns(new Promise((resolve) => { resolveComponents = resolve; }));
+          const action = inReaction ? sinon.spy(ElementActions, 'updateSampleForReaction') : updateAction;
+          instance.saveSampleOrChemical(true);
+          finishInventory(true);
+          resolveSample(new Sample(cloneDeep(requestSample)));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          expect(detailClose.called).toBe(false);
+          expect(sample.isPendingToSave).toBe(true);
+          resolveComponents([]);
+          await action.firstCall.returnValue;
+          expect(detailClose.calledOnceWith(sample, true)).toBe(true);
+          expect(components.calledOnce).toBe(true);
+        });
+
+        it(`retains server fields and a dirty draft when ${inReaction ? 'reaction' : 'standalone'} components fail`, async () => {
+          sample.sample_type = 'Mixture';
+          sample.components = [];
+          if (inReaction) sample.belongTo = reaction;
+          sinon.stub(ComponentsFetcher, 'saveOrUpdateComponents').rejects(new Error('Components refused'));
+          const action = inReaction ? sinon.spy(ElementActions, 'updateSampleForReaction') : updateAction;
+          instance.saveSampleOrChemical(true);
+          const saved = new Sample(cloneDeep(requestSample));
+          saved.container.id = 600;
+          saved.container.isNew = false;
+          saved.updateChecksum();
+          finishInventory(true);
+          resolveSample(saved);
+          await action.firstCall.returnValue;
+          expect(detailClose.called).toBe(false);
+          expect(sample.isPendingToSave).toBe(true);
+          expect(sample.container.id).toBe(600);
+          expect(instance.context.notifications.add.firstCall.args[0].title).toBe('Sample not saved');
+        });
+      });
+
+      it('does not close a different sample or leave its Save button busy', async () => {
+        instance.saveSampleOrChemical(true);
+        const next = new Sample({ ...sample, id: 90 });
+        instance.props = { sample: next };
+        instance.componentDidUpdate({ sample });
+        await finishSample();
+        instance.handleInventorySaveComplete(true);
+        expect(detailClose.called).toBe(false);
+        expect(instance.state.sample).toBe(next);
+        expect(instance.state.isSavingSample).toBe(false);
+        expect(instance.state.saveInventoryAction).toBe(false);
+      });
+
+      it('does not force-close an editor after it unmounts', async () => {
+        instance.saveSampleOrChemical(true);
+        instance.componentWillUnmount();
+        finishInventory(true);
+        await finishSample();
+        expect(detailClose.called).toBe(false);
+      });
     });
 
     describe('new standalone sample inventory handoff', () => {

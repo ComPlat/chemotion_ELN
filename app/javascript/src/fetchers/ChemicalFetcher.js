@@ -14,9 +14,9 @@ export default class ChemicalFetcher {
     return ApiClient.postJson('/api/v1/chemicals/create', { ...options, body: params });
   }
 
-  static update(params) {
+  static update(params, options = {}) {
     const { ...bodyParams } = params;
-    return ApiClient.putJson('/api/v1/chemicals', { body: bodyParams });
+    return ApiClient.putJson('/api/v1/chemicals', { ...options, body: bodyParams });
   }
 
   static fetchSafetySheets(queryParams) {

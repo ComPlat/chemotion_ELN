@@ -22,17 +22,22 @@ export default class ComponentsFetcher {
    * @param {Object[]} components - Array of component objects (must implement serializeComponent)
    * @returns {Promise<Object>} A promise resolving to the updated components response
    */
-  static saveOrUpdateComponents(sample, components) {
+  static saveOrUpdateComponents(sample, components, { confirmSave = false } = {}) {
     const serializedComponents = components.map((component) => component.serializeComponent());
     return ApiClient.putJson('/api/v1/components', {
       body: {
         sample_id: sample.id,
         components: serializedComponents,
       },
-      handleResponseSuccess: (response) => {
-        if (response.ok) { return response.json(); }
+      handleResponseSuccess: async (response) => {
+        if (response.ok) {
+          const result = await response.json();
+          if (confirmSave && !Array.isArray(result)) throw new Error('The server did not confirm the components save.');
+          return result;
+        }
         throw new Error('Failed to update components');
       },
+      ...(confirmSave ? { handleResponseError: (error) => { throw error; } } : {}),
     });
   }
 }

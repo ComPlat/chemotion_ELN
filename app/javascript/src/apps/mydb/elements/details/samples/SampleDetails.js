@@ -70,6 +70,7 @@ import CopyButton from 'src/components/common/CopyButton';
 import { molfileProblem, MAX_MOLFILE_SIZE } from 'src/utilities/MolfileValidation';
 // eslint-disable-next-line import/no-named-as-default
 import VersionsTable from 'src/apps/mydb/elements/details/VersionsTable';
+import mergeSampleSave from 'src/utilities/mergeSampleSave';
 
 const MWPrecision = 6;
 
@@ -178,6 +179,7 @@ export default class SampleDetails extends React.Component {
       startExport: false,
       sfn: UIStore.getState().hasSfn,
       saveInventoryAction: false,
+      isSavingSample: false,
       isCreatingChemical: false,
       closeAfterInventorySave: false,
       isChemicalEdited: false,
@@ -288,6 +290,8 @@ export default class SampleDetails extends React.Component {
   componentDidUpdate(prevProps) {
     const { sample } = this.props;
     if (sample === prevProps.sample) { return; }
+    const changedSample = sample.id !== prevProps.sample.id;
+    if (changedSample) this.pendingCombinedSave = null;
 
     const smileReadonly = !(
       (sample.isNew
@@ -302,6 +306,7 @@ export default class SampleDetails extends React.Component {
 
     this.setState({
       sample,
+      ...(changedSample ? { isSavingSample: false, saveInventoryAction: false, closeAfterInventorySave: false } : {}),
       smileReadonly,
       molfile: sample.molfile || '',
       molfileInput: null,
@@ -538,7 +543,7 @@ export default class SampleDetails extends React.Component {
     this.hideStructureEditor();
   }
 
-  handleSubmit(closeView = false) {
+  handleSubmit(closeView = false, saveCallbacks = null) {
     const { sample, validCas } = this.state;
     if (sample.isMof() && !this.sampleIsValid()) {
       this.context.notifications.add({
@@ -546,7 +551,7 @@ export default class SampleDetails extends React.Component {
         message: 'Wait for the MOF molecule lookup to succeed before saving the sample.',
         level: 'error',
       });
-      return;
+      return false;
     }
     const { currentCollection } = UIStore.getState();
     LoadingActions.start.defer();
@@ -564,6 +569,25 @@ export default class SampleDetails extends React.Component {
     // Prepare mixture samples for saving using Sample.js method
     sample.prepareMixtureForSave();
 
+    if (!sample.isNew && !['reaction', 'wellplate'].includes(sample.belongTo?.type)) {
+      sample.cleanBoilingMelting();
+    }
+    const submitted = saveCallbacks ? cloneDeep(sample) : sample;
+    const requestSample = saveCallbacks ? cloneDeep(submitted) : sample;
+    const callbacks = saveCallbacks && {
+      ...saveCallbacks,
+      beforeDispatch: (saved) => {
+        const draft = this.state.sample.id === sample.id ? this.state.sample : sample;
+        // Retain the editor's identity while adopting server fields and later edits.
+        const merged = mergeSampleSave(saved, submitted, draft);
+        // Checksums depend on property order, so copy the saved model's order too.
+        Object.keys(draft).forEach((key) => { delete draft[key]; });
+        Object.assign(draft, merged);
+        if (!this.unmounted && this.state.sample.id === sample.id) this.setState({ sample: draft });
+        return draft;
+      },
+    };
+
     if (sample.belongTo && sample.belongTo.type === 'reaction') {
       const reaction = sample.belongTo;
       reaction.editedSample = sample;
@@ -571,11 +595,11 @@ export default class SampleDetails extends React.Component {
       if (sample.isNew) {
         ElementActions.createSampleForReaction(sample, reaction, materialGroup);
       } else {
-        ElementActions.updateSampleForReaction(sample, reaction, closeView);
+        ElementActions.updateSampleForReaction(requestSample, reaction, closeView, callbacks);
       }
     } else if (sample.belongTo && sample.belongTo.type === 'wellplate') {
       const wellplate = sample.belongTo;
-      ElementActions.updateSampleForWellplate(sample, wellplate);
+      ElementActions.updateSampleForWellplate(requestSample, wellplate, callbacks);
     } else if (sample.isNew) {
       const pending = pendingChemicalCreates.get(String(sample.id));
       pendingChemicalCreates.delete(String(sample.id));
@@ -583,14 +607,13 @@ export default class SampleDetails extends React.Component {
         if (pending) pendingChemicalCreates.set(String(saved.id), pending);
       });
     } else {
-      sample.cleanBoilingMelting();
-      ElementActions.updateSample(sample, closeView);
+      ElementActions.updateSample(requestSample, closeView, callbacks);
     }
 
     if (sample.is_new || closeView) {
       DetailActions.close(sample, true);
     }
-    sample.updateChecksum();
+    if (!saveCallbacks) sample.updateChecksum();
     this.setState({ validCas: true, trackMolfile: sample.molfile });
     return true;
   }
@@ -689,6 +712,7 @@ export default class SampleDetails extends React.Component {
   }
 
   saveSampleOrChemical(closeView = false) {
+    if (this.pendingCombinedSave) return;
     const { sample, isChemicalEdited } = this.state;
     const needChemicalSave = isChemicalEdited && !sample.isNew;
     const needChemicalCreate = isChemicalEdited && sample.isNew;
@@ -697,6 +721,31 @@ export default class SampleDetails extends React.Component {
     // fresh SampleDetails instance can create the chemical.
     const closeAfterSample = closeView && !needChemicalSave && !needChemicalCreate;
     let canClose = !sample.isPendingToSave;
+    let saveCallbacks = null;
+
+    if (needChemicalSave && sample.isPendingToSave) {
+      const pending = {
+        sampleId: sample.id, closeView, samplePending: true, inventoryPending: true,
+      };
+      this.pendingCombinedSave = pending;
+      this.setState({ isSavingSample: true });
+      saveCallbacks = {
+        onComplete: (didSave, error) => {
+          pending.samplePending = false;
+          pending.sampleSaved = didSave;
+          if (this.unmounted || this.state.sample.id !== pending.sampleId) return;
+          if (!didSave) {
+            this.state.sample.changed = true;
+            this.context.notifications.add({
+              title: 'Sample not saved',
+              message: error?.message || 'The sample save failed. Please try again.',
+              level: 'error', position: 'tc',
+            });
+          }
+          this.setState({ isSavingSample: false }, () => this.finishCombinedSave(pending));
+        },
+      };
+    }
 
     if (sample.isPendingToSave) {
       // Snapshot chemical data BEFORE handleSubmit closes this instance.
@@ -709,7 +758,11 @@ export default class SampleDetails extends React.Component {
 
       // When chemical also needs saving on an existing sample, don't close on
       // the sample save so ChemicalTab stays mounted to receive saveInventoryAction.
-      canClose = this.handleSubmit(closeAfterSample);
+      canClose = this.handleSubmit(closeAfterSample, saveCallbacks);
+      if (!canClose && this.pendingCombinedSave) {
+        this.pendingCombinedSave = null;
+        this.setState({ isSavingSample: false });
+      }
       if (!canClose && needChemicalCreate) pendingChemicalCreates.delete(String(sample.id));
     } else if (closeAfterSample) {
       DetailActions.close(sample, true);
@@ -720,10 +773,30 @@ export default class SampleDetails extends React.Component {
     }
   }
 
-  handleInventorySaveComplete = (didSave) => {
+  finishCombinedSave(pending) {
+    if (this.pendingCombinedSave !== pending || pending.samplePending || pending.inventoryPending) return;
+    this.pendingCombinedSave = null;
+    this.setState({ closeAfterInventorySave: false }, () => {
+      const { sample } = this.state;
+      if (!this.unmounted && sample.id === pending.sampleId && pending.closeView
+        && pending.sampleSaved && pending.inventorySaved && !sample.isPendingToSave) {
+        DetailActions.close(sample, true);
+      }
+    });
+  }
+
+  handleInventorySaveComplete = (didSave, hasNewerEdits = false) => {
+    if (this.pendingCombinedSave) {
+      const pending = this.pendingCombinedSave;
+      pending.inventoryPending = false;
+      pending.inventorySaved = didSave;
+      if (hasNewerEdits) pending.closeView = false;
+      this.setState({ closeAfterInventorySave: false }, () => this.finishCombinedSave(pending));
+      return;
+    }
     const { sample, closeAfterInventorySave } = this.state;
 
-    if (didSave && closeAfterInventorySave && !sample.isPendingToSave) {
+    if (didSave && !hasNewerEdits && closeAfterInventorySave && !sample.isPendingToSave) {
       DetailActions.close(sample, true);
     }
 
@@ -731,6 +804,7 @@ export default class SampleDetails extends React.Component {
   };
 
   editChemical = (boolean) => {
+    if (boolean && this.pendingCombinedSave) this.pendingCombinedSave.closeView = false;
     this.setState({ isChemicalEdited: boolean });
   };
 
@@ -1836,7 +1910,7 @@ export default class SampleDetails extends React.Component {
     const hasComponents = !sample.isMixture() || sample.hasComponents();
     // Chemical can be saved independently of sample validity (requires existing sample)
     const canSaveChemical = isChemicalEdited && !sample.isNew && sample.can_update;
-    const saveDisabled = this.state.isCreatingChemical
+    const saveDisabled = this.state.isCreatingChemical || this.state.isSavingSample || this.state.saveInventoryAction
       || (sample.isMof() && !this.sampleIsValid())
       || ((!this.sampleIsValid() || !sample.can_update || !hasComponents) && !canSaveChemical);
 

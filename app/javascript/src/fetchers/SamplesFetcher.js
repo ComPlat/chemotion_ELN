@@ -63,7 +63,7 @@ export default class SamplesFetcher {
       });
   }
 
-  static update(sample) {
+  static update(sample, { confirmSave = false } = {}) {
     const tasks = [
       AttachmentFetcher.uploadNewAttachmentsForContainer(sample.container),
       GenericElsFetcher.uploadGenericFiles(sample, sample.id, 'Sample'),
@@ -71,7 +71,20 @@ export default class SamplesFetcher {
 
     return Promise.all(tasks)
       .then(() => AnnotationsFetcher.updateAnnotationsInContainer(sample))
-      .then(() => ApiClient.putJson(`/api/v1/samples/${sample.id}`, { body: sample.serialize() }))
+      .then(() => ApiClient.putJson(`/api/v1/samples/${sample.id}`, {
+        body: sample.serialize(),
+        ...(confirmSave ? {
+          handleResponseSuccess: async (response) => {
+            if (!response.ok) throw new Error(`Sample save failed (HTTP ${response.status}).`);
+            const json = await response.json();
+            if (json?.error || String(json?.sample?.id) !== String(sample.id)) {
+              throw new Error(json?.error || 'The server did not confirm the sample save.');
+            }
+            return json;
+          },
+          handleResponseError: (error) => { throw error; },
+        } : {}),
+      }))
       .then((json) => this.sampleElement(json, sample.id));
   }
 

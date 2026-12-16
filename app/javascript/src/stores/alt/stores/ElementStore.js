@@ -549,7 +549,7 @@ class ElementStore {
     this.changeCurrentElement(sample);
   }
 
-  handleUpdateSampleForReaction({ reaction, sample, closeView }) {
+  handleUpdateSampleForReaction({ reaction, sample, closeView, preserveSelection = false }) {
     // Keep the originating reaction when replacing the editor with the saved sample.
     sample.belongTo = reaction;
     // UserActions.fetchCurrentUser();
@@ -562,7 +562,7 @@ class ElementStore {
       this.changeCurrentElement(reaction);
     } else if (this.elementIndex(this.state.selecteds, sample) !== -1) {
       // A late response must not reopen a tab that was closed in the meantime.
-      this.changeCurrentElement(sample);
+      this.changeCurrentElement(sample, preserveSelection);
     }
 
     // TODO: check if this is needed with the new handling of changing CE
@@ -570,8 +570,8 @@ class ElementStore {
     this.handleUpdateElement(sample);
   }
 
-  handleUpdateLinkedElement({ element, closeView, components }) {
-    if (element instanceof Sample && element.isMixture()) {
+  handleUpdateLinkedElement({ element, closeView, components, componentsSaved = false, preserveSelection = false }) {
+    if (!componentsSaved && element instanceof Sample && element.isMixture()) {
       // Seed element with current Component instances so names display immediately
       // without waiting for saveOrUpdateComponents to resolve.
       if (Array.isArray(components) && components.length > 0) {
@@ -593,7 +593,7 @@ class ElementStore {
       this.deleteCurrentElement(element);
     } else if (this.elementIndex(this.state.selecteds, element) !== -1) {
       // A late response must not reopen a tab that was closed in the meantime.
-      this.changeCurrentElement(element);
+      this.changeCurrentElement(element, preserveSelection);
     }
     this.handleUpdateElement(element);
   }
@@ -1298,9 +1298,13 @@ class ElementStore {
     return true;
   }
 
-  changeCurrentElement(nextEl) {
+  changeCurrentElement(nextEl, preserveSelection = false) {
     const { selecteds } = this.state;
     const index = this.elementIndex(selecteds, nextEl);
+    if (preserveSelection && index !== -1 && !SameEleTypId(this.state.currentElement, nextEl)) {
+      this.state.selecteds = this.updateElement(nextEl, index);
+      return;
+    }
     this.synchronizeElements(this.state.currentElement);
 
     if (index === -1) {

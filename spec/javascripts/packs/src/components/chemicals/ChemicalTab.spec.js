@@ -1447,3 +1447,89 @@ describe('ChemicalTab saving a change the server refuses', () => {
     expect(notify.calledOnce).toBe(true);
   });
 });
+
+describe('ChemicalTab confirming an inventory save', () => {
+  let instance;
+  let chemical;
+  let complete;
+  let edit;
+
+  beforeEach(() => {
+    complete = sinon.spy();
+    edit = sinon.spy();
+    instance = new ChemicalTab({
+      sample: new Sample({ ...sample, id: 42, is_new: false }),
+      type: 'sample', editChemical: edit, setSaveInventory: sinon.spy(),
+      onInventorySaveComplete: complete,
+    });
+    instance.setState = (patch) => Object.assign(instance.state, patch);
+    sinon.stub(instance, 'notify');
+    chemical = createChemical([{ price: '10' }]);
+    chemical.isNew = false;
+    chemical.updateChecksum();
+    chemical.buildChemical('price', '20');
+    instance.state.chemical = chemical;
+  });
+  afterEach(() => sinon.restore());
+
+  [false, true].forEach((creating) => {
+    it(`preserves edits made while ${creating ? 'creating' : 'updating'} inventory`, async () => {
+      chemical.isNew = creating;
+      let resolveSave;
+      const request = sinon.stub(ChemicalFetcher, creating ? 'create' : 'update')
+        .returns(new Promise((resolve) => { resolveSave = resolve; }));
+      instance.handleSubmitSave();
+      instance.handleFieldChanged('price', '30');
+      instance.handleSubmitSave();
+      expect(request.calledOnce).toBe(true);
+      resolveSave(creating ? { id: 71 } : true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(chemical.chemical_data[0].price).toBe('30');
+      expect(chemical.isPendingToSave).toBe(true);
+      expect(chemical.isNew).toBe(false);
+      if (creating) expect(chemical.id).toBe(71);
+      expect(edit.lastCall.args[0]).toBe(true);
+      expect(complete.calledOnceWith(true, true)).toBe(true);
+    });
+  });
+
+  it('rejects a failed HTTP status even when its JSON body is truthy', async () => {
+    sinon.stub(global, 'fetch').resolves(new Response('{}', { status: 500 }));
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(false)).toBe(true);
+    expect(chemical.isPendingToSave).toBe(true);
+    expect(instance.notify.calledOnce).toBe(true);
+  });
+
+  it('keeps new inventory retryable after a network failure', async () => {
+    chemical.isNew = true;
+    sinon.stub(global, 'fetch').rejects(new Error('Offline'));
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(false)).toBe(true);
+    expect(chemical.isNew).toBe(true);
+    expect(chemical.isPendingToSave).toBe(true);
+    expect(edit.lastCall.args[0]).toBe(true);
+  });
+
+  it('accepts a confirmed 204 update and clears only the submitted edits', async () => {
+    sinon.stub(global, 'fetch').resolves(new Response(null, { status: 204 }));
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(true, false)).toBe(true);
+    expect(chemical.isPendingToSave).toBe(false);
+    expect(edit.lastCall.args[0]).toBe(false);
+  });
+
+  it('keeps new inventory pending if the response does not confirm its identity', async () => {
+    chemical.isNew = true;
+    sinon.stub(ChemicalFetcher, 'create').resolves({});
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(false)).toBe(true);
+    expect(chemical.isNew).toBe(true);
+    expect(chemical.isPendingToSave).toBe(true);
+  });
+});
