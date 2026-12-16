@@ -53,6 +53,7 @@ class MofService
     !enabled?
   end
 
+  # Stricter than ui_api's has_converter (which only checks the URL is present): keep it that way.
   # @return [Boolean]
   def self.enabled?
     return false unless Rails.configuration.try(:converter).try(:mof) == true
