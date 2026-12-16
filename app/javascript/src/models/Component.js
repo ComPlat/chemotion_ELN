@@ -656,32 +656,37 @@ export default class Component extends Sample {
   /**
    * exp molar ratios (calc)/ molar mass
    */
+  // Calc. wt.% of a labelled component whose label gives no "x%": what the explicit values leave
+  // of 100, shared equally by every labelled component without one so the column adds up to 100.
   calcWeightRatioWithoutWeight = (components) => {
-    let sum = 0;
+    let explicitSum = 0;
+    let withoutWeight = 0;
     components.forEach((item) => {
+      if (!item?.source) return;
       const { weightRatioCalc } = this.parseComponentSource(item.source);
-      if (!isNaN(weightRatioCalc)) sum += weightRatioCalc;
+      if (weightRatioCalc > 0) explicitSum += weightRatioCalc;
+      else withoutWeight += 1;
     });
-    return 100 - sum;
+    if (withoutWeight === 0) return 0;
+    return Math.max(0, 100 - explicitSum) / withoutWeight;
   };
 
   parseComponentSource(source) {
-    let sourceContent = '';
     let weightRatioContent = 0;
     let compContent = '';
     if (source && source.length) {
       if (source.indexOf('%') !== -1) {
         const parts = source.trim();
-        const match = parts?.match(/^\d+/);
-        weightRatioContent = match ? Number(match[0]) : 0;
+        // Decimal wt.% with either separator, e.g. "0.5wt.% Pt" or "2,5% Pd".
+        const match = parts?.match(/^\d+(?:[.,]\d+)?/);
+        weightRatioContent = match ? Number(match[0].replace(',', '.')) : 0;
         compContent = source?.trim() || '';
       } else {
         const parts = source.split('-');
-        sourceContent = source;
         compContent = parts[1] || parts[0];
       }
     }
-    return { source: source, component: compContent, weightRatioCalc: weightRatioContent };
+    return { source, component: compContent, weightRatioCalc: weightRatioContent };
   }
 
   /**
@@ -748,6 +753,7 @@ export default class Component extends Sample {
         metrics: this.metrics || 'mmmm', // Preserve metrics for unit display
         // Heterogeneous Material
         template_category: this.template_category,
+        template_id: this.template_id ?? null,
         source: this.source,
         molar_mass: this.molar_mass,
         weight_ratio_exp: this.weight_ratio_exp,

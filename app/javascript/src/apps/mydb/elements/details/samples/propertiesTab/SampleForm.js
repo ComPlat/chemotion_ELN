@@ -27,60 +27,14 @@ import MofDetails from 'src/components/mof/MofDetails';
 import {
   attachMofCif, detachMofCif, mofResultFromAnalysis, pendingMofCif, resolveFragments, savedMofCif
 } from 'src/components/mof/mofUtils';
-import Sample from 'src/models/Sample';
+import Sample, { SAMPLE_TYPE_HIERARCHICAL_MATERIAL } from 'src/models/Sample';
 import Utils from 'src/utilities/Functions';
 import { isValidMoleculeName } from 'src/utilities/MoleculeNameValidation';
-import { SAMPLE_TYPE_HIERARCHICAL_MATERIAL } from 'src/models/Sample';
 import Component from 'src/models/Component';
 import { HIERARCHICAL_PROPERTY_OPTIONS } from 'src/utilities/hierarchicalPropertyConfig';
 import HierarchicalMaterialSection from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalMaterialSection';
 import HierarchicalCompositionTable from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalCompositionTable';
-
-/**
- * Parses HierarchicalMaterial components from the <TextNode> sections stored in a molfile.
- * When switching a sample to HierarchicalMaterial type, this lets the composition table
- * populate immediately from the existing structure — no need to reopen the editor.
- *
- * Molfile format for each text node line inside <TextNode>…</TextNode>:
- *   <position>#<key>#<id>#<Draft.js content JSON>
- * The Draft.js content's blocks[0].text holds the human-readable label (e.g. "1wt.% ptpd").
- */
-function parseHMComponentsFromMolfile(molfile) {
-  if (!molfile) return [];
-  const components = [];
-  const sectionRegex = /> <TextNode>\n([\s\S]*?)> <\/TextNode>/g;
-  let sectionMatch;
-  while ((sectionMatch = sectionRegex.exec(molfile)) !== null) {
-    for (const line of sectionMatch[1].trim().split('\n')) {
-      const firstHash = line.indexOf('#');
-      if (firstHash === -1) continue;
-      const position = parseInt(line.slice(0, firstHash), 10);
-      const afterFirst = line.slice(firstHash + 1);
-      const secondHash = afterFirst.indexOf('#');
-      if (secondHash === -1) continue;
-      const afterSecond = afterFirst.slice(secondHash + 1);
-      const thirdHash = afterSecond.indexOf('#');
-      if (thirdHash === -1) continue;
-      const jsonStr = afterSecond.slice(thirdHash + 1);
-      try {
-        const content = JSON.parse(jsonStr);
-        const text = content?.blocks?.[0]?.text?.trim();
-        if (text) {
-          components.push({
-            id: `hm_parsed_${components.length}`,
-            name: 'HierarchicalMaterial',
-            position: Number.isNaN(position) ? components.length : position,
-            source: text,
-            molar_mass: 0.0,
-            weight_ratio_exp: 0.0,
-            template_category: 'semantic',
-          });
-        }
-      } catch (_e) { /* skip malformed lines */ }
-    }
-  }
-  return components;
-}
+import { deriveComponentsFromMolfile } from 'src/utilities/sampleHierarchicalCompositions';
 
 /**
  * Normalizes components that may be in API-format (with nested component_properties)
@@ -121,6 +75,8 @@ export default class SampleForm extends React.Component {
       moleculeNameInputValue: props.sample.molecule_name?.label || props.sample.molecule_name?.value || '',
       components: flattenApiFormatComponents(props.sample.components),
     };
+    // The sample.components array the table rows were last built from (see componentDidUpdate).
+    this.syncedComponents = props.sample.components;
 
     this.handleFieldChanged = this.handleFieldChanged.bind(this);
     this.updateMolName = this.updateMolName.bind(this);
@@ -156,19 +112,14 @@ export default class SampleForm extends React.Component {
     const currentMoleculeName = this.props.sample?.molecule_name;
     const prevMoleculeName = prevProps.sample?.molecule_name;
 
-    // Sync component state when the sample object or its components array is
-    // replaced (e.g. after save returns a fresh Sample, or a child handler reassigns
-    // components).
-    // The length guard catches in-place mutation of sample.components (e.g. after
-    // the Ketcher editor extracts text nodes and assigns a new array to the same
-    // sample reference — prevSample === nextSample so reference equality misses it).
-    const prevSample = prevProps.sample;
-    const nextSample = this.props.sample;
-    const nextLen = nextSample?.components?.length ?? 0;
-    if (prevSample !== nextSample
-      || (prevSample?.components || null) !== (nextSample?.components || null)
-      || this.state.components.length !== nextLen) {
-      this.setState({ components: flattenApiFormatComponents(nextSample?.components || []) });
+    // Rebuild the table rows whenever sample.components is a different array from the one they
+    // were built from: a fresh Sample after save, or the structure editor assigning new components
+    // to the same sample object. prevProps.sample is that same mutated object, so comparing
+    // prevProps with this.props would miss the second case; the remembered array does not.
+    const nextComponents = this.props.sample?.components;
+    if (nextComponents !== this.syncedComponents) {
+      this.syncedComponents = nextComponents;
+      this.setState({ components: flattenApiFormatComponents(nextComponents || []) });
     }
 
     if (currentMoleculeName !== prevMoleculeName) {
@@ -250,7 +201,7 @@ export default class SampleForm extends React.Component {
     this.setState({ pendingTypeChange: null });
   };
 
-  applySampleTypeChange(sampleType) {
+  async applySampleTypeChange(sampleType) {
     const { sample, handleSampleChanged } = this.props;
 
     const wasMof = sample.isMof();
@@ -290,18 +241,21 @@ export default class SampleForm extends React.Component {
       this.createComponentsFromCurrentSample(sample);
     }
 
-    // When switching to HierarchicalMaterial and no components exist yet, auto-generate
-    // them from <TextNode> sections in the molfile so the composition table populates
-    // immediately — the user doesn't have to reopen the editor and save again.
+    handleSampleChanged(sample);
+
+    // When switching to HierarchicalMaterial and no components exist yet, generate them from the
+    // <TextNode> labels in the molfile so the composition table fills without reopening the editor.
+    // Deriving waits on the shapes file, so the rows are only added if this is still the same
+    // hierarchical material sample when they are ready.
     if (sampleType.value === SAMPLE_TYPE_HIERARCHICAL_MATERIAL && !sample.components?.length) {
-      const parsed = parseHMComponentsFromMolfile(sample.molfile);
-      if (parsed.length > 0) {
+      const parsed = await deriveComponentsFromMolfile(sample.molfile);
+      const stillHierarchical = this.props.sample === sample && sample.isHierarchicalMaterial();
+      if (parsed.length > 0 && stillHierarchical && !sample.components?.length) {
         sample.components = parsed;
         this.setState({ components: flattenApiFormatComponents(parsed) });
+        handleSampleChanged(sample);
       }
     }
-
-    handleSampleChanged(sample);
   }
 
   /**
@@ -1019,7 +973,7 @@ export default class SampleForm extends React.Component {
       const key = field.split('xref_')[1];
       sample.xref[key] = e;
     } else if (isHierarchicalProperty) {
-      // Store hierarchical properties as direct attributes (DB columns) AND in sample_details for backward compatibility
+      // Hierarchical properties are stored as direct attributes (DB columns) and also in sample_details
       const value = e && (e.value || e.value === 0) ? e.value : e;
       sample[field] = value;
       sample.sample_details = {
@@ -1239,7 +1193,7 @@ export default class SampleForm extends React.Component {
 
     return (
       <OverlayTrigger
-        trigger={["hover", "focus"]}
+        trigger={['hover', 'focus']}
         placement="top"
         overlay={infoPopover}
         delay={{ show: 250, hide: 650 }}
@@ -1861,6 +1815,8 @@ export default class SampleForm extends React.Component {
       },
       () => {
         sample.components = nextComponents.map((comp) => new Component(comp));
+        // The rows already hold this edit; don't rebuild them from the array we just wrote.
+        this.syncedComponents = sample.components;
         handleSampleChanged(sample);
       }
     );
@@ -1871,6 +1827,7 @@ export default class SampleForm extends React.Component {
     return (
       <HierarchicalCompositionTable
         components={components}
+        molfile={this.props.sample?.molfile}
         onFieldChange={this.handleComponentFieldChanged}
       />
     );

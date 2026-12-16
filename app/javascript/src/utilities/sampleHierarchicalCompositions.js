@@ -1,6 +1,10 @@
+/* eslint-disable no-use-before-define */
 import Component from 'src/models/Component';
+import { KET_TAGS } from 'src/utilities/ketcherSurfaceChemistry/constants';
+import { findTemplateIdCategoryFromTemplates } from 'src/utilities/ketcherSurfaceChemistry/iconBaseProvider';
+import { parseTextNodeLine } from 'src/utilities/ketcherSurfaceChemistry/textNodeLine';
 
-const buildHierarchicalMaterialRows = (components) => {
+const buildHierarchicalMaterialRows = (components, molfile = '') => {
   const rowsData = [];
   let totalMolarCalc = 0;
   let totalMolarExp = 0;
@@ -9,6 +13,7 @@ const buildHierarchicalMaterialRows = (components) => {
     const {
       source,
       template_category,
+      template_id,
       name,
       parseComponentSource,
       calcWeightRatioWithoutWeight,
@@ -48,57 +53,42 @@ const buildHierarchicalMaterialRows = (components) => {
     totalMolarCalc = parseFloat((totalMolarCalc + (molarRatioCalcMM || 0.0)).toFixed(10));
     totalMolarExp = parseFloat((totalMolarExp + (molarRatioExpMM || 0.0)).toFixed(10));
 
-    // Calculate Column 8: weight ratio (calc)/molar mass = weightRatioCalcProcessed / molarMassStateValue
-    const weightRatioCalcMMValue = molarRatioCalcMM; // This is already weightRatioCalcProcessed / molarMassStateValue
-
     rowsData.push({
       index,
       template_category,
+      template_id: template_id ?? templateIdFromMolfileLabel(molfile, sourceAlias),
       sourceAlias,
       molar_mass,
       weight_ratio_exp,
       weightRatioCalcProcessed,
-      molarRatioCalcMM: weightRatioCalcMMValue, // Column 8: weight ratio (calc)/molar mass
-      // Store original for percentage and column 9 calculations
       originalMolarRatioCalcMM: molarRatioCalcMM,
       originalMolarRatioExpMM: molarRatioExpMM,
-      molarMassStateValue, // Store for column 9 calculation
+      molarMassStateValue,
     });
   });
 
-  // Compute molar ratio percentages per row and Column 9: molar ratio (calc)/molar mass
-  // Column 9 uses the molar ratio calc percentage (as decimal) divided by molar mass
-  // Ensure all intermediate calculations maintain float precision
-  const rowsWithPercentages = rowsData.map((row) => {
-    const molarRatioCalcPercentDecimal = totalMolarCalc > 0
-      ? parseFloat((row.originalMolarRatioCalcMM / totalMolarCalc).toFixed(10))
-      : 0.0;
-    const molarRatioExpPercentDecimal = totalMolarExp > 0
-      ? parseFloat((row.originalMolarRatioExpMM / totalMolarExp).toFixed(10))
-      : 0.0;
+  // Calc. mol ratio is shown relative to the smallest one, which becomes 1 (PARO decision).
+  // Mol% keeps using the raw ratios, so it is unaffected.
+  const smallestMolarRatioCalc = Math.min(
+    ...rowsData.map((row) => row.originalMolarRatioCalcMM).filter((ratio) => ratio > 0)
+  );
+  const relativeMolarRatioCalc = (ratio) => (
+    ratio > 0 && Number.isFinite(smallestMolarRatioCalc)
+      ? parseFloat((ratio / smallestMolarRatioCalc).toFixed(3))
+      : 0.0
+  );
 
-    // Column 9: exp. weight ratio / molar mass
-    let weightRatioExpPerMM = null;
-    if (row.molarMassStateValue > 0) {
-      const weightRatioExp = parseFloat(row.weight_ratio_exp) || 0.0;
-      weightRatioExpPerMM = parseFloat((weightRatioExp / row.molarMassStateValue).toFixed(10));
-    }
+  // Columns as in the composition-table Excel: mol% is each raw ratio's share of the total, × 100;
+  // exp. mol ratio is exp. wt. / molar mass, kept raw like in the Excel.
+  const molarPercent = (ratio, total) => (total > 0 ? parseFloat(((ratio / total) * 100).toFixed(2)) : '-');
 
-    // Format all decimal values with toFixed(3)
-    return {
-      ...row,
-      molarRatioCalcPercent:
-        totalMolarCalc > 0 ? parseFloat(molarRatioCalcPercentDecimal.toFixed(3)) : '-',
-      molarRatioExpPercent:
-        totalMolarExp > 0 ? parseFloat(molarRatioExpPercentDecimal.toFixed(3)) : '-',
-      molarRatioCalcMM: row.molarRatioCalcMM !== undefined && row.molarRatioCalcMM !== null
-        ? parseFloat(row.molarRatioCalcMM.toFixed(3))
-        : 0.0, // Column 8: weight ratio (calc)/molar mass
-      weightRatioCalcMM: weightRatioExpPerMM !== null
-        ? parseFloat(weightRatioExpPerMM.toFixed(3))
-        : null, // Column 9: exp. weight ratio / molar mass
-    };
-  });
+  const rowsWithPercentages = rowsData.map((row) => ({
+    ...row,
+    molarRatioCalcMM: relativeMolarRatioCalc(row.originalMolarRatioCalcMM),
+    molarPercentCalc: molarPercent(row.originalMolarRatioCalcMM, totalMolarCalc),
+    molarRatioExpMM: row.molarMassStateValue > 0 ? parseFloat(row.originalMolarRatioExpMM.toFixed(3)) : null,
+    molarPercentExp: molarPercent(row.originalMolarRatioExpMM, totalMolarExp),
+  }));
 
   // Sort by Weight ratio calc./% (smallest on top)
   const sortedRows = rowsWithPercentages.sort((a, b) => {
@@ -114,5 +104,120 @@ const buildHierarchicalMaterialRows = (components) => {
   };
 };
 
+// Composition rows are built from the bead labels written in the molfile's TextNode section.
+// An empty component list from the editor is ambiguous: it also comes back for structures that
+// never had labels (components imported from a sheet) and when the canvas save fails. Only a
+// structure that had labels before the edit and is saved without them means the user removed
+// the last label, so only then may the rows be cleared.
+const hasLabelSection = (molfile) => molfile.includes(KET_TAGS.textNodeIdentifier);
+
+const shouldClearHierarchicalComponents = (previousMolfile, nextMolfile) => {
+  if (typeof previousMolfile !== 'string' || typeof nextMolfile !== 'string') return false;
+  if (!nextMolfile.includes('M  END')) return false;
+  return hasLabelSection(previousMolfile) && !hasLabelSection(nextMolfile);
+};
+
+// Label text per bead alias, from both supported molfile TextNode formats.
+const labelsByAlias = (molfile) => {
+  const labels = {};
+  if (typeof molfile !== 'string') return labels;
+  const sections = molfile.matchAll(/> <TextNode>\n([\s\S]*?)> <\/TextNode>/g);
+  Array.from(sections).forEach(([, body]) => {
+    body.split('\n').forEach((line) => {
+      const parsed = parseTextNodeLine(line);
+      if (parsed?.alias && parsed.text) labels[parsed.alias] = parsed.text;
+    });
+  });
+  return labels;
+};
+
+const templateIdFromMolfileLabel = (molfile, label) => {
+  if (typeof molfile !== 'string' || !label) return null;
+  const alias = Object.entries(labelsByAlias(molfile))
+    .find(([, text]) => text === label)?.[0];
+  if (!alias) return null;
+  const match = alias.match(/^t_(\d+)_\d+$/);
+  return match ? parseInt(match[1], 10) : null;
+};
+
+const sourceOf = (component) => component.source || component.component_properties?.source;
+
+const copyEnteredValues = (from, to) => {
+  const molarMass = from.molar_mass ?? from.component_properties?.molar_mass;
+  const weightRatioExp = from.weight_ratio_exp ?? from.component_properties?.weight_ratio_exp;
+  if (molarMass != null) to.molar_mass = molarMass;
+  if (weightRatioExp != null) to.weight_ratio_exp = weightRatioExp;
+};
+
+// The editor rebuilds the composition rows from the labels with molar mass and exp. wt. at 0;
+// this puts back what the user entered. Values follow the label text, so swapped labels keep their
+// material's values, and each saved row is used once so identical labels keep their own values.
+// A label whose text is new takes the values of the text its bead had before (a rename).
+const carryOverHierarchicalValues = (existingComponents, newComponents, previousMolfile, nextMolfile) => {
+  const unused = [...existingComponents];
+  const takeUnused = (source) => {
+    const index = unused.findIndex((c) => sourceOf(c) && sourceOf(c) === source);
+    return index === -1 ? null : unused.splice(index, 1)[0];
+  };
+  const unmatched = [];
+
+  newComponents.forEach((newComp) => {
+    const existing = takeUnused(newComp.source);
+    if (existing) copyEnteredValues(existing, newComp);
+    else unmatched.push(newComp);
+  });
+
+  const previousLabels = labelsByAlias(previousMolfile);
+  const nextLabels = labelsByAlias(nextMolfile);
+  unmatched.forEach((newComp) => {
+    const sameText = existingComponents.find((c) => sourceOf(c) === newComp.source);
+    if (sameText) {
+      // Another copy of a label that is already on the canvas, e.g. a pasted bead.
+      copyEnteredValues(sameText, newComp);
+      return;
+    }
+    // Only a saved row nothing else claimed can move to the renamed label.
+    const existing = Object.entries(nextLabels)
+      .filter(([, text]) => text === newComp.source)
+      .map(([alias]) => previousLabels[alias])
+      .filter((oldText) => oldText && oldText !== newComp.source)
+      .reduce((found, oldText) => found || takeUnused(oldText), null);
+    if (existing) copyEnteredValues(existing, newComp);
+  });
+  return newComponents;
+};
+
+export {
+  shouldClearHierarchicalComponents,
+  carryOverHierarchicalValues,
+  templateIdFromMolfileLabel,
+};
+export const deriveComponentsFromMolfile = async (molfile) => {
+  if (typeof molfile !== 'string') return [];
+  const components = [];
+  const sections = molfile.matchAll(/> <TextNode>\n([\s\S]*?)> <\/TextNode>/g);
+  for (const [, body] of sections) {
+    for (const line of body.split('\n').filter(Boolean)) {
+      const parsed = parseTextNodeLine(line);
+      if (!parsed?.text || !parsed.alias) continue; // eslint-disable-line no-continue
+      const match = parsed.alias.match(/^t_(\d+)_\d+$/);
+      if (!match) continue; // eslint-disable-line no-continue
+      const templateId = parseInt(match[1], 10);
+      // eslint-disable-next-line no-await-in-loop
+      const templateCategory = await findTemplateIdCategoryFromTemplates(templateId);
+      components.push({
+        id: `hm_parsed_${components.length}`,
+        name: 'HierarchicalMaterial',
+        position: parsed.position ?? components.length,
+        source: parsed.text,
+        template_id: templateId,
+        template_category: templateCategory,
+        molar_mass: 0,
+        weight_ratio_exp: 0,
+      });
+    }
+  }
+  return components;
+};
 export default buildHierarchicalMaterialRows;
 

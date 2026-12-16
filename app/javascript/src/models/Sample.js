@@ -267,7 +267,7 @@ export default class Sample extends Element {
       components: [],
       ancestor_ids: [],
       literatures: {},
-      // color, state, particle_size stay in xref — main's storage
+      // color, state and particle_size are stored in xref
       height: '',
       width: '',
       length: '',
@@ -570,7 +570,7 @@ export default class Sample extends Element {
       sample_type: this.sample_type,
       sample_details: this.sample_details,
       literatures: this.literatures,
-      // color, state, particle_size travel with `xref` — main's storage
+      // color, state and particle_size are sent with `xref`
       height: this.height || '',
       width: this.width || '',
       length: this.length || '',
@@ -2261,8 +2261,18 @@ export default class Sample extends Element {
    * Updates the sample type.
    * @param {string} newSampleType - The new sample type
    */
+  // Becoming a hierarchical material makes the residue self-defined, as the server does on save,
+  // so the polymer section shows the right type straight away.
   updateSampleType(newSampleType) {
+    const becomesHierarchicalMaterial = newSampleType === SAMPLE_TYPE_HIERARCHICAL_MATERIAL
+      && this.sample_type !== SAMPLE_TYPE_HIERARCHICAL_MATERIAL;
     this.sample_type = newSampleType;
+
+    const residueInfo = this.residues?.[0]?.custom_info;
+    if (becomesHierarchicalMaterial && residueInfo) {
+      residueInfo.polymer_type = 'self_defined';
+      delete residueInfo.surface_type;
+    }
   }
 
   /**

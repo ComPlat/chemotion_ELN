@@ -227,6 +227,55 @@ RSpec.describe 'Import::ImportSamples' do
     end
   end
 
+  # The export selects some sample headers through SQL expressions (JSONB lookups, COALESCE
+  # fallbacks). Re-importing such a sheet must still land each value in its sample attribute.
+  describe 'headers exported as SQL expressions' do
+    def import_cell(header, value)
+      importer.send(:process_fields, sample, importer.send(:map_column_for, header), header,
+                    { header => value }, sample.molecule)
+    end
+
+    it 'imports color into xref' do
+      import_cell('color', 'blue')
+      expect(sample.xref['color']).to eq('blue')
+    end
+
+    it 'imports state into xref physical_state' do
+      import_cell('state', 'solid_powder')
+      expect(sample.xref['physical_state']).to eq('solid_powder')
+    end
+
+    it 'imports particle size into xref' do
+      import_cell('particle size', '20')
+      expect(sample.xref['particle_size']).to eq('20')
+    end
+
+    it 'imports height as a number' do
+      import_cell('height', '5')
+      expect(sample.height).to eq(5.0)
+    end
+
+    it 'imports storage condition' do
+      import_cell('storage condition', 'Glovebox')
+      expect(sample.storage_condition).to eq('Glovebox')
+    end
+
+    it 'imports stabilizer' do
+      import_cell('stabilizer', 'PVP')
+      expect(sample.stabilizer).to eq('PVP')
+    end
+
+    it 'resolves every exported sample header to a plain column name' do
+      ReportHelpers::EXP_MAP_ATTR[:sample].each_value do |map_column|
+        next if map_column[1].nil? # internal selections that are never written as a sheet header
+
+        header = map_column[1].delete('"')
+        db_column = importer.send(:db_column_for, header, map_column)
+        expect(db_column).to match(/\A[a-z_.]+\z/), "#{header.inspect} resolves to #{db_column.inspect}"
+      end
+    end
+  end
+
   describe '#get_data_from_molfile' do
     context 'when the molfile has a PolymersList block' do
       let(:polymer_molfile) { "some ctab\n> <PolymersList>\ndata" }
@@ -361,6 +410,74 @@ RSpec.describe 'Import::ImportSamples' do
       end
     end
 
+    describe '#imported_sample_type' do
+      let(:uuid) { 'exported-sample-uuid' }
+      let(:row) { { 'sample uuid' => uuid } }
+
+      def type_for(row)
+        importer.send(:imported_sample_type, row)
+      end
+
+      it 'keeps a re-imported HierarchicalMaterial sample hierarchical, though its components are listed' do
+        importer.instance_variable_set(:@sample_with_components, [uuid])
+        importer.instance_variable_set(:@composition_table_data, { uuid => [{ source: 'Pd' }] })
+        expect(type_for(row)).to eq(Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      end
+
+      it 'types a sample with listed components and no composition table as Mixture' do
+        importer.instance_variable_set(:@sample_with_components, [uuid])
+        expect(type_for(row)).to eq(Sample::SAMPLE_TYPE_MIXTURE)
+      end
+
+      it 'follows an explicit hierarchical sample type cell' do
+        expect(type_for({ 'Sample Type' => 'hierarchical' })).to eq(Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      end
+
+      it 'leaves the type alone for a plain sample row' do
+        expect(type_for(row)).to be_nil
+      end
+    end
+
+    describe '#assign_dimension_units' do
+      # Every "<name> unit" column the sample export writes into sample_details, keyed by its header.
+      let(:exported_unit_headers) do
+        ReportHelpers::EXP_MAP_ATTR[:sample].each_with_object({}) do |(key, (expression, header)), map|
+          next unless expression.start_with?("s.sample_details->>'") && key.to_s.end_with?('_unit')
+
+          map[header.delete('"')] = key.to_s
+        end
+      end
+      let(:new_sample) { Sample.new }
+
+      def assign_units(row)
+        importer.send(:assign_dimension_units, new_sample, row)
+        new_sample.sample_details || {}
+      end
+
+      it 'reads back every unit header the export writes, including multi-word ones' do
+        row = exported_unit_headers.keys.index_with { 'nm' }
+
+        details = assign_units(row)
+
+        expect(exported_unit_headers.keys).to include('sieve fraction unit', 'layer thickness unit')
+        exported_unit_headers.each_value { |unit_key| expect(details[unit_key]).to eq('nm'), unit_key }
+      end
+
+      it 'keeps a non-default sieve fraction and layer thickness unit on re-import' do
+        details = assign_units('sieve fraction unit' => 'mm', 'layer thickness unit' => 'nm')
+
+        expect(details).to include('sieve_fraction_unit' => 'mm', 'layer_thickness_unit' => 'nm')
+      end
+
+      it 'still accepts the underscored header spelling' do
+        expect(assign_units('layer_thickness_unit' => 'nm')).to include('layer_thickness_unit' => 'nm')
+      end
+
+      it 'leaves sample_details alone when the unit cell is blank' do
+        expect(assign_units('sieve fraction unit' => ' ')).to be_empty
+      end
+    end
+
     describe '#apply_composition_table_data' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       let(:sample_with_uuid) { create(:valid_sample) }
       let(:sample_uuid) { 'test-composition-uuid' }
@@ -395,6 +512,14 @@ RSpec.describe 'Import::ImportSamples' do
         importer.send(:apply_composition_table_data, sample_with_uuid, row_with_uuid)
         sample_with_uuid.reload
         expect(sample_with_uuid.sample_type).to eq(Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      end
+
+      # A re-imported HM sample was first typed Mixture because its components are on the
+      # components sheet; composition-table data only exists for HM samples.
+      it 'turns a sample typed Mixture into HierarchicalMaterial' do
+        sample_with_uuid.update!(sample_type: Sample::SAMPLE_TYPE_MIXTURE)
+        importer.send(:apply_composition_table_data, sample_with_uuid, row_with_uuid)
+        expect(sample_with_uuid.reload.sample_type).to eq(Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
       end
 
       it 'does nothing when sample uuid is blank in row' do

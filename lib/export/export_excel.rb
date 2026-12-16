@@ -132,10 +132,10 @@ module Export
       'Weight ratio exp.',
       'Molar Mass (g/mol)',
       'Weight ratio calc./%',
-      'Weight ratio (calc)/MM',
-      'Molar ratio (calc)/MM',
-      'Molar ratio exp/%',
-      'Molar ratio calc/%',
+      'Calc. mol ratio',
+      'Calc. mol%',
+      'Exp. mol ratio',
+      'Exp. mol%',
     ].freeze
 
     # Generates a composition table sheet replicating all calculations from
@@ -438,7 +438,7 @@ module Export
     private
 
     # Renders one sample's rows (component rows + totals row) into the composition sheet.
-    # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
+    # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity
     def render_composition_sample_rows(sheet, sample, light_grey)
       return if withhold_shared_sample?(sample)
 
@@ -463,27 +463,25 @@ module Export
           row[:weight_ratio_exp],
           row[:molar_mass],
           row[:weight_ratio_calc_processed],
-          row[:weight_ratio_calc_mm_col9],
           row[:molar_ratio_calc_mm],
-          row[:molar_ratio_exp_percent],
-          row[:molar_ratio_calc_percent],
+          row[:molar_percent_calc],
+          row[:molar_ratio_exp_mm],
+          row[:molar_percent_exp],
         ]
         sheet.add_row(sample_values + comp_values, style: light_grey)
       end
 
-      totals_values = [
-        'Total',
-        nil,
-        nil,
-        nil,
-        result[:total_molar_exp],
-        result[:total_molar_calc],
-        nil,
-        nil,
-      ]
-      sheet.add_row(sample_values + totals_values, style: bold_style)
+      sheet.add_row(sample_values + composition_totals_values(result), style: bold_style)
     end
-    # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
+    # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity
+
+    # Total row: only the mol% columns have a meaningful total (100); the calc. mol ratio is relative
+    # to the smallest row, so a sum under it would mean nothing.
+    def composition_totals_values(result)
+      calc_total = result[:total_molar_calc].positive? ? 100.0 : nil
+      exp_total = result[:total_molar_exp].positive? ? 100.0 : nil
+      ['Total', nil, nil, nil, nil, calc_total, nil, exp_total]
+    end
 
     # Translates Component#parseComponentSource from the JS frontend model.
     # SYNC: keep in sync with parseComponentSource in src/models/Component.js
@@ -492,8 +490,9 @@ module Export
       return { source: source, component: nil, weight_ratio_calc: 0.0 } if source.blank?
 
       if source.include?('%')
-        match = source.strip.match(/\A\d+/)
-        { source: source, component: source.strip, weight_ratio_calc: match ? match[0].to_f : 0.0 }
+        # Decimal wt.% with either separator, e.g. "0.5wt.% Pt" or "2,5% Pd".
+        match = source.strip.match(/\A\d+(?:[.,]\d+)?/)
+        { source: source, component: source.strip, weight_ratio_calc: match ? match[0].tr(',', '.').to_f : 0.0 }
       else
         parts = source.split('-')
         { source: source, component: parts[1], weight_ratio_calc: 0.0 }
@@ -503,9 +502,16 @@ module Export
     # Returns the weight ratio for a component whose source does not encode a
     # percentage — equivalent to Component#calcWeightRatioWithoutWeight.
     # SYNC: keep in sync with calcWeightRatioWithoutWeight in src/models/Component.js
+    # What the explicit values leave of 100 is shared equally by every labelled component without
+    # one, so the column adds up to 100.
     def calc_weight_ratio_without_weight(components)
-      sum = components.sum { |item| parse_component_source(item['source'].to_s)[:weight_ratio_calc] }
-      100.0 - sum
+      ratios = components.filter_map do |item|
+        parse_component_source(item['source'].to_s)[:weight_ratio_calc] if item['source'].present?
+      end
+      without_weight = ratios.count { |ratio| !ratio.positive? }
+      return 0.0 if without_weight.zero?
+
+      [100.0 - ratios.select(&:positive?).sum, 0.0].max / without_weight
     end
 
     # Replicates buildHierarchicalMaterialRows from sampleHierarchicalCompositions.js.
@@ -543,24 +549,23 @@ module Export
         }
       end
 
-      rows_with_percentages = rows_data.map do |row|
-        molar_ratio_calc_percent = if total_molar_calc.positive?
-                                     (row[:molar_ratio_calc_mm] / total_molar_calc).round(3)
-                                   else
-                                     '-'
-                                   end
-        molar_ratio_exp_percent = if total_molar_exp.positive?
-                                    (row[:molar_ratio_exp_mm] / total_molar_exp).round(3)
-                                  else
-                                    '-'
-                                  end
-        weight_ratio_calc_mm_col9 = (row[:weight_ratio_exp] / row[:molar_mass]).round(3) if row[:molar_mass].positive?
+      # Calc. mol ratio is shown relative to the smallest one, which becomes 1; mol% keeps the raw ratios.
+      smallest_molar_ratio_calc = rows_data.pluck(:molar_ratio_calc_mm).select(&:positive?).min
 
+      # Columns as in the composition-table Excel: mol% is each raw ratio's share of the total, x 100;
+      # exp. mol ratio is exp. wt. / molar mass, kept raw like in the Excel.
+      molar_percent = ->(ratio, total) { total.positive? ? (ratio / total * 100).round(2) : '-' }
+
+      rows_with_percentages = rows_data.map do |row|
         row.merge(
-          molar_ratio_calc_mm: row[:molar_ratio_calc_mm].round(3),
-          weight_ratio_calc_mm_col9: weight_ratio_calc_mm_col9,
-          molar_ratio_exp_percent: molar_ratio_exp_percent,
-          molar_ratio_calc_percent: molar_ratio_calc_percent,
+          molar_ratio_calc_mm: if smallest_molar_ratio_calc && row[:molar_ratio_calc_mm].positive?
+                                 (row[:molar_ratio_calc_mm] / smallest_molar_ratio_calc).round(3)
+                               else
+                                 0.0
+                               end,
+          molar_percent_calc: molar_percent.call(row[:molar_ratio_calc_mm], total_molar_calc),
+          molar_ratio_exp_mm: (row[:molar_ratio_exp_mm].round(3) if row[:molar_mass].positive?),
+          molar_percent_exp: molar_percent.call(row[:molar_ratio_exp_mm], total_molar_exp),
         )
       end
 

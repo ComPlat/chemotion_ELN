@@ -2,13 +2,10 @@
 
 # Adds the physical-property columns for the HierarchicalMaterial sample type.
 #
-# Fields intentionally NOT added:
-#   * color, state, particle_size — already stored in main's `xref` JSONB
-#     (`xref.color`, `xref.physical_state`, `xref.particle_size`) and we keep
-#     that storage. Any dev DB that ran an earlier iteration of this migration
-#     which had added those columns will have them dropped here.
+# Not added: color, state and particle_size, which are stored in the `xref`
+# JSONB (`xref.color`, `xref.physical_state`, `xref.particle_size`).
 class AddHierarchicalMaterialPropertiesToSamples < ActiveRecord::Migration[6.1]
-  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Layout/LineLength, Style/IfUnlessModifier
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Layout/LineLength
   def up
     add_column :samples, :storage_condition, :string, comment: 'storage condition of the Hierarchical sample' unless column_exists?(:samples, :storage_condition)
     add_column :samples, :height, :float, comment: 'height of the Hierarchical sample (numeric, in cm or mm)' unless column_exists?(:samples, :height)
@@ -22,16 +19,8 @@ class AddHierarchicalMaterialPropertiesToSamples < ActiveRecord::Migration[6.1]
     add_column :samples, :layer_thickness, :string, comment: 'Layer thickness of the Hierarchical sample' unless column_exists?(:samples, :layer_thickness)
     add_column :samples, :liquid_medium, :string, comment: 'Liquid medium of the Hierarchical sample' unless column_exists?(:samples, :liquid_medium)
     add_column :samples, :stabilizer, :string, comment: 'Stabilizer of the Hierarchical sample' unless column_exists?(:samples, :stabilizer)
-
-    # Clean up columns from earlier iterations of this branch that were later
-    # decided to stay in `xref` (main's storage). Safe no-op on prod (columns
-    # were never added there); drops the columns on dev DBs that ran the prior
-    # migrations.
-    remove_column :samples, :state if column_exists?(:samples, :state)
-    remove_column :samples, :color if column_exists?(:samples, :color)
-    remove_column :samples, :particle_size if column_exists?(:samples, :particle_size)
   end
-  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Layout/LineLength, Style/IfUnlessModifier
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Layout/LineLength
 
   # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def down
@@ -47,7 +36,6 @@ class AddHierarchicalMaterialPropertiesToSamples < ActiveRecord::Migration[6.1]
     remove_column :samples, :layer_thickness if column_exists?(:samples, :layer_thickness)
     remove_column :samples, :liquid_medium if column_exists?(:samples, :liquid_medium)
     remove_column :samples, :stabilizer if column_exists?(:samples, :stabilizer)
-    # NOTE: does NOT restore state/color/particle_size — those live in xref.
   end
   # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 end

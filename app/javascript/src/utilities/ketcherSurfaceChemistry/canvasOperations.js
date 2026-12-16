@@ -16,7 +16,8 @@ import { ALIAS_PATTERNS, KET_TAGS, KET_DOM_TAG } from 'src/utilities/ketcherSurf
 import {
   fetchKetcherData,
   loadKetcherData,
-  sanitizeRgLabelAtoms
+  sanitizeRgLabelAtoms,
+  snapshotAtomKeys
 } from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
 import {
   findAtomByImageIndex,
@@ -70,9 +71,11 @@ const isDraftContent = (value) => {
 
 // Use only CTAB (up to and including M  END) so we never duplicate > <PolymersList> when
 // the editor's molfile already contains a PolymersList section from a previous load.
+// Only trailing whitespace is trimmed: the first line is the (usually empty) molecule name, and
+// dropping it shifts the V2000 header to 3 lines, so the atom block no longer starts at line 4.
 const ctabLinesOnly = (molfileString) => {
   if (!molfileString || typeof molfileString !== 'string') return [];
-  const lines = molfileString.trim().split('\n');
+  const lines = molfileString.replace(/\r\n?/g, '\n').trimEnd().split('\n');
   const endIdx = lines.findIndex((line) => line && /^M\s+END/.test(line));
   return endIdx >= 0 ? lines.slice(0, endIdx + 1) : lines;
 };
@@ -181,7 +184,9 @@ const arrangeTextNodeMeta = (ket2Molfile) => {
 // container function for onAddAtom
 const onAddAtom = async (editor) => {
   if (editor && editor.structureDef) {
-    await fetchKetcherData(editor);
+    // Canvas before this change, so only atoms auto-inserted with a new template are stripped.
+    const strayAtomsBaseline = snapshotAtomKeys(latestData, mols);
+    await fetchKetcherData(editor, { strayAtomsBaseline });
     const { d, isConsistent } = await handleAddAtom();
     if (!isConsistent) {
       console.error('Generated aliases are inconsistent. Please try reopening the canvas again.');
@@ -202,6 +207,62 @@ const deleteKeyByValue = (valueToDelete) => {
   }
 };
 
+// Draft key and plain text of a label's content. Ketcher 3.18+ holds labels internally as
+// Lexical JSON, which has no Draft key, so for those only the text is known.
+const labelIdentity = (content) => {
+  try {
+    const parsed = JSON.parse(content);
+    if (parsed?.blocks?.length) {
+      return { key: parsed.blocks[0].key, text: parsed.blocks.map((block) => block.text).join('\n') };
+    }
+    if (parsed?.root) {
+      const text = (parsed.root.children || [])
+        .map((paragraph) => (paragraph.children || []).map((part) => part.text || '').join(''))
+        .join('\n');
+      return { key: null, text };
+    }
+  } catch (e) { /* malformed content */ }
+  return null;
+};
+
+// Distance between a live Ketcher text and a textList node. Ketcher's internal y axis is flipped
+// relative to the KET coordinates kept in textList. Unknown positions compare as equal, so the
+// match then falls back to list order.
+const labelDistance = (livePosition, nodePosition) => {
+  if (!livePosition || !nodePosition) return 0;
+  return Math.hypot(livePosition.x - nodePosition.x, -livePosition.y - nodePosition.y);
+};
+
+// Labels from `nodes` (our Draft.js textList) that are still on Ketcher's canvas: matched by
+// Draft key, or for Lexical labels by text and then nearest position. Each live label keeps at
+// most one node, so of two identical labels only the one still on the canvas survives.
+const findSurvivingTextNodes = (nodes, ketcherTexts) => {
+  const liveKeys = new Set();
+  const liveLexical = [];
+  ketcherTexts.forEach((textEntity) => {
+    const label = labelIdentity(textEntity.content);
+    if (!label) return;
+    if (label.key) liveKeys.add(label.key);
+    else liveLexical.push({ text: label.text, position: textEntity.position });
+  });
+
+  const surviving = new Set(nodes.filter((item) => liveKeys.has(labelIdentity(item.data?.content)?.key)));
+  liveLexical.forEach(({ text, position }) => {
+    let nearest = null;
+    let nearestDistance = Infinity;
+    nodes.forEach((item) => {
+      if (surviving.has(item) || labelIdentity(item.data?.content)?.text !== text) return;
+      const distance = labelDistance(position, item.data?.position);
+      if (distance < nearestDistance) {
+        nearest = item;
+        nearestDistance = distance;
+      }
+    });
+    if (nearest) surviving.add(nearest);
+  });
+  return nodes.filter((item) => surviving.has(item));
+};
+
 // helper function when a text node is deleted
 const onDeleteText = async (editor) => {
   try {
@@ -209,25 +270,15 @@ const onDeleteText = async (editor) => {
       await fetchKetcherData(editor);
     }
 
-    // Build the set of text keys that still exist in Ketcher's internal struct.
-    // This is the ground truth — textNodeStruct is not cleared on deletion, so
-    // checking it would always keep associated labels even after they are removed.
+    // Ketcher's internal struct is the ground truth — textNodeStruct is not cleared on
+    // deletion, so checking it would always keep associated labels even after they are removed.
     const ketcherTexts = editor?._structureDef?.editor?.editor?.struct?.()?.texts;
-    const liveKeys = new Set();
-    if (ketcherTexts) {
-      ketcherTexts.forEach((textEntity) => {
-        try {
-          const parsed = JSON.parse(textEntity.content);
-          const k = parsed?.blocks?.[0]?.key;
-          if (k) liveKeys.add(k);
-        } catch (e) { /* skip malformed */ }
-      });
-    }
+    const onCanvas = ketcherTexts ? new Set(findSurvivingTextNodes(textList, ketcherTexts)) : null;
 
     const surviving = [];
     for (const item of textList) {
       const { key } = JSON.parse(item.data.content).blocks[0];
-      const stillOnCanvas = ketcherTexts ? liveKeys.has(key) : Object.values(textNodeStruct).includes(key);
+      const stillOnCanvas = onCanvas ? onCanvas.has(item) : Object.values(textNodeStruct).includes(key);
       if (stillOnCanvas) {
         surviving.push(item);
       } else {
@@ -1070,12 +1121,29 @@ const replaceAliasesWithIndexesAndCollectComponents = async (comboString) => {
     const keyText = textNodeStruct[alias];
     const parts = alias.split('_');
     for (const item of textList) {
-      const { key, text } = JSON.parse(item.data.content).blocks[0];
-      if (key === keyText) {
+      let key;
+      let text;
+      try {
+        const content = JSON.parse(item.data.content);
+        if (content?.blocks?.[0]) {
+          ({ key, text } = content.blocks[0]);
+        } else if (Array.isArray(content?.paragraphs)) {
+          key = keyText;
+          text = content.paragraphs
+            .flatMap((paragraph) => paragraph.parts || [])
+            .map((part) => part.text || '')
+            .join('');
+        }
+      } catch (_e) { continue; } // eslint-disable-line no-continue
+      if (key === keyText && text) {
         textNodeStructureModified[parts[2]] = text;
         // eslint-disable-next-line no-await-in-loop
         const categoryName = await findTemplateIdCategoryFromTemplates(parts[1]);
-        textNodeStructureForComponents.push({ [text]: categoryName });
+        textNodeStructureForComponents.push({
+          label: text,
+          category: categoryName,
+          template_id: parseInt(parts[1], 10),
+        });
       }
     }
   }
@@ -1108,8 +1176,8 @@ const replaceAtomSymbolAWithRHashInAtomBlock = (lines) => {
 
   if (isV3000) {
     for (let i = 0; i < result.length; i++) {
-      if (result[i] && /^M  V30 \d+ A\s/.test(result[i])) {
-        result[i] = result[i].replace(/^(M  V30 \d+) A(\s)/, '$1 R#$2');
+      if (result[i] && /^M {2}V30 \d+ A\s/.test(result[i])) {
+        result[i] = result[i].replace(/^(M {2}V30 \d+) A(\s)/, '$1 R#$2');
       }
     }
   } else {
@@ -1247,6 +1315,8 @@ const getTitleSelector = (title) => `[title='${title.replace(/\(/g, '\\(').repla
 
 export {
   ctabLinesOnly,
+  findSurvivingTextNodes,
+  replaceAtomSymbolAWithRHashInAtomBlock,
   arrangePolymers,
   onAddAtom,
   onDeleteText,

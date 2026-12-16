@@ -8,7 +8,7 @@ export const HIERARCHICAL_PROPERTY_OPTIONS = [
   { value: 'length', label: 'Length', placeholder: 'e.g., 10' },
   { value: 'material', label: 'Monolith material', placeholder: 'e.g., Cordierite' },
   { value: 'cspi', label: 'Cell density [CPSI]', placeholder: 'e.g., 400' },
-  // particle_size stays in xref (main's storage) and is rendered via the standard sample form,
+  // particle_size is stored in xref and rendered via the standard sample form,
   // not as a hierarchical property.
   { value: 'shape', label: 'Shape', placeholder: 'e.g., Cylinders' },
   { value: 'storage_condition', label: 'Storage condition', placeholder: 'e.g., Glovebox' },

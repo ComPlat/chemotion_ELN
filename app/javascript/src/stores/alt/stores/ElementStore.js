@@ -481,20 +481,17 @@ class ElementStore {
               return new Component(sampleData);
             });
             await result.initialComponents(sampleComponents);
-            // Guard: skip only if user navigated to a *different* sample while this fetch was pending
-            if (!this.state?.currentElement || this.state.currentElement.id === result.id) {
+            // Re-render with the loaded components (composition table / component list), but only
+            // if this sample is still the open one — the user may have opened something else meanwhile.
+            if (this.state.currentElement === result) {
               this.changeCurrentElement(result);
             }
           })
           .catch((errorMessage) => {
             console.log(errorMessage);
-            if (!this.state?.currentElement || this.state.currentElement.id === result.id) {
-              this.changeCurrentElement(result);
-            }
           });
-      } else {
-        this.changeCurrentElement(result);
       }
+      this.changeCurrentElement(result);
     }
   }
 

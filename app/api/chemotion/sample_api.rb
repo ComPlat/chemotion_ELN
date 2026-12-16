@@ -342,7 +342,7 @@ module Chemotion
         optional :literatures, type: Hash
 
         # Hierarchical sample params
-        # (color, state, particle_size are sent via xref — main's storage)
+        # (color, state and particle_size are sent via xref)
         optional :height, type: Float, desc: 'dimension of the Hierarchical sample HXWXL'
         optional :width, type: Float, desc: 'dimension of the Hierarchical sample HXWXL'
         optional :length, type: Float, desc: 'dimension of the Hierarchical sample HXWXL'
@@ -414,12 +414,12 @@ module Chemotion
           # remove collection_id from sample attributes after updating inventory label
           attributes.delete(:collection_id)
 
-          # Handle hierarchical fields - save to both DB columns and sample_details for backward compatibility
+          # Hierarchical fields are saved to their DB columns and also kept in sample_details
           has_sample_details = attributes.key?(:sample_details)
           sample_details_param = attributes.delete(:sample_details) || {}
 
           # Extract fields that have DB columns and save them directly
-          # (color, state, particle_size stay in xref — main's storage)
+          # (color, state and particle_size are stored in xref)
           db_column_fields = %i[
             height width length diameter storage_condition material
             cspi shape sieve_fraction layer_thickness liquid_medium stabilizer
@@ -564,7 +564,7 @@ module Chemotion
               .index_with { |k| params[k.to_sym] },
           ).compact,
           # Mirror hierarchical properties into DB columns so create + update stay in sync
-          # (color, state, particle_size stay in xref — main's storage)
+          # (color, state and particle_size are stored in xref)
           height: params[:height],
           width: params[:width],
           length: params[:length],

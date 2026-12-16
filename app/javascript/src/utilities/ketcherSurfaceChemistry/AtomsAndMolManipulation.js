@@ -21,7 +21,6 @@ import {
   imagesList,
   textList,
   allAtoms,
-  allTemplates,
   deletedAtomsSetter
 } from 'src/utilities/ketcherSurfaceChemistry/stateManager';
 import {
@@ -564,6 +563,7 @@ const filterImagesByDifferences = async (aliasDifferences) => {
 
 export {
   updateAtom,
+  generateUniqueTextKey,
   addingPolymersToKetcher,
   removeMoleculeFromData,
   removeImagesFromData,

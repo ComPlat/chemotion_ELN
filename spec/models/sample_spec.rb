@@ -7,7 +7,6 @@
 #  id                                                                   :integer          not null, primary key
 #  ancestry                                                             :string           default("/"), not null
 #  boiling_point                                                        :numrange
-#  color(color of the Hierarchical sample)                              :string
 #  created_by                                                           :integer
 #  cspi(CSPI of the Hierarchical sample)                                :string
 #  decoupled                                                            :boolean          default(FALSE), not null
@@ -24,7 +23,9 @@
 #  impurities                                                           :string           default("")
 #  inventory_sample                                                     :boolean          default(FALSE)
 #  is_top_secret                                                        :boolean          default(FALSE)
+#  layer_thickness(Layer thickness of the Hierarchical sample)          :string
 #  length(length of the Hierarchical sample (numeric, in cm or mm))     :float
+#  liquid_medium(Liquid medium of the Hierarchical sample)              :string
 #  location                                                             :string           default("")
 #  material(material of the Hierarchical sample)                        :string
 #  melting_point                                                        :numrange
@@ -35,7 +36,6 @@
 #  molfile                                                              :binary
 #  molfile_version                                                      :string(20)
 #  name                                                                 :string
-#  particle_size(particle size of the Hierarchical sample)              :string
 #  purity                                                               :float            default(1.0)
 #  real_amount_unit                                                     :string
 #  real_amount_value                                                    :float
@@ -46,7 +46,7 @@
 #  short_label                                                          :string
 #  sieve_fraction(sieve fraction of the Hierarchical sample)            :string
 #  solvent                                                              :jsonb
-#  state(state of the Hierarchical sample)                              :string
+#  stabilizer(Stabilizer of the Hierarchical sample)                    :string
 #  stereo                                                               :jsonb
 #  storage_condition(storage condition of the Hierarchical sample)      :string
 #  sum_formula                                                          :string
@@ -1205,5 +1205,51 @@ RSpec.describe Sample do
       end
     end
     # rubocop:enable Rails/SkipsModelValidations
+  end
+
+  describe 'residue type of a hierarchical material' do
+    let(:polystyrene_info) { { 'formula' => 'CH', 'polymer_type' => 'polystyrene', 'surface_type' => 'glass' } }
+
+    def residue_info(sample)
+      sample.reload.residues.first.custom_info
+    end
+
+    def polymer_sample(sample_type)
+      create(:sample, sample_type: sample_type).tap do |s|
+        s.residues << build(:residue, custom_info: polystyrene_info)
+      end
+    end
+
+    it 'is self-defined when a hierarchical material is created' do
+      sample = create(:sample, sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL,
+                               residues: [build(:residue, custom_info: polystyrene_info)])
+      expect(residue_info(sample)).to include('polymer_type' => 'self_defined')
+      expect(residue_info(sample)).not_to have_key('surface_type')
+    end
+
+    it 'becomes self-defined when an existing sample is switched to hierarchical material' do
+      sample = polymer_sample(Sample::SAMPLE_TYPE_MICROMOLECULE)
+      sample.update!(sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      expect(residue_info(sample)).to include('polymer_type' => 'self_defined')
+      expect(residue_info(sample)).not_to have_key('surface_type')
+    end
+
+    it 'becomes self-defined when the switch arrives with the old residue, as the sample API sends it' do
+      sample = polymer_sample(Sample::SAMPLE_TYPE_MICROMOLECULE)
+      residue = sample.residues.first
+      sample.update!(sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL,
+                     residues_attributes: [{ id: residue.id, custom_info: polystyrene_info }])
+      expect(residue_info(sample)).to include('polymer_type' => 'self_defined')
+    end
+
+    it 'keeps a residue type the user picks later on a hierarchical material' do
+      sample = polymer_sample(Sample::SAMPLE_TYPE_MICROMOLECULE)
+      sample.update!(sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      residue = sample.residues.first
+      sample.update!(residues_attributes: [{ id: residue.id,
+                                             custom_info: { 'formula' => 'CH',
+                                                            'polymer_type' => 'polyethyleneglycol' } }])
+      expect(residue_info(sample)).to include('polymer_type' => 'polyethyleneglycol')
+    end
   end
 end

@@ -7,7 +7,6 @@
 #  id                                                                   :integer          not null, primary key
 #  ancestry                                                             :string           default("/"), not null
 #  boiling_point                                                        :numrange
-#  color(color of the Hierarchical sample)                              :string
 #  created_by                                                           :integer
 #  cspi(CSPI of the Hierarchical sample)                                :string
 #  decoupled                                                            :boolean          default(FALSE), not null
@@ -24,7 +23,9 @@
 #  impurities                                                           :string           default("")
 #  inventory_sample                                                     :boolean          default(FALSE)
 #  is_top_secret                                                        :boolean          default(FALSE)
+#  layer_thickness(Layer thickness of the Hierarchical sample)          :string
 #  length(length of the Hierarchical sample (numeric, in cm or mm))     :float
+#  liquid_medium(Liquid medium of the Hierarchical sample)              :string
 #  location                                                             :string           default("")
 #  material(material of the Hierarchical sample)                        :string
 #  melting_point                                                        :numrange
@@ -35,7 +36,6 @@
 #  molfile                                                              :binary
 #  molfile_version                                                      :string(20)
 #  name                                                                 :string
-#  particle_size(particle size of the Hierarchical sample)              :string
 #  purity                                                               :float            default(1.0)
 #  real_amount_unit                                                     :string
 #  real_amount_value                                                    :float
@@ -46,7 +46,7 @@
 #  short_label                                                          :string
 #  sieve_fraction(sieve fraction of the Hierarchical sample)            :string
 #  solvent                                                              :jsonb
-#  state(state of the Hierarchical sample)                              :string
+#  stabilizer(Stabilizer of the Hierarchical sample)                    :string
 #  stereo                                                               :jsonb
 #  storage_condition(storage condition of the Hierarchical sample)      :string
 #  sum_formula                                                          :string
@@ -105,8 +105,8 @@ class Sample < ApplicationRecord
   ].freeze
 
   # Hierarchical sample properties that live in dedicated columns.
-  # NOTE: `color`, `state` (main's `xref.physical_state`) and `particle_size`
-  # stay in `xref` — main's storage — and are read via the existing xref accessors.
+  # NOTE: `color`, `state` (`xref.physical_state`) and `particle_size` are stored in `xref`
+  # and read via the existing xref accessors.
   HIERARCHICAL_PROPERTY_KEYS = %i[
     height width length diameter storage_condition material
     cspi shape sieve_fraction layer_thickness liquid_medium stabilizer
@@ -260,9 +260,9 @@ class Sample < ApplicationRecord
   before_save :attach_svg, :init_elemental_compositions,
               :set_loading_from_ea
   before_save :auto_set_short_label
+  before_save :set_residue_polymer_type_for_hierarchical_material
   before_create :check_molecule_name
   before_create :set_boiling_melting_points
-  before_create :set_residue_polymer_type_for_hierarchical_material
   after_create :create_root_container
   after_save :remove_mixture_components_for_mof
   after_save :update_counter
@@ -506,8 +506,10 @@ class Sample < ApplicationRecord
     reactions.first.try(:description)
   end
 
+  # A hierarchical material's residue is self-defined. Set it when the sample becomes one (on create
+  # or on a type switch) but not on later saves, so a type the user picks afterwards is kept.
   def set_residue_polymer_type_for_hierarchical_material
-    return unless new_record?
+    return unless new_record? || will_save_change_to_sample_type?
     return unless sample_type.to_s == SAMPLE_TYPE_HIERARCHICAL_MATERIAL
     return unless residues.first
 

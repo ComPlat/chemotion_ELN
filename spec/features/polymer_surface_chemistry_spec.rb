@@ -21,7 +21,7 @@ POLYMER_MULTI_MOLFILE = Rails.root.join('spec/fixtures/files/polymer_multi_templ
 
 POLYMER_LEGACY_MOLFILE = Rails.root.join('spec/fixtures/files/polymer_broken_legacy.mol').read.freeze
 
-POLYMER_TEXTNODE_MOLFILE = Rails.root.join('spec/fixtures/files/polymer_with_textnode.mol').read.freeze
+POLYMER_TEXTNODE_MOLFILE = Rails.root.join('spec/fixtures/polymer_with_textnode.mol').read.freeze
 
 # Plain (non-polymer) CTAB. Ketcher will sometimes append an empty
 # "> <PolymersList>" block to this shape; PR #3533 on main guards against

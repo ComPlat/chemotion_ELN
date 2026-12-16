@@ -5,6 +5,7 @@ import {
   fetchSurfaceChemistryImageData
 } from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 import { KET_TAGS, ALIAS_PATTERNS } from 'src/utilities/ketcherSurfaceChemistry/constants';
+import { parseTextNodeLine } from 'src/utilities/ketcherSurfaceChemistry/textNodeLine';
 import {
   allTemplates,
   templateListSetter,
@@ -13,21 +14,24 @@ import {
   allNodesSetter,
   imagesListSetter,
   molsSetter,
+  textList,
   textListSetter,
   textNodeStruct,
   textNodeStructSetter,
   ImagesToBeUpdatedSetter,
   setBase64TemplateHashSetter,
-  storedPolymersListLine,
   storedPolymersListLineSetter,
 } from 'src/utilities/ketcherSurfaceChemistry/stateManager';
 import {
   latestDataSetter,
+  imageUsedCounterSetter,
 } from 'src/components/structureEditor/KetcherEditor';
 import { addPolymerTags } from 'src/utilities/ketcherSurfaceChemistry/PolymersTemplates';
 import {
-  addTextNodes
+  addTextNodes,
+  getAtomsWithAliasInOrder,
 } from 'src/utilities/ketcherSurfaceChemistry/TextNode';
+import { generateUniqueTextKey } from 'src/utilities/ketcherSurfaceChemistry/AtomsAndMolManipulation';
 import {
   centerPositionCanvas,
   saveMoveCanvas,
@@ -49,26 +53,39 @@ const loadTemplates = async () => {
 };
 
 // prepare/load ket2 format data
-// Remove stray non-aliased atoms that Ketcher auto-inserts when a template is dropped on an
-// empty canvas (e.g. a lone carbon connected only to the aliased 'A' atom via a bond).
-// A stray atom is defined as: no three-part alias AND every bond it participates in
-// connects it exclusively to aliased atoms (no non-aliased neighbours).
-// Real structure atoms (e.g. carbons in a ring that is also bonded to a template atom) have
-// at least one bond to another non-aliased atom, so they are left untouched.
-const removeStrayAtomsFromAliasMols = (data, molRefs) => {
+// Identifies an atom across two getKet() snapshots of the same canvas. Atoms that were not
+// touched keep their label and coordinates, so anything without a match is new.
+const atomSnapshotKey = (atom) => `${atom?.label}@${(atom?.location || []).join(',')}`;
+
+// The atoms on the canvas before a change, for removeStrayAtomsFromAliasMols.
+const snapshotAtomKeys = (data, molRefs) => new Set(
+  (molRefs || []).flatMap((ref) => (data?.[ref]?.atoms || []).map(atomSnapshotKey))
+);
+
+// Remove stray non-aliased atoms that Ketcher auto-inserts when a template is dropped
+// (e.g. a lone carbon connected only to the aliased 'A' atom via a bond).
+// A stray atom is: new in this change (not in previousAtomKeys), in a mol where this change also
+// added an aliased atom (the template), without a three-part alias, and bonded only to aliased atoms.
+// A substituent the user draws on a bead (-OH, -CH3) has the same shape, but it is added without a
+// new template atom, and once on the canvas it is in previousAtomKeys, so it is never removed.
+const removeStrayAtomsFromAliasMols = (data, molRefs, previousAtomKeys) => {
+  if (!previousAtomKeys) return;
+  const isNew = (atom) => !previousAtomKeys.has(atomSnapshotKey(atom));
+  const isAliased = (atom) => ALIAS_PATTERNS.threeParts.test(atom?.alias);
+
   molRefs.forEach((ref) => {
     const mol = data[ref];
     if (!mol?.atoms) return;
 
-    const hasAliased = mol.atoms.some((a) => ALIAS_PATTERNS.threeParts.test(a?.alias));
-    if (!hasAliased) return; // not a surface-chemistry mol — leave it alone
+    // Only a mol where this change placed a template can hold auto-inserted atoms.
+    if (!mol.atoms.some((a) => isAliased(a) && isNew(a))) return;
 
     const bonds = mol.bonds || [];
 
-    // For each non-aliased atom, collect the set of atom indices it bonds to
+    // For each new non-aliased atom, collect the set of atom indices it bonds to
     const removedIndices = [];
     mol.atoms.forEach((atom, idx) => {
-      if (ALIAS_PATTERNS.threeParts.test(atom?.alias)) return; // aliased — keep
+      if (isAliased(atom) || !isNew(atom)) return; // aliased, or already on the canvas — keep
       // Check if every neighbour of this atom is aliased
       const neighbours = bonds
         .filter((b) => b.atoms.includes(idx))
@@ -93,11 +110,12 @@ const removeStrayAtomsFromAliasMols = (data, molRefs) => {
   });
 };
 
-
 // preserveImagesWhenEmpty: when true (from fetchKetcherData), keep imagesList if data has no images
 // because getKet() often omits them. When false (default), always sync imagesList with data.
+// strayAtomsBaseline: atom keys (snapshotAtomKeys) from before an add-atom change; when given,
+// atoms Ketcher auto-inserted with a newly placed template are stripped. Omitted on every other load.
 const loadKetcherData = async (data, options = {}) => {
-  const { preserveImagesWhenEmpty = false } = options;
+  const { preserveImagesWhenEmpty = false, strayAtomsBaseline = null } = options;
   const nodes = data?.root?.nodes && Array.isArray(data.root.nodes) ? data.root.nodes : [];
   allAtomsSetter([]);
   allNodesSetter([...nodes]);
@@ -123,11 +141,9 @@ const loadKetcherData = async (data, options = {}) => {
   // Mol refs are nodes with $ref; getKet() may omit images/text, so derive mols from structure
   const molRefs = (nodes || []).filter((n) => n?.$ref).map((n) => n.$ref);
 
-  // Strip stray non-aliased atoms (e.g. carbons Ketcher auto-creates when placing a template)
-  // from any mol that is a surface-chemistry mol (has at least one three-part-alias atom).
+  // Strip stray non-aliased atoms Ketcher auto-creates when placing a template (add-atom change only).
   // Mutates data in place so latestData (same reference) reflects stripped atoms immediately.
-  removeStrayAtomsFromAliasMols(data, molRefs);
-
+  removeStrayAtomsFromAliasMols(data, molRefs, strayAtomsBaseline);
 
   molsSetter(molRefs);
   molRefs.forEach((item) => (data[item]?.atoms || []).map((i) => allAtoms.push(i)));
@@ -349,8 +365,8 @@ const getStandardMolfileForIndigo = (molfile) => {
   //   line 2: comment (may be empty)
   //   line 3: counts ("aaabbb... V2000")
   //
-  // ctabLinesOnly() calls trim() before splitting, removing the leading empty
-  // molecule-name line and shifting every subsequent line down by 1. Additionally,
+  // Molfiles saved while ctabLinesOnly() still trimmed the leading empty molecule-name
+  // line have a 3-line header, so every subsequent line is shifted down by 1. Additionally,
   // when Ketcher exports V2000 from a KET-loaded canvas, the program line omits the
   // standard two-space II prefix and appears without leading spaces. In both cases
   // Indigo reads the atom record at position 3 as the counts line and fails with
@@ -405,59 +421,89 @@ const extractPolymerTagFromAliases = (molfile) => {
 };
 
 // Reindex alias third part (image index) so pasted atoms point into merged image list.
-const reindexPastedAliases = (pastedMolData, imageIndexOffset) => {
-  if (!pastedMolData?.atoms || imageIndexOffset <= 0) return;
-  pastedMolData.atoms.forEach((atom) => {
-    if (atom?.alias && ALIAS_PATTERNS.threeParts.test(atom.alias)) {
-      const parts = atom.alias.split('_');
-      const oldIndex = parseInt(parts[2], 10);
-      if (!Number.isNaN(oldIndex)) {
-        parts[2] = String(imageIndexOffset + oldIndex);
-        atom.alias = parts.join('_');
-      }
+// Puts `key` into a Draft.js content string; other content is returned unchanged.
+const withDraftKey = (content, key) => {
+  try {
+    const parsed = JSON.parse(content);
+    if (parsed?.blocks?.[0]) {
+      parsed.blocks[0].key = key;
+      return JSON.stringify(parsed);
     }
-  });
+  } catch (_e) { /* not Draft content */ }
+  return content;
 };
 
-// Reindex alias in text node lines so they match merged atom aliases (same offset as reindexPastedAliases).
-// Line format: "0#key#t_6_0#description" -> alias at index 2, third part is image index.
-const reindexTextNodeLines = (textNodeLines, imageIndexOffset) => {
-  if (!textNodeLines?.length || imageIndexOffset <= 0) return textNodeLines;
+// TextNode lines of a pasted molfile ("position#key#alias#content") refer to the pasted beads
+// from 0. Once merged, those beads follow the `offset` beads already on the canvas, so both the
+// position and the alias index move by `offset`. Each pasted label also gets a fresh key: the
+// pasted copy of a canvas label would otherwise share its key and Ketcher would show only one.
+const reindexPastedTextNodes = (lines, meta = {}, offset = 0, newKey = generateUniqueTextKey) => {
   const sep = KET_TAGS.textIdentifier;
-  return textNodeLines.map((line) => {
-    const parts = line.split(sep);
-    if (parts.length < 3) return line;
-    const alias = parts[2];
-    if (!alias || !ALIAS_PATTERNS.threeParts.test(alias)) return line;
-    const aliasParts = alias.split('_');
-    if (aliasParts.length !== 3) return line;
-    const oldIndex = parseInt(aliasParts[2], 10);
-    if (Number.isNaN(oldIndex)) return line;
-    aliasParts[2] = String(imageIndexOffset + oldIndex);
-    parts[2] = aliasParts.join('_');
-    return parts.join(sep);
+  const shift = (value) => {
+    const index = parseInt(value, 10);
+    return Number.isNaN(index) ? value : String(index + offset);
+  };
+  const newMeta = { ...meta };
+  const newLines = (lines || []).map((line) => {
+    const parsed = parseTextNodeLine(line);
+    if (!parsed) return line;
+    const { position, key: oldKey, alias, format } = parsed;
+    if (format === 'ket2') {
+      let movedAlias = alias;
+      if (ALIAS_PATTERNS.threeParts.test(alias)) {
+        const aliasParts = alias.split('_');
+        aliasParts[2] = shift(aliasParts[2]);
+        movedAlias = aliasParts.join('_');
+      }
+      return [shift(position), movedAlias, parsed.content].join(sep);
+    }
+    const key = newKey();
+    let movedAlias = alias;
+    if (ALIAS_PATTERNS.threeParts.test(alias)) {
+      const aliasParts = alias.split('_');
+      aliasParts[2] = shift(aliasParts[2]);
+      movedAlias = aliasParts.join('_');
+    }
+    if (meta?.[oldKey]) newMeta[key] = withDraftKey(meta[oldKey], key);
+    return [shift(position), key, movedAlias, withDraftKey(parsed.content, key)].join(sep);
   });
+  return { lines: newLines, meta: newMeta };
 };
 
-// Merge current canvas ket with pasted ket so structure and PolymersList can be extended.
-const mergeKetWithPasted = (currentKet, pastedKet) => {
-  if (!currentKet?.root?.nodes?.length) return pastedKet;
+// Adds an already tagged pasted structure to the current canvas without touching the canvas:
+// its molecules and images stay as they are, and the pasted molecules and images follow them.
+// Pasted beads are numbered `beadOffset`, `beadOffset + 1`, ... in molecule order, which is the
+// order their images were created in, so bead k still matches image k.
+const mergeKetWithPasted = (currentKet, pastedKet, beadOffset = 0) => {
   if (!pastedKet?.root?.nodes?.length) return currentKet;
-  const currentMolRefs = currentKet.root.nodes.filter((n) => n && n.$ref);
-  const currentImageCount = currentKet.root.nodes.filter((n) => n && n.type === 'image').length;
-  const nextMolIndex = currentMolRefs.length;
-  const pastedMolRefs = pastedKet.root.nodes.filter((n) => n && n.$ref);
-  const merged = JSON.parse(JSON.stringify(currentKet));
-  const insertIndex = currentMolRefs.length;
-  for (let i = 0; i < pastedMolRefs.length; i++) {
-    const newKey = `mol${nextMolIndex + i}`;
-    const oldKey = pastedMolRefs[i].$ref;
-    if (!pastedKet[oldKey]) continue;
-    merged[newKey] = JSON.parse(JSON.stringify(pastedKet[oldKey]));
-    reindexPastedAliases(merged[newKey], currentImageCount);
-    merged.root.nodes.splice(insertIndex + i, 0, { $ref: newKey });
-  }
-  // Do not add pasted image/text nodes; addPolymerTags will create images for all R# atoms
+  const merged = currentKet?.root?.nodes
+    ? JSON.parse(JSON.stringify(currentKet))
+    : { ...JSON.parse(JSON.stringify(pastedKet)), root: { ...pastedKet.root, nodes: [] } };
+  const currentMolCount = merged.root.nodes.filter((n) => n && n.$ref).length;
+  let nextMolIndex = currentMolCount;
+  let nextBead = beadOffset;
+  const pastedMolNodes = [];
+
+  pastedKet.root.nodes.filter((n) => n && n.$ref).forEach(({ $ref }) => {
+    if (!pastedKet[$ref]) return;
+    while (merged[`mol${nextMolIndex}`]) nextMolIndex += 1;
+    const molKey = `mol${nextMolIndex}`;
+    const mol = JSON.parse(JSON.stringify(pastedKet[$ref]));
+    (mol.atoms || []).forEach((atom) => {
+      if (atom?.alias && ALIAS_PATTERNS.threeParts.test(atom.alias)) {
+        const templateId = atom.alias.split('_')[1];
+        atom.alias = `t_${templateId}_${nextBead}`;
+        nextBead += 1;
+      }
+    });
+    merged[molKey] = mol;
+    pastedMolNodes.push({ $ref: molKey });
+    nextMolIndex += 1;
+  });
+
+  merged.root.nodes.splice(currentMolCount, 0, ...pastedMolNodes);
+  const pastedImages = pastedKet.root.nodes.filter((n) => n && n.type === 'image');
+  merged.root.nodes.push(...JSON.parse(JSON.stringify(pastedImages)));
   return merged;
 };
 
@@ -531,7 +577,7 @@ const templateWithBoundingBox = async (templateType, atomLocation, templateSize)
 
 /* istanbul ignore next */
 // helper function to rebase with the ketcher canvas data
-const fetchKetcherData = async (editor) => {
+const fetchKetcherData = async (editor, { strayAtomsBaseline = null } = {}) => {
   try {
     if (!editor) throw new Error('Editor instance is invalid');
     const ketString = await editor.structureDef.editor.getKet();
@@ -543,7 +589,7 @@ const fetchKetcherData = async (editor) => {
     await latestDataSetter(data);
     // preserveImagesWhenEmpty: Ketcher's getKet() often omits image nodes from its output.
     // If data has no images, keep the existing imagesList rather than wiping it.
-    await loadKetcherData(data, { preserveImagesWhenEmpty: true });
+    await loadKetcherData(data, { preserveImagesWhenEmpty: true, strayAtomsBaseline });
   } catch (err) {
     console.error('fetchKetcherData', err.message);
   }
@@ -619,18 +665,30 @@ const prepareKetcherData = async (editor, initMol, options = {}) => {
     let fileContent = stripAutoEnhancedStereo(JSON.parse(ketFile.struct));
     let polymerTagToUse = polymerTagFromPasted;
 
+    // Taken before the pasted structure is tagged, which loads it into the shared state.
+    const preserveTextList = isPaste ? [...textList] : [];
+    const preserveTextNodeStruct = isPaste ? { ...textNodeStruct } : {};
+
     let textNodesToApply = textNodes;
-    if (isPaste && (storedPolymersListLine || polymerTagFromPasted)) {
-      const extended = [storedPolymersListLine, polymerTagFromPasted].filter(Boolean).map((s) => s.trim()).join(' ');
-      polymerTagToUse = extended || polymerTagToUse;
+    let textNodeMetaToApply = textNodeMeta;
+    if (isPaste) {
       try {
-        const currentKetString = await editor.structureDef.editor.getKet();
-        const currentKet = JSON.parse(currentKetString);
-        fileContent = mergeKetWithPasted(currentKet, fileContent);
-        // Reindex pasted text node lines so aliases match merged atoms (same offset as in merge)
+        const currentKet = JSON.parse(await editor.structureDef.editor.getKet());
+        // Tag only the pasted structure: re-tagging the whole canvas renamed the beads already on it.
+        if (polymerTagFromPasted) {
+          const { molfileData } = await addPolymerTags(polymerTagFromPasted, fileContent);
+          fileContent = molfileData;
+          polymerTagToUse = null;
+        }
+        const beadOffset = getAtomsWithAliasInOrder(currentKet).length;
+        fileContent = mergeKetWithPasted(currentKet, fileContent, beadOffset);
+        imageUsedCounterSetter(fileContent.root.nodes.filter((n) => n && n.type === 'image').length - 1);
         if (textNodes?.length > 0) {
-          const currentImageCount = currentKet.root.nodes.filter((n) => n && n.type === 'image').length;
-          textNodesToApply = reindexTextNodeLines(textNodes, currentImageCount);
+          ({ lines: textNodesToApply, meta: textNodeMetaToApply } = reindexPastedTextNodes(
+            textNodes,
+            textNodeMeta,
+            beadOffset
+          ));
         }
       } catch (e) {
         console.warn('Could not merge with current canvas, applying pasted only.', e);
@@ -641,16 +699,12 @@ const prepareKetcherData = async (editor, initMol, options = {}) => {
       storedPolymersListLineSetter(polymerTagFromPasted);
     }
 
-    // On paste, keep only current canvas text nodes; ignore pasted text nodes
-    const preserveTextList = isPaste ? [...textList] : [];
-    const preserveTextNodeStruct = isPaste ? { ...textNodeStruct } : {};
-
     textNodeStructSetter({});
     await applyKetcherData(polymerTagToUse, fileContent, textNodesToApply, editor, {
       preserveTextList,
       preserveTextNodeStruct,
       isPaste,
-      textNodeMeta,
+      textNodeMeta: textNodeMetaToApply,
     });
 
     if (polymerTagToUse) {
@@ -717,7 +771,10 @@ export {
   templateWithBoundingBox,
   fetchKetcherData,
   loadKetcherData,
+  snapshotAtomKeys,
   prepareKetcherData,
   loadTemplates,
   sanitizeRgLabelAtoms,
+  mergeKetWithPasted,
+  reindexPastedTextNodes,
 };

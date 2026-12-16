@@ -68,6 +68,10 @@ import { commentActivation } from 'src/utilities/CommentHelper';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import CopyButton from 'src/components/common/CopyButton';
 import { molfileProblem, MAX_MOLFILE_SIZE } from 'src/utilities/MolfileValidation';
+import {
+  carryOverHierarchicalValues,
+  shouldClearHierarchicalComponents,
+} from 'src/utilities/sampleHierarchicalCompositions';
 // eslint-disable-next-line import/no-named-as-default
 import VersionsTable from 'src/apps/mydb/elements/details/VersionsTable';
 
@@ -475,32 +479,30 @@ export default class SampleDetails extends React.Component {
     }
   }
 
-  handleStructureEditorSave(molfile, svgFile = null, config = null, editor = 'ketcher', { components, textNodesFormula } = {}) {
+  handleStructureEditorSave(
+    molfile,
+    svgFile = null,
+    config = null,
+    editor = 'ketcher',
+    { components, textNodesFormula } = {},
+  ) {
     const { sample } = this.state;
+    const previousMolfile = sample.molfile;
     sample.molfile = molfile;
     const smiles = (config && sample.molecule) ? config.smiles : null;
     sample.contains_residues = molfile?.indexOf(' R# ') > -1;
     sample.formulaChanged = true;
 
-    // For HierarchicalMaterial: preserve user-entered molar_mass and weight_ratio_exp
-    // when Ketcher rebuilds components from text nodes (which resets these to 0).
+    // For HierarchicalMaterial: keep the molar mass and exp. wt. the user entered when the editor
+    // rebuilds the rows from the labels (which resets them to 0), also for renamed labels.
     if (sample.isHierarchicalMaterial() && components?.length > 0) {
       if (sample.components?.length > 0) {
-        const existingComponents = sample.components;
-        components.forEach((newComp) => {
-          const existing = existingComponents.find((c) => {
-            const existingSource = c.source || c.component_properties?.source;
-            return existingSource && existingSource === newComp.source;
-          });
-          if (existing) {
-            const existingMolarMass = existing.molar_mass ?? existing.component_properties?.molar_mass;
-            const existingWeightRatioExp = existing.weight_ratio_exp ?? existing.component_properties?.weight_ratio_exp;
-            if (existingMolarMass != null) newComp.molar_mass = existingMolarMass;
-            if (existingWeightRatioExp != null) newComp.weight_ratio_exp = existingWeightRatioExp;
-          }
-        });
+        carryOverHierarchicalValues(sample.components, components, previousMolfile, molfile);
       }
       sample.components = components;
+    } else if (sample.isHierarchicalMaterial() && shouldClearHierarchicalComponents(previousMolfile, molfile)) {
+      // The last label was removed, so no composition row is left to show or keep.
+      sample.components = [];
     }
 
     this.setState({ loadingMolecule: true });

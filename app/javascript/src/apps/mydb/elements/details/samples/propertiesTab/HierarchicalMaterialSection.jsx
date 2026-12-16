@@ -33,9 +33,9 @@ function getSelectedHierarchicalProperties(sample) {
     });
 }
 
-function FieldWithUnit({
+const FieldWithUnit = ({
   sample, fieldKey, label, unitOptions, defaultUnit, onFieldChange, onUnitChange,
-}) {
+}) => {
   const details = sample.sample_details || {};
   const value = sample[fieldKey] ?? details[fieldKey] ?? '';
   const unit = details[`${fieldKey}_unit`] ?? defaultUnit;
@@ -69,7 +69,7 @@ function FieldWithUnit({
       </div>
     </Form.Group>
   );
-}
+};
 
 FieldWithUnit.propTypes = {
   sample: PropTypes.object.isRequired,
@@ -81,9 +81,9 @@ FieldWithUnit.propTypes = {
   onUnitChange: PropTypes.func.isRequired,
 };
 
-function HierarchicalPropertyInput({
+const HierarchicalPropertyInput = ({
   sample, fieldKey, onFieldChange, onUnitChange,
-}) {
+}) => {
   const prop = PROPERTY_MAP[fieldKey];
   const dropdownOptions = FIELD_DROPDOWN_OPTIONS[fieldKey];
   const unitOptions = FIELD_UNIT_OPTIONS[fieldKey];
@@ -137,7 +137,7 @@ function HierarchicalPropertyInput({
       />
     </Form.Group>
   );
-}
+};
 
 HierarchicalPropertyInput.propTypes = {
   sample: PropTypes.object.isRequired,
@@ -146,14 +146,14 @@ HierarchicalPropertyInput.propTypes = {
   onUnitChange: PropTypes.func.isRequired,
 };
 
-export default function HierarchicalMaterialSection({
+const HierarchicalMaterialSection = ({
   sample,
   onSampleChanged,
   moleculeInput,
   infoButton,
   sampleAmount,
   compositionTable,
-}) {
+}) => {
   const selectedKeys = getSelectedHierarchicalProperties(sample);
 
   const handleFieldChange = (field, value) => {
@@ -198,7 +198,7 @@ export default function HierarchicalMaterialSection({
     onSampleChanged(sample);
   };
 
-  // Physical state lives in `xref.physical_state` — matching main's storage.
+  // Physical state is stored in `xref.physical_state`, like for other samples.
   const handleStateChanged = (value) => {
     sample.xref = { ...(sample.xref || {}), physical_state: value };
     onSampleChanged(sample);
@@ -269,7 +269,7 @@ export default function HierarchicalMaterialSection({
       <Row>{compositionTable}</Row>
     </>
   );
-}
+};
 
 HierarchicalMaterialSection.propTypes = {
   sample: PropTypes.object.isRequired,
@@ -279,3 +279,5 @@ HierarchicalMaterialSection.propTypes = {
   sampleAmount: PropTypes.node.isRequired,
   compositionTable: PropTypes.node.isRequired,
 };
+
+export default HierarchicalMaterialSection;

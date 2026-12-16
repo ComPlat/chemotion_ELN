@@ -10,7 +10,6 @@ import Delta from 'quill-delta';
 import { markdownToDelta } from 'src/utilities/deltaMarkdownConverter';
 import { draftContentToDelta, isDraftContent } from 'src/utilities/ketcherSurfaceChemistry/deltaDraftContentConverter';
 
-
 function TextEditorModal({
   loading = false,
   title = 'Text Editor',

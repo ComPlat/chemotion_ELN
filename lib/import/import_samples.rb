@@ -33,7 +33,7 @@ module Import
     # Columns accepted beyond the sample attributes themselves.
     ADDITIONAL_COLUMNS = %w[
       cas mn.name molarity refractive_index flash_point density location melting_point purity form
-      color solubility inventory_label
+      color solubility inventory_label state particle_size
     ].freeze
     BLANKED_WHEN_EMPTY = %w[description solvent].freeze
     BOOLEAN_COLUMNS = %w[decoupled is_top_secret dry_solvent].freeze
@@ -1046,7 +1046,7 @@ module Import
         height width length diameter state storage_condition material cspi
         particle_size shape sieve_fraction layer_thickness liquid_medium stabilizer
       ].include?(db_column)
-        # Backward compatibility: some DBs do not have dedicated hierarchical columns yet.
+        # Also kept in sample_details, as the sample API does.
         sample.sample_details ||= {}
         sample.sample_details[db_column] = value || ''
       end
@@ -1068,8 +1068,12 @@ module Import
     # @return [String] the samples column name
     def db_column_for(field, map_column)
       array = ['"cas"']
-      conditions = map_column.nil? || array.include?(map_column[1])
-      conditions ? field : (map_column[0].sub('s.', '').delete!('"') || map_column[0].sub('s.', ''))
+      return field if map_column.nil? || array.include?(map_column[1])
+      # Headers exported through an SQL expression (JSONB lookup, COALESCE fallback) are named by
+      # their EXP_MAP_ATTR key; stripping the expression would not yield a column name.
+      return ReportHelpers::EXP_MAP_ATTR[:sample].key(map_column).to_s if map_column[0].match?(/->>|\(/)
+
+      map_column[0].sub('s.', '').delete!('"') || map_column[0].sub('s.', '')
     end
 
     # The ReportHelpers::EXP_MAP_ATTR entry for a sheet header, as #process_all_rows looks it up.
@@ -1204,21 +1208,9 @@ module Import
       sample.collections << @all_collection
       sample.inventory_sample = true if @import_type == 'chemical'
       chemical = ImportChemicals.build_chemical(row, header) if @import_type == 'chemical'
-      sample.sample_type = Sample::SAMPLE_TYPE_MIXTURE if sample_has_components?(row)
-      # Set Hierarchical sample type from row so height/width/length/state/color/storage_condition apply
-      sample_type_val = row_value_case_insensitive(row, 'sample type').to_s.strip
-      if sample_type_val.present? &&
-         (sample_type_val.casecmp('hierarchicalmaterial').zero? || sample_type_val.casecmp('hierarchical').zero?)
-        sample.sample_type = Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL
-      end
-      %w[height width length diameter particle_size sieve_fraction cspi layer_thickness].each do |field|
-        unit_val = row_value_case_insensitive(row, "#{field} unit").to_s.strip
-        unit_val = row_value_case_insensitive(row, "#{field}_unit").to_s.strip if unit_val.blank?
-        next if unit_val.blank?
-
-        sample.sample_details ||= {}
-        sample.sample_details["#{field}_unit"] = unit_val
-      end
+      sample_type = imported_sample_type(row)
+      sample.sample_type = sample_type if sample_type
+      assign_dimension_units(sample, row)
       sample.save!
       save_chemical(chemical, sample) if @import_type == 'chemical'
       handle_sample_components(row, sample) if sample_has_components?(row)
@@ -1226,6 +1218,19 @@ module Import
       apply_composition_table_data(sample, row)
       processed.push(id: sample.id, short_label: sample.short_label, decoupled: sample.decoupled,
                      row: sheet_row(index))
+    end
+
+    # The export writes multi-word fields with spaces ("sieve fraction unit"); older files and
+    # templates may use the field name itself, so both spellings are accepted.
+    def assign_dimension_units(sample, row)
+      %w[height width length diameter particle_size sieve_fraction cspi layer_thickness].each do |field|
+        headers = ["#{field.tr('_', ' ')} unit", "#{field} unit", "#{field}_unit"].uniq
+        unit_val = headers.lazy.map { |h| row_value_case_insensitive(row, h).to_s.strip }.find(&:present?)
+        next if unit_val.blank?
+
+        sample.sample_details ||= {}
+        sample.sample_details["#{field}_unit"] = unit_val
+      end
     end
 
     # An amount is a value and a unit in two columns, and the importer coerces one cell at a time, so
@@ -1266,6 +1271,23 @@ module Import
       # ignore validation/creation errors
     end
 
+    # The sample type a row implies, or nil to keep the default. HierarchicalMaterial samples have
+    # components too, so they are on the components sheet like a mixture; composition-table data
+    # (exported only for HM components) or an explicit 'sample type' cell marks them as HM.
+    def imported_sample_type(sample_row)
+      return Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL if hierarchical_material_row?(sample_row)
+
+      Sample::SAMPLE_TYPE_MIXTURE if sample_has_components?(sample_row)
+    end
+
+    def hierarchical_material_row?(sample_row)
+      sample_type = row_value_case_insensitive(sample_row, 'sample type').to_s.strip
+      return true if %w[hierarchicalmaterial hierarchical].any? { |name| sample_type.casecmp?(name) }
+
+      sample_uuid = row_value_case_insensitive(sample_row, 'sample uuid').to_s.strip
+      sample_uuid.present? && @composition_table_data.with_indifferent_access[sample_uuid].present?
+    end
+
     def sample_has_components?(sample_row)
       sample_uuid = row_value_case_insensitive(sample_row, 'sample uuid')
       sample_uuid.present? && @sample_with_components.include?(sample_uuid)
@@ -1294,8 +1316,9 @@ module Import
       composition_rows = @composition_table_data.with_indifferent_access[sample_uuid]
       return if composition_rows.blank?
 
-      if sample.sample_type != Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL &&
-         sample.sample_type != Sample::SAMPLE_TYPE_MIXTURE
+      # Composition-table rows are only exported for HM components, so they make the sample HM
+      # even if it was typed Mixture for having components.
+      if sample.sample_type != Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL
         sample.update!(sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
       end
 

@@ -2823,3 +2823,38 @@ describe('Sample', async () => {
     });
   });
 });
+
+describe('Sample.updateSampleType() — residue type on switching to hierarchical material', () => {
+  const polymerSample = (customInfo) => {
+    const sample = new Sample({ sample_type: 'Micromolecule' });
+    sample.residues = [{ residue_type: 'polymer', custom_info: { formula: 'CH', ...customInfo } }];
+    return sample;
+  };
+
+  it('sets the residue to self-defined and drops the surface type', () => {
+    const sample = polymerSample({ polymer_type: 'polystyrene', surface_type: 'glass' });
+    sample.updateSampleType('HierarchicalMaterial');
+    expect(sample.residues[0].custom_info.polymer_type).toBe('self_defined');
+    expect(sample.residues[0].custom_info).not.toHaveProperty('surface_type');
+  });
+
+  it('keeps the residue type a user chose when the sample is already a hierarchical material', () => {
+    const sample = polymerSample({ polymer_type: 'polyethyleneglycol' });
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.updateSampleType('HierarchicalMaterial');
+    expect(sample.residues[0].custom_info.polymer_type).toBe('polyethyleneglycol');
+  });
+
+  it('leaves the residue alone when switching to another type', () => {
+    const sample = polymerSample({ polymer_type: 'polystyrene' });
+    sample.updateSampleType('Mixture');
+    expect(sample.residues[0].custom_info.polymer_type).toBe('polystyrene');
+  });
+
+  it('copes with a sample that has no residues', () => {
+    const sample = new Sample({ sample_type: 'Micromolecule' });
+    sample.residues = [];
+    expect(() => sample.updateSampleType('HierarchicalMaterial')).not.toThrow();
+    expect(sample.sample_type).toBe('HierarchicalMaterial');
+  });
+});

@@ -188,7 +188,7 @@ RSpec.describe 'Export::ExportExcel' do
         expect(result[:rows][0][:source_alias]).to eq('60% Pd')
         expect(result[:rows][0][:weight_ratio_exp]).to eq(60.0)
         expect(result[:rows][0][:molar_mass]).to eq(106.4)
-        expect(result[:rows][0]).to include(:molar_ratio_calc_percent, :molar_ratio_exp_percent)
+        expect(result[:rows][0]).to include(:molar_percent_calc, :molar_percent_exp)
         expect(result[:total_molar_calc]).to be_a(Float)
         expect(result[:total_molar_exp]).to be_a(Float)
       end
@@ -203,6 +203,65 @@ RSpec.describe 'Export::ExportExcel' do
         expect(result[:rows].size).to eq(2)
         # Second component has no % so gets 100 - 40 = 60 as weight_ratio_calc_processed
         expect(result[:rows].map { |r| r[:weight_ratio_calc_processed] }).to include(40.0, 60.0)
+      end
+
+      it 'reads a decimal wt.% from the label' do
+        expect(exporter.send(:parse_component_source, '0.5wt.% Pt')[:weight_ratio_calc]).to eq(0.5)
+        expect(exporter.send(:parse_component_source, '2,5% Pd')[:weight_ratio_calc]).to eq(2.5)
+      end
+
+      it 'shares the remainder between the components that have no wt.%' do
+        comps = [
+          { 'source' => '20% Pt', 'weight_ratio_exp' => 0.0, 'molar_mass' => 195.0 },
+          { 'source' => 'support-Al2O3', 'weight_ratio_exp' => 0.0, 'molar_mass' => 102.0 },
+          { 'source' => 'support-SiO2', 'weight_ratio_exp' => 0.0, 'molar_mass' => 60.0 },
+        ]
+        result = exporter.send(:build_composition_rows, comps)
+        expect(result[:rows].map { |r| r[:weight_ratio_calc_processed] }).to eq([20.0, 40.0, 40.0])
+      end
+
+      it 'gives no negative remainder when the explicit wt.% already exceed 100' do
+        comps = [
+          { 'source' => '60% Pt', 'weight_ratio_exp' => 0.0, 'molar_mass' => 195.0 },
+          { 'source' => '50% Pd', 'weight_ratio_exp' => 0.0, 'molar_mass' => 106.0 },
+          { 'source' => 'support-SiO2', 'weight_ratio_exp' => 0.0, 'molar_mass' => 60.0 },
+        ]
+        result = exporter.send(:build_composition_rows, comps)
+        expect(result[:rows].map { |r| r[:weight_ratio_calc_processed] }).to eq([0.0, 50.0, 60.0])
+      end
+
+      it 'shows the smallest calc. mol ratio as 1, like the composition table' do
+        comps = [
+          { 'source' => '10% PtPdCe', 'weight_ratio_exp' => 0.0, 'molar_mass' => 610.0 },
+          { 'source' => 'support-SiO2', 'weight_ratio_exp' => 0.0, 'molar_mass' => 60.0 },
+        ]
+        result = exporter.send(:build_composition_rows, comps)
+        expect(result[:rows].map { |r| r[:molar_ratio_calc_mm] }).to eq([1.0, 91.5])
+      end
+
+      # Values from the composition-table Excel (Tabelle1, rows 27-32), listed in its row order.
+      excel_sources = ['1% Rh', '1% Ga', '1% O', '97% SiO2'].freeze
+      excel_components = [
+        { 'source' => '1% Rh', 'weight_ratio_exp' => 1.9, 'molar_mass' => 102.0 },
+        { 'source' => '1% Ga', 'weight_ratio_exp' => 6.0, 'molar_mass' => 69.0 },
+        { 'source' => '1% O', 'weight_ratio_exp' => 2.1, 'molar_mass' => 16.0 },
+        { 'source' => '97% SiO2', 'weight_ratio_exp' => 97.0, 'molar_mass' => 60.0 },
+      ].freeze
+      excel_column = lambda do |exporter, key|
+        rows = exporter.send(:build_composition_rows, excel_components)[:rows]
+        rows.sort_by { |r| excel_sources.index(r[:source_alias]) }.pluck(key)
+      end
+
+      it 'gives calc. mol% as a percentage, as in the Excel' do
+        expect(excel_column.call(exporter, :molar_percent_calc)).to eq([0.58, 0.85, 3.67, 94.9])
+      end
+
+      it 'gives exp. mol% as a percentage, as in the Excel' do
+        expect(excel_column.call(exporter, :molar_percent_exp)).to eq([1.0, 4.69, 7.08, 87.22])
+      end
+
+      it 'gives exp. mol ratio as exp. wt. / molar mass, as in the Excel' do
+        expect(excel_column.call(exporter, :molar_ratio_exp_mm)).to eq([0.019, 0.087, 0.131, 1.617])
       end
 
       it 'sorts rows by weight_ratio_calc_processed' do
@@ -259,6 +318,30 @@ RSpec.describe 'Export::ExportExcel' do
         expect(sheet).to be_present
         # Header + 2 component rows + 1 totals row
         expect(sheet.rows.size).to eq(4)
+      end
+
+      it 'names the mol columns as in the composition table and totals mol% to 100' do
+        samples = [
+          {
+            'sample uuid' => 'uuid-1',
+            'sample name' => 'S1',
+            'short label' => 'S1',
+            'sample external label' => 'E1',
+            'is_shared' => 'f',
+            'components' => [
+              { 'name' => 'HierarchicalMaterial', 'source' => '10% Pt', 'weight_ratio_exp' => 9.0,
+                'molar_mass' => 195.0 },
+              { 'name' => 'HierarchicalMaterial', 'source' => '90% SiO2', 'weight_ratio_exp' => 91.0,
+                'molar_mass' => 60.0 },
+            ].to_json,
+          },
+        ]
+        exporter.generate_composition_table_components_sheet_with_samples('sample_composition_table', samples)
+        sheet = exporter.instance_variable_get(:@xfile).workbook.sheet_by_name('sample_composition_table')
+        last_four = ->(row) { row.cells.last(4).map(&:value) }
+
+        expect(last_four.call(sheet.rows.first)).to eq(['Calc. mol ratio', 'Calc. mol%', 'Exp. mol ratio', 'Exp. mol%'])
+        expect(last_four.call(sheet.rows.last)).to eq([nil, 100.0, nil, 100.0])
       end
     end
   end

@@ -12,7 +12,7 @@ require 'rails_helper'
 #   - component_properties.source must be non-empty (JS filter on parseComponentSource)
 #   - Components must survive a sample edit (PUT /samples/:id must not wipe component rows)
 #
-describe Chemotion::ComponentAPI do
+describe Chemotion::ComponentAPI, :aggregate_failures do
   include_context 'api request authorization context'
 
   let!(:hm_sample) do
@@ -20,8 +20,7 @@ describe Chemotion::ComponentAPI do
                           sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL,
                           collections: [create(:collection, user_id: user.id)])
   end
-  let!(:molecule_a) { create(:molecule) }
-  let!(:molecule_b) { create(:molecule) }
+  let(:molecule_a) { create(:molecule) }
 
   # HM components from postComponents() in StructureEditorModal.js have no molecule_id.
   def hm_ketcher_component(source:, name: 'HierarchicalMaterial', id: 'new_1', position: 1)
@@ -70,6 +69,17 @@ describe Chemotion::ComponentAPI do
     saved = Component.find_by(sample_id: hm_sample.id)
     expect(saved.component_properties['source']).to eq('1wt% PtPd')
     expect(saved.component_properties['molecule_id']).to be_nil
+  end
+
+  # The bead's template id gives the row its role (support, active phase, ...) in the table.
+  it 'stores the template id of the bead and returns it as an integer' do
+    component = hm_ketcher_component(source: 'SiO2')
+    component[:component_properties][:template_id] = '70'
+    put '/api/v1/components', params: { sample_id: hm_sample.id, components: [component] }, as: :json
+
+    expect(response).to have_http_status(:ok)
+    get "/api/v1/components/#{hm_sample.id}"
+    expect(JSON.parse(response.body).first.dig('component_properties', 'template_id')).to eq(70)
   end
 
   # TC1: basic round-trip — PUT saves component, GET retrieves it with source intact

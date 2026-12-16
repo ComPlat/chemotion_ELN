@@ -327,10 +327,11 @@ class ElementActions {
   updateSampleForReaction(sample, reaction, closeView = true) {
     return async (dispatch) => {
       try {
-        // Save components first if it's a mixture and capture the API response so
-        // newly inserted rows pick up their real DB ids on subsequent saves.
+        // Save components first if the sample has them (mixture or hierarchical material) and
+        // capture the API response so newly inserted rows pick up their real DB ids on later saves.
+        const hasComponents = (sample.isMixture() || sample.isHierarchicalMaterial()) && sample.components;
         let savedComponents = null;
-        if (sample.isMixture() && sample.components) {
+        if (hasComponents) {
           savedComponents = await ComponentsFetcher.saveOrUpdateComponents(sample, sample.components);
         }
 
@@ -338,7 +339,7 @@ class ElementActions {
         const newSample = await SamplesFetcher.update(sample);
 
         // Initialize components on newSample before updating material in reaction
-        if (sample.isMixture() && sample.components) {
+        if (hasComponents) {
           const refreshed = Component.refreshFromApi(savedComponents, sample.components);
           newSample.initialComponents(refreshed);
         }

@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, {
+  useState, useEffect, useCallback, useMemo,
+} from 'react';
 import PropTypes from 'prop-types';
 import { AgGridReact } from 'ag-grid-react';
 import buildHierarchicalMaterialRows from 'src/utilities/sampleHierarchicalCompositions';
+import { getMaterialTypeSync } from 'src/utilities/hierarchicalFormulaParser';
 
 const COMPOSITION_DEFAULT_COL_DEF = {
   editable: false,
@@ -24,13 +27,27 @@ const buildCompositionColumnDefs = (onFieldChange) => [
     cellClass: ['lh-base', 'border-end'],
   },
   {
-    headerName: 'Calc. wt. ratio',
+    headerName: 'Type',
+    field: 'materialType',
+    minWidth: 100,
+    maxWidth: 130,
+    headerTooltip: 'Hierarchical material role',
+    tooltipValueGetter: (params) => {
+      const subType = params.data?.materialSubType;
+      if (!subType || subType === params.data?.materialType || subType === 'Unknown') return null;
+      return subType;
+    },
+    valueGetter: (params) => (params.data?.materialType ?? 'Unknown'),
+    cellClass: ['lh-base', 'border-end'],
+  },
+  {
+    headerName: 'Calc. wt.%',
     field: 'weightRatioCalcProcessed',
     minWidth: 110,
     cellClass: ['lh-base', 'border-end'],
   },
   {
-    headerName: 'Exp. wt. ratio',
+    headerName: 'Exp. wt.%',
     field: 'weight_ratio_exp',
     editable: true,
     cellClass: ['editable-cell', 'border-end'],
@@ -50,31 +67,31 @@ const buildCompositionColumnDefs = (onFieldChange) => [
     },
   },
   {
-    headerName: 'Calc. mol. ratio',
+    headerName: 'Calc. mol ratio',
     field: 'molarRatioCalcMM',
     minWidth: 110,
     valueGetter: (p) => (p.data?.molarRatioCalcMM ?? '-'),
     cellClass: ['lh-base', 'border-end'],
   },
   {
-    headerName: 'Exp. mol. ratio',
-    field: 'molarRatioExpPercent',
+    headerName: 'Calc. mol%',
+    field: 'molarPercentCalc',
+    minWidth: 100,
+    valueGetter: (p) => (p.data?.molarPercentCalc ?? '-'),
+    cellClass: ['lh-base', 'border-end'],
+  },
+  {
+    headerName: 'Exp. mol ratio',
+    field: 'molarRatioExpMM',
     minWidth: 110,
-    valueGetter: (p) => (p.data?.molarRatioExpPercent !== '-' ? (p.data?.molarRatioExpPercent ?? '-') : '-'),
+    valueGetter: (p) => (p.data?.molarRatioExpMM ?? '-'),
     cellClass: ['lh-base', 'border-end'],
   },
   {
-    headerName: 'Calc. mol. percentage',
-    field: 'molarRatioCalcPercent',
-    minWidth: 120,
-    valueGetter: (p) => (p.data?.molarRatioCalcPercent !== '-' ? (p.data?.molarRatioCalcPercent ?? '-') : '-'),
-    cellClass: ['lh-base', 'border-end'],
-  },
-  {
-    headerName: 'Exp. wt. ratio/MM',
-    field: 'weightRatioCalcMM',
-    minWidth: 120,
-    valueGetter: (p) => (p.data?.weightRatioCalcMM ?? '-'),
+    headerName: 'Exp. mol%',
+    field: 'molarPercentExp',
+    minWidth: 100,
+    valueGetter: (p) => (p.data?.molarPercentExp ?? '-'),
     cellClass: ['lh-base', 'border-end'],
   },
 ];
@@ -84,17 +101,30 @@ const buildCompositionColumnDefs = (onFieldChange) => [
  * Mounted deferred (one animation frame) to avoid ResizeObserver loop errors
  * when switching sample type during a heavy layout change.
  */
-export default function HierarchicalCompositionTable({ components, onFieldChange }) {
+const HierarchicalCompositionTable = ({ components, molfile, onFieldChange }) => {
   const [mounted, setMounted] = useState(false);
+  const [shapesJson, setShapesJson] = useState(null);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setMounted(true));
     return () => cancelAnimationFrame(raf);
   }, []);
 
+  useEffect(() => {
+    fetch('/json/surfaceChemistryShapes.json')
+      .then((response) => response.json())
+      .then(setShapesJson)
+      .catch(() => setShapesJson(null));
+  }, []);
+
   const columnDefs = useCallback(() => buildCompositionColumnDefs(onFieldChange), [onFieldChange])();
-  const { rowsData } = buildHierarchicalMaterialRows(components);
-  const gridRowData = Array.isArray(rowsData) ? rowsData : [];
+  const { rowsData } = buildHierarchicalMaterialRows(components, molfile);
+  const gridRowData = useMemo(() => (
+    (Array.isArray(rowsData) ? rowsData : []).map((row) => {
+      const { type, subType } = getMaterialTypeSync(row.template_id, shapesJson);
+      return { ...row, materialType: type, materialSubType: subType };
+    })
+  ), [rowsData, shapesJson]);
   const fitColumnsToGrid = useCallback((params) => {
     params.api.sizeColumnsToFit();
   }, []);
@@ -127,10 +157,13 @@ export default function HierarchicalCompositionTable({ components, onFieldChange
       </div>
     </>
   );
-}
+};
 
 HierarchicalCompositionTable.propTypes = {
   // eslint-disable-next-line react/forbid-prop-types
   components: PropTypes.array.isRequired,
+  molfile: PropTypes.string,
   onFieldChange: PropTypes.func.isRequired,
 };
+
+export default HierarchicalCompositionTable;

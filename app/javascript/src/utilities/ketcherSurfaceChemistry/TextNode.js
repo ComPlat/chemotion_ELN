@@ -116,7 +116,6 @@ const forTextNodeHeader = (key, description) => {
   });
 };
 
-
 // Build ordered list of atom aliases (matches PolymersList index 0,1,2...)
 // ketData: optional structure to use when latestData is null (e.g. during initial load)
 const getAtomsWithAliasInOrder = (ketData) => {
@@ -342,6 +341,7 @@ const filterTextList = async (_aliasDifferences, data) => {
 export {
   forTextNodeHeader,
   addTextNodes,
+  getAtomsWithAliasInOrder,
   isAliasConsistent,
   findByKeyAndUpdateTextNodePosition,
   deepCompare,

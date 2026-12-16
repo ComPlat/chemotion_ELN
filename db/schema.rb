@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_11_13_100001) do
+ActiveRecord::Schema.define(version: 2026_12_15_100000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "hstore"
@@ -1459,6 +1459,18 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
     t.string "sample_type", default: "Micromolecule"
     t.jsonb "sample_details"
     t.jsonb "log_data"
+    t.string "storage_condition", comment: "storage condition of the Hierarchical sample"
+    t.float "height", comment: "height of the Hierarchical sample (numeric, in cm or mm)"
+    t.float "width", comment: "width of the Hierarchical sample (numeric, in cm or mm)"
+    t.float "length", comment: "length of the Hierarchical sample (numeric, in cm or mm)"
+    t.float "diameter", comment: "diameter of the Hierarchical sample (numeric, in cm or mm)"
+    t.string "material", comment: "material of the Hierarchical sample"
+    t.string "cspi", comment: "CSPI of the Hierarchical sample"
+    t.string "shape", comment: "shape of the Hierarchical sample"
+    t.string "sieve_fraction", comment: "sieve fraction of the Hierarchical sample"
+    t.string "layer_thickness", comment: "Layer thickness of the Hierarchical sample"
+    t.string "liquid_medium", comment: "Liquid medium of the Hierarchical sample"
+    t.string "stabilizer", comment: "Stabilizer of the Hierarchical sample"
     t.index ["ancestry"], name: "index_samples_on_ancestry", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
     t.index ["deleted_at"], name: "index_samples_on_deleted_at"
     t.index ["identifier"], name: "index_samples_on_identifier"

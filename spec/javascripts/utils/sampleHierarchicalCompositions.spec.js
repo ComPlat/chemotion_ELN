@@ -1,7 +1,12 @@
 import { describe, it } from 'mocha';
 import assert from 'assert';
 
-import buildHierarchicalMaterialRows from '../../../app/javascript/src/utilities/sampleHierarchicalCompositions';
+import buildHierarchicalMaterialRows, {
+  shouldClearHierarchicalComponents,
+  carryOverHierarchicalValues,
+  deriveComponentsFromMolfile,
+  templateIdFromMolfileLabel,
+} from '../../../app/javascript/src/utilities/sampleHierarchicalCompositions';
 
 // A plain object that mirrors what ElementStore produces after spreading component_properties
 // to the top level (const sampleData = { ...rest, ...component_properties }).
@@ -114,5 +119,291 @@ describe('buildHierarchicalMaterialRows', () => {
       const { rowsData } = buildHierarchicalMaterialRows([]);
       assert.strictEqual(rowsData.length, 0);
     });
+  });
+});
+
+// Saved SSC molfiles: two beads, with and without the labels section the canvas writes.
+const BEADS_CTAB = [
+  '',
+  '  Ketcher 12162610002D 1   1.00000     0.00000     0',
+  '',
+  '  2  0  0  0  0  0  0  0  0  0999 V2000',
+  '   19.4625   -6.8500    0.0000 R#   0  0  0  0  0  0  0  0  0  0  0  0',
+  '    2.5250   -2.0250    0.0000 R#   0  0  0  0  0  0  0  0  0  0  0  0',
+  'M  END',
+  '> <PolymersList>',
+  '0/1/1.00-2.00 1/2/1.00-2.00',
+];
+const LABELLED_MOLFILE = [
+  ...BEADS_CTAB,
+  '> <TextNode>',
+  '0#5lzbxn#t_1_0#{"blocks":[{"key":"5lzbxn","text":"Pt"}],"entityMap":{}}',
+  '> </TextNode>',
+  '$$$$',
+].join('\n');
+const UNLABELLED_MOLFILE = [...BEADS_CTAB, '$$$$'].join('\n');
+const NO_BEADS_MOLFILE = [
+  '',
+  '  Ketcher 12162610002D 1   1.00000     0.00000     0',
+  '',
+  '  0  0  0  0  0  0  0  0  0  0999 V2000',
+  'M  END',
+  '$$$$',
+].join('\n');
+
+describe('shouldClearHierarchicalComponents', () => {
+  it('clears when the last label was removed from the structure', () => {
+    assert.strictEqual(shouldClearHierarchicalComponents(LABELLED_MOLFILE, UNLABELLED_MOLFILE), true);
+  });
+
+  it('clears when the labelled beads were deleted altogether', () => {
+    assert.strictEqual(shouldClearHierarchicalComponents(LABELLED_MOLFILE, NO_BEADS_MOLFILE), true);
+  });
+
+  it('keeps components of a structure that never had labels', () => {
+    assert.strictEqual(shouldClearHierarchicalComponents(UNLABELLED_MOLFILE, UNLABELLED_MOLFILE), false);
+  });
+
+  it('keeps components while labels are still present', () => {
+    assert.strictEqual(shouldClearHierarchicalComponents(LABELLED_MOLFILE, LABELLED_MOLFILE), false);
+  });
+
+  it('keeps components when the canvas save failed and returned no molfile', () => {
+    assert.strictEqual(shouldClearHierarchicalComponents(LABELLED_MOLFILE, ''), false);
+  });
+
+  it('keeps components for missing molfiles', () => {
+    assert.strictEqual(shouldClearHierarchicalComponents(null, UNLABELLED_MOLFILE), false);
+    assert.strictEqual(shouldClearHierarchicalComponents(LABELLED_MOLFILE, undefined), false);
+  });
+});
+
+describe('buildHierarchicalMaterialRows — composition maths', () => {
+  const rowFor = (rowsData, source) => rowsData.find((row) => row.sourceAlias === source);
+  const calcWt = (rowsData, source) => rowFor(rowsData, source).weightRatioCalcProcessed;
+
+  it('shows the smallest calc. mol ratio as 1 and the others relative to it', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ id: 1, source: '10% PtPdCe', molar_mass: 610 }),
+      makeHMComponent({ id: 2, source: 'support-SiO2', molar_mass: 60 }),
+    ]);
+    // raw: 10/610 = 0.016393 and 90/60 = 1.5, so SiO2 = 1.5 / 0.016393 = 91.5
+    assert.strictEqual(rowFor(rowsData, '10% PtPdCe').molarRatioCalcMM, 1);
+    assert.strictEqual(rowFor(rowsData, 'support-SiO2').molarRatioCalcMM, 91.5);
+  });
+
+  it('keeps mol% on the raw ratios, so normalising does not change it', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ id: 1, source: '10% PtPdCe', molar_mass: 610 }),
+      makeHMComponent({ id: 2, source: 'support-SiO2', molar_mass: 60 }),
+    ]);
+    // 0.016393 / (0.016393 + 1.5) × 100 = 1.08
+    assert.strictEqual(rowFor(rowsData, '10% PtPdCe').molarPercentCalc, 1.08);
+  });
+
+  it('leaves a calc. mol ratio of 0 when the molar mass is missing', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ id: 1, source: '10% Pt', molar_mass: 195 }),
+      makeHMComponent({ id: 2, source: 'support-SiO2', molar_mass: 0 }),
+    ]);
+    assert.strictEqual(rowFor(rowsData, '10% Pt').molarRatioCalcMM, 1);
+    assert.strictEqual(rowFor(rowsData, 'support-SiO2').molarRatioCalcMM, 0);
+  });
+
+  it('reads a decimal wt.% from the label', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ id: 1, source: '0.5wt.% Pt' }),
+      makeHMComponent({ id: 2, source: 'support-SiO2' }),
+    ]);
+    assert.strictEqual(calcWt(rowsData, '0.5wt.% Pt'), 0.5);
+    assert.strictEqual(calcWt(rowsData, 'support-SiO2'), 99.5);
+  });
+
+  it('splits the remainder between the rows that have no wt.%, so the column adds up to 100', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ id: 1, source: '20% Pt' }),
+      makeHMComponent({ id: 2, source: 'support-Al2O3' }),
+      makeHMComponent({ id: 3, source: 'support-SiO2' }),
+    ]);
+    assert.strictEqual(calcWt(rowsData, 'support-Al2O3'), 40);
+    assert.strictEqual(calcWt(rowsData, 'support-SiO2'), 40);
+  });
+
+  it('gives no negative remainder when the explicit wt.% already exceed 100', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ id: 1, source: '60% Pt' }),
+      makeHMComponent({ id: 2, source: '50% Pd' }),
+      makeHMComponent({ id: 3, source: 'support-SiO2' }),
+    ]);
+    assert.strictEqual(calcWt(rowsData, 'support-SiO2'), 0);
+  });
+});
+
+// Values from the composition-table Excel (Tabelle1, rows 27-32).
+describe('buildHierarchicalMaterialRows — mol columns match the Excel', () => {
+  const excelRows = () => buildHierarchicalMaterialRows([
+    makeHMComponent({ id: 1, source: '1% Rh', molar_mass: 102, weight_ratio_exp: 1.9 }),
+    makeHMComponent({ id: 2, source: '1% Ga', molar_mass: 69, weight_ratio_exp: 6 }),
+    makeHMComponent({ id: 3, source: '1% O', molar_mass: 16, weight_ratio_exp: 2.1 }),
+    makeHMComponent({ id: 4, source: '97% SiO2', molar_mass: 60, weight_ratio_exp: 97 }),
+  ]).rowsData;
+  const column = (field) => ['1% Rh', '1% Ga', '1% O', '97% SiO2']
+    .map((source) => excelRows().find((row) => row.sourceAlias === source)[field]);
+
+  it('gives calc. mol% as a percentage', () => {
+    assert.deepStrictEqual(column('molarPercentCalc'), [0.58, 0.85, 3.67, 94.9]);
+  });
+
+  it('gives exp. mol% as a percentage', () => {
+    assert.deepStrictEqual(column('molarPercentExp'), [1, 4.69, 7.08, 87.22]);
+  });
+
+  it('gives exp. mol ratio as exp. wt. / molar mass, not relative to the smallest', () => {
+    assert.deepStrictEqual(column('molarRatioExpMM'), [0.019, 0.087, 0.131, 1.617]);
+  });
+
+  it('shows "-" for mol% when no row has a molar mass', () => {
+    const { rowsData } = buildHierarchicalMaterialRows([makeHMComponent({ source: '10% Pt', molar_mass: 0 })]);
+    assert.strictEqual(rowsData[0].molarPercentCalc, '-');
+    assert.strictEqual(rowsData[0].molarPercentExp, '-');
+  });
+});
+
+describe('carryOverHierarchicalValues — keeps entered values when the editor rebuilds the rows', () => {
+  // A molfile with one TextNode line per label: position#key#alias#Draft JSON.
+  const molfileWithLabels = (labels) => {
+    const lines = labels.map(([alias, text], i) => {
+      const draft = { blocks: [{ key: `k${i}`, text }], entityMap: {} };
+      return `${i}#k${i}#${alias}#${JSON.stringify(draft)}`;
+    });
+    return `\n  Ketcher\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n> <TextNode>\n${lines.join('\n')}\n> </TextNode>\n$$$$\n`;
+  };
+  const saved = (source, molarMass, weightRatioExp) => ({
+    name: 'HierarchicalMaterial', component_properties: { source, molar_mass: molarMass, weight_ratio_exp: weightRatioExp },
+  });
+  const fresh = (source) => ({ name: 'HierarchicalMaterial', source, molar_mass: 0, weight_ratio_exp: 0 });
+  const values = (rows) => rows.map((r) => [r.source, r.molar_mass, r.weight_ratio_exp]);
+
+  it('keeps the values of a label whose text did not change', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5)],
+      [fresh('Pt')],
+      molfileWithLabels([['t_1_0', 'Pt']]),
+      molfileWithLabels([['t_1_0', 'Pt']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pt', 195.08, 5]]);
+  });
+
+  it('keeps the values of a renamed label, found through its bead', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5), saved('SiO2', 60, 95)],
+      [fresh('Pd'), fresh('SiO2')],
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_2_1', 'SiO2']]),
+      molfileWithLabels([['t_1_0', 'Pd'], ['t_2_1', 'SiO2']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pd', 195.08, 5], ['SiO2', 60, 95]]);
+  });
+
+  it('gives each of two identical labels its own saved values', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5), saved('Pt', 195.08, 7)],
+      [fresh('Pt'), fresh('Pt')],
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_1_1', 'Pt']]),
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_1_1', 'Pt']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pt', 195.08, 5], ['Pt', 195.08, 7]]);
+  });
+
+  it('copies the values to a pasted copy of a label', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5)],
+      [fresh('Pt'), fresh('Pt')],
+      molfileWithLabels([['t_1_0', 'Pt']]),
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_1_1', 'Pt']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pt', 195.08, 5], ['Pt', 195.08, 5]]);
+  });
+
+  it('leaves a new label on a new bead empty', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5)],
+      [fresh('Pt'), fresh('Au')],
+      molfileWithLabels([['t_1_0', 'Pt']]),
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_1_1', 'Au']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pt', 195.08, 5], ['Au', 0, 0]]);
+  });
+
+  it('does not hand a renamed label the values of a row whose text is still in use', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5)],
+      [fresh('Pt'), fresh('Pd')],
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_1_1', 'Pt']]),
+      molfileWithLabels([['t_1_0', 'Pt'], ['t_1_1', 'Pd']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pt', 195.08, 5], ['Pd', 0, 0]]);
+  });
+
+  it('keeps the values of one of two identical labels when it is renamed', () => {
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5), saved('Pt', 195.08, 7)],
+      [fresh('Pd'), fresh('Pt')],
+      molfileWithLabels([['t_2_5', 'Pt'], ['t_2_2', 'Pt']]),
+      molfileWithLabels([['t_2_5', 'Pd'], ['t_2_2', 'Pt']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pd', 195.08, 7], ['Pt', 195.08, 5]]);
+  });
+
+  it('keeps the values of a renamed label written in the KET 2.0 line format', () => {
+    const ket2Molfile = (labels) => {
+      const lines = labels.map(([alias, text], i) => (
+        `${i}#${alias}#${JSON.stringify({ paragraphs: [{ parts: [{ text }] }], indent: 0 })}`
+      ));
+      return `\n  Ketcher\n\nM  END\n> <TextNode>\n${lines.join('\n')}\n> </TextNode>\n$$$$\n`;
+    };
+    const rows = carryOverHierarchicalValues(
+      [saved('Pt', 195.08, 5), saved('SiO2', 60, 95)],
+      [fresh('Pd'), fresh('SiO2')],
+      ket2Molfile([['t_1_0', 'Pt'], ['t_70_1', 'SiO2']]),
+      ket2Molfile([['t_1_0', 'Pd'], ['t_70_1', 'SiO2']]),
+    );
+    assert.deepStrictEqual(values(rows), [['Pd', 195.08, 5], ['SiO2', 60, 95]]);
+  });
+
+  it('falls back to matching by text when the previous molfile has no labels', () => {
+    const rows = carryOverHierarchicalValues([saved('Pt', 195.08, 5)], [fresh('Pt')], '', molfileWithLabels([['t_1_0', 'Pt']]));
+    assert.deepStrictEqual(values(rows), [['Pt', 195.08, 5]]);
+  });
+});
+
+describe('N21 TextNode template and dual-format derivation', () => {
+  const draftMolfile = (alias, text) => {
+    const draft = JSON.stringify({ blocks: [{ key: 'k1', text }], entityMap: {} });
+    return `\nKetcher\nM  END\n> <TextNode>\n0#k1#${alias}#${draft}\n> </TextNode>\n$$$$\n`;
+  };
+  const ket2Molfile = (alias, text) => {
+    const ket2 = JSON.stringify({ paragraphs: [{ parts: [{ text }] }], indent: 0 });
+    return `\nKetcher\nM  END\n> <TextNode>\n0#${alias}#${ket2}\n> </TextNode>\n$$$$\n`;
+  };
+
+  it('derives template_id from a legacy Draft.js TextNode line', async () => {
+    const components = await deriveComponentsFromMolfile(draftMolfile('t_70_2', 'SiO2'));
+    assert.strictEqual(components[0].template_id, 70);
+    assert.strictEqual(components[0].source, 'SiO2');
+  });
+
+  it('derives template_id from a KET 2.0 TextNode line', async () => {
+    const components = await deriveComponentsFromMolfile(ket2Molfile('t_61_5', 'Pd'));
+    assert.strictEqual(components[0].template_id, 61);
+    assert.strictEqual(components[0].source, 'Pd');
+  });
+
+  it('falls back to template_id from the molfile for old component rows', () => {
+    const molfile = draftMolfile('t_9_3', 'PtPd');
+    assert.strictEqual(templateIdFromMolfileLabel(molfile, 'PtPd'), 9);
+    const { rowsData } = buildHierarchicalMaterialRows([
+      makeHMComponent({ source: 'PtPd', template_id: null }),
+    ], molfile);
+    assert.strictEqual(rowsData[0].template_id, 9);
   });
 });
