@@ -6,8 +6,10 @@
  *   2. spring-electrical iterations: repulsion between all node pairs and springs along edges,
  *      both measured on the node rectangles (gap between boxes, not between centres), plus a weak
  *      pull to the centre; step length cools down, and the iteration count shrinks for big graphs;
+ *      Reaction roles add direction forces: starting materials above their reaction, products
+ *      below, reactants to the left and solvents to the right (see REACTION_ROLES);
  *   3. rotate the main axis of the cloud onto the longer side of the canvas (skipped if the cloud
- *      is round, e.g. a star);
+ *      is round, e.g. a star, or if reaction roles fix the up/down direction);
  *   4. remove remaining overlaps (rectangles plus a margin) by pairwise pushes;
  *   5. stretch x or y (up only, so no new overlaps; capped) until the bounding box of the
  *      rectangles has the canvas aspect ratio, then centre the box on the origin.
@@ -33,7 +35,8 @@ const hasDepth = (node) => node.depth !== null && node.depth !== undefined && Nu
 
 /**
  * @param {Array<{id: (string|number), depth: (number|null|undefined)}>} nodes
- * @param {Array<{source: (string|number), target: (string|number)}>} edges treated as undirected
+ * @param {Array<{source: (string|number), target: (string|number), relation: string}>} edges
+ *   treated as undirected, except that reaction relations (REACTION_ROLES) also set a direction
  * @param {{ringGap?: number, minArcGap?: number}} options
  * @returns {Map<(string|number), {x: number, y: number}>} node id -> centre position
  */
@@ -120,9 +123,63 @@ const touchDistance = (ux, uy, w, h) => {
   return Math.min(tx, ty);
 };
 
+// Where a sample sits relative to its reaction, by the relation of their edge. The edge runs
+// sample -> reaction, except for products (reaction -> sample).
+export const REACTION_ROLES = {
+  starting_material: 'above',
+  product: 'below',
+  reactant: 'left',
+  solvent: 'right',
+  purification_solvent: 'right',
+};
+const ROLE_STRENGTH = 0.3;
+
+// [{ r, s, role }] with r/s the indices of reaction and sample
+export const reactionConstraints = (edges, index) => {
+  const seen = new Set();
+  const constraints = [];
+  (edges || []).forEach(({ source, target, relation }) => {
+    const role = REACTION_ROLES[relation];
+    if (!role || !index.has(source) || !index.has(target) || source === target) return;
+    const [reaction, sample] = relation === 'product' ? [source, target] : [target, source];
+    const key = `${reaction}|${sample}|${role}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    constraints.push({ r: index.get(reaction), s: index.get(sample), role });
+  });
+  return constraints;
+};
+
+// Pushes samples towards their side of the reaction; adds to the force arrays dx/dy.
+function applyReactionRoles(constraints, xs, ys, dx, dy, w, h) {
+  const gapY = h + REST_GAP + 40;
+  const gapX = w + REST_GAP;
+  constraints.forEach(({ r, s, role }) => {
+    let v = 0;
+    if (role === 'above' || role === 'below') {
+      // above: ys[s] <= ys[r] - gapY; below: ys[s] >= ys[r] + gapY
+      v = role === 'above' ? ys[s] - (ys[r] - gapY) : (ys[r] + gapY) - ys[s];
+      if (v > 0) {
+        const f = ROLE_STRENGTH * v * (role === 'above' ? 1 : -1);
+        dy[s] -= f; dy[r] += f;
+      }
+      const ox = (xs[s] - xs[r]) * ROLE_STRENGTH * 0.3; // keep it roughly in line with the reaction
+      dx[s] -= ox; dx[r] += ox;
+    } else {
+      v = role === 'left' ? xs[s] - (xs[r] - gapX) : (xs[r] + gapX) - xs[s];
+      if (v > 0) {
+        const f = ROLE_STRENGTH * v * (role === 'left' ? 1 : -1);
+        dx[s] -= f; dx[r] += f;
+      }
+      const oy = (ys[s] - ys[r]) * ROLE_STRENGTH * 0.3; // at the height of the reaction
+      dy[s] -= oy; dy[r] += oy;
+    }
+  });
+}
+
 const iterationCount = (n) => Math.max(45, Math.min(300, Math.round(22000 / n)));
 
-function forceIterations(xs, ys, links, w, h) {
+function forceIterations(xs, ys, links, w, h, constraints = []) {
   const n = xs.length;
   const iterations = iterationCount(n);
   const dx = new Float64Array(n);
@@ -166,6 +223,7 @@ function forceIterations(xs, ys, links, w, h) {
       dx[i] += ux * f; dy[i] += uy * f;
       dx[j] -= ux * f; dy[j] -= uy * f;
     }
+    applyReactionRoles(constraints, xs, ys, dx, dy, w, h);
     for (let i = 0; i < n; i += 1) {
       dx[i] -= xs[i] * centreGravity;
       dy[i] -= ys[i] * centreGravity;
@@ -240,7 +298,8 @@ function removeOverlaps(xs, ys, bw, bh) {
 
 /**
  * @param {Array<{id: (string|number), depth: (number|null|undefined)}>} nodes
- * @param {Array<{source: (string|number), target: (string|number)}>} edges treated as undirected
+ * @param {Array<{source: (string|number), target: (string|number), relation: string}>} edges
+ *   treated as undirected, except that reaction relations (REACTION_ROLES) also set a direction
  * @param {{width?: number, height?: number, nodeWidth?: number, nodeHeight?: number}} options
  *   width/height: canvas size in px (only the ratio matters)
  * @returns {Map<(string|number), {x: number, y: number}>} node id -> centre position
@@ -281,8 +340,10 @@ export default function layoutElementGraph(nodes, edges, {
   const bw = w + MARGIN;
   const bh = h + MARGIN;
 
-  forceIterations(xs, ys, links, w, h);
-  alignMainAxis(xs, ys, ratio >= 1);
+  const constraints = reactionConstraints(edges, index);
+  forceIterations(xs, ys, links, w, h, constraints);
+  // a rotation would turn the reactions' top-to-bottom direction sideways
+  if (constraints.length === 0) alignMainAxis(xs, ys, ratio >= 1);
   removeOverlaps(xs, ys, bw, bh);
 
   // stretch (up only) so that the bounding box of the rectangles has the canvas ratio
