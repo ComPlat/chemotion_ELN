@@ -205,7 +205,7 @@ class RetroContainer extends Component {
                 branch. Hover a box for details. Everything is saved to your MLGenerated collection (created on
                 first save)."
             >
-              1. Drop a sample → 2. Click a molecule or reaction → 3. Save it, or Expand Molecule
+              1. Drop a molecule → 2. Click a molecule or reaction → 3. Save it, or Expand Molecule
             </PredictionHelp>
             <div className="dropzone">
               <DropTargetMolecule onChange={this.handleChange} />

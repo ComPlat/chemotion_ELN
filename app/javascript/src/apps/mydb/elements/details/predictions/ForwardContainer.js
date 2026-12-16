@@ -130,7 +130,7 @@ class ForwardContainer extends Component {
                 adds the next 5. Hover a product for its vendors and prices. Saved molecules go to your MLGenerated
                 collection (created on first save)."
             >
-              1. Drop a sample on Reactant → 2. Click Synthesize → 3. Click a product and Save Molecule
+              1. Drop a molecule on Reactant → 2. Click Synthesize → 3. Click a product and Save Molecule
             </PredictionHelp>
             <PredictionToolbar>
               <Button
