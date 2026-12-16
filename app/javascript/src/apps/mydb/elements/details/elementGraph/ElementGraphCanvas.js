@@ -38,6 +38,24 @@ export const tooltipLines = (node, edges) => {
   ].filter(([, value]) => value);
 };
 
+// Hover box: the structure / scheme image enlarged above the text lines (restricted nodes show no image).
+export const TOOLTIP_WIDTH = 320;
+const TOOLTIP_IMAGE_HEIGHT = 220;
+const TOOLTIP_LINE_HEIGHT = 18;
+const TOOLTIP_OFFSET = 12;
+
+export const tooltipImage = (node) => (node && !node.restricted && node.svg_path ? node.svg_path : null);
+
+// Places the box at the cursor, flipped to the left / above when it would leave the canvas.
+export const tooltipPosition = (cursor, canvas, lineCount, hasImage) => {
+  const height = (hasImage ? TOOLTIP_IMAGE_HEIGHT + 8 : 0) + lineCount * TOOLTIP_LINE_HEIGHT + 16;
+  let x = cursor.x + TOOLTIP_OFFSET;
+  let y = cursor.y + TOOLTIP_OFFSET;
+  if (x + TOOLTIP_WIDTH > canvas.width) x = Math.max(0, cursor.x - TOOLTIP_OFFSET - TOOLTIP_WIDTH);
+  if (y + height > canvas.height) y = Math.max(0, cursor.y - TOOLTIP_OFFSET - height);
+  return { x, y };
+};
+
 export const canvasStyle = (isFullscreen) => (
   isFullscreen
     ? { flex: '1 1 0', minHeight: 0, background: '#fff' }
@@ -183,11 +201,15 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
   const onNodeClick = useCallback((_event, node) => openNode(node.data), []);
   const onNodeMouseEnter = useCallback((event, node) => {
     const box = event.currentTarget.closest('.element-graph-canvas').getBoundingClientRect();
-    setTooltip({
-      x: event.clientX - box.left + 12,
-      y: event.clientY - box.top + 12,
-      lines: tooltipLines(node.data, graph.edges),
-    });
+    const lines = tooltipLines(node.data, graph.edges);
+    const image = tooltipImage(node.data);
+    const position = tooltipPosition(
+      { x: event.clientX - box.left, y: event.clientY - box.top },
+      { width: box.width, height: box.height },
+      lines.length,
+      !!image
+    );
+    setTooltip({ ...position, lines, image });
   }, [graph]);
   const onNodeMouseLeave = useCallback(() => setTooltip(null), []);
 
@@ -236,8 +258,20 @@ const ElementGraphCanvas = ({ graph, onRecenter }) => {
         {tooltip && (
           <div
             className="element-graph-tooltip position-absolute bg-dark text-white rounded p-2 small"
-            style={{ left: tooltip.x, top: tooltip.y, zIndex: 10, pointerEvents: 'none', maxWidth: 300 }}
+            style={{
+              left: tooltip.x, top: tooltip.y, zIndex: 10, pointerEvents: 'none', maxWidth: TOOLTIP_WIDTH,
+            }}
           >
+            {tooltip.image && (
+              // structures are drawn dark on transparent: give them a white background
+              <div className="bg-white rounded mb-2 text-center" style={{ width: TOOLTIP_WIDTH - 16 }}>
+                <img
+                  src={tooltip.image}
+                  alt=""
+                  style={{ maxWidth: '100%', height: TOOLTIP_IMAGE_HEIGHT, objectFit: 'contain' }}
+                />
+              </div>
+            )}
             {tooltip.lines.map(([key, value]) => (
               <div key={key}>
                 <strong>{`${key}: `}</strong>
