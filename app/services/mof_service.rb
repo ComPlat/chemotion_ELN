@@ -55,6 +55,8 @@ class MofService
 
   # @return [Boolean]
   def self.enabled?
+    return false if Rails.configuration.try(:converter).try(:mof) == false
+
     url = URI.parse(Rails.configuration.try(:converter).try(:url).to_s)
     url.host.present? && %w[http https].include?(url.scheme)
   rescue URI::InvalidURIError

@@ -38,9 +38,24 @@ RSpec.describe MofService do
   end
 
   describe '.enabled?' do
-    it 'is true when the shared converter URL is configured' do
+    it 'is true when the shared converter URL is configured and the MOF flag is absent' do
       expect(described_class).to be_enabled
       expect(described_class).not_to be_disabled
+    end
+
+    it 'is true when MOF is explicitly enabled with a valid converter URL' do
+      converter_config.mof = true
+
+      expect(described_class).to be_enabled
+    end
+
+    it 'disables MOF without making a request when the flag is false and the converter URL is present' do
+      converter_config.mof = false
+      expect(HTTParty).not_to receive(:post)
+
+      expect(described_class).not_to be_enabled
+      expect(described_class).to be_disabled
+      expect(described_class.new(cif).analyze).to be_nil
     end
 
     it 'is false when the converter configuration is absent' do

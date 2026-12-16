@@ -7,12 +7,14 @@
 # must end with `/`: requests are built as <url><endpoint>.
 # MOF generation uses this same URL at <url>mofid; the converter build must
 # include the MOFid endpoint and runtime.
+# Set :mof: false to disable MOF generation while keeping other conversions enabled.
 #
 # :profile and :secret_key are the client credentials registered on the
 # converter service. The values below are development defaults; change them in
 # production.
 shared:
   :url: 'http://converter:4000/'
+  :mof: true
   :profile: 'chemotion'
   :secret_key: 'chemotion'
   :timeout: 300

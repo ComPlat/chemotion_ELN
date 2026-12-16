@@ -57,6 +57,18 @@ describe Chemotion::MofAPI do
       expect(parsed_json_response['mofid']).to eq('test.MOFid-v1.pcu.cat0;framework')
     end
 
+    context 'when MOF is disabled and the shared converter URL is present' do
+      before { converter_config.mof = false }
+
+      it 'returns 503 without making a converter request' do
+        expect(HTTParty).not_to receive(:post)
+
+        post '/api/v1/mof/analyze', params: { cif: "data_test\n" }, as: :json
+
+        expect(response).to have_http_status(:service_unavailable)
+      end
+    end
+
     context 'when the shared converter URL is empty' do
       let(:service_url) { nil }
 
@@ -92,6 +104,19 @@ describe Chemotion::MofAPI do
       get '/api/v1/ui/initialize'
 
       expect(parsed_json_response['has_mof']).to be(true)
+    end
+
+    context 'when MOF is disabled and the shared converter URL is present' do
+      before { converter_config.mof = false }
+
+      it 'disables MOF in the UI while leaving the converter enabled' do
+        expect(HTTParty).not_to receive(:post)
+
+        get '/api/v1/ui/initialize'
+
+        expect(parsed_json_response['has_mof']).to be(false)
+        expect(parsed_json_response['has_converter']).to be(true)
+      end
     end
 
     context 'when the shared converter URL is empty' do
