@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
 require 'tempfile'
+require 'uri'
 
 # MofService talks to the chemotion-converter-app, which wraps the snurr-group
 # +mofid+ pipeline. Given a CIF it returns the MOFid / MOFkey (and the
 # intermediate SMILES / topology data).
 #
-# Mirrors IndigoService: base URL from config/mof_service.yml via
-# config/initializers/mof_service.rb, reached with HTTParty. The CIF is sent as
-# a multipart +file+ field to the converter's POST /mofid endpoint, which needs
-# no authentication.
+# Uses the same URL and credentials as other converter operations, configured
+# in config/converter.yml. The CIF is sent as a multipart +file+ field to the
+# converter's POST /mofid endpoint.
 #
 # @example
 #   result = MofService.new(cif_string).analyze
@@ -44,19 +44,21 @@ class MofService
   def initialize(cif = nil, filename: nil)
     @cif = cif
     @name = File.basename(filename.to_s, '.*').gsub(/[[:space:];]/, '_').presence
-    @service_url = Rails.configuration.mof_service&.mof_service_url if Rails.configuration.respond_to?(:mof_service)
+    @service_url = Rails.configuration.try(:converter).try(:url)
+    @service_auth = Labimotion::Converter.auth if @service_url.present?
   end
 
   # @return [Boolean] true when the service is not configured / disabled
   def self.disabled?
-    return true unless Rails.configuration.respond_to?(:mof_service)
-
-    Rails.configuration.mof_service&.disabled? || false
+    !enabled?
   end
 
   # @return [Boolean]
   def self.enabled?
-    !disabled? && Rails.configuration.mof_service&.mof_service_url.present?
+    url = URI.parse(Rails.configuration.try(:converter).try(:url).to_s)
+    url.host.present? && %w[http https].include?(url.scheme)
+  rescue URI::InvalidURIError
+    false
   end
 
   # Runs the CIF through the converter's MOF pipeline.
@@ -115,6 +117,7 @@ class MofService
 
     response = HTTParty.post(
       "#{@service_url.to_s.chomp('/')}/mofid",
+      basic_auth: @service_auth,
       headers: { 'Accept' => 'application/json' },
       body: { file: file },
       multipart: true,
