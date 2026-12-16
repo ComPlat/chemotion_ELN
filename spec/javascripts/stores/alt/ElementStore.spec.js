@@ -4,7 +4,108 @@ import sinon from 'sinon';
 import 'src/stores/mobx/RootStore';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
 import UserActions from 'src/stores/alt/actions/UserActions';
+import DetailActions from 'src/stores/alt/actions/DetailActions';
 import Container from 'src/models/Container';
+import * as routesUtils from 'src/utilities/routesUtils';
+
+describe('ElementStore tab selection after closing', () => {
+  let previousState;
+  const first = { id: 1, type: 'sample' };
+  const second = { id: 2, type: 'sample' };
+  const sample = { id: 3, type: 'sample' };
+  const reaction = { id: 1, type: 'reaction' };
+  const sbmm = { id: 4, type: 'sequence_based_macromolecule_sample', belongTo: reaction };
+
+  const openTabs = (selecteds, activeKey) => {
+    Object.assign(ElementStore.state, { selecteds, activeKey, currentElement: selecteds[activeKey] });
+  };
+
+  beforeEach(() => {
+    previousState = { ...ElementStore.state };
+    sinon.stub(routesUtils, 'aviatorNavigation');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    Object.assign(ElementStore.state, previousState);
+  });
+
+  it('keeps the selected tab when a sample closes after the user switches away', () => {
+    openTabs([first, second, sample], 2);
+    DetailActions.select(1);
+
+    DetailActions.close(sample, true);
+
+    expect(ElementStore.state.selecteds).toEqual([first, second]);
+    expect(ElementStore.state.currentElement).toBe(second);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  it('adjusts the selected index when an inactive tab to its left closes', () => {
+    openTabs([first, second, sample], 2);
+
+    DetailActions.close(first, true);
+
+    expect(ElementStore.state.selecteds).toEqual([second, sample]);
+    expect(ElementStore.state.currentElement).toBe(sample);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  it('keeps the selected tab when the closing tab is already absent', () => {
+    openTabs([first, second], 1);
+
+    DetailActions.close(sample, true);
+
+    expect(ElementStore.state.selecteds).toEqual([first, second]);
+    expect(ElementStore.state.currentElement).toBe(second);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  it('selects the left tab when the active sample closes', () => {
+    openTabs([first, second, sample], 2);
+
+    DetailActions.close(sample, true);
+
+    expect(ElementStore.state.currentElement).toBe(second);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  it('selects the next tab when the first active tab closes', () => {
+    openTabs([first, second, sample], 0);
+
+    DetailActions.close(first, true);
+
+    expect(ElementStore.state.currentElement).toBe(second);
+    expect(ElementStore.state.activeKey).toBe(0);
+  });
+
+  it('clears the selection when the last tab closes', () => {
+    openTabs([sample], 0);
+
+    DetailActions.close(sample, true);
+
+    expect(ElementStore.state.selecteds).toEqual([]);
+    expect(ElementStore.state.currentElement).toBe(null);
+  });
+
+  it('returns to the originating reaction when the active SBMM tab closes', () => {
+    openTabs([reaction, first, sbmm], 2);
+
+    DetailActions.close(sbmm, true);
+
+    expect(ElementStore.state.currentElement).toBe(reaction);
+    expect(ElementStore.state.activeKey).toBe(0);
+  });
+
+  it('preserves the selected tab when an inactive SBMM tab closes', () => {
+    openTabs([reaction, first, sbmm], 1);
+
+    DetailActions.close(sbmm, true);
+
+    expect(ElementStore.state.currentElement).toBe(first);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+});
 
 describe('ElementStore ontology refreshes', () => {
   let fetchBao;

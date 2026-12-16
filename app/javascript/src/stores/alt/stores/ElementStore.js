@@ -1633,6 +1633,11 @@ class ElementStore {
   }
 
   preferredCloseKey(deleteEl, newSelecteds) {
+    // Keep the active tab selected when a different tab closes.
+    const activeElement = this.state.selecteds[this.state.activeKey];
+    const activeIndex = this.elementIndex(newSelecteds, activeElement);
+    if (activeIndex >= 0) return activeIndex;
+
     // Special close behavior for SBMM opened from a reaction:
     // return to the originating reaction tab instead of generic "left tab".
     // This avoids wrong tab selection when multiple reactions are open.
