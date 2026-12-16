@@ -62,7 +62,7 @@ function OntologiesList({ store, element }) {
     }
 
     const ontologyModalTitle = store.show_ontology_form_selection
-      ? 'Select Ontology forms'
+      ? 'Select Ontology Segments'
       : 'Select Ontology';
     const modalSize = store.show_ontology_form_selection ? 'lg' : 'md';
 

@@ -11,7 +11,7 @@ import propType from 'prop-types';
 import AdminFetcher from 'src/fetchers/AdminFetcher';
 import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import { selectUserOptionFormater } from 'src/utilities/selectHelper';
-import GenericAdminModal from 'src/apps/admin/generic/GenericAdminModal';
+import { DesignerRightsBtn } from 'chem-generic-ui';
 import AppModal from 'src/components/common/AppModal';
 
 function MessageAlert({ message, link = null, onHide }) {
@@ -193,7 +193,6 @@ export default class UserManagement extends React.Component {
       showMsgModal: false,
       showNewUserModal: false,
       showEditUserModal: false,
-      showGenericAdminModal: false,
       showRestoreAccountModal: false,
       showError: false,
       showSuccess: false,
@@ -219,8 +218,7 @@ export default class UserManagement extends React.Component {
     this.handleRestoreAccountShow = this.handleRestoreAccountShow.bind(this);
     this.handleRestoreAccountClose = this.handleRestoreAccountClose.bind(this);
     this.handleRestoreAccount = this.handleRestoreAccount.bind(this);
-    this.handleGenericAdminModal = this.handleGenericAdminModal.bind(this);
-    this.handleGenericAdminModalCb = this.handleGenericAdminModalCb.bind(this);
+    this.handleDesignerRightsCb = this.handleDesignerRightsCb.bind(this);
     this.handleDismissAlert = this.handleDismissAlert.bind(this);
     this.handleShowAlert = this.handleShowAlert.bind(this);
     this.tableBodyRef = React.createRef();
@@ -313,20 +311,13 @@ export default class UserManagement extends React.Component {
     this.setState({ alertMessage: message, alertMessageLink: link });
   }
 
-  handleGenericAdminModalCb(user) {
+  handleDesignerRightsCb(id, rights) {
     const { users } = this.state;
-    const { id, error } = user;
-    if (error) {
-      this.setState({ alertMessage: error });
-    }
+    const updatedUser = { ...users.find((u) => u.id === id), generic_admin: rights };
     this.setState({
-      users: users.map((u) => (u.id === id ? user : u)),
-      user,
+      users: users.map((u) => (u.id === id ? updatedUser : u)),
+      user: updatedUser,
     });
-  }
-
-  handleGenericAdminModal(show, user = {}) {
-    this.setState({ showGenericAdminModal: show, user });
   }
 
   handleFetchUsers() {
@@ -1273,20 +1264,6 @@ export default class UserManagement extends React.Component {
     );
   }
 
-  renderGenericAdminModal() {
-    const { user, showGenericAdminModal } = this.state;
-    if (showGenericAdminModal) {
-      return (
-        <GenericAdminModal
-          user={user}
-          fnShowModal={this.handleGenericAdminModal}
-          fnCb={this.handleGenericAdminModalCb}
-        />
-      );
-    }
-    return null;
-  }
-
   render() {
     const renderConfirmButton = (show, userId) => {
       if (show) {
@@ -1536,19 +1513,9 @@ export default class UserManagement extends React.Component {
               <i className="fa fa-file-text" aria-hidden="true" />
             </Button>
           </OverlayTrigger>
-          <OverlayTrigger
-            placement="bottom"
-            overlay={<Tooltip id="generic_tooltip">Grant/Revoke Generic Designer</Tooltip>}
-          >
-            <Button
-              size="sm"
-              variant={(g.generic_admin?.elements || g.generic_admin?.segments || g.generic_admin?.datasets) ? 'success' : 'light'}
-              onClick={() => this.handleGenericAdminModal(true, g)}
-              className="me-1"
-            >
-              <i className="fa fa-empire" aria-hidden="true" />
-            </Button>
-          </OverlayTrigger>
+          <span className="me-1">
+            <DesignerRightsBtn user={g} fnCb={(rights) => this.handleDesignerRightsCb(g.id, rights)} />
+          </span>
           <OverlayTrigger
             placement="bottom"
             overlay={!g.account_active ? accountActiveTooltip : accountInActiveTooltip}
@@ -1630,7 +1597,6 @@ export default class UserManagement extends React.Component {
         {this.renderNewUserModal()}
         {this.renderEditUserModal()}
         {this.renderRestoreAccountModal()}
-        {this.renderGenericAdminModal()}
       </div>
     );
   }

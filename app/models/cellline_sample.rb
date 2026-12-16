@@ -32,6 +32,7 @@ class CelllineSample < ApplicationRecord
   include Taggable
   include Collectable
   include PgSearch::Model
+  include Labimotion::Segmentable
 
   has_one :container, as: :containable, inverse_of: :containable, dependent: :nullify
   has_many :collections_celllines, inverse_of: :cellline_sample, dependent: :destroy
@@ -59,5 +60,13 @@ class CelllineSample < ApplicationRecord
 
   def create_root_container
     self.container = Container.create_root_container if container.nil?
+  end
+
+  def analyses
+    container ? container.analyses : Container.none
+  end
+
+  def material_name
+    cellline_material&.name
   end
 end

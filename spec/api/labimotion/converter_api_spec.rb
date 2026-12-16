@@ -2,7 +2,8 @@
 
 require 'rails_helper'
 
-describe Chemotion::ConverterAPI do
+describe Labimotion::ConverterAPI do
+  let(:pid) { '0f6e0a8e-4b4c-4f43-9d4c-6d1a3e2f7a10' }
   let(:converter_url) { 'http://converter.test/' }
   let(:user) { create(:person) }
   let(:admin) { create(:person) }
@@ -31,13 +32,13 @@ describe Chemotion::ConverterAPI do
     end
 
     it 'rejects a non-admin on profile restore' do
-      post '/api/v1/converter/profiles/restore/p1/1.0'
+      post "/api/v1/converter/profiles/restore/#{pid}/1.0"
 
       expect(response).to have_http_status(:unauthorized)
     end
 
     it 'rejects a non-admin on profile update' do
-      put '/api/v1/converter/profiles/p1'
+      put "/api/v1/converter/profiles/#{pid}"
 
       expect(response).to have_http_status(:unauthorized)
     end
@@ -100,10 +101,8 @@ describe Chemotion::ConverterAPI do
     end
 
     describe 'POST /api/v1/converter/profiles/restore/:id/:version' do
-      # The gem's route calls the undefined Labimotion::Converter.restore, so this
-      # API has to shadow it.
       it 'forwards the hard flag to converter-app as a JSON body' do
-        stub = stub_request(:post, "#{converter_url}profiles/restore/p1/1.0")
+        stub = stub_request(:post, "#{converter_url}profiles/restore/#{pid}/1.0")
                .with(body: { hard: true }.to_json)
                .to_return(
                  status: 200,
@@ -111,16 +110,16 @@ describe Chemotion::ConverterAPI do
                  headers: { 'Content-Type' => 'application/json' },
                )
 
-        post '/api/v1/converter/profiles/restore/p1/1.0', params: { hard: true }
+        post "/api/v1/converter/profiles/restore/#{pid}/1.0", params: { hard: true }
 
         expect(response).to have_http_status(:created)
         expect(stub).to have_been_requested
       end
 
       it 'relays a converter-app failure status instead of a 500' do
-        stub_request(:post, "#{converter_url}profiles/restore/p1/1.0").to_return(status: 404, body: 'nope')
+        stub_request(:post, "#{converter_url}profiles/restore/#{pid}/1.0").to_return(status: 404, body: 'nope')
 
-        post '/api/v1/converter/profiles/restore/p1/1.0'
+        post "/api/v1/converter/profiles/restore/#{pid}/1.0"
 
         expect(response).to have_http_status(:not_found)
       end
@@ -131,13 +130,13 @@ describe Chemotion::ConverterAPI do
       # so it needs the same backfill as the list endpoint or a legacy profile
       # re-crashes immediately after being saved.
       it 'backfills the array/hash fields converter-app omits from the response' do
-        stub_request(:put, "#{converter_url}profiles/p1").to_return(
+        stub_request(:put, "#{converter_url}profiles/#{pid}").to_return(
           status: 200,
           body: { 'id' => 'p1', 'title' => 'Updated' }.to_json,
           headers: { 'Content-Type' => 'application/json' },
         )
 
-        put '/api/v1/converter/profiles/p1', params: { title: 'Updated' }
+        put "/api/v1/converter/profiles/#{pid}", params: { title: 'Updated' }
 
         expect(response).to have_http_status(:ok)
         expect(parsed_json_response['tables']).to eq([])
@@ -197,6 +196,22 @@ describe Chemotion::ConverterAPI do
         expect(response.headers['Content-Disposition']).to eq('attachment;filename=out.json')
       end
 
+      it 'relays a binary answer under its media type', :aggregate_failures do
+        zip = "PK\x03\x04\x00\xFF".b
+        stub_request(:post, "#{converter_url}conversions").to_return(
+          status: 200,
+          body: zip,
+          headers: { 'Content-Type' => 'application/zip', 'Content-Disposition' => 'attachment;filename=out.zip' },
+        )
+
+        post '/api/v1/converter/conversions', params: { file: upload, format: 'zip' }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.media_type).to eq('application/zip')
+        expect(response.body.b).to eq(zip)
+        expect(response.headers['Content-Disposition']).to eq('attachment;filename=out.zip')
+      end
+
       it 'rejects a request without a file' do
         post '/api/v1/converter/conversions', params: { format: 'metajson' }
 
@@ -204,10 +219,8 @@ describe Chemotion::ConverterAPI do
       end
     end
 
-    describe 'routes left to Labimotion::ConverterAPI' do
-      # This API is mounted first, so anything it does not define must cascade to
-      # the gem rather than 404.
-      it 'cascades GET /datasets_units to the gem' do
+    describe 'GET /api/v1/converter/datasets_units' do
+      it 'lists the unit fields' do
         get '/api/v1/converter/datasets_units'
 
         expect(response).to have_http_status(:ok)

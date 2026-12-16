@@ -7,14 +7,13 @@ import {
 } from 'react-bootstrap';
 import SaveEditedImageWarning from 'src/apps/mydb/elements/details/researchPlans/SaveEditedImageWarning';
 import debounce from 'es6-promise-debounce';
-import {
-  findIndex, cloneDeep
-} from 'lodash';
+import { cloneDeep } from 'lodash';
 import { absOlsTermId } from 'chem-generic-ui';
 import Attachment from 'src/models/Attachment';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import GenericDS from 'src/models/GenericDS';
 import GenericDSDetails from 'src/components/generic/GenericDSDetails';
+import { matchDatasetTemplate, datasetKlassFor } from 'src/utilities/DatasetTemplateMatch';
 import InboxActions from 'src/stores/alt/actions/InboxActions';
 import InstrumentsFetcher from 'src/fetchers/InstrumentsFetcher';
 import HyperLinksSection from 'src/components/common/HyperLinksSection';
@@ -115,6 +114,8 @@ export class ContainerDatasetModalContent extends Component {
       timeoutReference: null,
       imageEditModalShown: false,
       filteredAttachments: [...datasetContainer.attachments],
+      templateMatch: undefined,
+      matchedTerm: null,
       prevMessages: [],
       newMessages: [],
       filterText: '',
@@ -146,9 +147,11 @@ export class ContainerDatasetModalContent extends Component {
       attachmentGroups: this.classifyAttachments(datasetContainer.attachments),
       instrumentInputValue: datasetContainer?.extended_metadata?.instrument || ''
     });
+    this.matchTemplate();
   }
 
   componentDidUpdate(prevProps) {
+    if (prevProps.kind !== this.props.kind) this.matchTemplate();
     const { prevMessages, newMessages } = this.state;
     const { attachments } = this.props.datasetContainer;
 
@@ -593,18 +596,30 @@ export class ContainerDatasetModalContent extends Component {
     );
   }
 
+  componentWillUnmount() {
+    this.unmounted = true;
+  }
+
+  matchTemplate() {
+    const termId = absOlsTermId(this.props.kind);
+    matchDatasetTemplate(termId).then((templateMatch) => {
+      if (this.unmounted || absOlsTermId(this.props.kind) !== termId) return;
+      this.setState({ templateMatch, matchedTerm: termId });
+    });
+  }
+
   renderMetadata() {
-    const { datasetContainer, instruments } = this.state;
+    const {
+      datasetContainer, instruments, templateMatch, matchedTerm
+    } = this.state;
     const {
       readOnly, disabled, kind, element
     } = this.props;
     const termId = absOlsTermId(kind);
     const klasses = (UserStore.getState() && UserStore.getState().dsKlasses) || [];
-    let klass = {};
-    const idx = findIndex(klasses, (o) => o.ols_term_id === termId);
-    if (idx > -1) {
-      klass = klasses[idx];
-    }
+    const match = matchedTerm === termId ? templateMatch : undefined;
+    const pending = match === undefined && !datasetContainer?.dataset?.id;
+    const klass = pending ? {} : datasetKlassFor(klasses, termId, match);
     let genericDS = {};
     if (datasetContainer?.dataset?.id) {
       genericDS = datasetContainer.dataset;
@@ -660,6 +675,7 @@ export class ContainerDatasetModalContent extends Component {
           klass={klass}
           kind={kind}
           onChange={this.handleDSChange}
+          readOnly={readOnly || disabled}
           datasetContainer={this.state.datasetContainer}
           onDatasetChange={(updatedContainer) => {
             this.setState({ datasetContainer: updatedContainer });

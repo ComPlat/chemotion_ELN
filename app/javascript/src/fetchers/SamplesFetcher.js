@@ -59,20 +59,22 @@ export default class SamplesFetcher {
       .then((json) => {
         const { id } = json.sample;
         return GenericElsFetcher.uploadGenericFiles(sample, id, 'Sample')
-          .then(() => this.sampleElement(json, id));
+          .then(() => (GenericElsFetcher.hasSegmentFiles(sample)
+            ? this.fetchById(id)
+            : this.sampleElement(json, id)));
       });
   }
 
   static update(sample) {
-    const tasks = [
-      AttachmentFetcher.uploadNewAttachmentsForContainer(sample.container),
-      GenericElsFetcher.uploadGenericFiles(sample, sample.id, 'Sample'),
-    ];
-
-    return Promise.all(tasks)
+    return AttachmentFetcher.uploadNewAttachmentsForContainer(sample.container)
       .then(() => AnnotationsFetcher.updateAnnotationsInContainer(sample))
       .then(() => ApiClient.putJson(`/api/v1/samples/${sample.id}`, { body: sample.serialize() }))
-      .then((json) => this.sampleElement(json, sample.id));
+      .then((json) => (json?.sample
+        ? GenericElsFetcher.uploadGenericFiles(sample, sample.id, 'Sample')
+          .then(() => (GenericElsFetcher.hasSegmentFiles(sample)
+            ? this.fetchById(sample.id)
+            : this.sampleElement(json, sample.id)))
+        : this.sampleElement(json, sample.id)));
   }
 
   static splitAsSubsamples(params) {

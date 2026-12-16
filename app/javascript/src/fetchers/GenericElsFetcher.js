@@ -1,6 +1,7 @@
 import ApiClient from 'src/api_clients/ChemotionApiClient';
 import GenericEl from 'src/models/GenericEl';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
+import { rootStore } from 'src/stores/mobx/RootStore';
 import GenericBaseFetcher from 'src/fetchers/GenericBaseFetcher';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import { getFileName, downloadBlob, preparedCollectionParams } from 'src/utilities/FetcherHelper';
@@ -62,13 +63,26 @@ export default class GenericElsFetcher extends GenericBaseFetcher {
     }
 
     const data = this.prepareUploadData(element, id, type, isElement, hasAttach);
-    return ApiClient.postFormData('/api/v1/generic_elements/upload_generics_files', { body: data });
+    return ApiClient.postFormData('/api/v1/generic_elements/upload_generics_files', { body: data })
+      .then((result) => {
+        if (result !== true) {
+          rootStore.notificationsStore.add({
+            title: 'Files not uploaded',
+            message: 'The new files could not be uploaded. Please remove them and add them again.',
+            level: 'warning',
+            position: 'tr',
+            autoDismiss: 0,
+          });
+        }
+        return result;
+      });
   }
 
   static create(genericEl) {
     return AttachmentFetcher.uploadNewAttachmentsForContainer(genericEl.container)
       .then(() => ApiClient.postJson('/api/v1/generic_elements', { body: genericEl.serialize() }))
       .then((json) => {
+        if (json?.error || !json?.element) { throw new Error(json?.error); }
         const { id } = json.element;
         return this.uploadGenericFiles(genericEl, id, 'Element', true, true)
           .then(() => this.updateWellplates(id, genericEl.wellplateIDs || []))
@@ -77,13 +91,12 @@ export default class GenericElsFetcher extends GenericBaseFetcher {
   }
 
   static update(genericEl) {
-    const tasks = [
-      AttachmentFetcher.uploadNewAttachmentsForContainer(genericEl.container),
-      this.uploadGenericFiles(genericEl, genericEl.id, 'Element', true, true),
-    ];
-
-    return Promise.all(tasks)
+    return AttachmentFetcher.uploadNewAttachmentsForContainer(genericEl.container)
       .then(() => ApiClient.putJson(`/api/v1/generic_elements/${genericEl.id}`, { body: genericEl.serialize() }))
+      .then((json) => {
+        if (json?.error || !json?.element) { throw new Error(json?.error); }
+        return this.uploadGenericFiles(genericEl, genericEl.id, 'Element', true, true);
+      })
       .then(() => this.updateWellplates(genericEl.id, genericEl.wellplateIDs || []))
       .then(() => this.fetchById(genericEl.id));
   }
@@ -119,12 +132,6 @@ export default class GenericElsFetcher extends GenericBaseFetcher {
     return ApiClient.postJson('/api/v1/generic_elements/update_element_klass', { body: params });
   }
 
-  static updateElementTemplate(params) {
-    return ApiClient.postJson('/api/v1/generic_elements/update_template', {
-      body: { ...params, klass: 'ElementKlass' }
-    });
-  }
-
   static fetchRepo() {
     return ApiClient.getJson('/api/v1/generic_elements/fetch_repo');
   }
@@ -137,11 +144,13 @@ export default class GenericElsFetcher extends GenericBaseFetcher {
     return ApiClient.postJson('/api/v1/generic_elements/upload_klass', { body: params });
   }
 
+  static hasSegmentFiles(element) {
+    return (element.segments || []).some((seg) => seg.files && seg.files.length > 0);
+  }
+
   static canUploadGenericFiles(element, isElement, hasAttach) {
     let uploadable = true;
-    const segFiles = (element.segments || []).filter(
-      (seg) => seg.files && seg.files.length > 0
-    ).length === 0;
+    const segFiles = !this.hasSegmentFiles(element);
 
     if (!isElement && !hasAttach && segFiles === true) {
       uploadable = false;

@@ -10,6 +10,7 @@ import { handleFloatNumbers } from 'src/utilities/UnitsConversion';
 import moment from 'moment';
 import { v4 as uuid } from 'uuid';
 import { aviatorNavigation } from 'src/utilities/routesUtils';
+import { tidyLinks } from 'src/apps/mydb/elements/details/deviceDescriptions/SetupComponents';
 
 const valueByType = (type, event) => {
   let value = [];
@@ -152,6 +153,8 @@ const handleDropDeviceDescription = (item, element, store, field, type, index) =
     }
   });
   store.changeDeviceDescription(field, elementField[type], type);
+  const segments = type === 'setup' && tidyLinks(element);
+  if (segments) { store.changeDeviceDescription('segments', segments); }
 }
 
 const DropAreaForComponent = ({ index, element, store, field, type }) => {
@@ -214,6 +217,8 @@ const deleteComponent = (element, store, field, type, i) => {
   element[field][type].splice(i, (i >= 0 ? 1 : 0));
 
   store.changeDeviceDescription(field, element[field][type], type);
+  const segments = type === 'setup' && tidyLinks(element);
+  if (segments) { store.changeDeviceDescription('segments', segments); }
 }
 
 const addComponentButton = (element, store, field, type, rowFields) => {

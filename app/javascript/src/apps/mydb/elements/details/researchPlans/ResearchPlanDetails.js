@@ -29,7 +29,7 @@ import ResearchPlanDetailsContainers from
 import ElementDetailCard from 'src/apps/mydb/elements/details/ElementDetailCard';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
 import ButtonGroupToggleButton from 'src/components/common/ButtonGroupToggleButton';
-import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import { addSegmentTabs, hiddenSegmentsWithInput, PropertiesSegments } from 'src/components/generic/SegmentDetails';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import CommentSection from 'src/components/comments/CommentSection';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
@@ -459,6 +459,12 @@ export default class ResearchPlanDetails extends Component {
             !researchPlan.isNew && <CommentSection section="research_plan_research_plan" element={researchPlan} />
           }
           {this.renderResearchPlanMain(researchPlan)}
+          <PropertiesSegments
+            element={researchPlan}
+            onChange={this.handleSegmentsChange}
+            kind="research_plan"
+            visible={visible}
+          />
           <EditUserLabels
             element={researchPlan}
             fnCb={this.handleResearchPlanChange}
@@ -533,15 +539,18 @@ export default class ResearchPlanDetails extends Component {
       ),
     };
 
-    addSegmentTabs(researchPlan, this.handleSegmentsChange, tabContentsMap);
+    const tabTitles = {};
+    addSegmentTabs(researchPlan, this.handleSegmentsChange, tabContentsMap, 'research_plan', tabTitles);
 
     const tabContents = [];
-    visible.forEach((value) => {
+    const tabKeys = [];
+    visible.concat(hiddenSegmentsWithInput(researchPlan, visible)).forEach((value) => {
       const tabContent = tabContentsMap[value];
-      if (tabContent) { tabContents.push(tabContent); }
+      if (tabContent) { tabContents.push(tabContent); tabKeys.push(value); }
     });
     // eslint-disable-next-line react/destructuring-assignment
-    const activeTab = (this.state.activeTab !== 0 && this.state.activeTab) || visible[0];
+    const activeTab = (this.state.activeTab !== 0 && tabKeys.includes(this.state.activeTab)
+      && this.state.activeTab) || visible[0];
 
     return (
       <ElementDetailCard
@@ -557,6 +566,7 @@ export default class ResearchPlanDetails extends Component {
           <ElementDetailSortTab
             type="research_plan"
             availableTabs={Object.keys(tabContentsMap)}
+            tabTitles={tabTitles}
             onTabPositionChanged={this.onTabPositionChanged}
             openedFromCollectionId={openedFromCollectionId}
           />

@@ -5,6 +5,7 @@ import React from 'react';
 import {
   Tabs, Tab, Tooltip, OverlayTrigger, Button
 } from 'react-bootstrap';
+import { ElementIcon } from 'chem-generic-ui';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import UserActions from 'src/stores/alt/actions/UserActions';
 import Search from 'src/apps/mydb/elements/list/search/Search';
@@ -210,28 +211,29 @@ export default class ElementsList extends React.Component {
           {value && (capitalizeWords(value))}
         </Tooltip>
       );
+      let placement = 'top';
 
       let genericEl = null;
       if (!constEls.has(value)) {
         const { genericEls } = this.state;
         genericEl = (genericEls && genericEls.find((el) => el.name === value)) || {};
-        iconClass = `${genericEl.icon_name} icon_generic_nav`;
+        iconClass = genericEl.icon_name;
         ttl = (
-          <Tooltip>
-            {genericEl.label}
-            <br />
-            {genericEl.desc}
+          <Tooltip className="generic-el-tooltip">
+            <div className="fw-bold">{genericEl.label}</div>
+            {genericEl.desc && <div className="mt-1">{genericEl.desc}</div>}
           </Tooltip>
         );
+        if (genericEl.desc) placement = 'bottom';
       }
 
       const title = (
         <OverlayTrigger
           overlay={ttl}
-          placement="top"
+          placement={placement}
         >
           <span>
-            <i className={`me-1 ${iconClass}`} />
+            <ElementIcon iconName={`${iconClass}`} className="me-1" />
             {`${totalElements[`${value}s`] || 0} (${totalCheckedElements[value] || 0})`}
           </span>
         </OverlayTrigger>

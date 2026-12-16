@@ -9,8 +9,42 @@ import { targetContainerDataField } from 'src/utilities/DndConst';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import { absOlsTermId } from 'chem-generic-ui';
 import { GenericDSMisType } from 'src/apps/generic/Utils';
+import { matchDatasetTemplate, isDatasetMisTyped } from 'src/utilities/DatasetTemplateMatch';
 
 class ContainerDatasetField extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { templateMatch: undefined, matchedTerm: null };
+  }
+
+  componentDidMount() {
+    this.matchTemplate();
+  }
+
+  componentDidUpdate(prevProps) {
+    const { kind, datasetContainer } = this.props;
+    if (prevProps.kind !== kind
+      || prevProps.datasetContainer.dataset?.klass_ols !== datasetContainer.dataset?.klass_ols) {
+      this.matchTemplate();
+    }
+  }
+
+  componentWillUnmount() {
+    this.unmounted = true;
+  }
+
+  matchTemplate() {
+    const { kind, datasetContainer } = this.props;
+    const termId = absOlsTermId(kind);
+    const { dataset } = datasetContainer;
+    if (!dataset || dataset.klass_ols === termId) return;
+
+    matchDatasetTemplate(termId).then((templateMatch) => {
+      if (this.unmounted || absOlsTermId(this.props.kind) !== termId) return;
+      this.setState({ templateMatch, matchedTerm: termId });
+    });
+  }
+
   removeButton(datasetContainer) {
     const { readOnly, handleRemove, disabled } = this.props;
     if (readOnly) {
@@ -33,6 +67,13 @@ class ContainerDatasetField extends Component {
       connectDropTarget, isOver, canDrop, datasetContainer, handleUndo, kind,
       handleModalOpen, disabled
     } = this.props;
+    const { templateMatch, matchedTerm } = this.state;
+    const termId = absOlsTermId(kind);
+    const misTyped = isDatasetMisTyped(
+      datasetContainer.dataset,
+      termId,
+      matchedTerm === termId ? templateMatch : undefined
+    );
     if (datasetContainer.is_deleted) {
       return (
         <div className="d-flex">
@@ -63,8 +104,7 @@ class ContainerDatasetField extends Component {
     );
     return connectDropTarget(
       <div className="d-flex justify-content-between">
-        {datasetContainer.dataset && datasetContainer.dataset.klass_ols !== absOlsTermId(kind)
-          ? <GenericDSMisType /> : null}
+        {misTyped ? <GenericDSMisType /> : null}
         {/* eslint-disable-next-line jsx-a11y/anchor-is-valid, jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
         <a onClick={() => handleModalOpen(datasetContainer)} role="button">
           {datasetContainer.name || 'new'}

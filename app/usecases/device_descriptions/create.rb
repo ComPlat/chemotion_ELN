@@ -41,9 +41,7 @@ module Usecases
       private
 
       def save_segments(device_description)
-        return if @segments.blank?
-
-        device_description.save_segments(segments: @segments, current_user_id: current_user.id)
+        device_description.save_segments(segments: @segments || [], current_user_id: current_user.id)
       end
     end
   end

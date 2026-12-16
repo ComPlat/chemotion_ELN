@@ -133,27 +133,37 @@ class ElementActions {
   }
 
   createGenericEl(params) {
-    return (dispatch) => {
-      GenericElsFetcher.create(params)
-        .then((result) => { dispatch(result); })
-        .catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
+    return (dispatch) => GenericElsFetcher.create(params)
+      .then((result) => { dispatch(result); })
+      .catch((errorMessage) => {
+        console.log(errorMessage);
+        rootStore.notificationsStore.add({
+          title: 'Could not create element',
+          message: errorMessage?.message || 'Please try again.',
+          level: 'error',
+          position: 'tr',
+          autoDismiss: 0,
         });
-    };
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   updateGenericEl(params, closeView = false) {
-    return (dispatch) => {
-      GenericElsFetcher.update(params)
-        .then((result) => { dispatch({ element: result, closeView }); })
-        .catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
+    return (dispatch) => GenericElsFetcher.update(params)
+      .then((result) => { dispatch({ element: result, closeView }); })
+      .catch((errorMessage) => {
+        console.log(errorMessage);
+        rootStore.notificationsStore.add({
+          title: 'Could not save element',
+          message: errorMessage?.message || 'Please try again.',
+          level: 'error',
+          position: 'tr',
+          autoDismiss: 0,
         });
-    };
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   splitElements(ui_state, name) {

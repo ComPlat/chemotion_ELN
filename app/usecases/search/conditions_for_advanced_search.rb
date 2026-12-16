@@ -416,7 +416,8 @@ module Usecases
           "INNER JOIN segments AS #{segments_alias} " \
           "ON #{segments_alias}.element_type = #{quote(@conditions[:model_name])}"
         segments_join += " AND #{segments_alias}.element_id = #{@table}.id
-                          AND #{segments_alias}.segment_klass_id = #{segment_klass_id}"
+                          AND #{segments_alias}.segment_klass_id = #{segment_klass_id}
+                          AND #{segments_alias}.deleted_at IS NULL"
         segments_join_condition = element_table == segments_alias && @conditions[:joins].exclude?(segments_join)
 
         @conditions[:joins] << segments_join if segments_join_condition

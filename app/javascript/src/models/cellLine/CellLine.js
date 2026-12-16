@@ -1,7 +1,16 @@
 import Element from 'src/models/Element';
 import Container from 'src/models/Container';
+import Segment from 'src/models/Segment';
 
 export default class CellLine extends Element {
+  set segments(segments) {
+    this._segments = (segments && segments.map((s) => new Segment(s))) || [];
+  }
+
+  get segments() {
+    return this._segments || [];
+  }
+
   static buildEmpty(collectionId, shortLabelIn) {
     if (collectionId === undefined || !Number.isInteger(Number(collectionId))) {
       throw new Error(`collection id is not valid: ${collectionId}`);
@@ -50,6 +59,7 @@ export default class CellLine extends Element {
     cellLine.is_new = false;
 
     cellLine.container = response.container;
+    cellLine.segments = response.segments || [];
 
     return cellLine;
   }

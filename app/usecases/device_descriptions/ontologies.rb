@@ -3,12 +3,11 @@
 module Usecases
   module DeviceDescriptions
     class Ontologies
+      DETAIL_TAB = 'detail'
+      ONTOLOGY_LAYER = 'ontology'
+
       def initialize
-        @segment_klasses =
-          Labimotion::SegmentKlass.where(
-            segment_klasses: { is_active: true },
-            element_klasses: { is_active: true, name: 'device_description' },
-          ).joins(:element_klass)
+        @segment_klasses = details_segment_klasses
         @ontologies = []
       end
 
@@ -16,15 +15,22 @@ module Usecases
         return [] if @segment_klasses.blank?
 
         @segment_klasses.each do |segment_klass|
-          segment_klass.properties_release['layers'].each do |layer|
-            layer[1]['fields'].each do |field|
-              next if field['ontology'].blank?
+          ontology_layer_fields(segment_klass).each do |field|
+            next if field['ontology'].blank?
 
-              set_ontologies(field, segment_klass)
-            end
+            set_ontologies(field, segment_klass)
           end
         end
         @ontologies.sort_by { |o| o['label'].downcase }
+      end
+
+      def details_segment_klasses
+        Labimotion::SegmentKlass.placed_in('device_description', DETAIL_TAB)
+      end
+
+      def ontology_layer_fields(segment_klass)
+        layers = segment_klass.properties_release&.dig('layers') || {}
+        layers.values.select { |layer| layer['key'] == ONTOLOGY_LAYER }.flat_map { |layer| Array(layer['fields']) }
       end
 
       def set_ontologies(field, segment_klass)

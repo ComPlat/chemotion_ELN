@@ -150,6 +150,7 @@ export default class ContainerDatasetModal extends Component {
               <DatasetModalContent
                 ref={this.datasetInput}
                 readOnly={readOnly}
+                disabled={disabled}
                 datasetContainer={datasetContainer}
                 element={element}
                 kind={kind}
