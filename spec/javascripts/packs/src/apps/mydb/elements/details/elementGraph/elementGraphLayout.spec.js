@@ -1,5 +1,5 @@
 import expect from 'expect';
-import layoutElementGraph, { radialLayout } from 'src/apps/mydb/elements/details/elementGraph/elementGraphLayout';
+import layoutElementGraph, { radialLayout, reactionConstraints } from 'src/apps/mydb/elements/details/elementGraph/elementGraphLayout';
 
 const dist = (p) => Math.hypot(p.x, p.y);
 const angleOf = (p) => Math.atan2(p.y, p.x);
@@ -285,5 +285,46 @@ describe('layoutElementGraph', () => {
     expect(Date.now() - start).toBeLessThan(500);
     expect(pos.size).toBe(500);
     expect(overlaps(pos)).toBe(false);
+  });
+});
+
+describe('reaction roles', () => {
+  // a reaction (root) with two starting materials, a reactant, a solvent and two products
+  const nodes = [
+    { id: 'reaction:1', depth: 0 },
+    { id: 'sample:sm1', depth: 1 }, { id: 'sample:sm2', depth: 1 },
+    { id: 'sample:re', depth: 1 }, { id: 'sample:so', depth: 1 },
+    { id: 'sample:p1', depth: 1 }, { id: 'sample:p2', depth: 1 },
+    { id: 'wellplate:1', depth: 2 },
+  ];
+  const edges = [
+    { source: 'sample:sm1', target: 'reaction:1', relation: 'starting_material' },
+    { source: 'sample:sm2', target: 'reaction:1', relation: 'starting_material' },
+    { source: 'sample:re', target: 'reaction:1', relation: 'reactant' },
+    { source: 'sample:so', target: 'reaction:1', relation: 'solvent' },
+    { source: 'reaction:1', target: 'sample:p1', relation: 'product' },
+    { source: 'reaction:1', target: 'sample:p2', relation: 'product' },
+    { source: 'sample:p1', target: 'wellplate:1', relation: 'wellplate' },
+  ];
+
+  it('reactionConstraints maps the relations to the sample and reaction indices', () => {
+    const index = new Map(nodes.map((n, i) => [n.id, i]));
+    const roles = reactionConstraints(edges, index).map(({ r, s, role }) => [nodes[r].id, nodes[s].id, role]);
+    expect(roles).toContainEqual(['reaction:1', 'sample:sm1', 'above']);
+    expect(roles).toContainEqual(['reaction:1', 'sample:p1', 'below']);
+    expect(roles).toContainEqual(['reaction:1', 'sample:re', 'left']);
+    expect(roles).toContainEqual(['reaction:1', 'sample:so', 'right']);
+    expect(roles.length).toBe(6);
+  });
+
+  [[16, 9], [4, 3], [1, 1], [3, 4]].forEach(([width, height]) => {
+    it(`places starting materials above, products below, reactants left, solvents right (${width}:${height})`, () => {
+      const pos = layoutElementGraph(nodes, edges, { width, height });
+      const r = pos.get('reaction:1');
+      ['sample:sm1', 'sample:sm2'].forEach((id) => expect(pos.get(id).y).toBeLessThan(r.y));
+      ['sample:p1', 'sample:p2'].forEach((id) => expect(pos.get(id).y).toBeGreaterThan(r.y));
+      expect(pos.get('sample:re').x).toBeLessThan(r.x);
+      expect(pos.get('sample:so').x).toBeGreaterThan(r.x);
+    });
   });
 });
