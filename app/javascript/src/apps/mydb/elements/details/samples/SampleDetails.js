@@ -536,9 +536,9 @@ export default class SampleDetails extends React.Component {
     if (!validCas) {
       sample.xref = { ...sample.xref, cas: '' };
     }
-    if (!decoupleCheck(sample, this.context.notifications)) return;
-    if (!rangeCheck('boiling_point', sample, this.context.notifications)) return;
-    if (!rangeCheck('melting_point', sample, this.context.notifications)) return;
+    if (!decoupleCheck(sample, this.context.notifications)) return false;
+    if (!rangeCheck('boiling_point', sample, this.context.notifications)) return false;
+    if (!rangeCheck('melting_point', sample, this.context.notifications)) return false;
 
     // Prepare mixture samples for saving using Sample.js method
     sample.prepareMixtureForSave();
@@ -567,6 +567,7 @@ export default class SampleDetails extends React.Component {
     }
     sample.updateChecksum();
     this.setState({ validCas: true, trackMolfile: sample.molfile });
+    return true;
   }
 
   handleSegmentsChange(se) {
@@ -670,6 +671,7 @@ export default class SampleDetails extends React.Component {
     // existing samples close after the inventory save, new samples stay open so the
     // fresh SampleDetails instance can create the chemical.
     const closeAfterSample = closeView && !needChemicalSave && !needChemicalCreate;
+    let canClose = !sample.isPendingToSave;
 
     if (sample.isPendingToSave) {
       // Snapshot chemical data BEFORE handleSubmit closes this instance.
@@ -681,20 +683,20 @@ export default class SampleDetails extends React.Component {
 
       // When chemical also needs saving on an existing sample, don't close on
       // the sample save so ChemicalTab stays mounted to receive saveInventoryAction.
-      this.handleSubmit(closeAfterSample);
+      canClose = this.handleSubmit(closeAfterSample);
     } else if (closeAfterSample) {
       DetailActions.close(sample, true);
     }
 
     if (needChemicalSave) {
-      this.setState({ saveInventoryAction: true, closeAfterInventorySave: closeView });
+      this.setState({ saveInventoryAction: true, closeAfterInventorySave: closeView && canClose });
     }
   }
 
   handleInventorySaveComplete = (didSave) => {
     const { sample, closeAfterInventorySave } = this.state;
 
-    if (didSave && closeAfterInventorySave) {
+    if (didSave && closeAfterInventorySave && !sample.isPendingToSave) {
       DetailActions.close(sample, true);
     }
 

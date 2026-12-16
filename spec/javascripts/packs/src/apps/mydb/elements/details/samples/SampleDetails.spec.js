@@ -536,6 +536,79 @@ describe('SampleDetails Save and Close', () => {
       expect(updateSample.called).toBe(false);
       expect(detailClose.called).toBe(false);
       expect(instance.state.closeAfterInventorySave).toBe(true);
+
+      instance.handleInventorySaveComplete(true);
+      expect(detailClose.calledOnceWith(sample, true)).toBe(true);
+    });
+
+    ['boiling_point', 'melting_point', 'decouple'].forEach((validation) => {
+      it(`keeps unsaved sample edits open after ${validation} validation fails and inventory succeeds`, () => {
+        if (validation === 'decouple') {
+          sample.decoupled = false;
+          sample.molecule = { id: '_none_' };
+        } else {
+          sample[`${validation}_lowerbound`] = 100;
+          sample[`${validation}_upperbound`] = 50;
+        }
+        buildInstance();
+        instance.state.isChemicalEdited = true;
+        const updateSample = sinon.stub(ElementActions, 'updateSample');
+
+        instance.render().props.onSaveClose();
+
+        expect(updateSample.called).toBe(false);
+        expect(instance.context.notifications.add.calledOnce).toBe(true);
+        expect(instance.state.saveInventoryAction).toBe(true);
+        expect(instance.state.closeAfterInventorySave).toBe(false);
+
+        instance.handleInventorySaveComplete(true);
+
+        expect(detailClose.called).toBe(false);
+        expect(sample.isPendingToSave).toBe(true);
+      });
+    });
+
+    [false, true].forEach((inventoryOnly) => {
+      it(`keeps later sample edits open after ${inventoryOnly ? 'inventory-only' : 'sample and inventory'} saving`, () => {
+        if (inventoryOnly) sample.updateChecksum();
+        buildInstance();
+        instance.state.isChemicalEdited = true;
+        sinon.stub(ElementActions, 'updateSample');
+
+        instance.render().props.onSaveClose();
+        expect(instance.state.closeAfterInventorySave).toBe(true);
+
+        sample.name = 'Edited while inventory was saving';
+        instance.handleInventorySaveComplete(true);
+
+        expect(detailClose.called).toBe(false);
+        expect(sample.isPendingToSave).toBe(true);
+        expect(instance.state.closeAfterInventorySave).toBe(false);
+      });
+    });
+
+    it('does not close when the inventory save fails', () => {
+      buildInstance();
+      instance.state.isChemicalEdited = true;
+      sinon.stub(ElementActions, 'updateSample');
+
+      instance.render().props.onSaveClose();
+      instance.handleInventorySaveComplete(false);
+
+      expect(detailClose.called).toBe(false);
+      expect(instance.state.closeAfterInventorySave).toBe(false);
+    });
+
+    it('ordinary Save keeps the tab open after the inventory save succeeds', () => {
+      buildInstance();
+      instance.state.isChemicalEdited = true;
+      sinon.stub(ElementActions, 'updateSample');
+
+      instance.render().props.onSave();
+      instance.handleInventorySaveComplete(true);
+
+      expect(detailClose.called).toBe(false);
+      expect(instance.state.closeAfterInventorySave).toBe(false);
     });
 
     it('does not reopen the tab when the sample response arrives after the inventory closed it', async () => {
