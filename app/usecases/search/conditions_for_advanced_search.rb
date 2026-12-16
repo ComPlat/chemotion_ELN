@@ -10,6 +10,11 @@ module Usecases
       IDENTIFIER = /\A[a-z_][a-z0-9_]*\z/i.freeze
       LINKS = %w[AND OR].freeze
       MATCHES = ['=', 'LIKE', 'ILIKE', 'NOT LIKE', 'NOT ILIKE', '>', '<', '>=', '<=', '@>', '<@'].freeze
+      DEVICE_DATA_ARRAY_FIELDS = {
+        'software' => %w[name version],
+        'data_storage_locations' => %w[location link],
+        'data_formats' => [],
+      }.freeze
       # Field tables searched through the element table they belong to (see the search modal field data).
       FIELD_TABLE_OWNERS = {
         'chemicals' => %w[samples],
@@ -241,11 +246,14 @@ module Usecases
         tables = %w[
           elements segments chemicals containers measurements molecules literals literatures datasets
           sequence_based_macromolecules protein_sequence_modifications post_translational_modifications
-          device_descriptions cellline_materials cellline_samples
+          cellline_materials cellline_samples
         ]
         return true if tables.include?(table)
 
-        API::WL_TABLES.key?(table) && API::WL_TABLES[table].include?(column)
+        allowed = API::WL_TABLES.fetch(table, []).include?(column)
+        raise InvalidFilterError if table == 'device_descriptions' && !allowed
+
+        allowed
       end
 
       # Whether the collection's detail levels allow filtering +table+ on +field_table+.+column+.
@@ -661,7 +669,10 @@ module Usecases
       def device_description_field_options(filter)
         @conditions[:condition_table] = ''
 
-        if filter['field']['column'] == 'ontologies'
+        if DEVICE_DATA_ARRAY_FIELDS.key?(filter['field']['column'])
+          field_options_for_device_data_array(filter)
+
+        elsif filter['field']['column'] == 'ontologies'
           field_options_for_ontology_name
 
         elsif filter['field']['opt_type'].present?
@@ -675,6 +686,38 @@ module Usecases
         else
           @conditions[:condition_table] = "#{@table}."
         end
+      end
+
+      def field_options_for_device_data_array(filter)
+        source, value = device_data_array_source(filter)
+        operator = @match.delete_prefix('NOT ')
+        raise InvalidFilterError unless %w[= LIKE ILIKE].include?(operator)
+        return if @conditions[:words].empty?
+
+        words = @match == '=' ? [@conditions[:words].join("\n")] : @conditions[:words]
+        comparisons = words.map { |word| "#{value} #{operator} #{bind(word)}" }.join(' OR ')
+        negation = @match.start_with?('NOT ') ? 'NOT ' : ''
+        @conditions[:first_condition] =
+          "#{negation}EXISTS (SELECT 1 FROM #{source} AS device_data(value) WHERE (#{comparisons}))"
+        @conditions[:field] = ''
+        @conditions[:words] = ['']
+      end
+
+      def device_data_array_source(filter)
+        column = filter['field']['column']
+        key = filter['field']['opt']
+        raise InvalidFilterError if filter['field']['opt_type'].present?
+
+        if column == 'data_formats'
+          raise InvalidFilterError if key.present?
+
+          return ["unnest(#{@table}.data_formats)", 'device_data.value']
+        end
+        raise InvalidFilterError unless DEVICE_DATA_ARRAY_FIELDS.fetch(column).include?(key)
+
+        field = "#{@table}.#{column}"
+        source = "jsonb_array_elements(CASE WHEN jsonb_typeof(#{field}) = 'array' THEN #{field} ELSE '[]'::jsonb END)"
+        [source, "device_data.value ->> #{bind(key)}"]
       end
 
       def field_options_for_ontology_name

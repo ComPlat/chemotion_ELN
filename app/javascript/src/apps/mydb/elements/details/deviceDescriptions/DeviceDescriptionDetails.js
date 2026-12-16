@@ -19,7 +19,6 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
-import DetailActions from 'src/stores/alt/actions/DetailActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import UserStore from 'src/stores/alt/stores/UserStore';
@@ -107,7 +106,6 @@ function DeviceDescriptionDetails({ openedFromCollectionId }) {
   const handleSubmit = () => {
     LoadingActions.start();
     if (deviceDescription.is_new) {
-      DetailActions.close(deviceDescription, true);
       ElementActions.createDeviceDescription(deviceDescription);
     } else {
       ElementActions.updateDeviceDescription(deviceDescription);

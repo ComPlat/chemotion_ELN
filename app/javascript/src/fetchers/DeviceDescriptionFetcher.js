@@ -36,11 +36,25 @@ export default class DeviceDescriptionFetcher {
     const newFiles = (deviceDescription.attachments || []).filter((a) => a.is_new && !a.is_deleted);
 
     return AttachmentFetcher.uploadNewAttachmentsForContainer(deviceDescription.container)
-      .then(() => ApiClient.postJson('/api/v1/device_descriptions', { body: deviceDescription }))
+      .then(() => ApiClient.postJson('/api/v1/device_descriptions', {
+        body: {
+          ...deviceDescription,
+          device_image_identifier: deviceDescription.imageAttachment?.identifier || null,
+        },
+      }))
       .then((json) => {
         const { id } = json.device_description;
-        return AttachmentFetcher.updateAttachables(newFiles, 'DeviceDescription', id, [])
-          .then(() => this.deviceDescriptionElement(json, id));
+        const savedDeviceDescription = this.deviceDescriptionElement(json, id);
+        return Promise.resolve()
+          .then(() => AttachmentFetcher.updateAttachables(newFiles, 'DeviceDescription', id, []))
+          .then(() => (newFiles.length > 0 ? this.fetchById(id) : savedDeviceDescription))
+          .catch((error) => {
+            // Creation succeeded even when uploading attachments or refreshing the record fails.
+            const attachmentError = new Error(error?.message || 'Attachment processing failed.');
+            attachmentError.cause = error;
+            attachmentError.savedDeviceDescription = savedDeviceDescription;
+            throw attachmentError;
+          });
       });
   }
 
@@ -56,7 +70,10 @@ export default class DeviceDescriptionFetcher {
     return Promise.all(tasks)
       .then(() => AnnotationsFetcher.updateAnnotations(deviceDescription))
       .then(() => ApiClient.putJson(`/api/v1/device_descriptions/${deviceDescription.id}`, {
-        body: deviceDescription
+        body: {
+          ...deviceDescription,
+          device_image_identifier: deviceDescription.imageAttachment?.identifier || null,
+        },
       }))
       .then((json) => this.deviceDescriptionElement(json, deviceDescription.id, true));
   }
