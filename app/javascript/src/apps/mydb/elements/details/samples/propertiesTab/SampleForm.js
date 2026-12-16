@@ -779,7 +779,7 @@ export default class SampleForm extends React.Component {
             placeholder="Enter or select a molecule name"
             allowCreateWhileLoading
             formatCreateLabel={(inputValue) => `Create "${inputValue}"`}
-            className={`flex-grow-1${molNameInvalid ? ' is-invalid' : ''}`}
+            className={`chemotion-select--molecule-name${molNameInvalid ? ' is-invalid' : ''}`}
           />
           {this.structureEditorButton(!sample.can_update)}
           {molNameInvalid && (
@@ -1749,7 +1749,7 @@ export default class SampleForm extends React.Component {
                   {this.nextInventoryLabel(sample)}
                 </Col>
                 <Col>{this.textInput(sample, 'location', 'Location')}</Col>
-                <Col xs="auto">{this.drySolventCheckbox(sample)}</Col>
+                <Col xs={2}>{this.drySolventCheckbox(sample)}</Col>
               </Row>
 
               {sample.decoupled && (
