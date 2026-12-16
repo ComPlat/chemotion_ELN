@@ -1419,3 +1419,26 @@ describe('SampleForm switching to hierarchical material', () => {
     expect(sample.components).toEqual([]);
   });
 });
+
+describe('SampleForm hierarchical material property changes', () => {
+  it('applies a reported change to the sample and passes the sample on', async () => {
+    const sample = await SampleFactory.build('empty');
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.xref = { color: 'Blue' };
+    const changed = sinon.spy();
+    const wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={changed}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+    />);
+    wrapper.instance().handleHierarchicalPropertiesChanged({
+      height: 3, xref: { color: 'Blue', physical_state: 'solid' },
+    });
+    expect(sample.height).toEqual(3);
+    expect(sample.xref).toEqual({ color: 'Blue', physical_state: 'solid' });
+    expect(changed.calledOnceWith(sample)).toBe(true);
+    wrapper.unmount();
+  });
+});

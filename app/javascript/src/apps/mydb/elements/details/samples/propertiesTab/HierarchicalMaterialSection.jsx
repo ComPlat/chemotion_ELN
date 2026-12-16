@@ -148,7 +148,7 @@ HierarchicalPropertyInput.propTypes = {
 
 const HierarchicalMaterialSection = ({
   sample,
-  onSampleChanged,
+  onPropertiesChanged,
   moleculeInput,
   infoButton,
   sampleAmount,
@@ -156,52 +156,47 @@ const HierarchicalMaterialSection = ({
 }) => {
   const selectedKeys = getSelectedHierarchicalProperties(sample);
 
+  // The handlers only describe a change; the parent applies it to the sample.
   const handleFieldChange = (field, value) => {
-    sample[field] = value;
+    const changes = { [field]: value };
     const unitOptions = FIELD_UNIT_OPTIONS[field];
-    if (unitOptions) {
-      const details = { ...(sample.sample_details || {}) };
-      const unitKey = `${field}_unit`;
-      if (!details[unitKey]) {
-        details[unitKey] = unitOptions[0].value;
-        sample.sample_details = details;
-      }
+    const unitKey = `${field}_unit`;
+    if (unitOptions && !sample.sample_details?.[unitKey]) {
+      changes.sample_details = { ...(sample.sample_details || {}), [unitKey]: unitOptions[0].value };
     }
-    onSampleChanged(sample);
+    onPropertiesChanged(changes);
   };
 
   const handleUnitChange = (field, newUnit) => {
     const details = { ...(sample.sample_details || {}) };
     const unitKey = `${field}_unit`;
     const oldUnit = details[unitKey];
+    const changes = {};
 
     if (LENGTH_UNIT_FIELDS.includes(field) && oldUnit && oldUnit !== newUnit) {
       const currentVal = parseFloat(sample[field] ?? details[field]);
       if (!Number.isNaN(currentVal)) {
         const converted = convertUnits(currentVal, oldUnit, newUnit);
-        sample[field] = converted;
+        changes[field] = converted;
         details[field] = converted;
       }
     }
 
     details[unitKey] = newUnit;
-    sample.sample_details = details;
-    onSampleChanged(sample);
+    changes.sample_details = details;
+    onPropertiesChanged(changes);
   };
 
   const handlePropertySelectionChanged = (selectedOptions) => {
     const selectedValues = (selectedOptions || []).map((opt) => opt.value);
-    sample.sample_details = {
-      ...(sample.sample_details || {}),
-      selected_properties: selectedValues,
-    };
-    onSampleChanged(sample);
+    onPropertiesChanged({
+      sample_details: { ...(sample.sample_details || {}), selected_properties: selectedValues },
+    });
   };
 
   // Physical state is stored in `xref.physical_state`, like for other samples.
   const handleStateChanged = (value) => {
-    sample.xref = { ...(sample.xref || {}), physical_state: value };
-    onSampleChanged(sample);
+    onPropertiesChanged({ xref: { ...(sample.xref || {}), physical_state: value } });
   };
 
   const selectedOptions = HIERARCHICAL_PROPERTY_OPTIONS.filter(
@@ -273,7 +268,7 @@ const HierarchicalMaterialSection = ({
 
 HierarchicalMaterialSection.propTypes = {
   sample: PropTypes.object.isRequired,
-  onSampleChanged: PropTypes.func.isRequired,
+  onPropertiesChanged: PropTypes.func.isRequired,
   moleculeInput: PropTypes.node.isRequired,
   infoButton: PropTypes.node.isRequired,
   sampleAmount: PropTypes.node.isRequired,

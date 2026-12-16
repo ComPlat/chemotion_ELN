@@ -197,6 +197,13 @@ export default class SampleForm extends React.Component {
     });
   };
 
+  // Applies a change reported by the hierarchical material section to the sample.
+  handleHierarchicalPropertiesChanged = (changes) => {
+    const { sample, handleSampleChanged } = this.props;
+    Object.assign(sample, changes);
+    handleSampleChanged(sample);
+  };
+
   cancelSampleTypeChange = () => {
     this.setState({ pendingTypeChange: null });
   };
@@ -1955,7 +1962,7 @@ export default class SampleForm extends React.Component {
         {selectedSampleType?.value === SAMPLE_TYPE_HIERARCHICAL_MATERIAL && (
           <HierarchicalMaterialSection
             sample={sample}
-            onSampleChanged={handleSampleChanged}
+            onPropertiesChanged={this.handleHierarchicalPropertiesChanged}
             moleculeInput={this.moleculeInput()}
             infoButton={this.infoButton()}
             sampleAmount={this.sampleAmount(sample)}
