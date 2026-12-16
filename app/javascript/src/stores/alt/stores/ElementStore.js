@@ -550,6 +550,8 @@ class ElementStore {
   }
 
   handleUpdateSampleForReaction({ reaction, sample, closeView }) {
+    // Keep the originating reaction when replacing the editor with the saved sample.
+    sample.belongTo = reaction;
     // UserActions.fetchCurrentUser();
     ElementActions.handleSvgReactionChange(reaction);
 
@@ -1638,10 +1640,11 @@ class ElementStore {
     const activeIndex = this.elementIndex(newSelecteds, activeElement);
     if (activeIndex >= 0) return activeIndex;
 
-    // Special close behavior for SBMM opened from a reaction:
+    // Special close behavior for samples opened from a reaction:
     // return to the originating reaction tab instead of generic "left tab".
     // This avoids wrong tab selection when multiple reactions are open.
-    if (deleteEl?.type === 'sequence_based_macromolecule_sample' && deleteEl?.belongTo?.type === 'reaction') {
+    if (['sample', 'sequence_based_macromolecule_sample'].includes(deleteEl?.type)
+      && deleteEl?.belongTo?.type === 'reaction') {
       const targetReactionId = deleteEl.belongTo.id;
       const reactionIndex = this.elementIndex(newSelecteds, { type: 'reaction', id: targetReactionId });
       if (reactionIndex >= 0) {

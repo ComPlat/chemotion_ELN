@@ -9,9 +9,9 @@ export default class ChemicalFetcher {
       .then((json) => new Chemical(json));
   }
 
-  static create(data) {
+  static create(data, options = {}) {
     const { ...params } = data;
-    return ApiClient.postJson('/api/v1/chemicals/create', { body: params });
+    return ApiClient.postJson('/api/v1/chemicals/create', { ...options, body: params });
   }
 
   static update(params) {

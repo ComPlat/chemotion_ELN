@@ -105,6 +105,38 @@ describe('ElementStore tab selection after closing', () => {
     expect(ElementStore.state.currentElement).toBe(first);
     expect(ElementStore.state.activeKey).toBe(1);
   });
+
+  it('returns to the originating reaction when an active ordinary sample closes', () => {
+    const reactionSample = { ...sample, belongTo: reaction };
+    const otherReaction = { id: 2, type: 'reaction' };
+    openTabs([otherReaction, reaction, second, reactionSample], 3);
+
+    DetailActions.close(reactionSample, true);
+
+    expect(ElementStore.state.currentElement).toBe(reaction);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  it('preserves the selected tab when an inactive ordinary reaction sample closes', () => {
+    const reactionSample = { ...sample, belongTo: reaction };
+    openTabs([reaction, first, reactionSample], 1);
+
+    DetailActions.close(reactionSample, true);
+
+    expect(ElementStore.state.currentElement).toBe(first);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  it('uses the left tab when the originating reaction is no longer open', () => {
+    const reactionSample = { ...sample, belongTo: reaction };
+    openTabs([first, second, reactionSample], 2);
+
+    DetailActions.close(reactionSample, true);
+
+    expect(ElementStore.state.selecteds).toEqual([first, second]);
+    expect(ElementStore.state.currentElement).toBe(second);
+    expect(ElementStore.state.activeKey).toBe(1);
+  });
 });
 
 describe('ElementStore ontology refreshes', () => {

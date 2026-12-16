@@ -451,6 +451,60 @@ describe('SampleDetails Save and Close', () => {
       expect(updateAction.calledOnceWith(sample, reaction, false)).toBe(true);
       expect(hasSampleTab(sample)).toBe(true);
       expect(ElementStore.state.currentElement).toBe(saved);
+      expect(saved.belongTo).toBe(reaction);
+      expect(saved.isPendingToSave).toBe(false);
+    });
+
+    [false, true].forEach((inventoryFirst) => {
+      it(`returns to the reaction when inventory finishes ${inventoryFirst ? 'first' : 'last'}`, async () => {
+        detailClose.restore();
+        const unrelated = { type: 'sample', id: 99 };
+        ElementStore.state.selecteds = [reaction, unrelated, sample];
+        ElementStore.state.activeKey = 2;
+        instance.state.isChemicalEdited = true;
+        const saved = new Sample({ ...sample, belongTo: undefined });
+        let resolveSave;
+        sinon.stub(SamplesFetcher, 'update').returns(new Promise((resolve) => { resolveSave = resolve; }));
+        const updateAction = sinon.spy(ElementActions, 'updateSampleForReaction');
+
+        instance.render().props.onSaveClose();
+        if (inventoryFirst) instance.handleInventorySaveComplete(true);
+        resolveSave(saved);
+        await updateAction.firstCall.returnValue;
+
+        if (!inventoryFirst) {
+          // React receives the server response before the inventory callback.
+          instance.props = { sample: saved };
+          instance.componentDidUpdate({ sample });
+          instance.handleInventorySaveComplete(true);
+        }
+
+        expect(hasSampleTab(sample)).toBe(false);
+        expect(ElementStore.state.currentElement).toBe(reaction);
+        expect(ElementStore.state.selecteds).toEqual([reaction, unrelated]);
+      });
+    });
+
+    it('keeps the selected tab if the user switches away before inventory finishes', async () => {
+      detailClose.restore();
+      const unrelated = { type: 'sample', id: 99 };
+      ElementStore.state.selecteds = [reaction, unrelated, sample];
+      ElementStore.state.activeKey = 2;
+      instance.state.isChemicalEdited = true;
+      const saved = new Sample({ ...sample, belongTo: undefined });
+      sinon.stub(SamplesFetcher, 'update').resolves(saved);
+      const updateAction = sinon.spy(ElementActions, 'updateSampleForReaction');
+
+      instance.render().props.onSaveClose();
+      await updateAction.firstCall.returnValue;
+      instance.props = { sample: saved };
+      instance.componentDidUpdate({ sample });
+      DetailActions.select(1);
+      instance.handleInventorySaveComplete(true);
+
+      expect(hasSampleTab(sample)).toBe(false);
+      expect(ElementStore.state.currentElement).toBe(unrelated);
+      expect(ElementStore.state.activeKey).toBe(1);
     });
   });
 
@@ -651,29 +705,216 @@ describe('SampleDetails Save and Close', () => {
       expect(hasSampleTab(sample)).toBe(false);
     });
 
-    it('hands the inventory data to the new tab, which creates the chemical', () => {
-      sample.is_new = true;
-      buildInstance();
-      instance.state.isChemicalEdited = true;
-      instance.chemicalTabRef = { current: { getChemicalSnapshot: () => ({ cas: '1-2-3' }) } };
-      sinon.stub(ElementActions, 'createSample');
-      const create = sinon.stub(ChemicalFetcher, 'create').resolves({});
-      sinon.stub(CommentActions, 'fetchComments');
+    describe('new standalone sample inventory handoff', () => {
+      const finish = () => new Promise((resolve) => setTimeout(resolve, 0));
+      let saved;
+      let next;
+      let create;
+      let resolveChemical;
+      let mounted;
 
-      instance.render().props.onSaveClose();
-      expect(create.called).toBe(false);
+      const mountDetails = (element) => {
+        const details = new SampleDetails({ sample: element });
+        details.context = { notifications: { add: sinon.spy() } };
+        details.setState = (patch, callback) => {
+          Object.assign(details.state, patch);
+          if (callback) callback();
+        };
+        details.chemicalTabRef = { current: {
+          fetchChemical: sinon.spy(), markChemicalCreated: sinon.spy(), beginChemicalCreate: sinon.spy(),
+        } };
+        details.componentDidMount();
+        mounted.push(details);
+        return details;
+      };
 
-      const saved = Sample.buildEmpty(2);
-      saved.id = 43;
-      saved.is_new = false;
-      saved.updateChecksum();
-      const next = new SampleDetails({ sample: saved });
-      next.context = { notifications: { add: sinon.spy() } };
-      next.componentDidMount();
+      beforeEach(() => {
+        mounted = [];
+        next = undefined;
+        sample.is_new = true;
+        buildInstance();
+        instance.state.isChemicalEdited = true;
+        instance.chemicalTabRef = { current: {
+          getChemicalSnapshot: () => ({ cas: '1-2-3', chemical_data: [{ price: '10' }] }),
+        } };
+        saved = Sample.buildEmpty(2);
+        saved.id = 43;
+        saved.is_new = false;
+        saved.updateChecksum();
+        sinon.stub(SamplesFetcher, 'create').resolves(saved);
+        sinon.stub(CommentActions, 'fetchComments');
+        sinon.stub(ElementStore.StoreModel.prototype, 'navigateToNewElement').callsFake((element) => {
+          // The real route fetches a fresh Sample instance after creation.
+          next = mountDetails(new Sample({ ...element }));
+        });
+        create = sinon.stub(ChemicalFetcher, 'create').returns(new Promise((resolve) => {
+          resolveChemical = resolve;
+        }));
+      });
 
-      expect(create.calledOnce).toBe(true);
-      expect(create.firstCall.args[0]).toMatchObject({ sample_id: 43, cas: '1-2-3' });
-      next.componentWillUnmount();
+      afterEach(() => mounted.forEach((details) => {
+        if (!details.unmounted) details.componentWillUnmount();
+      }));
+
+      const start = async (closeView = true) => {
+        instance.saveSampleOrChemical(closeView);
+        // Ignore the old, unsaved tab closing; inspect the newly-created tab.
+        detailClose.resetHistory();
+        await finish();
+      };
+
+      it('closes the created tab only after inventory creation succeeds', async () => {
+        await start();
+
+        expect(create.calledOnce).toBe(true);
+        expect(create.firstCall.args[0]).toEqual({
+          sample_id: 43, cas: '1-2-3', chemical_data: [{ price: '10' }],
+        });
+        expect(detailClose.called).toBe(false);
+        expect(next.render().props.saveDisabled).toBe(true);
+        expect(next.chemicalTabRef.current.beginChemicalCreate.calledOnce).toBe(true);
+
+        resolveChemical({ id: 71, sample_id: 43 });
+        await finish();
+
+        expect(detailClose.calledOnceWith(saved, true)).toBe(true);
+        expect(next.chemicalTabRef.current.fetchChemical.called).toBe(false);
+      });
+
+      it('ordinary Create keeps the new tab open and refreshes the inventory', async () => {
+        await start(false);
+        resolveChemical({ id: 71, sample_id: 43 });
+        await finish();
+
+        expect(detailClose.called).toBe(false);
+        expect(next.chemicalTabRef.current.fetchChemical.calledOnceWith(saved)).toBe(true);
+      });
+
+      [undefined, null, {}, { error: 'Refused' }, { id: 71, sample_id: 99 }].forEach((response) => {
+        it(`keeps the tab open for an unconfirmed inventory response: ${JSON.stringify(response)}`, async () => {
+          await start();
+          resolveChemical(response);
+          await finish();
+
+          expect(detailClose.called).toBe(false);
+          expect(next.context.notifications.add.calledOnce).toBe(true);
+          expect(next.state.isChemicalEdited).toBe(true);
+          expect(next.state.isCreatingChemical).toBe(false);
+        });
+      });
+
+      [false, true].forEach((networkFailure) => {
+        it(`keeps the tab open after a ${networkFailure ? 'network' : 'HTTP'} failure`, async () => {
+          create.restore();
+          const fetchStub = sinon.stub(global, 'fetch');
+          if (networkFailure) fetchStub.rejects(new Error('Network unavailable'));
+          else fetchStub.resolves(new Response(JSON.stringify({ id: 71, sample_id: 43 }), { status: 500 }));
+
+          await start();
+          await finish();
+
+          expect(fetchStub.calledOnce).toBe(true);
+          expect(detailClose.called).toBe(false);
+          expect(next.context.notifications.add.calledOnce).toBe(true);
+        });
+      });
+
+      it('keeps new sample edits open after inventory creation', async () => {
+        await start();
+        next.state.sample.name = 'Edited while creating inventory';
+        resolveChemical({ id: 71, sample_id: 43 });
+        await finish();
+
+        expect(detailClose.called).toBe(false);
+        expect(next.state.sample.isPendingToSave).toBe(true);
+      });
+
+      it('keeps new inventory edits and marks their record as already created', async () => {
+        await start();
+        next.editChemical(true);
+        const response = { id: 71, sample_id: 43 };
+        resolveChemical(response);
+        await finish();
+
+        expect(detailClose.called).toBe(false);
+        expect(next.chemicalTabRef.current.fetchChemical.called).toBe(false);
+        expect(next.chemicalTabRef.current.markChemicalCreated.calledOnceWith(response)).toBe(true);
+        expect(next.state.isChemicalEdited).toBe(true);
+      });
+
+      it('does not close a tab that has already unmounted', async () => {
+        await start();
+        next.componentWillUnmount();
+        resolveChemical({ id: 71, sample_id: 43 });
+        await finish();
+
+        expect(detailClose.called).toBe(false);
+      });
+
+      [false, true].forEach((edited) => {
+        it(`waits for queued React updates before closing a ${edited ? 'dirty' : 'clean'} tab`, async () => {
+          await start();
+          const updates = [];
+          next.setState = (patch, callback) => updates.push({ patch, callback });
+          if (edited) next.editChemical(true);
+          resolveChemical({ id: 71, sample_id: 43 });
+          await finish();
+
+          expect(detailClose.called).toBe(false);
+          updates.forEach(({ patch }) => Object.assign(next.state, patch));
+          updates.forEach(({ callback }) => { if (callback) callback(); });
+
+          expect(detailClose.called).toBe(!edited);
+          expect(next.state.isChemicalEdited).toBe(edited);
+          expect(next.chemicalTabRef.current.markChemicalCreated.calledOnce).toBe(edited);
+        });
+      });
+
+      it('does not close another sample if the component receives different props', async () => {
+        await start();
+        const other = Sample.buildEmpty(2);
+        other.id = 90;
+        other.is_new = false;
+        other.updateChecksum();
+        next.props = { sample: other };
+        next.componentDidUpdate({ sample: saved });
+        resolveChemical({ id: 71, sample_id: 43 });
+        await finish();
+
+        expect(detailClose.called).toBe(false);
+        expect(next.chemicalTabRef.current.fetchChemical.called).toBe(false);
+      });
+
+      it('does not start either create after sample validation fails', async () => {
+        sample.melting_point_lowerbound = 100;
+        sample.melting_point_upperbound = 50;
+        await start();
+
+        expect(SamplesFetcher.create.called).toBe(false);
+        expect(create.called).toBe(false);
+        expect(next).toBe(undefined);
+      });
+
+      it('does not let an unrelated sample consume the pending inventory', async () => {
+        let resolveSample;
+        SamplesFetcher.create.returns(new Promise((resolve) => { resolveSample = resolve; }));
+        await start();
+        const unrelated = Sample.buildEmpty(2);
+        unrelated.id = 90;
+        unrelated.is_new = false;
+        const otherDetails = mountDetails(unrelated);
+        expect(create.called).toBe(false);
+
+        resolveSample(saved);
+        await finish();
+        expect(create.calledOnce).toBe(true);
+        expect(create.firstCall.args[0].sample_id).toBe(43);
+        resolveChemical({ id: 71, sample_id: 43 });
+        await finish();
+
+        expect(detailClose.calledOnceWith(saved, true)).toBe(true);
+        expect(otherDetails.context.notifications.add.called).toBe(false);
+      });
     });
 
     it('on a new sample, creates without closeView so the new tab can create the chemical', () => {

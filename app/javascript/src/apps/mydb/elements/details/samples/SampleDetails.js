@@ -73,9 +73,8 @@ import VersionsTable from 'src/apps/mydb/elements/details/VersionsTable';
 
 const MWPrecision = 6;
 
-// Module-level slot: holds chemical data to be created after a new sample is
-// persisted (survives the SampleDetails unmount/remount caused by navigateToNewElement).
-let _pendingChemicalCreate = null;
+// Navigation refetches the sample, so carry inventory data by its ID across the remount.
+const pendingChemicalCreates = new Map();
 
 const decoupleCheck = (sample, notifications) => {
   if (!sample.decoupled && sample.molecule && sample.molecule.id === '_none_'
@@ -179,6 +178,7 @@ export default class SampleDetails extends React.Component {
       startExport: false,
       sfn: UIStore.getState().hasSfn,
       saveInventoryAction: false,
+      isCreatingChemical: false,
       closeAfterInventorySave: false,
       isChemicalEdited: false,
       currentUser,
@@ -236,25 +236,45 @@ export default class SampleDetails extends React.Component {
 
     // After a new sample is created, carry out any pending chemical create that
     // was snapshotted before the old SampleDetails instance was closed.
-    if (_pendingChemicalCreate && !sample.isNew) {
-      const snapshot = _pendingChemicalCreate;
-      _pendingChemicalCreate = null;
-      ChemicalFetcher.create({ sample_id: sample.id, ...snapshot })
+    const pendingChemicalCreate = pendingChemicalCreates.get(String(sample.id));
+    if (pendingChemicalCreate && !sample.isNew) {
+      const { snapshot, closeView } = pendingChemicalCreate;
+      pendingChemicalCreates.delete(String(sample.id));
+      this.chemicalTabRef.current?.beginChemicalCreate(snapshot);
+      this.setState({ isCreatingChemical: true });
+      ChemicalFetcher.create({ sample_id: sample.id, ...snapshot }, {
+        handleResponseSuccess: (response) => {
+          if (!response.ok) throw new Error(`Inventory creation failed (HTTP ${response.status}).`);
+          return response.json();
+        },
+        handleResponseError: (error) => { throw error; },
+      })
         .then((result) => {
-          if (result?.error) {
-            this.context.notifications.add({
-              title: 'Inventory data not saved',
-              message: `The server refused the inventory data of the new sample (${result.error}).`,
-              level: 'error',
-              position: 'tc',
-            });
-            return;
+          if (this.unmounted || this.state.sample.id !== sample.id) return;
+          if (result?.error || !result?.id || String(result.sample_id) !== String(sample.id)) {
+            throw new Error(result?.error || 'The server did not confirm inventory creation.');
           }
-          // Re-fetch chemical so ChemicalTab renders the newly-created record
-          // without requiring a page refresh.
-          this.chemicalTabRef.current?.fetchChemical(sample);
+          // Check for newer edits after queued React state updates have committed.
+          this.setState({ isCreatingChemical: false }, () => {
+            if (this.state.isChemicalEdited) {
+              this.chemicalTabRef.current?.markChemicalCreated(result);
+            } else if (closeView && !this.state.sample.isPendingToSave) {
+              DetailActions.close(this.state.sample, true);
+            } else {
+              this.chemicalTabRef.current?.fetchChemical(sample);
+            }
+          });
         })
-        .catch((err) => console.log(err));
+        .catch((error) => {
+          if (this.unmounted || this.state.sample.id !== sample.id) return;
+          this.setState({ isCreatingChemical: false, isChemicalEdited: true });
+          this.context.notifications.add({
+            title: 'Inventory data not saved',
+            message: error.message || 'Inventory creation failed. Please try again.',
+            level: 'error',
+            position: 'tc',
+          });
+        });
     }
 
     if (showRedirectWarning) {
@@ -293,6 +313,7 @@ export default class SampleDetails extends React.Component {
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
     UIStore.unlisten(this.onUIStoreChange);
   }
 
@@ -556,7 +577,11 @@ export default class SampleDetails extends React.Component {
       const wellplate = sample.belongTo;
       ElementActions.updateSampleForWellplate(sample, wellplate);
     } else if (sample.isNew) {
-      ElementActions.createSample(sample, closeView);
+      const pending = pendingChemicalCreates.get(String(sample.id));
+      pendingChemicalCreates.delete(String(sample.id));
+      ElementActions.createSample(sample, closeView, (saved) => {
+        if (pending) pendingChemicalCreates.set(String(saved.id), pending);
+      });
     } else {
       sample.cleanBoilingMelting();
       ElementActions.updateSample(sample, closeView);
@@ -676,14 +701,16 @@ export default class SampleDetails extends React.Component {
     if (sample.isPendingToSave) {
       // Snapshot chemical data BEFORE handleSubmit closes this instance.
       // For new samples, navigateToNewElement mounts a fresh SampleDetails;
-      // componentDidMount on that new instance will consume _pendingChemicalCreate.
+      // componentDidMount on that new instance will consume its pending inventory data.
       if (needChemicalCreate) {
-        _pendingChemicalCreate = this.chemicalTabRef.current?.getChemicalSnapshot() ?? null;
+        const snapshot = this.chemicalTabRef.current?.getChemicalSnapshot();
+        if (snapshot) pendingChemicalCreates.set(String(sample.id), { snapshot, closeView });
       }
 
       // When chemical also needs saving on an existing sample, don't close on
       // the sample save so ChemicalTab stays mounted to receive saveInventoryAction.
       canClose = this.handleSubmit(closeAfterSample);
+      if (!canClose && needChemicalCreate) pendingChemicalCreates.delete(String(sample.id));
     } else if (closeAfterSample) {
       DetailActions.close(sample, true);
     }
@@ -1809,7 +1836,8 @@ export default class SampleDetails extends React.Component {
     const hasComponents = !sample.isMixture() || sample.hasComponents();
     // Chemical can be saved independently of sample validity (requires existing sample)
     const canSaveChemical = isChemicalEdited && !sample.isNew && sample.can_update;
-    const saveDisabled = (sample.isMof() && !this.sampleIsValid())
+    const saveDisabled = this.state.isCreatingChemical
+      || (sample.isMof() && !this.sampleIsValid())
       || ((!this.sampleIsValid() || !sample.can_update || !hasComponents) && !canSaveChemical);
 
     return (

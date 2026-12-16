@@ -278,10 +278,11 @@ class ElementActions {
     };
   }
 
-  createSample(params, closeView = false) {
+  createSample(params, closeView = false, onCreated) {
     return (dispatch) => {
       SamplesFetcher.create(params)
         .then((result) => {
+          if (onCreated) onCreated(result);
           dispatch({ element: result, closeView, components: params.components })
         }).catch((errorMessage) => {
           console.log(errorMessage);

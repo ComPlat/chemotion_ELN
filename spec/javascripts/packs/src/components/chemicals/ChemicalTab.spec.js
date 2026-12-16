@@ -24,6 +24,55 @@ configure({ adapter: new Adapter() });
 
 const sample = Sample.buildEmpty(2);
 
+describe('ChemicalTab accepting a created record while edits are pending', () => {
+  afterEach(() => sinon.restore());
+
+  it('updates the created record without losing either the original data or newer edits', async () => {
+    const savedSample = new Sample({ ...sample, id: 43, is_new: false });
+    const instance = new ChemicalTab({
+      sample: savedSample, type: 'sample', editChemical: sinon.spy(), setSaveInventory: sinon.spy(),
+    });
+    instance.setState = (patch) => Object.assign(instance.state, patch);
+    instance.beginChemicalCreate({ chemical_data: [{ location: 'Shelf 1', price: '10' }], cas: '1-2-3' });
+    const { chemical } = instance.state;
+    chemical.buildChemical('price', 'New edit');
+
+    instance.markChemicalCreated({ id: 71 });
+
+    expect(instance.state.chemical).toBe(chemical);
+    expect(chemical.id).toBe(71);
+    expect(chemical.isNew).toBe(false);
+    expect(chemical.chemical_data[0].price).toBe('New edit');
+    expect(chemical.chemical_data[0].location).toBe('Shelf 1');
+    expect(chemical.isPendingToSave).toBe(true);
+
+    const update = sinon.stub(ChemicalFetcher, 'update').resolves({ id: 71 });
+    const create = sinon.spy(ChemicalFetcher, 'create');
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(update.calledOnce).toBe(true);
+    expect(update.firstCall.args[0].chemical_data[0]).toEqual({ location: 'Shelf 1', price: 'New edit' });
+    expect(create.called).toBe(false);
+  });
+
+  it('does not replace the pending inventory with an older empty fetch response', async () => {
+    const savedSample = new Sample({ ...sample, id: 43, is_new: false });
+    const instance = new ChemicalTab({ sample: savedSample });
+    instance.setState = (patch) => Object.assign(instance.state, patch);
+    let resolveFetch;
+    sinon.stub(ChemicalFetcher, 'fetchChemical').returns(new Promise((resolve) => { resolveFetch = resolve; }));
+
+    instance.fetchChemical(savedSample);
+    instance.beginChemicalCreate({ chemical_data: [{ price: '10' }], cas: '1-2-3' });
+    resolveFetch(Chemical.buildEmpty());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(instance.state.chemical.chemical_data[0].price).toBe('10');
+    expect(instance.state.chemical.isNew).toBe(true);
+  });
+});
+
 describe('ChemicalTab basic rendering', () => {
   let wrapper = null;
 

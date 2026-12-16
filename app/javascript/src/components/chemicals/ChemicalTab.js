@@ -364,6 +364,21 @@ export default class ChemicalTab extends React.Component {
     };
   }
 
+  beginChemicalCreate(snapshot) {
+    // Ignore the initial fetch of an empty record while creating this inventory.
+    this.chemicalFetchVersion = (this.chemicalFetchVersion || 0) + 1;
+    this.setState({ chemical: new Chemical(snapshot) });
+  }
+
+  markChemicalCreated({ id }) {
+    const { chemical } = this.state;
+    if (chemical) {
+      chemical.id = id;
+      chemical.isNew = false;
+      this.setState({ chemical });
+    }
+  }
+
   // The provider is absent in shallow renders; a missing toast must not take the
   // action down with it.
   notify(payload) {
@@ -694,7 +709,10 @@ export default class ChemicalTab extends React.Component {
     if (sample === undefined || sample.is_new) {
       return;
     }
+    this.chemicalFetchVersion = (this.chemicalFetchVersion || 0) + 1;
+    const fetchVersion = this.chemicalFetchVersion;
     ChemicalFetcher.fetchChemical(sample.id, type).then((chemical) => {
+      if (this.unmounted || fetchVersion !== this.chemicalFetchVersion) return;
       if (chemical !== null) {
         this.setState({ chemical });
       }
