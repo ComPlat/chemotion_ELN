@@ -9,6 +9,7 @@ describe Chemotion::MofAPI do
   let(:converter_config) do
     ActiveSupport::OrderedOptions.new.tap do |config|
       config.url = service_url
+      config.mof = true
       config.profile = 'eln-profile'
       config.secret_key = 'converter-secret'
     end
@@ -57,15 +58,29 @@ describe Chemotion::MofAPI do
       expect(parsed_json_response['mofid']).to eq('test.MOFid-v1.pcu.cat0;framework')
     end
 
-    context 'when MOF is disabled and the shared converter URL is present' do
-      before { converter_config.mof = false }
+    context 'when the MOF flag is absent and the shared converter URL is present' do
+      before { converter_config.delete(:mof) }
 
       it 'returns 503 without making a converter request' do
-        expect(HTTParty).not_to receive(:post)
+        allow(HTTParty).to receive(:post).and_call_original
 
         post '/api/v1/mof/analyze', params: { cif: "data_test\n" }, as: :json
 
         expect(response).to have_http_status(:service_unavailable)
+        expect(HTTParty).not_to have_received(:post)
+      end
+    end
+
+    context 'when MOF is disabled and the shared converter URL is present' do
+      before { converter_config.mof = false }
+
+      it 'returns 503 without making a converter request' do
+        allow(HTTParty).to receive(:post).and_call_original
+
+        post '/api/v1/mof/analyze', params: { cif: "data_test\n" }, as: :json
+
+        expect(response).to have_http_status(:service_unavailable)
+        expect(HTTParty).not_to have_received(:post)
       end
     end
 
@@ -100,22 +115,37 @@ describe Chemotion::MofAPI do
   end
 
   describe 'GET /api/v1/ui/initialize' do
-    it 'enables MOF when the shared converter is configured' do
+    it 'enables MOF when explicitly enabled and the shared converter is configured' do
       get '/api/v1/ui/initialize'
 
       expect(parsed_json_response['has_mof']).to be(true)
+    end
+
+    context 'when the MOF flag is absent and the shared converter URL is present' do
+      before { converter_config.delete(:mof) }
+
+      it 'disables MOF in the UI while leaving the converter enabled' do
+        allow(HTTParty).to receive(:post).and_call_original
+
+        get '/api/v1/ui/initialize'
+
+        expect(parsed_json_response['has_mof']).to be(false)
+        expect(parsed_json_response['has_converter']).to be(true)
+        expect(HTTParty).not_to have_received(:post)
+      end
     end
 
     context 'when MOF is disabled and the shared converter URL is present' do
       before { converter_config.mof = false }
 
       it 'disables MOF in the UI while leaving the converter enabled' do
-        expect(HTTParty).not_to receive(:post)
+        allow(HTTParty).to receive(:post).and_call_original
 
         get '/api/v1/ui/initialize'
 
         expect(parsed_json_response['has_mof']).to be(false)
         expect(parsed_json_response['has_converter']).to be(true)
+        expect(HTTParty).not_to have_received(:post)
       end
     end
 

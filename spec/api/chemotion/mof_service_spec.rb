@@ -8,6 +8,7 @@ RSpec.describe MofService do
   let(:converter_config) do
     ActiveSupport::OrderedOptions.new.tap do |config|
       config.url = service_url
+      config.mof = true
       config.profile = 'eln-profile'
       config.secret_key = 'converter-secret'
     end
@@ -38,24 +39,27 @@ RSpec.describe MofService do
   end
 
   describe '.enabled?' do
-    it 'is true when the shared converter URL is configured and the MOF flag is absent' do
+    it 'disables MOF without making a request when the flag is absent and the converter URL is present' do
+      converter_config.delete(:mof)
+      allow(HTTParty).to receive(:post).and_call_original
+
+      expect(described_class).not_to be_enabled
+      expect(described_class.new(cif).analyze).to be_nil
+      expect(HTTParty).not_to have_received(:post)
+    end
+
+    it 'is true when MOF is explicitly enabled with a valid converter URL' do
       expect(described_class).to be_enabled
       expect(described_class).not_to be_disabled
     end
 
-    it 'is true when MOF is explicitly enabled with a valid converter URL' do
-      converter_config.mof = true
-
-      expect(described_class).to be_enabled
-    end
-
     it 'disables MOF without making a request when the flag is false and the converter URL is present' do
       converter_config.mof = false
-      expect(HTTParty).not_to receive(:post)
+      allow(HTTParty).to receive(:post).and_call_original
 
       expect(described_class).not_to be_enabled
-      expect(described_class).to be_disabled
       expect(described_class.new(cif).analyze).to be_nil
+      expect(HTTParty).not_to have_received(:post)
     end
 
     it 'is false when the converter configuration is absent' do
