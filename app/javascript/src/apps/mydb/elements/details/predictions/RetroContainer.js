@@ -123,30 +123,28 @@ class RetroContainer extends Component {
     const [reactants = '', products = ''] = reactionData.smiles.split('>>');
     const reagents = reactionData.necessary_reagent || '';
 
-    const createSamples = (smilesString, sampleType) => {
-      if (!smilesString) return Promise.resolve([]);
+    const materials = { starting_materials: [], reagents: [], products: [] };
+    const entries = [
+      ['starting_materials', reactants, 'reactant'],
+      ['reagents', reagents, 'reagent'],
+      ['products', products, 'product'],
+    ].flatMap(([group, smilesString, sampleType]) => (
+      smilesString ? smilesString.split('.').map((smiles) => ({ group, smiles, sampleType })) : []
+    ));
 
-      return Promise.all(smilesString.split('.').map((smiles) => (
-        RetroActions.createSampleforReaction(collection, smiles, sampleType)
-          .catch((error) => {
-            console.error(`Error creating sample for SMILES: ${smiles}`, error);
-            return null; // Handle error gracefully
-          })
-      )));
-    };
-
-    Promise.all([
-      createSamples(reactants, 'reactant'),
-      createSamples(reagents, 'reagent'),
-      createSamples(products, 'product'),
-    ]).then(([reactantSamples, reagentSamples, productSamples]) => {
-      const newReaction = Reaction.buildEmpty(collection.id);
-      newReaction.starting_materials = reactantSamples.filter(Boolean);
-      newReaction.reagents = reagentSamples.filter(Boolean);
-      newReaction.products = productSamples.filter(Boolean);
-
-      ElementActions.createReaction(newReaction);
-    });
+    // One at a time: samples created in parallel get the same short label.
+    entries.reduce((chain, { group, smiles, sampleType }) => chain
+      .then(() => RetroActions.createSampleforReaction(collection, smiles, sampleType))
+      .then((sample) => { if (sample) materials[group].push(sample); }), Promise.resolve())
+      .then(() => ElementActions.createReaction(Object.assign(Reaction.buildEmpty(collection.id), materials)))
+      .then((created) => {
+        ElementActions.refreshElements('sample');
+        if (!created) return;
+        rootStore.notificationsStore.add({
+          message: `Reaction ${created.short_label} saved to "${collection.label}"`,
+          level: 'success'
+        });
+      });
   };
 
   handleNodeSelect = (event, node) => {

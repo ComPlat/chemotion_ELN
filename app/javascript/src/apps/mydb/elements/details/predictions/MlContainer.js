@@ -11,11 +11,14 @@ import RetroContainer from 'src/apps/mydb/elements/details/predictions/RetroCont
 import ForwardContainer from 'src/apps/mydb/elements/details/predictions/ForwardContainer';
 import ImpurityContainer from 'src/apps/mydb/elements/details/predictions/ImpurityContainer';
 
+// Outlives the panel, which is rebuilt each time its tab is shown again.
+let lastActiveKey = 'forward';
+
 class MlContainer extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      activeKey: 'forward',
+      activeKey: lastActiveKey,
       fullScreen: false,
     };
     this.selectTab = this.selectTab.bind(this);
@@ -33,6 +36,7 @@ class MlContainer extends Component {
   }
 
   selectTab(key) {
+    lastActiveKey = key;
     this.setState({ activeKey: key });
   }
 

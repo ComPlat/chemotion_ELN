@@ -5,6 +5,7 @@ import alt from 'src/stores/alt/alt';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Sample from 'src/models/Sample';
+import { aviatorNavigation } from 'src/utilities/routesUtils';
 import { countReactions } from 'src/apps/mydb/elements/details/predictions/retroTree';
 
 // Prediction failures come back either as a rejected fetch or as { error }.
@@ -100,6 +101,7 @@ class RetroActions {
                 level: 'success'
               });
               ElementActions.refreshElements('sample');
+              aviatorNavigation('sample', created.id, true, true);
             })
             .catch((error) => {
               console.error('Error saving sample', error);
