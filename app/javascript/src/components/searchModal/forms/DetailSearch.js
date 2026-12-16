@@ -924,7 +924,7 @@ const DetailSearch = () => {
   const columnName = (option) => {
     let multi_fields = [
       'stereo', 'xref', 'solvent', 'body', 'operators', 'setup_descriptions', 'ontologies',
-      'planned_maintenance', 'unexpected_maintenance'
+      'planned_maintenance', 'unexpected_maintenance', 'software', 'data_storage_locations'
     ];
     let column = option.column || option.field;
     if (multi_fields.includes(option.column)) {

@@ -15,6 +15,10 @@ module Chemotion
     helpers ProfileHelpers
     helpers UserLabelHelpers
 
+    rescue_from ActiveRecord::RecordInvalid do |error|
+      error!(error.record.errors.full_messages.join(', '), 422)
+    end
+
     resource :samples do
       desc 'Batch refresh multiple sample SVGs'
       params do
@@ -335,7 +339,7 @@ module Chemotion
         optional :collection_id, type: Integer, desc: 'Collection id'
         # use :root_container_params
         optional :sample_type, type: String, default: 'Micromolecule', values: Sample::SAMPLE_TYPES
-        optional :sample_details, type: Hash, desc: 'extra params for mixtures or polymers'
+        optional :sample_details, type: Hash, desc: 'extra params for mixtures, polymers, or MOF identifiers'
         optional :literatures, type: Hash
       end
 
@@ -476,7 +480,7 @@ module Chemotion
         optional :molecular_mass, type: Float
         optional :sum_formula, type: String
         optional :sample_type, type: String, default: 'Micromolecule', values: Sample::SAMPLE_TYPES
-        optional :sample_details, type: Hash, desc: 'extra params for mixtures or polymers'
+        optional :sample_details, type: Hash, desc: 'extra params for mixtures, polymers, or MOF identifiers'
       end
       post do
         molecule_id = if params[:decoupled] && params[:molfile].blank?
@@ -563,6 +567,7 @@ module Chemotion
         collections << all_coll if all_coll.present?
         sample.collections = collections.uniq
 
+        sample.validate!
         sample.container = update_datamodel(params[:container], element: sample, creating: true)
         sample.update_inventory_label(params[:xref][:inventory_label], params[:collection_id])
         sample.save!

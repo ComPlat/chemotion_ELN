@@ -124,7 +124,7 @@ class DeviceDescription < ApplicationRecord
     name short_label vendor_device_name vendor_device_id serial_number vendor_company_name general_tags ontologies
   ], using: { trigram: { threshold: 0.0001 } }
 
-  scope :includes_for_list_display, -> { includes(:tag, :comments) }
+  scope :includes_for_list_display, -> { includes(:tag, :comments, :attachments) }
 
   after_create :set_short_label
 
@@ -205,7 +205,7 @@ class DeviceDescription < ApplicationRecord
       device_description.parent = self
       device_description.created_by = user.id
       device_description.container = Container.create_root_container
-      device_description.attachments = []
+      device_description.assign_attributes(attachments: [], device_image_identifier: nil)
       device_description.segments = []
       device_description.collections << all_collections(user, collection_ids)
       device_description.save!
