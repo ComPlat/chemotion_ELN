@@ -15,6 +15,8 @@ FactoryBot.define do
     end
     password { 'testtest' }
     password_confirmation { 'testtest' }
+    # active, as the accounts that sign in are; sessions and tokens require it
+    account_active { true }
 
     callback(:after_create) do |user|
       profile = user.profile

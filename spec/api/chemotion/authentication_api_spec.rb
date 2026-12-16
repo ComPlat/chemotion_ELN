@@ -31,6 +31,30 @@ describe Chemotion::AuthenticationAPI do
       end
     end
 
+    context 'when the account uses two-factor authentication' do
+      before do
+        build_user.update!(otp_secret: User.generate_otp_secret, otp_required_for_login: true)
+        execute_request
+      end
+
+      it 'responds 401 with a machine-readable reason' do
+        expect(response).to have_http_status :unauthorized
+        expect(parsed_json_response['error']).to eq('otp_required')
+      end
+    end
+
+    context 'when the password is wrong' do
+      before do
+        params[:password] = 'wrong-password'
+        execute_request
+      end
+
+      it 'responds 401 without a reason' do
+        expect(response).to have_http_status :unauthorized
+        expect(parsed_json_response).to eq('error' => '401 Unauthorized')
+      end
+    end
+
     context 'when use case returns nil' do
       before do
         allow(Usecases::Authentication::BuildToken).to receive(:execute!).and_return(nil)

@@ -32,15 +32,22 @@ class API < Grape::API
       detect_current_user_from_session || detect_current_user_from_api_token || detect_current_user_from_jwt
     end
 
+    # @return [User] the user of the session, when the account can be used
+    # @return [nil] without a session, or for an account that cannot sign in, whose
+    #   session is then signed out
     def detect_current_user_from_session
-      ::WardenAuthentication.new(env).current_user
+      user = ::WardenAuthentication.new(env).current_user
+      return user if user.nil? || user.active_for_authentication?
+
+      env['warden'].logout(:user)
+      %w[radar_collection_id radar_oauth2_state radar_access_token].each { |key| env['rack.session']&.delete(key) }
+      nil
     end
 
     def detect_current_user_from_jwt
-      decoded_token = JsonWebToken.decode(current_token)
-      user_id = decoded_token[:user_id]
+      return unless token_in_header?
 
-      User.find(user_id)
+      Usecases::Authentication::LoginToken.user_for(current_token)
     rescue StandardError
       nil
     end
@@ -51,7 +58,7 @@ class API < Grape::API
       token = ApiToken.authenticate(current_token)
       return nil unless token
 
-      token.user
+      token.user if token.user&.token_access_allowed?
     rescue StandardError
       nil
     end
@@ -130,6 +137,12 @@ class API < Grape::API
 
   before do
     authenticate! unless public_request?
+  end
+
+  # Invalid, expired or wrong-purpose tokens (editor key, third party app link, ...)
+  # are an authorisation failure, not a server error.
+  rescue_from Errors::DecodeError, Errors::ExpiredSignature do
+    error!('401 Unauthorized', 401)
   end
 
   # desc: whitelisted tables and columns for advanced_search

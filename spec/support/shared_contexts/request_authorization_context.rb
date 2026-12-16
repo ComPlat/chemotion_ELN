@@ -13,10 +13,12 @@ RSpec.shared_context 'request authorization context', shared_context: :metadata 
   let(:user_for_request_specs_payload) do
     {
       user_id: user_for_request_specs.id,
+      kind: 'api',
+      ver: user_for_request_specs.token_version(:api),
       first_name: user_for_request_specs.first_name,
       last_name: user_for_request_specs.last_name
     }
   end
-  let(:authorization_token) { JsonWebToken.encode(user_for_request_specs_payload) }
+  let(:authorization_token) { JsonWebToken.encode(user_for_request_specs_payload, purpose: :login) }
   let(:authorization_header) { { Authorization: "Bearer #{authorization_token}" } }
 end

@@ -73,6 +73,10 @@ const handleResetPassword = (id, random, handleShowAlert) => {
     });
 };
 
+// locked after failed sign in attempts (locked_at) or by an administrator (locked_by_admin,
+// whose lock stays also when locked_at is cleared)
+export const isLocked = (user) => Boolean(user.locked_by_admin) || (user.locked_at != null);
+
 const validateEmail = (mail) => (/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,63})+$/.test(mail));
 const editTooltip = <Tooltip id="inchi_tooltip">Edit user info</Tooltip>;
 const resetPasswordTooltip = <Tooltip id="assign_button">Reset password</Tooltip>;
@@ -334,9 +338,9 @@ export default class UserManagement extends React.Component {
       });
   }
 
-  handleEnableDisableAccount(id, lockedAt) {
-    const message = lockedAt !== null ? 'Account unlocked!' : 'Account locked! User can unlock it under condition'; //
-    this.updateUser({ id, enable: lockedAt !== null }, message);
+  handleEnableDisableAccount(id, locked) {
+    const message = locked ? 'Account unlocked!' : 'Account locked!';
+    this.updateUser({ id, enable: locked }, message);
   }
 
   async handleEnableDisable2FA(id, name, current2Fa) {
@@ -1325,7 +1329,10 @@ export default class UserManagement extends React.Component {
       // skip if filter field is empty
       if (!filterCriteria[key]) return true;
       // special case for dropdowns
-      if (key === 'account_active' || key === 'locked_at' || key === 'type') {
+      if (key === 'locked_at') {
+        return filterCriteria[key] === (isLocked(user) ? 'true' : 'false');
+      }
+      if (key === 'account_active' || key === 'type') {
         return filterCriteria[key] === (user[key] ? 'true' : 'false') || filterCriteria[key] === user[key];
       }
       return String(user[key]).toLowerCase().includes(String(filterCriteria[key]).toLowerCase());
@@ -1444,14 +1451,14 @@ export default class UserManagement extends React.Component {
               <i className="fa fa-key" />
             </Button>
           </OverlayTrigger>
-          <OverlayTrigger placement="bottom" overlay={g.locked_at === null ? disableTooltip : enableTooltip}>
+          <OverlayTrigger placement="bottom" overlay={isLocked(g) ? enableTooltip : disableTooltip}>
             <Button
               size="sm"
-              variant={g.locked_at === null ? 'light' : 'warning'}
-              onClick={() => this.handleEnableDisableAccount(g.id, g.locked_at, false)}
+              variant={isLocked(g) ? 'warning' : 'light'}
+              onClick={() => this.handleEnableDisableAccount(g.id, isLocked(g))}
               className="me-1"
             >
-              <i className={g.locked_at === null ? 'fa fa-lock' : 'fa fa-unlock'} />
+              <i className={isLocked(g) ? 'fa fa-unlock' : 'fa fa-lock'} />
             </Button>
           </OverlayTrigger>
           <OverlayTrigger

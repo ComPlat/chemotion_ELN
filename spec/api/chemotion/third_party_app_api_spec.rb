@@ -150,7 +150,7 @@ describe Chemotion::ThirdPartyAppAPI do
       parts.split('/').last
     end
 
-    let(:payload) { JsonWebToken.decode(token) }
+    let(:payload) { JsonWebToken.decode(token, purpose: :third_party_app) }
 
     context 'when user is allowed to read attachment' do
       context 'when attachment is directly linked and readable and 3pa exists' do
@@ -252,7 +252,8 @@ describe Chemotion::ThirdPartyAppAPI do
       { attID: params_token[:attID],
         userID: params_token[:userID],
         nameThirdPartyApp: params_token[:nameThirdPartyApp],
-        appID: third_party_app.id }
+        appID: third_party_app.id,
+        purpose: 'third_party_app' }
     end
 
     let(:third_party_app) { create(:third_party_app) }
@@ -465,7 +466,7 @@ describe Chemotion::ThirdPartyAppAPI do
     describe 'POST /api/v1/third_party_apps/variations_token' do
       let(:body) { JSON.parse(response.body) }
       let(:token) { token_from(body) }
-      let(:payload) { JsonWebToken.decode(token) }
+      let(:payload) { JsonWebToken.decode(token, purpose: :third_party_app) }
 
       context 'when the user may read the reaction' do
         before do
@@ -554,7 +555,7 @@ describe Chemotion::ThirdPartyAppAPI do
     describe 'GET /api/v1/public/third_party_app_variations/{token}' do
       let(:sent_uuids) { variation_uuids }
       let(:token) { token_from(JSON.parse(response.body)) }
-      let(:request_id) { JsonWebToken.decode(token)['requestID'] }
+      let(:request_id) { JsonWebToken.decode(token, purpose: :third_party_app)['requestID'] }
       let(:cache_key) { "reaction/#{reaction.id}/#{admin1.id}/#{tpa.id}/#{request_id}" }
       let(:body) { JSON.parse(response.body) }
 
@@ -779,6 +780,7 @@ describe Chemotion::ThirdPartyAppAPI do
           'userID' => admin1.id,
           'reactionID' => reaction.id,
           'requestID' => request_id,
+          'purpose' => 'third_party_app',
         }
       end
       let(:secret) { Rails.application.secret_key_base }

@@ -26,6 +26,13 @@ module Chemotion
         present current_user, with: Entities::UserEntity, root: 'user', with_tokens: true
       end
 
+      desc 'End all API login tokens of the current user (those of POST /api/v1/public/token). ' \
+           'API tokens (chemtoken_) are not ended; they are revoked one by one.'
+      delete 'login_tokens' do
+        current_user.invalidate_login_tokens!(:api)
+        status 204
+      end
+
       resource :two_factor do
         desc 'Get 2FA QR code and status'
         get do
@@ -137,6 +144,8 @@ module Chemotion
           optional :name, type: String, desc: 'Name of the item'
         end
         post do
+          # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+          current_user.discard_undecryptable_otp_secret!
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({
@@ -169,6 +178,8 @@ module Chemotion
         end
 
         post do
+          # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+          current_user.discard_undecryptable_otp_secret!
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({
