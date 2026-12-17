@@ -14,21 +14,9 @@ export const ROW_HEIGHT = 210;
 // reactflow node type for each kind of model node.
 const NODE_TYPES = { root: 'root', molecule: 'custom', reaction: 'reaction' };
 
-// Lowest price per gram over all vendors, or null when nobody sells it.
-export const cheapestPrice = (buyables) => {
-  const prices = (buyables?.result || [])
-    .filter((item) => item.ppg !== null && item.ppg !== undefined && item.ppg !== '')
-    .map((item) => Number(item.ppg))
-    .filter((ppg) => Number.isFinite(ppg));
-  return prices.length > 0 ? Math.min(...prices) : null;
-};
-
 const moleculeData = (molecule) => ({
   smiles: molecule.smiles,
   svg: molecule.svg,
-  buy: molecule.is_buyable,
-  buyables: molecule.buyables,
-  price: cheapestPrice(molecule.buyables),
 });
 
 const reactionData = (reaction, key) => ({

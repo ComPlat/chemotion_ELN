@@ -29,8 +29,6 @@ const shortSmiles = (smiles = '') => (
   smiles.length > SMILES_PREVIEW ? `${smiles.slice(0, SMILES_PREVIEW - 1)}…` : smiles
 );
 
-const formatPrice = (price) => `$${Number(price.toFixed(2))}/g`;
-
 const formatPercent = (value) => (
   Number.isFinite(value) ? `${Math.round(value * 100)}%` : '–'
 );
@@ -85,27 +83,6 @@ const stopping = (handler) => (event) => {
   handler();
 };
 
-const PriceBadge = ({ buy, price }) => {
-  if (!buy) {
-    return <span className="retro-badge retro-badge--unavailable">Not buyable</span>;
-  }
-  return (
-    <span className="retro-badge retro-badge--buyable">
-      {price === null || price === undefined ? 'Buyable' : `from ${formatPrice(price)}`}
-    </span>
-  );
-};
-
-PriceBadge.propTypes = {
-  buy: PropTypes.bool,
-  price: PropTypes.number,
-};
-
-PriceBadge.defaultProps = {
-  buy: false,
-  price: null,
-};
-
 const SHOWN_VENDORS = 5;
 
 const compoundInfoCache = new Map();
@@ -130,6 +107,30 @@ const useCompoundInfo = (smiles) => {
     return () => { live = false; };
   }, [smiles]);
   return info;
+};
+
+const BUY_BADGES = {
+  checking: ['unavailable', 'Checking…'],
+  unknown: ['unavailable', 'Unknown'],
+  yes: ['buyable', 'Buyable'],
+  no: ['unavailable', 'Not buyable'],
+};
+
+// Buyable means PubChem lists a vendor.
+const useBuyStatus = (smiles) => {
+  const info = useCompoundInfo(smiles);
+  if (!info) return 'checking';
+  if (info.error) return 'unknown';
+  return info.vendors?.length ? 'yes' : 'no';
+};
+
+const BuyBadge = ({ status }) => {
+  const [variant, label] = BUY_BADGES[status];
+  return <span className={`retro-badge retro-badge--${variant}`}>{label}</span>;
+};
+
+BuyBadge.propTypes = {
+  status: PropTypes.oneOf(Object.keys(BUY_BADGES)).isRequired,
 };
 
 const ExternalLink = ({ href, children }) => (
@@ -207,6 +208,7 @@ const MoleculeNodeBox = ({
   const [hovered, hoverHandlers] = useHover();
   const { onExpand, onToggleFold } = useContext(PredictionFlowContext);
   const isRoot = type === 'root';
+  const buyStatus = useBuyStatus(data.smiles);
   // Only retrosynthesis molecules (type 'custom') can be expanded further.
   const canExpand = type === 'custom' && !data.expanded;
   const hasLineOut = data.expanded && !data.folded;
@@ -215,7 +217,7 @@ const MoleculeNodeBox = ({
     <div
       className={classNames('retro-node', {
         'retro-node--root': isRoot,
-        'retro-node--buyable': data.buy,
+        'retro-node--buyable': buyStatus === 'yes',
         'retro-node--selected': selected,
       })}
       // eslint-disable-next-line react/jsx-props-no-spreading
@@ -236,7 +238,7 @@ const MoleculeNodeBox = ({
       {data.svg
         ? <Drawing src={data.svg} alt={data.smiles} fixed={type === 'outcome'} />
         : <div className="retro-node__smiles">{shortSmiles(data.smiles)}</div>}
-      <PriceBadge buy={data.buy} price={data.price} />
+      <BuyBadge status={buyStatus} />
       {type === 'outcome' && (
         <div className="retro-node__rank">{`#${data.rank} · ${formatPercent(data.prob)}`}</div>
       )}
@@ -416,12 +418,14 @@ export const forwardNodeTypes = {
 export const PredictionLegend = ({ variant }) => (
   <div className="retro-legend">
     <span>
-      <span className="retro-badge retro-badge--buyable">from $/g</span>
+      <span className="retro-badge retro-badge--buyable">Buyable</span>
       {' '}
-      buyable
+      a vendor on PubChem sells it
     </span>
     <span>
       <span className="retro-badge retro-badge--unavailable">Not buyable</span>
+      {' '}
+      no vendor found
     </span>
     {variant === 'retro' ? (
       <>

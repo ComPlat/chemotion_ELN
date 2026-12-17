@@ -2,9 +2,7 @@
 // step in the middle and the predicted products on the right, best rank first.
 // Both columns are centred on the synthesis step. Positions are vertical
 // centres: render with nodeOrigin={[0, 0.5]}.
-import {
-  MOLECULE_COLUMN, arrowEdge, cheapestPrice
-} from 'src/apps/mydb/elements/details/predictions/retroTree';
+import { MOLECULE_COLUMN, arrowEdge } from 'src/apps/mydb/elements/details/predictions/retroTree';
 
 // Node ids double as the labels ForwardActions.handleChange switches on.
 export const FORWARD_INPUTS = [
@@ -79,9 +77,6 @@ export function layoutForward(inputs = {}, outcomes = [], visibleCount = OUTCOME
         data: {
           smiles: outcome.smiles,
           svg: outcome.png,
-          buy: outcome.is_buyable,
-          buyables: outcome.buyables,
-          price: cheapestPrice(outcome.buyables),
           rank: outcome.rank,
           prob: outcome.prob,
         },
