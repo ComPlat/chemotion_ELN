@@ -238,12 +238,15 @@ const commonFormatPattern = [
     pattern: '\\) (\\d+)',
     replace: '), $1'
   },
+  // Number range with a hyphen and optional spaces (1.11-2.22, 1.11 - 2.22,
+  // 1.11- 2.22, 1.11 -2.22) becomes an en dash range. Chains such as CAS
+  // numbers or dates (64-17-5, 2024-01-31) are left untouched.
   {
-    pattern: '(\\d+) - (\\d+)',
-    replace: '$1–$2'
+    pattern: '(^|[^\\d.-])(\\d+(?:\\.\\d+)?) ?- ?(\\d+(?:\\.\\d+)?)(?![\\d.]*-\\d)',
+    replace: '$1$2–$3'
   },
   {
-    pattern: '(\\d+) ([\\u2013-\\u2015]) (\\d+)',
+    pattern: '(\\d) ?([\\u2013-\\u2015]) ?(\\d)',
     replace: '$1$2$3'
   },
 ];
@@ -337,7 +340,7 @@ const sampleAnalysesFormatPattern = {
       replace: '$1cm<sup>–1</sup>'
     },
   ],
-  'chmo:0000470': [
+  '_chmo:0000470': [
     {
       pattern: '(\\W)m/z(\\W|$)',
       replace: '$1*m/z*$2'

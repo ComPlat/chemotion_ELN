@@ -6,7 +6,8 @@ import {
   searchAndReplace
 } from '../../../app/javascript/src/utilities/markdownUtils';
 import {
-  sampleAnalysesFormatPattern, commonFormatPattern, hNmrCheckMsg, cNmrCheckMsg, rfValueFormat
+  sampleAnalysesFormatPattern, commonFormatPattern, hNmrCheckMsg, cNmrCheckMsg, rfValueFormat,
+  formatAnalysisContent
 } from '../../../app/javascript/src/utilities/ElementUtils';
 import { contentToText } from '../../../app/javascript/src/utilities/quillFormat';
 import { nmrData1H } from '../fixture/nmr1H';
@@ -105,6 +106,58 @@ describe('common format pattern', () => {
 
     const expected = '12–22';
     expect(org).toEqual(expected);
+  });
+
+  const applyCommon = (text) => commonFormatPattern.reduce(
+    (md, patt) => searchAndReplace(md, patt.pattern, patt.replace),
+    text
+  );
+
+  [
+    ['1.11-2.22', '1.11–2.22'],
+    ['1.11 - 2.22', '1.11–2.22'],
+    ['1.11- 2.22', '1.11–2.22'],
+    ['1.11 -2.22', '1.11–2.22'],
+    ['4000-400 cm', '4000–400 cm'],
+    ['δ 7.26-7.31 (m), 1.11 -2.22 (m)', 'δ 7.26–7.31 (m), 1.11–2.22 (m)'],
+  ].forEach(([org, expected]) => {
+    it(`replaces the hyphen in the range "${org}" with an n-dash`, () => {
+      expect(applyCommon(org)).toEqual(expected);
+    });
+  });
+
+  [
+    ['1.11 – 2.22', '1.11–2.22'],
+    ['1.11– 2.22', '1.11–2.22'],
+    ['1.11 –2.22', '1.11–2.22'],
+  ].forEach(([org, expected]) => {
+    it(`removes the spaces around the n-dash in "${org}"`, () => {
+      expect(applyCommon(org)).toEqual(expected);
+    });
+  });
+
+  ['64-17-5', '2024-01-31', '1-methyl', 'C1-C2', 'cm-1'].forEach((org) => {
+    it(`leaves "${org}" unchanged`, () => {
+      expect(applyCommon(org)).toEqual(org);
+    });
+  });
+});
+
+describe('formatAnalysisContent', () => {
+  const analysis = (kind, text) => ({
+    extended_metadata: { kind, content: { ops: [{ insert: `${text}\n` }] } }
+  });
+
+  it('applies the mass patterns to the ontology kind CHMO:0000470', () => {
+    const result = formatAnalysisContent(
+      analysis('CHMO:0000470 | mass spectrometry', 'HRMS m/z calc. 123.4')
+    );
+
+    expect(result.ops).toEqual([
+      { insert: 'HRMS ' },
+      { insert: 'm/z', attributes: { italic: true } },
+      { insert: ' Calcd 123.4\n' },
+    ]);
   });
 });
 
