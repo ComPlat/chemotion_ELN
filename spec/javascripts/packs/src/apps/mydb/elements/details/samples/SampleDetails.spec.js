@@ -581,8 +581,8 @@ describe('SampleDetails Save and Close', () => {
         instance.saveSampleOrChemical(closeView);
 
         expect(instance.state.visible.includes('inventory')).toBe(false);
-        expect(updateSample.calledOnceWith(sample, closeView, null)).toBe(true);
         expect(instance.state.saveInventoryAction).toBe(false);
+        expect(updateSample.calledOnceWith(sample, closeView, null)).toBe(true);
         expect(instance.state.isSavingSample).toBe(false);
         expect(instance.pendingCombinedSave).toBeFalsy();
         expect(instance.render().props.saveDisabled).toBe(false);
@@ -1085,6 +1085,7 @@ describe('SampleDetails Save and Close', () => {
 
       [false, true].forEach((closeView) => {
         it(`does not block ${closeView ? 'Save and Close' : 'Save'} after inventory creation fails without a tab`, async () => {
+          saved.can_update = true;
           ElementStore.StoreModel.prototype.navigateToNewElement.callsFake((element) => {
             next = mountDetails(new Sample({ ...element }), false);
           });

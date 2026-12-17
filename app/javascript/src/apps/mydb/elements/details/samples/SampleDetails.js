@@ -714,7 +714,8 @@ export default class SampleDetails extends React.Component {
   saveSampleOrChemical(closeView = false) {
     if (this.pendingCombinedSave) return;
     const { sample, isChemicalEdited } = this.state;
-    const needChemicalSave = isChemicalEdited && !sample.isNew;
+    // Only a mounted ChemicalTab can handle and clear the inventory save request.
+    const needChemicalSave = isChemicalEdited && !sample.isNew && !!this.chemicalTabRef.current;
     const needChemicalCreate = isChemicalEdited && sample.isNew;
     // With inventory edits the tab must stay open until the chemical is handled:
     // existing samples close after the inventory save, new samples stay open so the
