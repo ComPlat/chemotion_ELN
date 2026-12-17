@@ -435,15 +435,19 @@ describe('SampleDetails Save and Close', () => {
       ElementStore.state.currentElement = sample;
     });
 
-    it('asks the reaction update to close, and does not reopen the sample', async () => {
+    it('closes the sample and returns to the reaction after the update succeeds', async () => {
+      detailClose.restore();
+      detailClose = sinon.spy(DetailActions, 'close');
+      ElementStore.state.activeKey = 1;
       sinon.stub(SamplesFetcher, 'update').resolves(new Sample({ ...sample, belongTo: undefined }));
       const updateAction = sinon.spy(ElementActions, 'updateSampleForReaction');
 
       instance.render().props.onSaveClose();
+      expect(detailClose.called).toBe(false);
       await updateAction.firstCall.returnValue;
 
-      expect(updateAction.calledOnceWith(sample, reaction, true)).toBe(true);
-      // DetailActions.close is stubbed here; handleSubmit asks it to drop the tab.
+      expect(updateAction.calledOnce).toBe(true);
+      expect(updateAction.firstCall.args[2]).toBe(false);
       expect(detailClose.calledOnceWith(sample, true)).toBe(true);
       expect(ElementStore.state.currentElement).toBe(reaction);
     });
@@ -456,11 +460,12 @@ describe('SampleDetails Save and Close', () => {
       instance.render().props.onSave();
       await updateAction.firstCall.returnValue;
 
-      expect(updateAction.calledOnceWith(sample, reaction, false)).toBe(true);
+      expect(updateAction.calledOnce).toBe(true);
+      expect(updateAction.firstCall.args[2]).toBe(false);
       expect(hasSampleTab(sample)).toBe(true);
-      expect(ElementStore.state.currentElement).toBe(saved);
-      expect(saved.belongTo).toBe(reaction);
-      expect(saved.isPendingToSave).toBe(false);
+      expect(ElementStore.state.currentElement).toBe(sample);
+      expect(sample.belongTo).toBe(reaction);
+      expect(sample.isPendingToSave).toBe(false);
     });
 
     [false, true].forEach((inventoryFirst) => {
@@ -532,15 +537,21 @@ describe('SampleDetails Save and Close', () => {
   });
 
   describe('existing standalone sample', () => {
-    it('saves with closeView and closes the tab', () => {
+    it('waits for confirmation before closing the tab', async () => {
       buildInstance();
-      const updateSample = sinon.stub(ElementActions, 'updateSample');
+      sinon.stub(SamplesFetcher, 'update').callsFake((submitted) => Promise.resolve(new Sample(cloneDeep(submitted))));
+      const updateSample = sinon.spy(ElementActions, 'updateSample');
 
       instance.render().props.onSaveClose();
 
       expect(updateSample.calledOnce).toBe(true);
-      expect(updateSample.firstCall.args[1]).toBe(true);
+      expect(updateSample.firstCall.args[1]).toBe(false);
+      expect(detailClose.called).toBe(false);
+      expect(sample.isPendingToSave).toBe(true);
+      await updateSample.firstCall.returnValue;
+
       expect(detailClose.calledOnceWith(sample, true)).toBe(true);
+      expect(sample.isPendingToSave).toBe(false);
     });
 
     it('ordinary Save does not close', () => {
@@ -565,9 +576,125 @@ describe('SampleDetails Save and Close', () => {
     });
   });
 
+  describe('confirmed sample saving without mounted Inventory', () => {
+    beforeEach(() => {
+      sample.can_update = true;
+      buildInstance();
+      instance.chemicalTabRef.current = null;
+      ElementStore.state.selecteds = [sample];
+      ElementStore.state.currentElement = sample;
+    });
+
+    [false, true].forEach((inReaction) => {
+      [false, true].forEach((inventoryEdited) => {
+        [false, true].forEach((closeView) => {
+          it(`retains and retries a failed ${inReaction ? 'reaction' : 'standalone'} ${closeView ? 'Save and Close' : 'Save'}, inventory edited: ${inventoryEdited}`, async () => {
+            if (inReaction) sample.belongTo = reaction;
+            instance.state.isChemicalEdited = inventoryEdited;
+            const update = sinon.stub(SamplesFetcher, 'update');
+            update.onFirstCall().rejects(new Error('Sample save failed (HTTP 500).'));
+            update.onSecondCall().callsFake((submitted) => Promise.resolve(new Sample(cloneDeep(submitted))));
+            const action = sinon.spy(ElementActions, inReaction ? 'updateSampleForReaction' : 'updateSample');
+
+            instance.saveSampleOrChemical(closeView);
+
+            expect(detailClose.called).toBe(false);
+            expect(sample.isPendingToSave).toBe(true);
+            expect(instance.state.isSavingSample).toBe(true);
+            expect(instance.render().props.saveDisabled).toBe(true);
+            expect(update.firstCall.args[0]).not.toBe(sample);
+            expect(update.firstCall.args[1].confirmSave).toBe(true);
+            await action.firstCall.returnValue;
+
+            expect(detailClose.called).toBe(false);
+            expect(sample.name).toBe('Edited sample');
+            expect(sample.isPendingToSave).toBe(true);
+            expect(instance.state.isSavingSample).toBe(false);
+            expect(instance.state.saveInventoryAction).toBe(false);
+            expect(instance.pendingCombinedSave).toBeFalsy();
+            expect(instance.context.notifications.add.firstCall.args[0].title).toBe('Sample not saved');
+
+            instance.saveSampleOrChemical(closeView);
+            expect(detailClose.called).toBe(false);
+            await action.secondCall.returnValue;
+
+            expect(update.secondCall.args[0].name).toBe('Edited sample');
+            expect(sample.isPendingToSave).toBe(false);
+            expect(instance.state.isSavingSample).toBe(false);
+            expect(instance.state.saveInventoryAction).toBe(false);
+            expect(instance.pendingCombinedSave).toBeFalsy();
+            expect(detailClose.callCount).toBe(closeView ? 1 : 0);
+          });
+        });
+      });
+
+      it(`keeps newer ${inReaction ? 'reaction' : 'standalone'} edits open after saving without Inventory`, async () => {
+        if (inReaction) sample.belongTo = reaction;
+        let resolveSample;
+        let requestSample;
+        const update = sinon.stub(SamplesFetcher, 'update').callsFake((submitted) => {
+          requestSample = submitted;
+          return new Promise((resolve) => { resolveSample = resolve; });
+        });
+        const action = sinon.spy(ElementActions, inReaction ? 'updateSampleForReaction' : 'updateSample');
+        instance.saveSampleOrChemical(true);
+        instance.saveSampleOrChemical(true);
+        expect(update.calledOnce).toBe(true);
+        sample.name = 'Edited during the request';
+        const saved = new Sample(cloneDeep(requestSample));
+        saved.container.id = 600;
+        saved.container.isNew = false;
+        saved.updateChecksum();
+        resolveSample(saved);
+        await action.firstCall.returnValue;
+
+        expect(detailClose.called).toBe(false);
+        expect(instance.state.sample).toBe(sample);
+        expect(sample.name).toBe('Edited during the request');
+        expect(sample.container.id).toBe(600);
+        expect(sample.isPendingToSave).toBe(true);
+        expect(instance.pendingCombinedSave).toBeFalsy();
+      });
+
+      [false, true].forEach((failComponents) => {
+        it(`waits for ${inReaction ? 'reaction' : 'standalone'} components to ${failComponents ? 'fail' : 'succeed'} without Inventory`, async () => {
+          if (inReaction) sample.belongTo = reaction;
+          sample.sample_type = 'Mixture';
+          sample.components = [];
+          sinon.stub(SamplesFetcher, 'update').callsFake((submitted) => Promise.resolve(new Sample(cloneDeep(submitted))));
+          let resolveComponents;
+          let rejectComponents;
+          const components = sinon.stub(ComponentsFetcher, 'saveOrUpdateComponents')
+            .returns(new Promise((resolve, reject) => {
+              resolveComponents = resolve;
+              rejectComponents = reject;
+            }));
+          const action = sinon.spy(ElementActions, inReaction ? 'updateSampleForReaction' : 'updateSample');
+          instance.saveSampleOrChemical(true);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+
+          expect(components.calledOnce).toBe(true);
+          expect(components.firstCall.args[2].confirmSave).toBe(true);
+          expect(detailClose.called).toBe(false);
+          expect(sample.isPendingToSave).toBe(true);
+          expect(instance.state.isSavingSample).toBe(true);
+          if (failComponents) rejectComponents(new Error('Components refused'));
+          else resolveComponents([]);
+          await action.firstCall.returnValue;
+
+          expect(detailClose.called).toBe(!failComponents);
+          expect(sample.isPendingToSave).toBe(failComponents);
+          expect(instance.state.isSavingSample).toBe(false);
+          expect(instance.pendingCombinedSave).toBeFalsy();
+          expect(components.calledOnce).toBe(true);
+        });
+      });
+    });
+  });
+
   describe('with inventory edits', () => {
     [false, true].forEach((closeView) => {
-      it(`does not block ${closeView ? 'Save and Close' : 'Save'} after hiding Inventory`, () => {
+      it(`does not block ${closeView ? 'Save and Close' : 'Save'} after hiding Inventory`, async () => {
         sample.inventory_sample = true;
         sample.can_update = true;
         buildInstance();
@@ -576,13 +703,18 @@ describe('SampleDetails Save and Close', () => {
         instance.handleInventorySample({ target: { checked: false } });
         // React clears the ref when removing ChemicalTab from the rendered tabs.
         instance.chemicalTabRef.current = null;
-        const updateSample = sinon.stub(ElementActions, 'updateSample');
+        sinon.stub(SamplesFetcher, 'update').callsFake((submitted) => Promise.resolve(new Sample(cloneDeep(submitted))));
+        const updateSample = sinon.spy(ElementActions, 'updateSample');
 
         instance.saveSampleOrChemical(closeView);
+        expect(detailClose.called).toBe(false);
+        expect(instance.state.isSavingSample).toBe(true);
+        await updateSample.firstCall.returnValue;
 
         expect(instance.state.visible.includes('inventory')).toBe(false);
         expect(instance.state.saveInventoryAction).toBe(false);
-        expect(updateSample.calledOnceWith(sample, closeView, null)).toBe(true);
+        expect(updateSample.calledOnce).toBe(true);
+        expect(updateSample.firstCall.args[1]).toBe(false);
         expect(instance.state.isSavingSample).toBe(false);
         expect(instance.pendingCombinedSave).toBeFalsy();
         expect(instance.render().props.saveDisabled).toBe(false);

@@ -727,9 +727,11 @@ export default class SampleDetails extends React.Component {
     let canClose = !sample.isPendingToSave;
     let saveCallbacks = null;
 
-    if (needChemicalSave && sample.isPendingToSave) {
+    // Confirm existing sample updates even when no inventory tab needs saving.
+    if (!sample.isNew && sample.isPendingToSave) {
       const pending = {
-        sampleId: sample.id, closeView, samplePending: true, inventoryPending: true,
+        sampleId: sample.id, closeView, samplePending: true,
+        inventoryPending: needChemicalSave, inventorySaved: !needChemicalSave,
       };
       this.pendingCombinedSave = pending;
       this.setState({ isSavingSample: true });
@@ -763,9 +765,8 @@ export default class SampleDetails extends React.Component {
         if (snapshot) pendingChemicalCreates.set(String(sample.id), { snapshot, closeView });
       }
 
-      // When chemical also needs saving on an existing sample, don't close on
-      // the sample save so ChemicalTab stays mounted to receive saveInventoryAction.
-      canClose = this.handleSubmit(closeAfterSample, saveCallbacks);
+      // Existing sample updates close through finishCombinedSave after confirmation.
+      canClose = this.handleSubmit(closeAfterSample && !saveCallbacks, saveCallbacks);
       if (!canClose && this.pendingCombinedSave) {
         this.pendingCombinedSave = null;
         this.setState({ isSavingSample: false });
