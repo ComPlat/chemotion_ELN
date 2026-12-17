@@ -795,6 +795,21 @@ describe('SampleDetails Save and Close', () => {
           expect(instance.context.notifications.add.firstCall.args[0].title).toBe('Sample not saved');
         });
 
+        it(`reports a failed sample save after the tab unmounts, inventory ${inventoryFirst ? 'first' : 'last'}`, async () => {
+          const { notifications } = instance.context;
+          instance.saveSampleOrChemical(true);
+          if (inventoryFirst) finishInventory(true);
+          // Switching tabs unmounts SampleDetails (unmountOnExit) while the save is running.
+          instance.unmounted = true;
+          rejectSample(new Error('Save refused'));
+          await updateAction.firstCall.returnValue;
+
+          expect(notifications.add.calledOnce).toBe(true);
+          expect(notifications.add.firstCall.args[0].title).toBe('Sample not saved');
+          expect(notifications.add.firstCall.args[0].message).toContain('Save refused');
+          expect(detailClose.called).toBe(false);
+        });
+
         it(`keeps failed inventory open when the sample succeeds ${inventoryFirst ? 'last' : 'first'}`, async () => {
           instance.saveSampleOrChemical(true);
           if (inventoryFirst) finishInventory(false);
@@ -1117,6 +1132,20 @@ describe('SampleDetails Save and Close', () => {
           expect(next.state.isChemicalEdited).toBe(true);
           expect(next.state.isCreatingChemical).toBe(false);
         });
+      });
+
+      it('reports a refused inventory creation after the tab unmounts', async () => {
+        await start();
+        const { notifications } = next.context;
+        // Switching tabs unmounts SampleDetails (unmountOnExit) while the create is running.
+        next.componentWillUnmount();
+        resolveChemical({ error: 'Inventory refused' });
+        await finish();
+
+        expect(notifications.add.calledOnce).toBe(true);
+        expect(notifications.add.firstCall.args[0].title).toBe('Inventory data not saved');
+        expect(notifications.add.firstCall.args[0].message).toContain('Inventory refused');
+        expect(detailClose.called).toBe(false);
       });
 
       [false, true].forEach((networkFailure) => {

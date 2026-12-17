@@ -241,6 +241,9 @@ export default class SampleDetails extends React.Component {
     const pendingChemicalCreate = pendingChemicalCreates.get(String(sample.id));
     if (pendingChemicalCreate && !sample.isNew) {
       const { snapshot, closeView } = pendingChemicalCreate;
+      // Captured now so the failure message still shows if this tab unmounts during the create.
+      const { notifications } = this.context;
+      const sampleLabel = sample.short_label || sample.name || `Sample ${sample.id}`;
       pendingChemicalCreates.delete(String(sample.id));
       this.chemicalTabRef.current?.beginChemicalCreate(snapshot);
       this.setState({ isCreatingChemical: true });
@@ -252,10 +255,10 @@ export default class SampleDetails extends React.Component {
         handleResponseError: (error) => { throw error; },
       })
         .then((result) => {
-          if (this.unmounted || this.state.sample.id !== sample.id) return;
           if (result?.error || !result?.id || String(result.sample_id) !== String(sample.id)) {
             throw new Error(result?.error || 'The server did not confirm inventory creation.');
           }
+          if (this.unmounted || this.state.sample.id !== sample.id) return;
           // Check for newer edits after queued React state updates have committed.
           this.setState({ isCreatingChemical: false }, () => {
             if (this.state.isChemicalEdited) {
@@ -268,14 +271,14 @@ export default class SampleDetails extends React.Component {
           });
         })
         .catch((error) => {
-          if (this.unmounted || this.state.sample.id !== sample.id) return;
-          this.setState({ isCreatingChemical: false, isChemicalEdited: true });
-          this.context.notifications.add({
+          notifications.add({
             title: 'Inventory data not saved',
-            message: error.message || 'Inventory creation failed. Please try again.',
+            message: `${sampleLabel}: ${error.message || 'Inventory creation failed. Please try again.'}`,
             level: 'error',
             position: 'tc',
           });
+          if (this.unmounted || this.state.sample.id !== sample.id) return;
+          this.setState({ isCreatingChemical: false, isChemicalEdited: true });
         });
     }
 
@@ -730,19 +733,22 @@ export default class SampleDetails extends React.Component {
       };
       this.pendingCombinedSave = pending;
       this.setState({ isSavingSample: true });
+      // Captured now so the failure message still shows if this tab unmounts during the save.
+      const { notifications } = this.context;
+      const sampleLabel = sample.short_label || sample.name || `Sample ${sample.id}`;
       saveCallbacks = {
         onComplete: (didSave, error) => {
           pending.samplePending = false;
           pending.sampleSaved = didSave;
-          if (this.unmounted || this.state.sample.id !== pending.sampleId) return;
           if (!didSave) {
-            this.state.sample.changed = true;
-            this.context.notifications.add({
+            notifications.add({
               title: 'Sample not saved',
-              message: error?.message || 'The sample save failed. Please try again.',
+              message: `${sampleLabel}: ${error?.message || 'The sample save failed. Please try again.'}`,
               level: 'error', position: 'tc',
             });
           }
+          if (this.unmounted || this.state.sample.id !== pending.sampleId) return;
+          if (!didSave) this.state.sample.changed = true;
           this.setState({ isSavingSample: false }, () => this.finishCombinedSave(pending));
         },
       };
