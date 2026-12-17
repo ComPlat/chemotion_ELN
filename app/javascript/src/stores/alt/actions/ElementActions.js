@@ -4,6 +4,7 @@ import alt from 'src/stores/alt/alt';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import UserActions from 'src/stores/alt/actions/UserActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
+import DetailActions from 'src/stores/alt/actions/DetailActions';
 
 import { rootStore } from 'src/stores/mobx/RootStore';
 import UIFetcher from 'src/fetchers/UIFetcher';
@@ -932,16 +933,26 @@ class ElementActions {
   }
 
   createDeviceDescription(params) {
-    return (dispatch) => {
-      DeviceDescriptionFetcher.createDeviceDescription(params)
-        .then((result) => {
-          dispatch(result);
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
-        });
-    };
+    return (dispatch) => DeviceDescriptionFetcher.createDeviceDescription(params)
+      .then((result) => {
+        DetailActions.close(params, true);
+        dispatch(result);
+      }).catch((errorMessage) => {
+        if (errorMessage?.savedDeviceDescription) {
+          DetailActions.close(params, true);
+          dispatch(errorMessage.savedDeviceDescription);
+          rootStore.notificationsStore.add({
+            title: 'Device saved, but attachment processing failed',
+            message: `The device was saved. ${errorMessage.message} Check its attachments before retrying.`,
+            level: 'error',
+            position: 'tr',
+            autoDismiss: 0,
+          });
+        }
+        console.log(errorMessage);
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   copyDeviceDescriptionFromClipboard(collection_id) {

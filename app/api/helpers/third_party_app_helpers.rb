@@ -112,7 +112,7 @@ module ThirdPartyAppHelpers
   #
   # @param extra [Hash] flow-specific data kept server-side next to the counters
   def encode_and_cache_token(payload = @payload, upload: 10, **extra)
-    @token = JsonWebToken.encode(payload, expiry_time)
+    @token = JsonWebToken.encode(payload, expiry_time, purpose: :third_party_app)
     cache.write(
       cache_key,
       { token: @token, download: 3, upload: upload, **extra },

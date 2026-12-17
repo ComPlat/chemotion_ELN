@@ -15,7 +15,7 @@ module Chemotion
       resource :third_party_apps, requirements: { token: %r{[^\/]+} } do
         route_param :token, regexp: /^[\w-]+\.[\w-]+\.[\w-]+$/ do
           after_validation do
-            parse_payload(JsonWebToken.decode(params[:token]))
+            parse_payload(JsonWebToken.decode(params[:token], purpose: :third_party_app))
           end
           desc 'download file to 3rd party app'
           get '/' do
@@ -40,7 +40,7 @@ module Chemotion
       resource :third_party_app_variations, requirements: { token: %r{[^/]+} } do
         route_param :token, regexp: /^[\w-]+\.[\w-]+\.[\w-]+$/ do
           after_validation do
-            parse_variations_payload(JsonWebToken.decode(params[:token]))
+            parse_variations_payload(JsonWebToken.decode(params[:token], purpose: :third_party_app))
           end
           desc 'download reaction variations JSON to 3rd party app'
           get '/' do

@@ -47,6 +47,15 @@ module Entities
     expose :application_name
     expose :application_version
     expose :vendor_url
+    expose :software
+    expose :remote_service_access
+    expose :data_formats
+    expose :data_formats_other
+    expose :data_storage_locations
+    expose :data_storage_location
+    expose :data_storage_valid_from
+    expose :data_storage_comment
+    expose :instrument_web_page
     expose :helpers_uploaded
     expose :policies_and_user_information
     expose :description_for_methods_part
@@ -54,6 +63,7 @@ module Entities
     expose :changed
     expose :container, using: 'Entities::ContainerEntity'
     expose :attachments, using: 'Entities::AttachmentEntity'
+    expose :device_image_identifier
     expose :ontologies
     expose :segments, using: 'Labimotion::SegmentEntity'
     expose :comments, using: 'Entities::CommentEntity'
