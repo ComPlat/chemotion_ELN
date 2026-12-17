@@ -479,7 +479,11 @@ class Import::ImportSdf < Import::ImportSamples
     HM_FLOAT_COLUMNS.each { |key| assign_coerced(sample, key, row[key]) }
     HM_STRING_COLUMNS.each { |key| sample[key] = row[key] if row[key].present? }
     sample.xref['color'] = row['color'] if row['color'].present?
+    assign_selected_hierarchical_properties(sample, row)
+  end
 
+  # The additional properties that have a value become the ones shown in the sample form.
+  def assign_selected_hierarchical_properties(sample, row)
     selected_props = HM_ADDITIONAL_PROPERTY_KEYS.select { |k| row[k].to_s.strip.present? }
     return if selected_props.empty?
 
