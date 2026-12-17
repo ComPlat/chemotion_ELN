@@ -4,7 +4,7 @@ import ReactFlow, {
   ReactFlowProvider, Controls, MiniMap, Background
 } from 'reactflow';
 import {
-  PredictionHelp, PredictionLoading, PredictionToolbar, ensureMlCollection, PredictionNodeCache
+  PredictionHelp, PredictionLoading, PredictionToolbar, ensureMlCollection, PredictionNodeCache, CanvasFit
 } from 'src/apps/mydb/elements/details/predictions/PredictionUI';
 import {
   PredictionLegend, PredictionFlowContext, forwardNodeTypes
@@ -13,7 +13,7 @@ import { StoreContext, rootStore } from 'src/stores/mobx/RootStore';
 import ForwardStore from 'src/stores/alt/stores/ForwardStore';
 import ForwardActions from 'src/stores/alt/actions/ForwardActions';
 
-const FIT_VIEW_OPTIONS = { padding: 0.15 };
+const FIT_VIEW_OPTIONS = { padding: 0.15, maxZoom: 1 };
 // Fetched in one go (cheap compared to the per-product images and vendor
 // lookups the backend adds); the canvas reveals them five at a time.
 const NUM_RESULTS = 25;
@@ -34,9 +34,15 @@ class ForwardContainer extends Component {
     this.flowActions = {
       onDropSample: (label, event) => ForwardActions.handleChange(event.sample_id, { label }),
       onShowMore: () => ForwardActions.showMoreOutcomes(),
+      onRemoveInput: (label) => ForwardActions.removeInput(label),
     };
     this.nodeCache = new PredictionNodeCache();
     this.flow = null;
+    this.canvasFit = new CanvasFit(() => this.flow, FIT_VIEW_OPTIONS);
+    this.handleNodesChange = (changes) => {
+      this.nodeCache.onNodesChange(changes);
+      this.canvasFit.onNodesChange(changes);
+    };
     this.fitTimer = null;
   }
 
@@ -158,7 +164,7 @@ class ForwardContainer extends Component {
                 Reset
               </Button>
             </PredictionToolbar>
-            <div className="prediction-flow">
+            <div className="prediction-flow" ref={this.canvasFit.boxRef}>
               <PredictionFlowContext.Provider value={this.flowActions}>
                 <ReactFlowProvider>
                   <ReactFlow
@@ -166,7 +172,7 @@ class ForwardContainer extends Component {
                     edges={edges}
                     nodeTypes={forwardNodeTypes}
                     nodeOrigin={[0, 0.5]}
-                    onNodesChange={this.nodeCache.onNodesChange}
+                    onNodesChange={this.handleNodesChange}
                     nodesDraggable={false}
                     nodesConnectable={false}
                     zoomOnDoubleClick={false}

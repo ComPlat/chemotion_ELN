@@ -29,6 +29,8 @@ class ForwardActions {
 
   resetForward = () => ({ type: 'RESET' });
 
+  removeInput = (label) => label;
+
   // Reveal the next page of already fetched products.
   showMoreOutcomes = () => ({ type: 'SHOW_MORE' });
 

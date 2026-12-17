@@ -4,6 +4,7 @@ import React, {
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
 import { Handle, NodeToolbar, Position } from 'reactflow';
+import { Button } from 'react-bootstrap';
 import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
 import CopyButton from 'src/components/common/CopyButton';
 import ApiClient from 'src/api_clients/ChemotionApiClient';
@@ -19,6 +20,7 @@ export const PredictionFlowContext = createContext({
   onToggleFold: () => {},
   onDropSample: () => {},
   onShowMore: () => {},
+  onRemoveInput: () => {},
 });
 
 const SMILES_PREVIEW = 32;
@@ -34,6 +36,23 @@ const formatPercent = (value) => (
 );
 
 export const imageSrc = (base64) => `data:image/${base64?.startsWith('iVBOR') ? 'png' : 'svg+xml'};base64,${base64}`;
+
+// Forward drawings get one fixed height (4:3 of the box width), so forwardTree.js can stack the boxes evenly.
+const Drawing = ({ src, alt, fixed }) => {
+  const image = <img className="retro-node__image object-fit-contain" src={imageSrc(src)} alt={alt} />;
+  return fixed ? <div className="ratio ratio-4x3">{image}</div> : image;
+};
+
+Drawing.propTypes = {
+  src: PropTypes.string.isRequired,
+  alt: PropTypes.string,
+  fixed: PropTypes.bool,
+};
+
+Drawing.defaultProps = {
+  alt: '',
+  fixed: false,
+};
 
 // The handles only anchor the edges; users cannot draw their own connections.
 const NodeHandles = () => (
@@ -191,7 +210,7 @@ const MoleculeNodeBox = ({
   // Only retrosynthesis molecules (type 'custom') can be expanded further.
   const canExpand = type === 'custom' && !data.expanded;
   const hasLineOut = data.expanded && !data.folded;
-  
+
   return (
     <div
       className={classNames('retro-node', {
@@ -215,7 +234,7 @@ const MoleculeNodeBox = ({
 
       {isRoot && <div className="retro-node__label">Target</div>}
       {data.svg
-        ? <img className="retro-node__image" src={imageSrc(data.svg)} alt={data.smiles} />
+        ? <Drawing src={data.svg} alt={data.smiles} fixed={type === 'outcome'} />
         : <div className="retro-node__smiles">{shortSmiles(data.smiles)}</div>}
       <PriceBadge buy={data.buy} price={data.price} />
       {type === 'outcome' && (
@@ -305,19 +324,34 @@ ReactionNodeBox.defaultProps = {
 // Forward synthesis input: one of Reactant / Reagent / Solvent, filled by
 // dropping a sample from the element list.
 const ForwardInputNodeBox = ({ data }) => {
-  const { onDropSample } = useContext(PredictionFlowContext);
+  const { onDropSample, onRemoveInput } = useContext(PredictionFlowContext);
 
   return (
     <div className={classNames('retro-node', 'retro-node--input', { 'retro-node--filled': data.smiles })}>
       <NodeHandles />
+      {data.smiles && (
+        <Button
+          variant="link"
+          size="sm"
+          className="position-absolute top-0 end-0 m-1 p-0 lh-1 text-secondary nodrag"
+          aria-label={`Remove ${data.label}`}
+          onClick={stopping(() => onRemoveInput(data.label))}
+        >
+          <i className="fa fa-times small" aria-hidden="true" />
+        </Button>
+      )}
       <div className="retro-node__label">{data.label}</div>
-      {data.png && <img className="retro-node__image" src={imageSrc(data.png)} alt={data.smiles} />}
+      {data.png && <Drawing src={data.png} alt={data.smiles} fixed />}
       {data.smiles
         ? <div className="retro-node__smiles" title={data.smiles}>{shortSmiles(data.smiles)}</div>
-        : <div className="retro-node__smiles">{data.optional ? 'optional' : 'required'}</div>}
-      <div className="retro-node__drop nodrag">
-        <DropTargetMolecule onChange={(event) => onDropSample(data.label, event)} />
-      </div>
+        : (
+          <>
+            <div className="retro-node__smiles">{data.optional ? 'optional' : 'required'}</div>
+            <div className="retro-node__drop nodrag">
+              <DropTargetMolecule onChange={(event) => onDropSample(data.label, event)} />
+            </div>
+          </>
+        )}
     </div>
   );
 };
@@ -345,13 +379,11 @@ const MoreNodeBox = ({ data }) => {
   const { onShowMore } = useContext(PredictionFlowContext);
 
   return (
-    <div className="retro-node retro-node--more">
-      <NodeHandles />
-      <button type="button" className="retro-node__toggle" onClick={stopping(onShowMore)}>
+    <div className="retro-node border-0 shadow-none p-0 bg-transparent">
+      <Button variant="outline-primary" size="sm" className="w-100 nodrag" onClick={stopping(onShowMore)}>
         <i className="fa fa-chevron-down me-1" aria-hidden="true" />
-        {`Show ${data.next} more`}
-      </button>
-      <div className="retro-node__smiles">{`${data.remaining} more predicted`}</div>
+        {`Show ${data.next} more (${data.remaining} left)`}
+      </Button>
     </div>
   );
 };

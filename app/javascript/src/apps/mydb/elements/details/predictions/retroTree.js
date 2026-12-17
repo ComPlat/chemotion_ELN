@@ -9,7 +9,7 @@
 // Horizontal room per column (box plus gap) and vertical room per leaf row.
 export const MOLECULE_COLUMN = 290;
 export const REACTION_COLUMN = 200;
-export const ROW_HEIGHT = 260;
+export const ROW_HEIGHT = 210;
 
 // reactflow node type for each kind of model node.
 const NODE_TYPES = { root: 'root', molecule: 'custom', reaction: 'reaction' };

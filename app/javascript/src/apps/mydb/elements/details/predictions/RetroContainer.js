@@ -4,7 +4,7 @@ import ReactFlow, {
   ReactFlowProvider, Controls, MiniMap, Background
 } from 'reactflow';
 import {
-  PredictionHelp, PredictionLoading, PredictionToolbar, ensureMlCollection, PredictionNodeCache
+  PredictionHelp, PredictionLoading, PredictionToolbar, ensureMlCollection, PredictionNodeCache, CanvasFit
 } from 'src/apps/mydb/elements/details/predictions/PredictionUI';
 import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
 import {
@@ -16,7 +16,7 @@ import Reaction from 'src/models/Reaction';
 import RetroActions from 'src/stores/alt/actions/RetroActions';
 import RetroStore from 'src/stores/alt/stores/RetroStore';
 
-const FIT_VIEW_OPTIONS = { padding: 0.15, minZoom: 0.7 };
+const FIT_VIEW_OPTIONS = { padding: 0.15, minZoom: 0.7, maxZoom: 1 };
 
 class RetroContainer extends Component {
   // The MobX root store, used to reload the sidebar collection tree.
@@ -48,6 +48,11 @@ class RetroContainer extends Component {
     };
     this.nodeCache = new PredictionNodeCache();
     this.flow = null;
+    this.canvasFit = new CanvasFit(() => this.flow, FIT_VIEW_OPTIONS);
+    this.handleNodesChange = (changes) => {
+      this.nodeCache.onNodesChange(changes);
+      this.canvasFit.onNodesChange(changes);
+    };
     this.foldAnchor = null;
   }
 
@@ -244,7 +249,7 @@ class RetroContainer extends Component {
                 Reset
               </Button>
             </PredictionToolbar>
-            <div className="prediction-flow">
+            <div className="prediction-flow" ref={this.canvasFit.boxRef}>
               <PredictionFlowContext.Provider value={this.treeActions}>
                 <ReactFlowProvider>
                   <ReactFlow
@@ -252,7 +257,7 @@ class RetroContainer extends Component {
                     edges={edges}
                     nodeTypes={retroNodeTypes}
                     nodeOrigin={[0, 0.5]}
-                    onNodesChange={this.nodeCache.onNodesChange}
+                    onNodesChange={this.handleNodesChange}
                     onInit={(instance) => { this.flow = instance; }}
                     nodesDraggable={false}
                     nodesConnectable={false}
