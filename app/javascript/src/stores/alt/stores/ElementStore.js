@@ -559,7 +559,11 @@ class ElementStore {
     // No need to do it again here
 
     if (closeView) {
-      this.changeCurrentElement(reaction);
+      // Return only while the saved sample is active and its reaction is still open.
+      if (SameEleTypId(this.state.currentElement, sample)
+        && this.elementIndex(this.state.selecteds, reaction) !== -1) {
+        this.changeCurrentElement(reaction);
+      }
     } else if (this.elementIndex(this.state.selecteds, sample) !== -1) {
       // A late response must not reopen a tab that was closed in the meantime.
       this.changeCurrentElement(sample, preserveSelection);

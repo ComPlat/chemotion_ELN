@@ -5,6 +5,7 @@ import 'src/stores/mobx/RootStore';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
 import UserActions from 'src/stores/alt/actions/UserActions';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
+import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Container from 'src/models/Container';
 import * as routesUtils from 'src/utilities/routesUtils';
 
@@ -136,6 +137,81 @@ describe('ElementStore tab selection after closing', () => {
     expect(ElementStore.state.selecteds).toEqual([first, second]);
     expect(ElementStore.state.currentElement).toBe(second);
     expect(ElementStore.state.activeKey).toBe(1);
+  });
+
+  describe('a reaction sample Save and Close response', () => {
+    let context;
+
+    beforeEach(() => {
+      sinon.stub(ElementActions, 'handleSvgReactionChange');
+      context = Object.create(ElementStore.StoreModel.prototype);
+      context.state = ElementStore.state;
+      context.handleUpdateElement = sinon.stub();
+    });
+
+    const finishSave = () => {
+      const savedSample = { ...sample };
+      context.handleUpdateSampleForReaction({
+        reaction, sample: savedSample, closeView: true,
+      });
+      expect(savedSample.belongTo).toBe(reaction);
+      sinon.assert.calledOnceWithExactly(context.handleUpdateElement, savedSample);
+    };
+
+    it('returns to the open reaction while the saved sample is still active', () => {
+      openTabs([reaction, second, sample], 2);
+
+      finishSave();
+
+      expect(ElementStore.state.currentElement).toBe(reaction);
+      expect(ElementStore.state.activeKey).toBe(0);
+      expect(ElementStore.state.selecteds).toEqual([reaction, second, sample]);
+    });
+
+    it('keeps the selected tab when the user switches away before the response', () => {
+      openTabs([reaction, second, sample], 2);
+      DetailActions.select(1);
+
+      finishSave();
+
+      expect(ElementStore.state.currentElement).toBe(second);
+      expect(ElementStore.state.activeKey).toBe(1);
+      expect(ElementStore.state.selecteds).toEqual([reaction, second, sample]);
+    });
+
+    it('does not reopen the reaction when it closes before the response', () => {
+      openTabs([reaction, second, sample], 2);
+      DetailActions.close(reaction, true);
+
+      finishSave();
+
+      expect(ElementStore.state.currentElement).toBe(sample);
+      expect(ElementStore.state.activeKey).toBe(1);
+      expect(ElementStore.state.selecteds).toEqual([second, sample]);
+    });
+
+    it('keeps the selected tab when the saved sample closes before the response', () => {
+      openTabs([reaction, second, sample], 2);
+      DetailActions.select(1);
+      DetailActions.close(sample, true);
+
+      finishSave();
+
+      expect(ElementStore.state.currentElement).toBe(second);
+      expect(ElementStore.state.activeKey).toBe(1);
+      expect(ElementStore.state.selecteds).toEqual([reaction, second]);
+    });
+
+    it('keeps all tabs closed when both sample and reaction close before the response', () => {
+      openTabs([reaction, sample], 1);
+      DetailActions.close(sample, true);
+      DetailActions.close(reaction, true);
+
+      finishSave();
+
+      expect(ElementStore.state.currentElement).toBe(null);
+      expect(ElementStore.state.selecteds).toEqual([]);
+    });
   });
 });
 
