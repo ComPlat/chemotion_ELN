@@ -6,6 +6,7 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 // Initialize the root store before the model/component graph's circular imports.
 import 'src/stores/mobx/RootStore';
 import Sample from 'src/models/Sample';
+import Component from 'src/models/Component';
 import SampleDetails from 'src/apps/mydb/elements/details/samples/SampleDetails';
 import SampleFactory from 'factories/SampleFactory';
 import CopyButton from 'src/components/common/CopyButton';
@@ -391,6 +392,8 @@ describe('SampleDetails Save and Close', () => {
 
   const buildInstance = () => {
     instance = new SampleDetails({ sample });
+    // Save tests simulate a mounted inventory tab unless they explicitly remove it.
+    instance.chemicalTabRef.current = {};
     instance.context = { notifications: { add: sinon.spy() } };
     instance.setState = (patch, callback) => {
       Object.assign(instance.state, typeof patch === 'function' ? patch(instance.state) : patch);
@@ -563,6 +566,29 @@ describe('SampleDetails Save and Close', () => {
   });
 
   describe('with inventory edits', () => {
+    [false, true].forEach((closeView) => {
+      it(`does not block ${closeView ? 'Save and Close' : 'Save'} after hiding Inventory`, () => {
+        sample.inventory_sample = true;
+        sample.can_update = true;
+        buildInstance();
+        instance.state.visible = instance.state.visible.push('inventory');
+        instance.editChemical(true);
+        instance.handleInventorySample({ target: { checked: false } });
+        // React clears the ref when removing ChemicalTab from the rendered tabs.
+        instance.chemicalTabRef.current = null;
+        const updateSample = sinon.stub(ElementActions, 'updateSample');
+
+        instance.saveSampleOrChemical(closeView);
+
+        expect(instance.state.visible.includes('inventory')).toBe(false);
+        expect(updateSample.calledOnceWith(sample, closeView, null)).toBe(true);
+        expect(instance.state.saveInventoryAction).toBe(false);
+        expect(instance.state.isSavingSample).toBe(false);
+        expect(instance.pendingCombinedSave).toBeFalsy();
+        expect(instance.render().props.saveDisabled).toBe(false);
+      });
+    });
+
     it('on an existing sample, closes only after sample and inventory saving succeed', async () => {
       buildInstance();
       instance.state.isChemicalEdited = true;
@@ -907,14 +933,24 @@ describe('SampleDetails Save and Close', () => {
           expect(components.calledOnce).toBe(true);
         });
 
-        it(`retains server fields and a dirty draft when ${inReaction ? 'reaction' : 'standalone'} components fail`, async () => {
+        it(`retains component edits for retry when ${inReaction ? 'reaction' : 'standalone'} components fail`, async () => {
           sample.sample_type = 'Mixture';
-          sample.components = [];
+          sample.components = [
+            new Component({ id: 101, position: 0, equivalent: 1, amount_mol: 0.001, reference: true,
+              molecule: { molecular_weight: 100 }, component_properties: { relative_molecular_weight: 200 } }),
+            new Component({ id: 102, position: 1, equivalent: 1, amount_mol: 0.001 }),
+          ];
+          const storedComponents = cloneDeep(sample.components);
+          sample.components[1].equivalent = 2;
+          sample.components[1].amount_mol = 0.002;
           if (inReaction) sample.belongTo = reaction;
-          sinon.stub(ComponentsFetcher, 'saveOrUpdateComponents').rejects(new Error('Components refused'));
+          const components = sinon.stub(ComponentsFetcher, 'saveOrUpdateComponents');
+          components.onFirstCall().rejects(new Error('Components refused'));
+          components.onSecondCall().resolves([]);
           const action = inReaction ? sinon.spy(ElementActions, 'updateSampleForReaction') : updateAction;
           instance.saveSampleOrChemical(true);
           const saved = new Sample(cloneDeep(requestSample));
+          saved.components = storedComponents;
           saved.container.id = 600;
           saved.container.isNew = false;
           saved.updateChecksum();
@@ -924,7 +960,17 @@ describe('SampleDetails Save and Close', () => {
           expect(detailClose.called).toBe(false);
           expect(sample.isPendingToSave).toBe(true);
           expect(sample.container.id).toBe(600);
+          expect(sample.components[1].equivalent).toBe(2);
+          expect(sample.components[1].amount_mol).toBe(0.002);
           expect(instance.context.notifications.add.firstCall.args[0].title).toBe('Sample not saved');
+
+          instance.saveSampleOrChemical(false);
+          // Reaction retries save components before issuing the sample request.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          resolveSample(new Sample(cloneDeep(requestSample)));
+          await action.secondCall.returnValue;
+          expect(components.calledTwice).toBe(true);
+          expect(components.secondCall.args[1][1].serializeComponent().component_properties.equivalent).toBe(2);
         });
       });
 
@@ -958,16 +1004,18 @@ describe('SampleDetails Save and Close', () => {
       let resolveChemical;
       let mounted;
 
-      const mountDetails = (element) => {
+      const mountDetails = (element, mountInventory = true) => {
         const details = new SampleDetails({ sample: element });
         details.context = { notifications: { add: sinon.spy() } };
         details.setState = (patch, callback) => {
           Object.assign(details.state, patch);
           if (callback) callback();
         };
-        details.chemicalTabRef = { current: {
-          fetchChemical: sinon.spy(), markChemicalCreated: sinon.spy(), beginChemicalCreate: sinon.spy(),
-        } };
+        if (mountInventory) {
+          details.chemicalTabRef = { current: {
+            fetchChemical: sinon.spy(), markChemicalCreated: sinon.spy(), beginChemicalCreate: sinon.spy(),
+          } };
+        }
         details.componentDidMount();
         mounted.push(details);
         return details;
@@ -1033,6 +1081,28 @@ describe('SampleDetails Save and Close', () => {
 
         expect(detailClose.called).toBe(false);
         expect(next.chemicalTabRef.current.fetchChemical.calledOnceWith(saved)).toBe(true);
+      });
+
+      [false, true].forEach((closeView) => {
+        it(`does not block ${closeView ? 'Save and Close' : 'Save'} after inventory creation fails without a tab`, async () => {
+          ElementStore.StoreModel.prototype.navigateToNewElement.callsFake((element) => {
+            next = mountDetails(new Sample({ ...element }), false);
+          });
+          await start();
+          resolveChemical({ error: 'Inventory refused' });
+          await finish();
+          expect(next.chemicalTabRef.current).toBe(null);
+          expect(next.state.isChemicalEdited).toBe(true);
+          expect(next.state.isCreatingChemical).toBe(false);
+          expect(next.context.notifications.add.calledOnce).toBe(true);
+
+          next.saveSampleOrChemical(closeView);
+
+          expect(next.state.saveInventoryAction).toBe(false);
+          expect(next.state.isSavingSample).toBe(false);
+          expect(next.render().props.saveDisabled).toBe(false);
+          expect(detailClose.called).toBe(closeView);
+        });
       });
 
       [undefined, null, {}, { error: 'Refused' }, { id: 71, sample_id: 99 }].forEach((response) => {

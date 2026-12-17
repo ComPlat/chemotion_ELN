@@ -341,6 +341,8 @@ class ElementActions {
           try {
             savedComponents = await ComponentsFetcher.saveOrUpdateComponents(newSample, sample.components, { confirmSave: true });
           } catch (error) {
+            // The sample response still contains the previously stored components.
+            newSample.components = sample.components;
             saveCallbacks.beforeDispatch(newSample);
             throw error;
           }
@@ -384,6 +386,8 @@ class ElementActions {
             const savedComponents = await ComponentsFetcher.saveOrUpdateComponents(result, params.components, { confirmSave: true });
             result.initialComponents(Component.refreshFromApi(savedComponents, params.components));
           } catch (error) {
+            // The sample response still contains the previously stored components.
+            result.components = params.components;
             saveCallbacks.beforeDispatch(result);
             throw error;
           }
