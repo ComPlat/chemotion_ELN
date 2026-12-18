@@ -82,6 +82,30 @@ describe 'Password login with devise.disabled_db_login', type: :request do
     end
   end
 
+  describe 'PUT /users/password (reset password)' do
+    def reset_password(user)
+      token = user.send_reset_password_instructions
+      params = { reset_password_token: token, password: 'changed123', password_confirmation: 'changed123' }
+      put '/users/password', params: { user: params }, as: :json
+    end
+
+    it 'changes the password of a person without signing in or returning a token', :aggregate_failures do
+      reset_password(person)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('message' => 'Your password has been changed successfully.',
+                                              'token' => nil)
+      expect(person.reload.valid_password?('changed123')).to be true
+      expect(session['warden.user.user.key']).to be_nil
+    end
+
+    it 'signs an admin in' do
+      reset_password(admin)
+
+      expect(response.parsed_body['token']).to be_present
+    end
+  end
+
   describe 'GET /api/v1/public/omniauth_providers' do
     it 'tells the home page navigation to hide the password form' do
       allow(AppConfig).to receive(:get).with('devise.sign_up_enabled').and_return(false)
