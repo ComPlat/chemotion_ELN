@@ -1,68 +1,61 @@
 # frozen_string_literal: true
 
-require 'rails_helper'
-
 describe Chemotion::PredictionAPI do
   include_context 'api request authorization context'
 
-  let(:smis) { ['CCO'] }
+  let(:forward_params) do
+    { reactant: 'CC(=O)O.OCC', reagent: '', solvent: '', num_res: 5, flag: false }
+  end
+  let(:prediction_enabled) { true }
+  let(:matrice_granted) { true }
+
+  before do
+    allow(UiComponents).to receive(:enabled?).and_call_original
+    allow(UiComponents).to receive(:enabled?).with(:reaction_prediction).and_return(prediction_enabled)
+    allow(user).to receive(:matrix_check_by_name).with('reactionPrediction').and_return(matrice_granted)
+    allow(Ai::Forwardinf).to receive(:products).and_return('outcomes' => [])
+  end
 
   describe 'POST /api/v1/prediction/products' do
-    before do
-      allow(Ai::Inference).to receive(:products).and_return([])
-    end
+    context 'when the reaction_prediction UI component is disabled' do
+      let(:prediction_enabled) { false }
 
-    context 'when the reactionPrediction feature is not enabled for the user' do
-      before do
-        create(:matrice, name: 'reactionPrediction', enabled: false)
-        user.reload
-        post '/api/v1/prediction/products', params: { smis: smis }
-      end
+      it 'returns 404 without calling the service' do
+        post '/api/v1/prediction/products', params: forward_params
 
-      it 'returns 401 unauthorized' do
-        expect(response).to have_http_status(:unauthorized)
-      end
-
-      it 'does not call the inference service' do
-        expect(Ai::Inference).not_to have_received(:products)
+        expect(response).to have_http_status(404)
+        expect(Ai::Forwardinf).not_to have_received(:products)
       end
     end
 
-    context 'when the reactionPrediction feature does not exist' do
-      before do
-        post '/api/v1/prediction/products', params: { smis: smis }
-      end
+    context 'when the user lacks the reactionPrediction matrice' do
+      let(:matrice_granted) { false }
 
-      it 'returns 401 unauthorized' do
-        expect(response).to have_http_status(:unauthorized)
+      it 'returns 401 without calling the service' do
+        post '/api/v1/prediction/products', params: forward_params
+
+        expect(response).to have_http_status(401)
+        expect(Ai::Forwardinf).not_to have_received(:products)
       end
     end
 
-    context 'when the reactionPrediction feature is enabled for the user' do
-      before do
-        create(:matrice, name: 'reactionPrediction', enabled: true)
-        user.reload
-        post '/api/v1/prediction/products', params: { smis: smis }
-      end
+    context 'when enabled and granted' do
+      it 'forwards the declared params to the service' do
+        post '/api/v1/prediction/products', params: forward_params
 
-      it 'calls the inference service' do
-        expect(response).to have_http_status(:created)
-        expect(Ai::Inference).to have_received(:products).with(smis)
+        expect(response).to have_http_status(201)
+        expect(parsed_json_response).to eq('outcomes' => [])
+        expect(Ai::Forwardinf).to have_received(:products)
+          .with(hash_including(reactant: 'CC(=O)O.OCC', num_res: 5, flag: false))
       end
     end
   end
 
-  describe 'POST /api/v1/prediction/reactants' do
-    before do
-      allow(Ai::Inference).to receive(:reactants).and_return([])
-      create(:matrice, name: 'reactionPrediction', enabled: false)
-      user.reload
-      post '/api/v1/prediction/reactants', params: { smis: smis }
-    end
+  describe 'POST /api/v1/prediction/celery' do
+    it 'rejects a task id that is not a plain identifier' do
+      post '/api/v1/prediction/celery', params: { task_id: '../x' }
 
-    it 'returns 401 unauthorized when the feature is not enabled for the user' do
-      expect(response).to have_http_status(:unauthorized)
-      expect(Ai::Inference).not_to have_received(:reactants)
+      expect(response).to have_http_status(400)
     end
   end
 end

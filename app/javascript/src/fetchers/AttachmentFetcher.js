@@ -291,6 +291,19 @@ export default class AttachmentFetcher {
     return Promise.all(tasks).then(() => this.uploadCompleted(file.name, key, checksum));
   }
 
+  // Download a stored attachment's raw bytes by id and return them as text.
+  // Used to read small JSON sidecar files (e.g. the OpenStats variations summary).
+  static fetchAttachmentText(id) {
+    return fetch(`/api/v1/attachments/${id}`, {
+      credentials: 'same-origin',
+    }).then((response) => {
+      if (!response.ok) {
+        throw new Error(`Failed to fetch attachment ${id} (${response.status})`);
+      }
+      return response.text();
+    });
+  }
+
   static deleteAttachment(params) {
     return ApiClient.deleteRequest(`/api/v1/attachments/${params.id}`)
       .then((json) => new Attachment(json.attachment));
@@ -554,6 +567,27 @@ export default class AttachmentFetcher {
     );
   }
 
+  static postCombineSpectraComparison(body) {
+    return fetch(
+      '/api/v1/chemspectra/file/combine_spectra_comparison',
+      {
+        credentials: 'same-origin',
+        method: 'POST',
+        headers:
+        {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      },
+    )
+      .then((response) => response.json())
+      .then((json) => json)
+      .catch((errorMessage) => {
+        console.log(errorMessage);
+      });
+  }
+
   static combineSpectra(jcampIds, curveIdx, extraParams = null) {
     const body = { spectra_ids: jcampIds, front_spectra_idx: curveIdx };
     if (extraParams != null) {
@@ -574,6 +608,15 @@ export default class AttachmentFetcher {
         handleResponseError: (error) => { throw error; },
       }
     );
+  }
+
+  static combineSpectraComparison(jcampIds, containerId, curveIdx, editedDataSpectra) {
+    return AttachmentFetcher.postCombineSpectraComparison({
+      spectra_ids: jcampIds,
+      container_id: containerId,
+      front_spectra_idx: curveIdx,
+      edited_data_spectra: editedDataSpectra,
+    });
   }
 
   static filterAllAttachments(files, containers) {

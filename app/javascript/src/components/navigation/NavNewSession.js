@@ -31,6 +31,12 @@ const handleLoginSubmit = async ({ form, url }) => {
   if (redirected) {
     window.location = res.url;
   }
+  if (status === 422) {
+    // The CSRF token of the page is out of date (signed in or out in another tab):
+    // reload the page to get the current one.
+    window.location.reload();
+    return { status };
+  }
   let html;
   let content;
   if (status === 401) {
@@ -94,7 +100,7 @@ const ExtendedSignInForm = ({
       setShowOtp(false);
       setWrongOtp(false);
       replaceWarningsInLogin(resText.html);
-    } else if (resText.content.otp_required) {
+    } else if (resText.content?.otp_required) {
       setShowOtp(true);
       setWrongOtp(resText.content.otp_wrong);
     }

@@ -266,24 +266,180 @@ RSpec.describe User do
       user.instance_variable_set(:@otp_secret, nil)
     end
 
-    it 'discards the secret and returns false instead of raising when undecryptable' do
+    it 'returns false instead of raising when undecryptable' do
       corrupt_otp_secret!(user)
 
       result = nil
       expect { result = user.validate_and_consume_otp!('123456') }.not_to raise_error
       expect(result).to be false
-      expect(user.reload.encrypted_otp_secret).to be_nil
     end
 
-    it 'disables otp_required_for_login so the user is not locked in an unwinnable OTP loop' do
-      # with no secret left to validate against, leaving 2FA required would strand the user:
-      # every self-service 2FA endpoint requires an authenticated current_user, which login
-      # can no longer grant.
+    it 'keeps the secret and 2FA, as the password has not been checked yet' do
       corrupt_otp_secret!(user)
 
       user.validate_and_consume_otp!('123456')
 
-      expect(user.reload.otp_required_for_login).to be false
+      expect(user.reload.encrypted_otp_secret).to be_present
+      expect(user.otp_required_for_login).to be true
+    end
+  end
+
+  describe '#discard_undecryptable_otp_secret!' do
+    let(:user) { create(:user) }
+
+    before do
+      user.generate_qr_code
+      user.update!(otp_required_for_login: true)
+    end
+
+    it 'discards an undecryptable secret and switches 2FA off, so the user can re-enroll' do
+      user.update_columns(encrypted_otp_secret: user.encrypted_otp_secret.reverse) # rubocop:disable Rails/SkipsModelValidations
+      user.instance_variable_set(:@otp_secret, nil)
+
+      user.discard_undecryptable_otp_secret!
+
+      expect(user.reload.encrypted_otp_secret).to be_nil
+      expect(user.otp_required_for_login).to be false
+    end
+
+    it 'keeps a readable secret' do
+      expect { user.discard_undecryptable_otp_secret! }.not_to(change { user.reload.encrypted_otp_secret })
+      expect(user.otp_required_for_login).to be true
+    end
+  end
+
+  describe 'token_version' do
+    let(:person) { create(:person) }
+    let(:versions) { -> { person.reload.slice(:login_token_version, :api_token_version).values } }
+
+    it 'changes for both kinds when the password changes' do
+      expect { person.update!(password: 'changed123', password_confirmation: 'changed123') }
+        .to change(&versions).from([0, 0]).to([1, 1])
+    end
+
+    it 'changes for both kinds when two-factor sign in is turned on' do
+      expect { person.update!(otp_secret: User.generate_otp_secret, otp_required_for_login: true) }
+        .to change(&versions).to([1, 1])
+    end
+
+    it 'changes for both kinds when the account is deactivated' do
+      expect { person.update!(account_active: false) }.to change(&versions).to([1, 1])
+    end
+
+    it 'changes for both kinds when the account loses its confirmation, not when it is confirmed again' do
+      token = Usecases::Authentication::BuildToken.by_user(person)
+
+      expect { person.update!(confirmed_at: nil) }.to change(&versions).to([1, 1])
+      expect { person.update!(confirmed_at: Time.current) }.not_to change(&versions)
+      expect(Usecases::Authentication::LoginToken.user_for(token)).to be_nil
+    end
+
+    it 'does not change when the account is locked' do
+      expect { person.lock_access!(send_instructions: false) }.not_to change(&versions)
+    end
+
+    it 'changes for both kinds when the same save changes the account type' do
+      person.update!(type: 'Admin', account_active: false)
+
+      expect(User.unscoped.find(person.id).slice(:login_token_version, :api_token_version).values).to eq([1, 1])
+    end
+
+    it 'changes for both kinds when the account is soft deleted and when it is restored' do
+      person.destroy
+      expect(User.with_deleted.find(person.id).slice(:login_token_version, :api_token_version).values).to eq([1, 1])
+
+      User.with_deleted.find(person.id).restore
+      expect(versions.call).to eq([2, 2])
+    end
+
+    it 'does not change when a two-factor secret is set up but not turned on' do
+      expect { person.update!(otp_secret: User.generate_otp_secret) }.not_to change(&versions)
+    end
+
+    it 'changes for both kinds when an unreadable two-factor secret is discarded' do
+      person.update!(otp_secret: User.generate_otp_secret, otp_required_for_login: true)
+      allow(person).to receive(:otp_secret).and_raise(OpenSSL::Cipher::CipherError)
+
+      expect { person.discard_undecryptable_otp_secret! }.to change(&versions).from([1, 1]).to([2, 2])
+      expect(person.reload.otp_required_for_login).to be false
+    end
+
+    it 'keeps allowing tokens while the account is locked after failed sign in attempts' do
+      person.lock_access!(send_instructions: false)
+
+      expect(person.token_access_allowed?).to be true
+      expect(person.active_for_authentication?).to be false
+    end
+
+    it 'does not allow tokens while an administrator locked the account' do
+      person.lock_by_admin!
+
+      expect(person.reload.token_access_allowed?).to be false
+    end
+
+    it 'does not allow tokens for a deactivated account' do
+      person.update!(account_active: false)
+
+      expect(person.token_access_allowed?).to be false
+    end
+
+    it 'changes for both kinds on an administrator lock, which unlocking undoes only for that lock' do
+      expect { person.lock_by_admin! }.to change(&versions).to([1, 1])
+      expect(person.reload).to have_attributes(account_active: false, deactivated_by_lock: true, locked_by_admin: true)
+      expect(person.token_access_allowed?).to be false
+
+      person.unlock_by_admin!
+
+      expect(person.reload).to have_attributes(account_active: true, deactivated_by_lock: false, locked_by_admin: false,
+                                               locked_at: nil)
+      expect(person.token_access_allowed?).to be true
+    end
+
+    it 'keeps an administrator lock in place after the unlock period and against unlock_access!' do
+      person.lock_by_admin!
+      person.reload.update_columns(locked_at: 1.year.ago) # rubocop:disable Rails/SkipsModelValidations
+
+      expect(person.access_locked?).to be true
+      expect(person.unlock_access!).to be false
+      expect(person.reload.locked_by_admin).to be true
+      expect(person.inactive_message).to eq(:locked)
+    end
+
+    it 'keeps an inactive account inactive through an administrator lock and unlock' do
+      person.update!(account_active: false)
+
+      person.lock_by_admin!
+      person.unlock_by_admin!
+
+      expect(person.reload).to have_attributes(account_active: false, deactivated_by_lock: false)
+    end
+
+    it 'forgets the administrator lock mark when the account is (de)activated otherwise' do
+      person.lock_by_admin!
+      person.reload.update!(account_active: true)
+      person.update!(account_active: false)
+
+      person.unlock_by_admin!
+
+      expect(person.reload).to have_attributes(account_active: false, deactivated_by_lock: false)
+    end
+
+    it 'does not change on an unrelated update' do
+      expect { person.update!(first_name: 'Other') }.not_to change(&versions)
+    end
+
+    it 'ends only the API tokens on request' do
+      expect { person.invalidate_login_tokens!(:api) }.to change(&versions).to([0, 1])
+      expect(person.token_version(:api)).to eq(1)
+    end
+
+    it 'counts every bump, also from a stale object' do
+      stale = User.find(person.id)
+      person.invalidate_login_tokens!
+
+      stale.invalidate_login_tokens!
+
+      expect(versions.call).to eq([2, 2])
     end
   end
 

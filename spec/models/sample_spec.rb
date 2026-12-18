@@ -64,6 +64,104 @@ require 'rails_helper'
 require Rails.root.join 'spec/concerns/taggable.rb'
 
 RSpec.describe Sample do
+  describe 'MOF molecule validation' do
+    let(:sample) do
+      build(:sample, sample_type: described_class::SAMPLE_TYPE_MOF, creator: build_stubbed(:user),
+                     collections: [build_stubbed(:collection)], molecule: nil, molfile: nil)
+    end
+
+    it 'rejects a missing molecule before the create callbacks run' do
+      allow(sample).to receive(:check_molecule_name).and_call_original
+
+      expect { sample.save! }.to raise_error(ActiveRecord::RecordInvalid, /Molecule can't be blank/)
+      expect(sample).not_to have_received(:check_molecule_name)
+    end
+
+    it 'requires a resolved molecule even when a molfile is supplied' do
+      sample.molfile = build(:molfile, type: :water)
+
+      expect(sample).not_to be_valid
+      expect(sample.errors[:molecule]).to include("can't be blank")
+    end
+
+    it 'rejects a nonexistent molecule reference' do
+      sample.molecule_id = -1
+
+      expect(sample).not_to be_valid
+      expect(sample.errors[:molecule]).to include("can't be blank")
+    end
+
+    it 'accepts a resolved molecule without requiring a redundant sample molfile' do
+      sample.molecule = build_stubbed(:molecule)
+
+      expect(sample).to be_valid
+    end
+
+    it 'also requires a molecule when validating an update' do
+      expect(sample.valid?(:update)).to be(false)
+      expect(sample.errors[:molecule]).to include("can't be blank")
+    end
+
+    [Sample::SAMPLE_TYPE_MICROMOLECULE, Sample::SAMPLE_TYPE_MIXTURE].each do |sample_type|
+      it "does not add the MOF molecule requirement to #{sample_type}" do
+        sample.sample_type = sample_type
+
+        expect(sample).to be_valid
+      end
+    end
+  end
+
+  describe 'MOF component cleanup' do
+    let(:sample) { create(:sample, sample_type: described_class::SAMPLE_TYPE_MIXTURE) }
+    let!(:component) { create(:component, sample: sample) }
+
+    it 'removes only this sample\'s components when switching to MOF' do
+      other_mixture = create(:sample, sample_type: described_class::SAMPLE_TYPE_MIXTURE)
+      other_component = create(:component, sample: other_mixture)
+
+      sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF)
+
+      expect(sample.reload.components).to be_empty
+      expect(other_mixture.reload.components).to contain_exactly(other_component)
+      expect(Molecule.exists?(component.component_properties['molecule_id'])).to be(true)
+    end
+
+    it 'keeps components when saving a mixture' do
+      sample.update!(name: 'Updated mixture')
+
+      expect(sample.reload.components).to contain_exactly(component)
+    end
+
+    it 'removes legacy components on the next MOF save' do
+      sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF)
+      legacy_component = create(:component, sample: sample)
+
+      sample.update!(name: 'Updated MOF')
+
+      expect(sample.reload.components).to be_empty
+      expect(Component.exists?(legacy_component.id)).to be(false)
+    end
+
+    it 'keeps components when the type change fails validation' do
+      expect do
+        sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF, purity: 2)
+      end.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(sample.reload.sample_type).to eq(described_class::SAMPLE_TYPE_MIXTURE)
+      expect(sample.components).to contain_exactly(component)
+    end
+
+    it 'rolls back component removal with the sample update' do
+      described_class.transaction do
+        sample.update!(sample_type: described_class::SAMPLE_TYPE_MOF)
+        raise ActiveRecord::Rollback
+      end
+
+      expect(sample.reload.sample_type).to eq(described_class::SAMPLE_TYPE_MIXTURE)
+      expect(sample.components).to contain_exactly(component)
+    end
+  end
+
   describe 'creation' do
     let(:sample) { create(:sample) }
 

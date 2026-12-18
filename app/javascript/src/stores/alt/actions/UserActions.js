@@ -66,6 +66,10 @@ class UserActions {
       .then((response) => {
         if (response.status === 204) {
           location = '/home';
+        } else if (response.status === 422) {
+          // The CSRF token of the page is out of date (signed in or out in another tab):
+          // reload the page to get the current one.
+          location.reload();
         }
       });
   }

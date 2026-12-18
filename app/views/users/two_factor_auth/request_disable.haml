@@ -1,0 +1,8 @@
+.message-container
+  .message-box
+    %h1= t('two_factor_auth_controller.request_disable.confirm_header')
+    %p= t('two_factor_auth_controller.request_disable.confirm_message')
+
+    = form_with url: '/users/two_factor_auth/disable', method: :post do |form|
+      = hidden_field_tag :jwt, params[:jwt]
+      = form.submit t('two_factor_auth_controller.request_disable.confirm_button'), class: 'btn btn-danger mt-3'

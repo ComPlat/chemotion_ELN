@@ -897,6 +897,20 @@ module Export
             @attachments += attachment_container.attachments
           end
         end
+
+        # fetch the MOF sample's reference CIF, kept beside the analyses
+        root_container.children.where(container_type: 'mof_cif').find_each do |cif_container|
+          fetch_one(cif_container, {
+                      'containable_id' => containable_type,
+                      'parent_id' => 'Container',
+                    })
+          fetch_many(cif_container.attachments, {
+                       'attachable_id' => 'Container',
+                       'created_by' => 'User',
+                       'created_for' => 'User',
+                     })
+          @attachments += cif_container.attachments
+        end
       end
     end
 

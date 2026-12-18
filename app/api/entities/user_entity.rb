@@ -24,6 +24,8 @@ module Entities
     expose :confirmed_at, if: ->(obj, _opts) { obj.respond_to? :confirmed_at }
     expose :current_sign_in_at, if: ->(obj, _opts) { obj.respond_to? :current_sign_in_at }
     expose :locked_at, if: ->(obj, _opts) { obj.respond_to? :locked_at }
+    expose :locked_by_admin, if: ->(obj, _opts) { obj.respond_to? :locked_by_admin },
+                             documentation: { type: 'Boolean', desc: 'locked by an administrator' }
     expose :is_templates_moderator, documentation: { type: 'Boolean', desc: 'ketcherails template administrator' }
     expose :affiliation_moderator, documentation: { type: 'Boolean', desc: 'affiliation suggestion moderator' }
     expose :molecule_editor, documentation: { type: 'Boolean', desc: 'molecule administrator' }

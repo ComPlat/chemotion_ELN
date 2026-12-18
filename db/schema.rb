@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_11_13_100001) do
+ActiveRecord::Schema.define(version: 2026_12_14_120000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "hstore"
@@ -593,6 +593,16 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
     t.string "device_type_name"
     t.string "device_type_id"
     t.string "device_type_id_type"
+    t.jsonb "software", default: [], null: false
+    t.string "remote_service_access"
+    t.string "data_formats", default: [], null: false, array: true
+    t.string "data_storage_location"
+    t.datetime "data_storage_valid_from"
+    t.text "data_storage_comment"
+    t.string "instrument_web_page"
+    t.text "data_formats_other"
+    t.jsonb "data_storage_locations", default: [], null: false
+    t.string "device_image_identifier"
     t.index ["ancestry"], name: "index_device_descriptions_on_ancestry", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
     t.index ["device_id"], name: "index_device_descriptions_on_device_id"
   end
@@ -1776,6 +1786,10 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
     t.integer "consumed_timestep"
     t.boolean "otp_required_for_login"
     t.string "otp_backup_codes", array: true
+    t.integer "login_token_version", default: 0, null: false
+    t.integer "api_token_version", default: 0, null: false
+    t.boolean "deactivated_by_lock", default: false, null: false
+    t.boolean "locked_by_admin", default: false, null: false
     t.index ["confirmation_token"], name: "index_users_on_confirmation_token", unique: true
     t.index ["deleted_at"], name: "index_users_on_deleted_at"
     t.index ["email"], name: "index_users_on_email", unique: true
@@ -2860,6 +2874,13 @@ ActiveRecord::Schema.define(version: 2026_11_13_100001) do
   SQL
   create_trigger :logidze_on_wells, sql_definition: <<-SQL
       CREATE TRIGGER logidze_on_wells BEFORE INSERT OR UPDATE ON public.wells FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
+  SQL
+
+  create_trigger :set_samples_mol_rdkit_trg, sql_definition: <<-SQL
+      CREATE TRIGGER set_samples_mol_rdkit_trg BEFORE INSERT OR UPDATE ON public.samples FOR EACH ROW EXECUTE FUNCTION set_samples_mol_rdkit()
+  SQL
+  create_trigger :logidze_on_elements_wellplates, sql_definition: <<-SQL
+      CREATE TRIGGER logidze_on_elements_wellplates BEFORE INSERT OR UPDATE ON public.elements_wellplates FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
   SQL
 
   create_view "literal_groups", sql_definition: <<-SQL

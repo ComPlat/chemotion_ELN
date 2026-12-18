@@ -32,15 +32,22 @@ class API < Grape::API
       detect_current_user_from_session || detect_current_user_from_api_token || detect_current_user_from_jwt
     end
 
+    # @return [User] the user of the session, when the account can be used
+    # @return [nil] without a session, or for an account that cannot sign in, whose
+    #   session is then signed out
     def detect_current_user_from_session
-      ::WardenAuthentication.new(env).current_user
+      user = ::WardenAuthentication.new(env).current_user
+      return user if user.nil? || user.active_for_authentication?
+
+      env['warden'].logout(:user)
+      %w[radar_collection_id radar_oauth2_state radar_access_token].each { |key| env['rack.session']&.delete(key) }
+      nil
     end
 
     def detect_current_user_from_jwt
-      decoded_token = JsonWebToken.decode(current_token)
-      user_id = decoded_token[:user_id]
+      return unless token_in_header?
 
-      User.find(user_id)
+      Usecases::Authentication::LoginToken.user_for(current_token)
     rescue StandardError
       nil
     end
@@ -51,7 +58,7 @@ class API < Grape::API
       token = ApiToken.authenticate(current_token)
       return nil unless token
 
-      token.user
+      token.user if token.user&.token_access_allowed?
     rescue StandardError
       nil
     end
@@ -132,6 +139,12 @@ class API < Grape::API
     authenticate! unless public_request?
   end
 
+  # Invalid, expired or wrong-purpose tokens (editor key, third party app link, ...)
+  # are an authorisation failure, not a server error.
+  rescue_from Errors::DecodeError, Errors::ExpiredSignature do
+    error!('401 Unauthorized', 401)
+  end
+
   # desc: whitelisted tables and columns for advanced_search
   WL_TABLES = {
     'samples' => %w[
@@ -149,6 +162,16 @@ class API < Grape::API
     'screens' => %w[name collaborator requirements conditions result content plain_text_description],
     'research_plans' => %w[name body content],
     'elements' => %w[name short_label],
+    'device_descriptions' => %w[
+      name short_label device_class device_class_detail operation_mode device_type_name device_type_id
+      device_type_id_type
+      vendor_device_name vendor_device_id serial_number vendor_company_name vendor_id vendor_id_type general_tags
+      version_number version_installation_start_date version_installation_end_date version_doi version_doi_url
+      operators owner_institution owner_email owner_id owner_id_type university_campus institute building room
+      inventory_id alternative_identifier infrastructure_assignment access_options access_comments setup_descriptions
+      application_name application_version vendor_url ontologies planned_maintenance unexpected_maintenance
+      software data_formats data_storage_locations instrument_web_page
+    ],
     'sequence_based_macromolecule_samples' => %w[
       name function_or_application obtained_by supplier concentration_value molarity_value activity_per_volume_value
       activity_per_mass_value formulation purity purity_detection purification_method organism taxon_id strain tissue
@@ -178,6 +201,7 @@ class API < Grape::API
 
   mount Chemotion::LiteratureAPI
   mount Chemotion::CasLookupAPI
+  mount Chemotion::MofAPI
   mount Chemotion::ContainerAPI
   mount Chemotion::MoleculeAPI
   mount Chemotion::CollectionAPI

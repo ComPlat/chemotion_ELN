@@ -33,12 +33,15 @@ module Users
     protected
 
     def check_otp
-      return unless resource.otp_required_for_login &&
-                    !resource.validate_and_consume_otp!(params[:user][:otp_attempt])
+      # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+      resource.discard_undecryptable_otp_secret!
+      # a deletion request may come without user params (Devise's plain delete button)
+      otp_attempt = params.dig(:user, :otp_attempt)
+      return unless resource.otp_required_for_login && !resource.validate_and_consume_otp!(otp_attempt)
 
-      resource.assign_attributes(account_update_params.except(:current_password))
+      resource.assign_attributes(account_update_params.except(:current_password)) if params[:user].present?
       resource.errors.add(:base, :invalid_otp)
-      render json: { otp_required: true, otp_wrong: params[:user][:otp_attempt].present? },
+      render json: { otp_required: true, otp_wrong: otp_attempt.present? },
              status: :unprocessable_entity
     end
 

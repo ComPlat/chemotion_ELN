@@ -25,6 +25,11 @@ import { rootStore } from 'src/stores/mobx/RootStore';
 
 const SAMPLE_TYPE_MIXTURE = 'Mixture';
 const SAMPLE_TYPE_MICROMOLECULE = 'Micromolecule';
+const SAMPLE_TYPE_MOF = 'MOF';
+
+// Sample types that have no editable molecule structure (no molecule editor,
+// MW, CAS, or "structure required" validation). Add new structureless types here.
+const STRUCTURELESS_SAMPLE_TYPES = [SAMPLE_TYPE_MIXTURE, SAMPLE_TYPE_MOF];
 
 const prepareRangeBound = (args = {}, field) => {
   const argsNew = args;
@@ -287,6 +292,38 @@ export default class Sample extends Element {
    */
   isMixture() {
     return this.sample_type?.toString() === SAMPLE_TYPE_MIXTURE;
+  }
+
+  /**
+   * Checks whether the sample is of type "MOF".
+   *
+   * @returns {boolean} True if the sample type is "MOF", otherwise false.
+   */
+  isMof() {
+    return this.sample_type?.toString() === SAMPLE_TYPE_MOF;
+  }
+
+  /**
+   * Whether a given sample-type value carries an editable molecule structure.
+   * Structureless types (Mixture, MOF) share the same "no molecule editor / MW /
+   * CAS / structure-required validation" behavior. Gate on this predicate rather
+   * than enumerating types by negation, so a new structureless type opts in by
+   * being added to STRUCTURELESS_SAMPLE_TYPES in one place.
+   *
+   * @param {string} sampleType - The sample_type value (e.g. dropdown selection).
+   * @returns {boolean} True unless the type is structureless.
+   */
+  static typeHasMoleculeStructure(sampleType) {
+    return !STRUCTURELESS_SAMPLE_TYPES.includes(sampleType);
+  }
+
+  /**
+   * Instance variant of {@link Sample.typeHasMoleculeStructure} for this sample.
+   *
+   * @returns {boolean} True unless this sample's type is structureless.
+   */
+  hasMoleculeStructure() {
+    return Sample.typeHasMoleculeStructure(this.sample_type?.toString());
   }
 
   /**
@@ -1774,6 +1811,12 @@ export default class Sample extends Element {
   }
 
   get isValid() {
+    if (this.isMof()) {
+      return Boolean(this.sample_details?.mof?.mofid && this.molfile && this.molecule?.id
+        && !this.molecule.isNew && this.molecule_inchikey
+        && !['DUMMY', 'DECOUPLED'].includes(this.molecule_inchikey)
+        && !this.error_loading && !this.error_polymer_type);
+    }
     const isValidMixture = this.isMixture() && this.components?.length > 0;
     return (this && ((this.molfile && !this.decoupled) || this.decoupled || isValidMixture)
       && !this.error_loading && !this.error_polymer_type);
@@ -1872,16 +1915,11 @@ export default class Sample extends Element {
   setTotalMixtureVolume(totalVolume) {
     this.initializeSampleDetails();
 
-    // Store the volume values before calculateTotalMixtureMass overwrites them
     this.sample_details.total_mixture_volume_l = totalVolume;
 
-    // updates the mass and density
-    // Note: calculateTotalMixtureMass() sets amount_unit to 'g' and amount_value to mass,
-    // so we need to restore volume values after it runs
     this.calculateTotalMixtureMass();
 
-    // Restore volume values after mass calculation
-    // This ensures amount_l getter returns the correct volume value
+    // Keep an explicitly cleared volume in liters as well.
     this.amount_value = totalVolume;
     this.amount_unit = 'l';
 
@@ -2286,14 +2324,19 @@ export default class Sample extends Element {
   }
 
   /**
-   * Clears the molecule data (molecule, molfile, and SVG for mixtures).
-   * Used when all components have been removed from a mixture.
+   * Clears the molecule and molfile, plus structure-specific display data for
+   * mixtures and MOFs. MOFs must not retain an earlier molecule's ID or name.
    */
   clearMoleculeData() {
     this.molecule = null;
     this.molfile = '';
-    if (this.isMixture()) {
+    if (this.isMixture() || this.isMof()) {
       this.sample_svg_file = null;
+    }
+    if (this.isMof()) {
+      this.molecule_id = null;
+      this.molecule_name = null;
+      this.showed_name = '';
     }
   }
 
@@ -2834,10 +2877,11 @@ export default class Sample extends Element {
       });
     }
     this.sample_details.total_mixture_mass_g = totalMass;
-    // Set amount directly without triggering updateMixtureComponentAmounts()
-    // to preserve user's amount_mol inputs when calculating total mass
-    this.amount_value = totalMass;
-    this.amount_unit = 'g';
+    // Preserve explicit volume before calculating density, without triggering
+    // component amount recalculations. Mixtures without volume stay in grams.
+    const explicitVolumeL = this.total_mixture_volume_l;
+    this.amount_value = explicitVolumeL > 0 ? explicitVolumeL : totalMass;
+    this.amount_unit = explicitVolumeL > 0 ? 'l' : 'g';
 
     // Calculation of the density in g/ml = total mass/total volume. So density is recalculated here.
     this.updateMixtureDensity();
