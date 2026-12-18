@@ -712,7 +712,7 @@ class ElementActions {
     return (dispatch) => {
       SamplesFetcher.update(sample)
         .then((newSample) => {
-          dispatch(wellplate)
+          dispatch({ sample: newSample, wellplate });
         }).catch((errorMessage) => {
           console.log(errorMessage);
           // Ensure loading stops even on error
