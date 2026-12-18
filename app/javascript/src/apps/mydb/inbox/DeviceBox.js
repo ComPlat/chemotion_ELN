@@ -9,6 +9,8 @@ import InboxActions from 'src/stores/alt/actions/InboxActions';
 import InboxStore from 'src/stores/alt/stores/InboxStore';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 
+const getDatasetPage = (deviceBox) => deviceBox.datasetPage || 1;
+
 export default class DeviceBox extends React.Component {
   constructor(props) {
     super(props);
@@ -21,7 +23,6 @@ export default class DeviceBox extends React.Component {
       checkedDeviceIds: inboxState.checkedDeviceIds,
       checkedIds: inboxState.checkedIds,
       deletingTooltip: false,
-      currentDeviceBoxPage: inboxState.currentDeviceBoxPage,
       dataItemsPerPage: inboxState.dataItemsPerPage,
     };
 
@@ -33,20 +34,17 @@ export default class DeviceBox extends React.Component {
 
   componentDidMount() {
     const { device_box, deviceBoxVisible } = this.props;
-    const { currentDeviceBoxPage } = this.state;
+    const currentDeviceBoxPage = getDatasetPage(device_box);
     if (deviceBoxVisible) {
-      if (Array.isArray(device_box.children) && !device_box.children.length) {
-        LoadingActions.start();
-        InboxActions.fetchInboxContainer(device_box.id, currentDeviceBoxPage);
-      }
+      LoadingActions.start();
+      InboxActions.fetchInboxContainer(device_box.id, currentDeviceBoxPage);
     }
     this.setState({ visible: deviceBoxVisible });
     InboxStore.listen(this.onChange);
   }
 
   componentDidUpdate(prevProps) {
-    const { deviceBoxVisible, device_box } = this.props;
-    const { currentDeviceBoxPage } = this.state;
+    const { deviceBoxVisible } = this.props;
 
     if (deviceBoxVisible !== prevProps.deviceBoxVisible) {
       this.setState({ visible: deviceBoxVisible });
@@ -58,13 +56,17 @@ export default class DeviceBox extends React.Component {
   }
 
   handleDeviceBoxClick(deviceBox) {
-    const { visible, currentDeviceBoxPage } = this.state;
+    const { visible } = this.state;
+    const currentDeviceBoxPage = getDatasetPage(deviceBox);
 
     if (!visible) {
+      InboxActions.setActiveDeviceBoxId(deviceBox.id);
       if (Array.isArray(deviceBox.children) && !deviceBox.children.length) {
         LoadingActions.start();
         InboxActions.fetchInboxContainer(deviceBox.id, currentDeviceBoxPage);
       }
+    } else if (InboxStore.getState().activeDeviceBoxId === deviceBox.id) {
+      InboxActions.setActiveDeviceBoxId(null);
     }
     this.setState({
       visible: !visible,
@@ -125,9 +127,8 @@ export default class DeviceBox extends React.Component {
   }
 
   handlePrevClick = (deviceBox) => {
-    const { currentDeviceBoxPage } = this.state;
+    const currentDeviceBoxPage = getDatasetPage(deviceBox);
     const updatedPage = currentDeviceBoxPage - 1;
-    this.setState({ currentDeviceBoxPage: updatedPage });
     const params = {
       checkedDeviceIds: [],
       checkedIds: [],
@@ -138,9 +139,8 @@ export default class DeviceBox extends React.Component {
   };
 
   handleNextClick = (deviceBox) => {
-    const { currentDeviceBoxPage } = this.state;
+    const currentDeviceBoxPage = getDatasetPage(deviceBox);
     const updatedPage = currentDeviceBoxPage + 1;
-    this.setState({ currentDeviceBoxPage: updatedPage });
     const params = {
       checkedDeviceIds: [],
       checkedIds: [],
@@ -175,10 +175,7 @@ export default class DeviceBox extends React.Component {
   }
 
   deleteCheckedDataset(device_box) {
-    const { checkedDeviceIds, currentDeviceBoxPage, checkedIds } = this.state;
-
-    const currentItemsCount = device_box.children.length;
-    const itemsDeleted = checkedDeviceIds.length;
+    const { checkedDeviceIds, checkedIds } = this.state;
 
     const attachmentIdsToDelete = [];
 
@@ -191,6 +188,8 @@ export default class DeviceBox extends React.Component {
 
     checkedIds.forEach((checkedId) => {
       device_box.children.forEach((dataset) => {
+        // The container DELETE removes all its files; a separate request could delete files after a failed DELETE.
+        if (checkedDeviceIds.includes(dataset.id)) return;
         const attachmentToDelete = dataset.attachments.find((attachment) => attachment.id === checkedId);
         if (attachmentToDelete) {
           attachmentIdsToDelete.push(checkedId);
@@ -208,10 +207,6 @@ export default class DeviceBox extends React.Component {
     };
     InboxActions.checkedDeviceIds(params);
 
-    if (currentDeviceBoxPage > 1 && itemsDeleted === currentItemsCount) {
-      this.handlePrevClick(device_box);
-    }
-
     this.toggleTooltip();
   }
 
@@ -222,8 +217,9 @@ export default class DeviceBox extends React.Component {
   render() {
     const { device_box, largerInbox } = this.props;
     const {
-      visible, checkedDeviceAll, checkedDeviceIds, checkedIds, currentDeviceBoxPage, dataItemsPerPage, deletingTooltip
+      visible, checkedDeviceAll, checkedDeviceIds, checkedIds, dataItemsPerPage, deletingTooltip
     } = this.state;
+    const currentDeviceBoxPage = getDatasetPage(device_box);
     const cache = InboxStore.getState().cache;
 
 

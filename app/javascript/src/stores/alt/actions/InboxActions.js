@@ -1,9 +1,15 @@
 import alt from 'src/stores/alt/alt';
+import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import InboxFetcher from 'src/fetchers/InboxFetcher';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import ContainerFetcher from 'src/fetchers/ContainerFetcher';
 
 class InboxActions {
+  constructor() {
+    this.containerRequestId = 0;
+    this.latestContainerRequests = {};
+  }
+
   deleteContainerLinkUnselected(params) {
     return (dispatch) => {
       ContainerFetcher.deleteContainerLinkUnselected(params)
@@ -70,6 +76,7 @@ class InboxActions {
           dispatch({
             inbox: result.inbox,
             activeDeviceBoxId: queryParams.activeDeviceBoxId,
+            currentContainerPage: queryParams.currentContainerPage,
           });
         }).catch((errorMessage) => {
           console.log(errorMessage);
@@ -89,15 +96,24 @@ class InboxActions {
   }
 
   fetchInboxContainer(containerId, currentContainerPage) {
+    this.containerRequestId += 1;
+    const requestId = this.containerRequestId;
+    this.latestContainerRequests[containerId] = requestId;
     return (dispatch) => {
       InboxFetcher.fetchInboxByContainer(containerId, currentContainerPage)
         .then((result) => {
+          if (requestId !== this.latestContainerRequests[containerId]) {
+            LoadingActions.stop();
+            return;
+          }
           dispatch({
             inbox: result.inbox,
             currentContainerPage,
             containerId,
+            isLatestContainerRequest: requestId === this.containerRequestId,
           });
         }).catch((errorMessage) => {
+          LoadingActions.stop();
           console.log(errorMessage);
         });
     };
@@ -135,6 +151,7 @@ class InboxActions {
   }
 
   setActiveDeviceBoxId(deviceBoxId) {
+    this.latestContainerRequests = {};
     return deviceBoxId;
   }
 
