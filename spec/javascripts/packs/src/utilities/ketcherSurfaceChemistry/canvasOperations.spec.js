@@ -3,8 +3,13 @@ import assert from 'assert';
 import {
   describe, it, beforeEach, afterEach
 } from 'mocha';
-import { arrangePolymers, onTemplateMove } from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
-import { resetStore, latestData } from 'src/components/structureEditor/KetcherEditor';
+import {
+  arrangePolymers,
+  onTemplateMove,
+  replaceAtomSymbolAWithRHashInAtomBlock,
+  prepareSvg,
+} from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
+import { resetStore, latestData, latestDataSetter } from 'src/components/structureEditor/KetcherEditor';
 import {
   imagesListSetter,
   molsSetter,
@@ -274,5 +279,96 @@ describe('canvasOperations — onTemplateMove with null latestData', () => {
     await onTemplateMove(editor, true, {});
 
     assert.strictEqual(calls.setMolecule, 0, 'setMolecule must not be called without canvas data');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// replaceAtomSymbolAWithRHashInAtomBlock
+// ─────────────────────────────────────────────────────────────────────────────
+// Only the shape atoms, which the PolymersList names, become R#. Other A atoms are query atoms ("any atom"),
+// and A elsewhere in the file is text: both must be kept.
+describe('canvasOperations — replaceAtomSymbolAWithRHashInAtomBlock', () => {
+  const atomRow = (x, symbol) => `${x.toFixed(4).padStart(10)}    0.0000    0.0000 ${symbol.padEnd(3)} 0  0  0  0  0  0  0  0  0  0  0  0`;
+  const v2000 = (props) => [
+    '', '  Ketcher', '',
+    '  3  2  0  0  0  0  0  0  0  0999 V2000',
+    atomRow(0, 'A'), atomRow(1, 'C'), atomRow(2, 'A'),
+    '  1  2  1  0  0  0  0', '  2  3  1  0  0  0  0',
+    ...props,
+    'M  END', KET_TAGS.polymerIdentifier, '2/95/1.00-1.00',
+  ];
+  const symbols = (lines) => lines.slice(4, 7).map((line) => line.slice(31, 34).trim());
+
+  it('turns only the shape atoms named in the PolymersList into R#', () => {
+    const result = replaceAtomSymbolAWithRHashInAtomBlock(v2000([]));
+    assert.deepStrictEqual(symbols(result), ['A', 'C', 'R#']);
+  });
+
+  it('keeps the columns of the atom row', () => {
+    const result = replaceAtomSymbolAWithRHashInAtomBlock(v2000([]));
+    assert.strictEqual(result[6], atomRow(2, 'R#'));
+  });
+
+  it('keeps alias lines and other property text that contain A', () => {
+    const props = ['A    1', 'A', 'A    3', 't_95_0', 'M  STY  1   1 SUP', 'M  SMT   1 A'];
+    const result = replaceAtomSymbolAWithRHashInAtomBlock(v2000(props));
+    assert.deepStrictEqual(result.slice(9, 15), props);
+  });
+
+  it('changes nothing without a PolymersList', () => {
+    const lines = v2000([]).slice(0, -2);
+    assert.deepStrictEqual(replaceAtomSymbolAWithRHashInAtomBlock(lines), lines);
+  });
+
+  it('does the same in V3000', () => {
+    const lines = [
+      '', '  Ketcher', '', '  0  0  0     0  0            999 V3000',
+      'M  V30 BEGIN CTAB', 'M  V30 COUNTS 3 2 0 0 0', 'M  V30 BEGIN ATOM',
+      'M  V30 1 A 0 0 0 0', 'M  V30 2 C 1 0 0 0', 'M  V30 3 A 2 0 0 0', 'M  V30 END ATOM',
+      'M  V30 BEGIN BOND', 'M  V30 1 1 1 2', 'M  V30 2 1 2 3', 'M  V30 END BOND',
+      'M  V30 END CTAB', 'M  END', KET_TAGS.polymerIdentifier, '2/95/1.00-1.00',
+    ];
+    const result = replaceAtomSymbolAWithRHashInAtomBlock(lines);
+    assert.deepStrictEqual(result.slice(7, 10), ['M  V30 1 A 0 0 0 0', 'M  V30 2 C 1 0 0 0', 'M  V30 3 R# 2 0 0 0']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// prepareSvg: the picture drawn from the canvas data when there are no images
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('canvasOperations — prepareSvg', () => {
+  // prepareSvg parses the picture with the browser's DOMParser; the test setup has jsdom's on window only.
+  let saved;
+  beforeEach(() => {
+    saved = { DOMParser: global.DOMParser, XMLSerializer: global.XMLSerializer };
+    global.DOMParser = window.DOMParser;
+    global.XMLSerializer = window.XMLSerializer;
+  });
+  afterEach(() => Object.assign(global, saved));
+
+  it('draws a shape as a plain R# and keeps a numbered R-group', async () => {
+    let drawn;
+    const editor = {
+      structureDef: {
+        editor: {
+          generateImage: async (data) => { drawn = JSON.parse(data); return '<svg xmlns="http://www.w3.org/2000/svg"/>'; },
+        },
+      },
+    };
+    const numberedR = { type: 'rg-label', location: [2, 0, 0], $refs: ['rg-1'] };
+    molsSetter(['mol0']);
+    await latestDataSetter({
+      root: { nodes: [{ $ref: 'mol0' }] },
+      mol0: {
+        type: 'molecule',
+        atoms: [{ label: 'C', location: [0, 0, 0] }, { label: 'A', alias: alias(95, 0), location: [1, 0, 0] }, numberedR],
+      },
+    });
+
+    const { message } = await prepareSvg(editor);
+
+    assert.deepStrictEqual(drawn.mol0.atoms.slice(1), [{ label: 'R#', location: [1, 0, 0] }, numberedR]);
+    assert.strictEqual(message, null);
   });
 });

@@ -84,9 +84,10 @@ export default class ResearchPlansFetcher {
       .then((json) => this.researchPlanElement(json, researchPlan.id));
   }
 
-  static updateSVGFile(svgFile, isChemdraw = false) {
+  // sdfFile lets the server draw a drawing with shapes itself; the given picture is then not used.
+  static updateSVGFile(svgFile, isChemdraw = false, sdfFile) {
     return ApiClient.postJson('/api/v1/research_plans/svg', {
-      body: { svg_file: svgFile, is_chemdraw: isChemdraw }
+      body: { svg_file: svgFile, is_chemdraw: isChemdraw, sdf_file: sdfFile }
     });
   }
 

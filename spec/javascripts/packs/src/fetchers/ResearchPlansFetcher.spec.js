@@ -213,3 +213,23 @@ describe('ResearchPlansFetcher.create', () => {
     });
   });
 });
+
+describe('ResearchPlansFetcher.updateSVGFile', () => {
+  let postJson;
+
+  beforeEach(() => {
+    postJson = sinon.stub(ApiClient, 'postJson').resolves({ svg_path: 'a.svg' });
+  });
+
+  afterEach(() => {
+    postJson.restore();
+  });
+
+  it('sends the drawing with its picture, so the server can draw shapes itself', async () => {
+    await ResearchPlansFetcher.updateSVGFile('<svg/>', false, 'molfile');
+
+    expect(postJson.firstCall.args).toEqual(['/api/v1/research_plans/svg', {
+      body: { svg_file: '<svg/>', is_chemdraw: false, sdf_file: 'molfile' }
+    }]);
+  });
+});

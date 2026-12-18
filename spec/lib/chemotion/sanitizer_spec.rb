@@ -151,6 +151,12 @@ describe Chemotion::Sanitizer do
       expect(result).to eq(svg_with_refs_remapped)
     end
 
+    it 'adds no white space inside text' do
+      text = '<text><tspan>H</tspan><tspan dy="3">2</tspan></text>'
+      svg = %(<svg xmlns="http://www.w3.org/2000/svg"><defs/><g>#{text}</g></svg>)
+      expect(described_class.scrub_svg(svg, remap_glyph_ids: true)).to include(text)
+    end
+
     it 'remaps glyph ids and references in SVG files for reactions' do
       allow(SecureRandom).to receive(:hex).and_return(*hex4)
       result = sanitizer.scrub_svg(svg_reaction, remap_glyph_ids: true)

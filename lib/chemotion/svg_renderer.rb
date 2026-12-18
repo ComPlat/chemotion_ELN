@@ -1,17 +1,11 @@
 # frozen_string_literal: true
 
 require Rails.root.join('lib/ketcher_service/render_svg.rb')
-require 'base64'
 require Rails.root.join('lib/chemotion/molfile_polymer_support')
 
 module Chemotion
-  # Unified SVG renderer with fallback chain:
-  # 1. IndigoService (if enabled)
-  # 2. KetcherService (if Indigo fails or is disabled)
-  # 3. OpenBabelService (if both fail)
-  # NOTE: this class contains legacy SVG injection/parsing paths that are intentionally
-  # dense while behavior is being stabilized; keep suppressions narrow and revisit later.
-  # rubocop:disable Metrics/ClassLength, Metrics/MethodLength, Metrics/BlockLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Metrics/ParameterLists, Layout/LineLength, Naming/PredicatePrefix, Naming/MethodParameterName, Lint/UselessRescue, Style/ComparableClamp
+  # Draws a molfile. Only Chemotion::SurfaceSvgComposer draws shapes. Other molfiles go through a chain of
+  # services, by default Ketcher and then Open Babel, until one returns a picture.
   class SvgRenderer
     # Id of a glyph definition in an Indigo SVG. Accepts every form seen in practice:
     #   glyph-0-1                  Indigo before 1.49 (legacy)
@@ -25,83 +19,41 @@ module Chemotion
     # Renders SVG from molfile. Service order can be chosen or auto-detected from molfile.
     #
     # @param struct [String] The molfile structure to render
-    # @param service [String, Symbol, nil] Preferred service: :indigo, :ketcher, or :open_babel. When nil, uses
-    #   Indigo first if molfile has an actual PolymersList payload, otherwise Ketcher first; then falls back to OpenBabel.
-    # @return [String, nil] The rendered SVG, or nil if all services fail
+    # @param service [String, Symbol, nil] First service to try for a molfile without shapes: :indigo, :ketcher
+    #   (default) or :open_babel
+    # @return [String, nil] The rendered SVG, or nil if there is none
     def self.render_svg_from_molfile(struct, service: nil)
-      polymer_data = parse_polymer_payload(struct)
-      # has_polymer_list? reflects actual PolymersList *payload* (parsed from polymer_data),
-      # not merely the tag's presence: Ketcher also emits an empty "> <PolymersList>" block for
-      # ordinary, non-polymer structures (see Chemotion::MolfilePolymerSupport.has_polymer_content?),
-      # and those must not get polymer-specific Indigo options/service ordering.
-      has_polymer = has_polymer_list?(polymer_data)
-      # Use cleaned_struct only for rendering (Indigo/Ketcher/OpenBabel may not handle > <PolymersList>). The full struct is passed to finalize_svg for injection.
-      render_struct = polymer_data[:cleaned_struct]
-      chain = service_chain(service, has_polymer)
-      indigo_options = has_polymer ? { scale_factor: 90, label_font_size: 5 } : {}
+      has_shapes = Chemotion::MolfilePolymerSupport.has_polymer_content?(struct)
+      return Chemotion::SurfaceSvgComposer.render(struct) if has_shapes
 
-      chain.each do |name|
-        rendered_svg = if name == :indigo
-                         indigo_service(render_struct, indigo_options)
-                       else
-                         send(:"#{name}_service", render_struct)
-                       end
-        if rendered_svg.present?
-          # Pass full struct (with PolymersList) to finalize_svg so inject_polymer_shapes can run; polymer_data was parsed from this full struct.
-          return finalize_svg(rendered_svg, struct, polymer_data)
-        end
+      render_struct = without_data_blocks(struct)
+      service_chain(service).each do |name|
+        rendered_svg = send(:"#{name}_service", render_struct)
+        return sanitize_svg(remove_placeholder_paths(rendered_svg)) if rendered_svg.present?
       end
 
       nil
-    rescue StandardError
-      raise
     end
 
     # Returns the ordered list of service names to try (e.g. %i[indigo ketcher open_babel]).
-    # When service is nil: if the molfile has an actual PolymersList payload use Indigo first,
-    # else Ketcher first; then fallback to OpenBabel.
-    #
-    # @param has_polymer [Boolean] from {.render_svg_from_molfile}'s has_polymer_list? check --
-    #   NOT raw tag presence, which Ketcher also emits (empty) for ordinary structures.
-    def self.service_chain(service, has_polymer)
-      case service.to_s.presence&.downcase
-      when 'indigo'
-        %i[indigo ketcher open_babel]
-      when 'ketcher'
-        %i[ketcher open_babel]
-      when 'open_babel'
-        %i[open_babel]
-      else
-        # Default: real PolymersList payload present -> Indigo first; else Ketcher first
-        has_polymer ? %i[indigo ketcher open_babel] : %i[ketcher open_babel]
+    def self.service_chain(service)
+      case service.to_s.downcase
+      when 'indigo' then %i[indigo ketcher open_babel]
+      when 'open_babel' then %i[open_babel]
+      else %i[ketcher open_babel]
       end
     end
 
-    # True when molfile contains the PolymersList tag (e.g. "> <PolymersList>").
-    def self.has_polymers_list_tag?(struct)
-      Chemotion::MolfilePolymerSupport.has_polymers_list_tag?(struct)
+    # The services may not know these blocks. An empty "> <PolymersList>" is common, see MolfilePolymerSupport.
+    def self.without_data_blocks(struct)
+      Chemotion::MolfilePolymerSupport.to_utf8(struct)
+                                      .gsub(/^> <PolymersList>\R.*?(?=^> <|\z)/m, '')
+                                      .gsub(%r{^> <TextNode>\R.*?^> </TextNode>\R?}m, '')
     end
 
-    def self.finalize_svg(svg, molfile, polymer_data)
-      # Polymer injection uses molfile (full, with PolymersList) and polymer_data parsed from it; only rendering used cleaned_struct.
-      if has_polymer_list?(polymer_data)
-        with_polymer = inject_polymer_shapes(svg, molfile, polymer_data)
-        used_injected = with_polymer.present? && with_polymer != svg
-        if used_injected
-          doc = Nokogiri::XML(with_polymer)
-          has_text_nodes = doc.xpath('//*[local-name()="text"]').any?
-          if has_text_nodes
-            trimmed = KetcherService::SVGProcessor.clean_and_trim_svg(with_polymer)
-            with_polymer = trimmed if trimmed.present?
-          end
-          sanitize_svg(remove_placeholder_paths(with_polymer))
-        else
-          sanitize_svg(remove_placeholder_paths(svg))
-        end
-      else
-        sanitize_svg(remove_placeholder_paths(svg))
-      end
-    end
+    # A small ellipse placeholder: M x y C (6 numbers) C (6 numbers). Matches both known variants (0.44/0.39 and
+    # 0.39/0.33).
+    PLACEHOLDER_PATH = /M\s*[\d.]+\s+[\d.]+\s+C(?:\s*[\d.]+)(?:\s+[\d.]+){5}\s+C(?:\s*[\d.]+)(?:\s+[\d.]+){5}\s*/.freeze
 
     # Removes the small ellipse placeholder path sometimes emitted by Indigo (R# placeholder).
     # Matches path with fill="none", stroke-width 0.0166667, and the distinctive d curve.
@@ -111,26 +63,18 @@ module Chemotion
       return svg if svg.blank?
 
       doc = Nokogiri::XML(svg)
-      # Small ellipse placeholder: M x y C (6 numbers) C (6 numbers). Matches both known variants (0.44/0.39 and 0.39/0.33).
-      path_d_pattern = /M\s*[\d.]+\s+[\d.]+\s+C\s*[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+C\s*[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s*/
-      removed = 0
-      doc.xpath('//*[local-name()="path"]').each do |path_el|
-        d = path_el['d'].to_s
-        next if d.blank?
-        next unless path_el['fill'] == 'none' && path_el['stroke-width'].to_s.start_with?('0.016')
-        next unless d.match?(path_d_pattern)
+      placeholders = doc.xpath('//*[local-name()="path"]').select { |path| placeholder_path?(path) }
+      return svg if placeholders.empty?
 
-        path_el.remove
-        removed += 1
-      end
-      removed.positive? ? doc.to_xml : svg
+      placeholders.each(&:remove)
+      doc.to_xml
     rescue StandardError
       svg
     end
 
-    # True when polymer_data contains a non-empty polymers list (injection path applies).
-    def self.has_polymer_list?(polymer_data)
-      polymer_data.present? && polymer_data[:polymers].present?
+    def self.placeholder_path?(path)
+      path['fill'] == 'none' && path['stroke-width'].to_s.start_with?('0.016') &&
+        path['d'].to_s.match?(PLACEHOLDER_PATH)
     end
 
     # Sanitizes the rendered SVG
@@ -152,16 +96,11 @@ module Chemotion
     # Attempts to render SVG using IndigoService
     #
     # @param struct [String] The molfile structure to render
-    # @param options [Hash, nil] Optional overrides for Indigo (e.g. scale_factor: 90, label_font_size: 5 when molfile has polymer)
     # @return [String, nil] The rendered SVG, or nil if rendering fails or is disabled
-    def self.indigo_service(struct, options = nil)
+    def self.indigo_service(struct)
       return nil if IndigoService.disabled?
 
-      indigo_opts = options.present? ? options.slice(:scale_factor, :label_font_size) : nil
-      rendered_svg = IndigoService.new(struct, 'image/svg+xml', indigo_opts).render_structure
-      return rendered_svg if rendered_svg.present?
-
-      nil
+      IndigoService.new(struct).render_structure.presence
     end
 
     # Attempts to render SVG using KetcherService
@@ -1010,5 +949,4 @@ module Chemotion
       nil
     end
   end
-  # rubocop:enable Metrics/ClassLength, Metrics/MethodLength, Metrics/BlockLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Metrics/ParameterLists, Layout/LineLength, Naming/PredicatePrefix, Naming/MethodParameterName, Lint/UselessRescue, Style/ComparableClamp
 end
