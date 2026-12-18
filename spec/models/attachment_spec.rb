@@ -1609,6 +1609,54 @@ RSpec.describe Attachment do
       end
     end
 
+    context 'when the only reaction merely contains the filename stem' do
+      before do
+        CollectionsReaction.create!(reaction: create(:reaction, name: 'JB-R231', creator: user), collection: collection)
+      end
+
+      it 'does not auto-transfer' do
+        expect(attachment.resolve_unique_match).to eq([nil, nil])
+      end
+    end
+
+    context 'when the filename names an underscore child of another reaction' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'JB-R23_2.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+      let!(:child) do
+        create(:reaction, name: 'JB-R23_2', creator: user).tap do |r|
+          CollectionsReaction.create!(reaction: r, collection: collection)
+        end
+      end
+
+      before do
+        CollectionsReaction.create!(reaction: create(:reaction, name: 'JB-R23', creator: user), collection: collection)
+      end
+
+      it 'auto-transfers to the child, not the parent' do
+        expect(attachment.resolve_unique_match).to eq([child, nil])
+      end
+    end
+
+    context 'when the filename has an underscore part that no reaction carries' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'JB-R23_UV.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+      let!(:reaction) do
+        create(:reaction, name: 'JB-R23', creator: user).tap do |r|
+          CollectionsReaction.create!(reaction: r, collection: collection)
+        end
+      end
+
+      it 'falls back to the stem without that part' do
+        expect(attachment.resolve_unique_match).to eq([reaction, nil])
+      end
+    end
+
     context 'when filename includes a variation suffix and one reaction matches' do
       let(:attachment) do
         create(:attachment, :with_pdf, filename: 'JB-R23-v2.pdf').tap do |a|
@@ -1680,6 +1728,90 @@ RSpec.describe Attachment do
         create(:sample, name: 'JB-R23-A', creator: user, collections: [collection])
         create(:sample, name: 'JB-R23-B', creator: user, collections: [collection])
       end
+
+      it 'does not auto-transfer' do
+        expect(attachment.resolve_unique_match).to eq([nil, nil])
+      end
+    end
+
+    context 'when the only sample merely contains the filename stem' do
+      before { create(:sample, name: 'JB-R231', creator: user, collections: [collection]) }
+
+      it 'does not auto-transfer' do
+        expect(attachment.resolve_unique_match).to eq([nil, nil])
+      end
+    end
+
+    context 'when the only sample shares just the number without the prefix' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'SVS-1265.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+
+      before do
+        create(:sample, name: 'unrelated', external_label: '1265', creator: user, collections: [collection])
+      end
+
+      it 'does not auto-transfer' do
+        expect(attachment.resolve_unique_match).to eq([nil, nil])
+      end
+    end
+
+    context 'when the only sample matches the stem exactly' do
+      let!(:sample) { create(:sample, name: 'jb-r23', creator: user, collections: [collection]) }
+
+      it 'auto-transfers to the sample, ignoring case' do
+        expect(attachment.resolve_unique_match).to eq([sample, nil])
+      end
+    end
+
+    context 'when the only sample matches the stem by external label' do
+      let!(:sample) do
+        create(:sample, name: 'unrelated', external_label: 'JB-R23', creator: user, collections: [collection])
+      end
+
+      it 'auto-transfers to the sample' do
+        expect(attachment.resolve_unique_match).to eq([sample, nil])
+      end
+    end
+
+    context 'when the filename names an underscore child of another sample' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'JB-R23_1.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+      let!(:child) { create(:sample, name: 'JB-R23_1', creator: user, collections: [collection]) }
+
+      before { create(:sample, name: 'JB-R23', creator: user, collections: [collection]) }
+
+      it 'auto-transfers to the child, not the parent' do
+        expect(attachment.resolve_unique_match).to eq([child, nil])
+      end
+    end
+
+    context 'when the filename has an underscore part that no sample carries' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: 'JB-R23_UV.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+      let!(:sample) { create(:sample, name: 'JB-R23', creator: user, collections: [collection]) }
+
+      it 'falls back to the stem without that part' do
+        expect(attachment.resolve_unique_match).to eq([sample, nil])
+      end
+    end
+
+    context 'when the filename is only an underscore part' do
+      let(:attachment) do
+        create(:attachment, :with_pdf, filename: '_2.pdf').tap do |a|
+          a.update_columns(created_for: user.id) # rubocop:disable Rails/SkipsModelValidations
+        end
+      end
+
+      before { create(:sample, name: 'unrelated', external_label: '', creator: user, collections: [collection]) }
 
       it 'does not auto-transfer' do
         expect(attachment.resolve_unique_match).to eq([nil, nil])
