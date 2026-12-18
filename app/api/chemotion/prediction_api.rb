@@ -53,9 +53,16 @@ module Chemotion
         desc 'Retrosynthesis prediction'
         params do
           requires :smis, type: String
+          optional :settings, type: Hash do
+            optional :max_ppg, type: Float
+            optional :expansion_time, type: Float
+            optional :max_depth, type: Float
+            optional :max_branching, type: Float
+            optional :forbidden_molecule, type: String
+          end
         end
         post do
-          Ai::Forwardinf.retro(params[:smis])
+          Ai::Forwardinf.retro(params[:smis], declared(params, include_missing: false)[:settings] || {})
         end
       end
 
@@ -91,6 +98,18 @@ module Chemotion
           Ai::Forwardinf.svg(params[:smiles])
         rescue StandardError => e
           Ai::Forwardinf.error_body(e)
+        end
+      end
+
+      resource :compound_infos do
+        desc 'CAS number and vendor links for several SMILES at once, from PubChem'
+        params do
+          requires :smiles, type: Array[String], desc: "At most #{Ai::CompoundInfo::MAX_BATCH} SMILES"
+        end
+        post do
+          error!('Too many molecules', 400) if params[:smiles].size > Ai::CompoundInfo::MAX_BATCH
+
+          Ai::CompoundInfo.lookup_all(params[:smiles])
         end
       end
 

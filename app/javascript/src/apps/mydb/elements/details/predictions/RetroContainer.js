@@ -4,7 +4,7 @@ import ReactFlow, {
   ReactFlowProvider, Controls, MiniMap, Background
 } from 'reactflow';
 import {
-  PredictionHelp, PredictionLoading, PredictionToolbar, ensureMlCollection, PredictionNodeCache
+  PredictionHelp, PredictionLoading, PredictionToolbar, ensureMlCollection, PredictionNodeCache, CanvasFit
 } from 'src/apps/mydb/elements/details/predictions/PredictionUI';
 import DropTargetMolecule from 'src/apps/mydb/elements/details/predictions/dragNdrop';
 import {
@@ -15,8 +15,9 @@ import { StoreContext, rootStore } from 'src/stores/mobx/RootStore';
 import Reaction from 'src/models/Reaction';
 import RetroActions from 'src/stores/alt/actions/RetroActions';
 import RetroStore from 'src/stores/alt/stores/RetroStore';
+import RetroSettings, { RETRO_DEFAULT_SETTINGS } from 'src/apps/mydb/elements/details/predictions/RetroSettings';
 
-const FIT_VIEW_OPTIONS = { padding: 0.15, minZoom: 0.7 };
+const FIT_VIEW_OPTIONS = { padding: 0.15, minZoom: 0.7, maxZoom: 1 };
 
 class RetroContainer extends Component {
   // The MobX root store, used to reload the sidebar collection tree.
@@ -36,7 +37,7 @@ class RetroContainer extends Component {
       loading: false,
       success: false
     };
-    this.state = this.initialState;
+    this.state = { ...this.initialState, settings: RETRO_DEFAULT_SETTINGS, settingsOpen: false };
 
     // One stable value, so the boxes do not re-render on every container render.
     this.treeActions = {
@@ -48,6 +49,11 @@ class RetroContainer extends Component {
     };
     this.nodeCache = new PredictionNodeCache();
     this.flow = null;
+    this.canvasFit = new CanvasFit(() => this.flow, FIT_VIEW_OPTIONS);
+    this.handleNodesChange = (changes) => {
+      this.nodeCache.onNodesChange(changes);
+      this.canvasFit.onNodesChange(changes);
+    };
     this.foldAnchor = null;
   }
 
@@ -82,6 +88,12 @@ class RetroContainer extends Component {
     RetroActions.resetTree();
     this.nodeCache.clear();
   };
+
+  changeSettings = (change) => this.setState(({ settings }) => ({ settings: { ...settings, ...change } }));
+
+  resetSettings = () => this.setState({ settings: RETRO_DEFAULT_SETTINGS });
+
+  toggleSettings = () => this.setState(({ settingsOpen }) => ({ settingsOpen: !settingsOpen }));
 
   getSelectedNode = () => (
     this.state.nodes.find((node) => node.id === this.state.selectedId) || {}
@@ -123,30 +135,28 @@ class RetroContainer extends Component {
     const [reactants = '', products = ''] = reactionData.smiles.split('>>');
     const reagents = reactionData.necessary_reagent || '';
 
-    const createSamples = (smilesString, sampleType) => {
-      if (!smilesString) return Promise.resolve([]);
+    const materials = { starting_materials: [], reagents: [], products: [] };
+    const entries = [
+      ['starting_materials', reactants, 'reactant'],
+      ['reagents', reagents, 'reagent'],
+      ['products', products, 'product'],
+    ].flatMap(([group, smilesString, sampleType]) => (
+      smilesString ? smilesString.split('.').map((smiles) => ({ group, smiles, sampleType })) : []
+    ));
 
-      return Promise.all(smilesString.split('.').map((smiles) => (
-        RetroActions.createSampleforReaction(collection, smiles, sampleType)
-          .catch((error) => {
-            console.error(`Error creating sample for SMILES: ${smiles}`, error);
-            return null; // Handle error gracefully
-          })
-      )));
-    };
-
-    Promise.all([
-      createSamples(reactants, 'reactant'),
-      createSamples(reagents, 'reagent'),
-      createSamples(products, 'product'),
-    ]).then(([reactantSamples, reagentSamples, productSamples]) => {
-      const newReaction = Reaction.buildEmpty(collection.id);
-      newReaction.starting_materials = reactantSamples.filter(Boolean);
-      newReaction.reagents = reagentSamples.filter(Boolean);
-      newReaction.products = productSamples.filter(Boolean);
-
-      ElementActions.createReaction(newReaction);
-    });
+    // One at a time: samples created in parallel get the same short label.
+    entries.reduce((chain, { group, smiles, sampleType }) => chain
+      .then(() => RetroActions.createSampleforReaction(collection, smiles, sampleType))
+      .then((sample) => { if (sample) materials[group].push(sample); }), Promise.resolve())
+      .then(() => ElementActions.createReaction(Object.assign(Reaction.buildEmpty(collection.id), materials)))
+      .then((created) => {
+        ElementActions.refreshElements('sample');
+        if (!created) return;
+        rootStore.notificationsStore.add({
+          message: `Reaction ${created.short_label} saved to "${collection.label}"`,
+          level: 'success'
+        });
+      });
   };
 
   handleNodeSelect = (event, node) => {
@@ -167,7 +177,7 @@ class RetroContainer extends Component {
   handleChange = (event) => {
     this.setState({ loading: true, selectedId: null });
     this.nodeCache.clear();
-    RetroActions.handleDrop(event);
+    RetroActions.handleDrop(event, this.state.settings);
   };
 
   handleNodeExpand = () => {
@@ -183,12 +193,12 @@ class RetroContainer extends Component {
       return;
     }
     this.setState({ loading: true, selectedId: node.id });
-    RetroActions.handleNodeExpand(node);
+    RetroActions.handleNodeExpand(node, this.state.settings);
   };
 
   render() {
     const {
-      nodes, edges, selectedId, loading, success
+      nodes, edges, selectedId, loading, success, settings, settingsOpen
     } = this.state;
     const selectedType = this.getSelectedNode().type;
     const isMoleculeSelected = selectedType === 'custom' || selectedType === 'root';
@@ -196,16 +206,24 @@ class RetroContainer extends Component {
     const shownNodes = this.nodeCache.shownNodes(nodes, selectedId);
 
     return (
-      <div>
+      <div className="prediction-tab">
         {loading && <PredictionLoading label="Searching retrosynthesis tree…" />}
         {!loading && (
-          <div>
-            <PredictionHelp>
-              Perform retro synthesis. Drag and drop a sample into the drop field. Click a molecule and use
-              Save Molecule to keep it, or click a reaction and use Save Reaction. Use + (or double-click a
-              molecule) to find its precursors, and the arrow to hide or show a branch. Hover a box for details.
-              Everything is saved to your MLGenerated collection (created on first save).
+          <>
+            <PredictionHelp
+              details="Use + (or double-click a molecule) to find its precursors, and the arrow to hide or show a
+                branch. Hover a box for details. Everything is saved to your MLGenerated collection (created on
+                first save)."
+            >
+              1. Drop a molecule → 2. Click a molecule or reaction → 3. Save it, or Expand Molecule
             </PredictionHelp>
+            <RetroSettings
+              open={settingsOpen}
+              onToggle={this.toggleSettings}
+              settings={settings}
+              onChange={this.changeSettings}
+              onReset={this.resetSettings}
+            />
             <div className="dropzone">
               <DropTargetMolecule onChange={this.handleChange} />
             </div>
@@ -245,7 +263,7 @@ class RetroContainer extends Component {
                 Reset
               </Button>
             </PredictionToolbar>
-            <div className="prediction-flow">
+            <div className="prediction-flow" ref={this.canvasFit.boxRef}>
               <PredictionFlowContext.Provider value={this.treeActions}>
                 <ReactFlowProvider>
                   <ReactFlow
@@ -253,7 +271,7 @@ class RetroContainer extends Component {
                     edges={edges}
                     nodeTypes={retroNodeTypes}
                     nodeOrigin={[0, 0.5]}
-                    onNodesChange={this.nodeCache.onNodesChange}
+                    onNodesChange={this.handleNodesChange}
                     onInit={(instance) => { this.flow = instance; }}
                     nodesDraggable={false}
                     nodesConnectable={false}
@@ -273,7 +291,7 @@ class RetroContainer extends Component {
               </PredictionFlowContext.Provider>
               {nodes.length > 0 && <PredictionLegend variant="retro" />}
             </div>
-          </div>
+          </>
         )}
       </div>
     );

@@ -141,9 +141,8 @@ class ImpurityContainer extends Component {
 
     return (
       <div>
-        <PredictionHelp>
-          Predict possible impurities that can arise from reactions. Reactants, reagents, solvents and products are
-          all required for the prediction.
+        <PredictionHelp details="Predicts impurities that can form during the reaction. All four fields are required.">
+          1. Drop a reactant, reagent, solvent and product → 2. Click Predict Impurities
         </PredictionHelp>
         <PredictionToolbar>
           <Button variant="primary" size="sm" onClick={() => this.handleFetch()}>

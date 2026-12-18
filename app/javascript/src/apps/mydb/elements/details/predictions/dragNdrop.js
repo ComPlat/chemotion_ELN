@@ -63,7 +63,7 @@ class DropTargetMolecule extends Component {
     if (canDrop) className += ' can-drop';
 
     return connectDropTarget(<div className={className}>
-        Drop sample here.
+        Drop molecule here.
         </div>);
 }
 
@@ -76,4 +76,4 @@ DropTargetMolecule.propTypes = {
   edit: PropTypes.bool,
 };
 
-export default DropTarget(DragDropItemTypes.SAMPLE, spec, collect)(DropTargetMolecule);
+export default DropTarget([DragDropItemTypes.SAMPLE, DragDropItemTypes.MOLECULE], spec, collect)(DropTargetMolecule);

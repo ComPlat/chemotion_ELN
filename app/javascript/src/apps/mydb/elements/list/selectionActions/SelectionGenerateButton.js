@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dropdown } from 'react-bootstrap';
+import { Button, Dropdown } from 'react-bootstrap';
 import PrintCodeFetcher from 'src/fetchers/PrintCodeFetcher';
 import SamplesFetcher from 'src/fetchers/SamplesFetcher';
 import ReactionsFetcher from 'src/fetchers/ReactionsFetcher';
@@ -198,72 +198,78 @@ export default class SelectionGenerateButton extends React.Component {
     const pdfMenuItems = Object.entries(json).map(([key]) => ({ key, name: key }));
 
     return (
-      <Dropdown id="selection-generate-button">
-        <Dropdown.Toggle variant="light" size="sm" title="Reporting" aria-label="Reporting">
-          <i className="fa fa-caret-square-o-right me-1" aria-hidden="true" />
-          <span className="selection-action-text-label">Reporting</span>
-        </Dropdown.Toggle>
+      <>
+        <Dropdown id="selection-generate-button">
+          <Dropdown.Toggle variant="light" size="sm" title="Reporting" aria-label="Reporting">
+            <i className="fa fa-caret-square-o-right me-1" aria-hidden="true" />
+            <span className="selection-action-text-label">Reporting</span>
+          </Dropdown.Toggle>
 
-        <Dropdown.Menu>
-          {/* PDF Generation Items */}
-          {pdfMenuItems.map((e) => (
-            <Dropdown.Item
-              key={e.key}
-              disabled={disabledPrint}
-              onClick={(event) => {
-                event.stopPropagation();
-                if (!disabledPrint) {
-                  this.downloadPrintCodesPDF(e.name);
-                }
-              }}
-            >
-              {e.name}
-            </Dropdown.Item>
-          ))}
-
-          {/* Separator between PDF and Report functions */}
-          {pdfMenuItems.length > 0 && (
-            <Dropdown.Divider />
-          )}
-
-          {/* Report Utility Items */}
-          <Dropdown.Item onClick={ElementActions.showReportDetails} title="Report">
-            Report
-          </Dropdown.Item>
-
-          <Dropdown.Divider />
-
-          <Dropdown.Item onClick={ElementActions.showFormatContainer} title="Analyses Formatting">
-            Format Analyses
-          </Dropdown.Item>
-
-          {hasSampleExplorer && (
-            <Dropdown.Item onClick={ElementActions.showExplorerDetails} title="Explorer">
-              Explorer
-            </Dropdown.Item>
-          )}
-
-          {enableComputedProps && (
-            <>
-              <Dropdown.Item onClick={ElementActions.showComputedPropsGraph} title="Graph">
-                Computed Props Graph
+          <Dropdown.Menu>
+            {/* PDF Generation Items */}
+            {pdfMenuItems.map((e) => (
+              <Dropdown.Item
+                key={e.key}
+                disabled={disabledPrint}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (!disabledPrint) {
+                    this.downloadPrintCodesPDF(e.name);
+                  }
+                }}
+              >
+                {e.name}
               </Dropdown.Item>
-              <Dropdown.Item onClick={ElementActions.showComputedPropsTasks} title="Tasks">
-                Computed Props Tasks
-              </Dropdown.Item>
-            </>
-          )}
+            ))}
 
-          {hasReactionPrediction && enableReactionPredict && (
-            <>
+            {/* Separator between PDF and Report functions */}
+            {pdfMenuItems.length > 0 && (
               <Dropdown.Divider />
-              <Dropdown.Item onClick={ElementActions.showPredictionContainer} title="Predict">
-                Synthesis Prediction
+            )}
+
+            {/* Report Utility Items */}
+            <Dropdown.Item onClick={ElementActions.showReportDetails} title="Report">
+              Report
+            </Dropdown.Item>
+
+            <Dropdown.Divider />
+
+            <Dropdown.Item onClick={ElementActions.showFormatContainer} title="Analyses Formatting">
+              Format Analyses
+            </Dropdown.Item>
+
+            {hasSampleExplorer && (
+              <Dropdown.Item onClick={ElementActions.showExplorerDetails} title="Explorer">
+                Explorer
               </Dropdown.Item>
-            </>
-          )}
-        </Dropdown.Menu>
-      </Dropdown>
+            )}
+
+            {enableComputedProps && (
+              <>
+                <Dropdown.Item onClick={ElementActions.showComputedPropsGraph} title="Graph">
+                  Computed Props Graph
+                </Dropdown.Item>
+                <Dropdown.Item onClick={ElementActions.showComputedPropsTasks} title="Tasks">
+                  Computed Props Tasks
+                </Dropdown.Item>
+              </>
+            )}
+          </Dropdown.Menu>
+        </Dropdown>
+        {hasReactionPrediction && enableReactionPredict && (
+          <Button
+            id="prediction-btn"
+            variant="light"
+            size="sm"
+            onClick={ElementActions.showPredictionContainer}
+            title="Synthesis Prediction"
+            aria-label="Synthesis Prediction"
+          >
+            <i className="fa fa-lightbulb-o" aria-hidden="true" />
+            <span className="selection-action-text-label ms-1">Synthesis Prediction</span>
+          </Button>
+        )}
+      </>
     );
   }
 }

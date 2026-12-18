@@ -546,6 +546,7 @@ class ElementActions {
     return (dispatch) => ReactionsFetcher.create(params)
       .then((result) => {
         dispatch(result);
+        return result;
       }).catch((errorMessage) => {
         rootStore.notificationsStore.add({
           title: 'Could not save reaction',

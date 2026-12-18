@@ -267,8 +267,8 @@ export default class SelectionActions extends React.Component {
           title="Share"
           aria-label="Share"
         >
-          <i className="fa fa-share-alt me-1" aria-hidden="true" />
-          <span className="selection-action-text-label">Share</span>
+          <i className="fa fa-share-alt" aria-hidden="true" />
+          <span className="selection-action-text-label ms-1">Share</span>
         </Button>
         <Button
           variant="light"
@@ -279,8 +279,8 @@ export default class SelectionActions extends React.Component {
           title="References"
           aria-label="References"
         >
-          <i className="fa fa-book me-1" aria-hidden="true" />
-          <span className="selection-action-text-label">References</span>
+          <i className="fa fa-book" aria-hidden="true" />
+          <span className="selection-action-text-label ms-1">References</span>
         </Button>
         <Button
           variant="light"
@@ -291,8 +291,8 @@ export default class SelectionActions extends React.Component {
           title="User labels"
           aria-label="User labels"
         >
-          <i className="fa fa-tags me-1" aria-hidden="true" />
-          <span className="selection-action-text-label">My labels</span>
+          <i className="fa fa-tags" aria-hidden="true" />
+          <span className="selection-action-text-label ms-1">My labels</span>
         </Button>
         {this.renderModal()}
       </div>

@@ -29,6 +29,7 @@ class ForwardStore {
       handleFetchApiResponse: ForwardActions.fetchApiResponse,
       handleMoleculeSave: ForwardActions.handleSave,
       handleReset: ForwardActions.resetForward,
+      handleRemoveInput: ForwardActions.removeInput,
       handleShowMore: ForwardActions.showMoreOutcomes,
     });
   }
@@ -57,6 +58,14 @@ class ForwardStore {
     // Products predicted from the previous inputs no longer apply.
     this.setState({
       [key]: sample, inputs, outcomes: [], visibleCount: OUTCOME_PAGE, ...layoutForward(inputs, [])
+    });
+  }
+
+  handleRemoveInput(nodeId) {
+    const inputs = { ...this.state.inputs };
+    delete inputs[nodeId];
+    this.setState({
+      [nodeId.toLowerCase()]: '', inputs, outcomes: [], visibleCount: OUTCOME_PAGE, ...layoutForward(inputs, [])
     });
   }
 

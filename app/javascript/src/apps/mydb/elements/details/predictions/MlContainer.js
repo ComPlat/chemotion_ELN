@@ -11,11 +11,14 @@ import RetroContainer from 'src/apps/mydb/elements/details/predictions/RetroCont
 import ForwardContainer from 'src/apps/mydb/elements/details/predictions/ForwardContainer';
 import ImpurityContainer from 'src/apps/mydb/elements/details/predictions/ImpurityContainer';
 
+// Outlives the panel, which is rebuilt each time its tab is shown again.
+let lastActiveKey = 'forward';
+
 class MlContainer extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      activeKey: 'forward',
+      activeKey: lastActiveKey,
       fullScreen: false,
     };
     this.selectTab = this.selectTab.bind(this);
@@ -33,6 +36,7 @@ class MlContainer extends Component {
   }
 
   selectTab(key) {
+    lastActiveKey = key;
     this.setState({ activeKey: key });
   }
 
@@ -48,7 +52,7 @@ class MlContainer extends Component {
 
     return (
       <DetailCard
-        titleIcon={<i className="fa fa-percent" />}
+        titleIcon={<i className="fa fa-lightbulb-o" />}
         title="Machine learning for Chemistry"
         onClose={this.onClose}
         headerToolbar={headerToolbar}
@@ -60,24 +64,16 @@ class MlContainer extends Component {
           id="askcos-tabs"
         >
           <Tab eventKey="forward" title="Forward Synthesis">
-            <div title="Perform single step forward synthesis with reactants, reagents and solvents">
-              <ForwardContainer width={100} height={100} />
-            </div>
+            <ForwardContainer width={100} height={100} />
           </Tab>
-          <Tab className="tab-content-wrapper" eventKey="retro" title="Retro Synthesis">
-            <div title="Perform directed retrosynthesis tree search to find precursors">
-              <RetroContainer width={100} height={100} />
-            </div>
+          <Tab eventKey="retro" title="Retro Synthesis">
+            <RetroContainer width={100} height={100} />
           </Tab>
           {/* <Tab className="tab-content-wrapper" eventKey="template" title="Reaction Template">
-            <div title="Search reaction template in reaxys database with template ID">
-              <TemplateContainer width={100} height={100} />
-            </div>
+            <TemplateContainer width={100} height={100} />
           </Tab> */}
           <Tab eventKey="impurity" title="Impurity Prediction">
-            <div title="Predict possible impurities that may arise from reaction">
-              <ImpurityContainer width={100} height={100} />
-            </div>
+            <ImpurityContainer width={100} height={100} />
           </Tab>
         </Tabs>
       </DetailCard>
