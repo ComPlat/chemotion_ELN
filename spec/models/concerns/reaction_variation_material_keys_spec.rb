@@ -49,6 +49,18 @@ RSpec.describe ReactionVariationMaterialKeys do
     end
   end
 
+  describe '#stale_variation_material_keys' do
+    it "lists the variations keys that aren't the reaction's own materials, once" do
+      own = link(reaction, ReactionsStartingMaterialSample, create(:sample, molecule: molecule), 0)
+      reaction[:variations] = [
+        variation(startingMaterials: { own.id.to_s => entry(1), '999001' => entry(2) }),
+        variation(startingMaterials: { '999001' => entry(3) }, products: { '999002' => entry(4) }),
+      ]
+
+      expect(reaction.stale_variation_material_keys).to contain_exactly('999001', '999002')
+    end
+  end
+
   describe '#reconcile_variation_material_keys' do
     it "keeps the reaction's own keys, including its own SBMM samples, and drops the others" do
       own = link(reaction, ReactionsStartingMaterialSample, create(:sample, molecule: molecule), 0)
@@ -78,7 +90,7 @@ RSpec.describe ReactionVariationMaterialKeys do
 
       reconcile({ products: { '999001' => entry(1) } }, on_drop: ->(*args) { dropped << args })
 
-      expect(dropped).to eq([['products', '999001', entry(1)]])
+      expect(dropped).to eq([['products', '999001', entry(1), :no_match]])
     end
 
     it 'translates keys through the key map exactly' do
@@ -121,7 +133,7 @@ RSpec.describe ReactionVariationMaterialKeys do
       it "maps the source reaction's keys by group position, not by id" do
         expect(source_second.id).to be < source_first.id
 
-        reconciled = reconcile({ startingMaterials: source_keys }, origin_reaction: source)
+        reconciled = reconcile({ startingMaterials: source_keys }, origin_reactions: [source])
 
         expect(reconciled['startingMaterials']).to eq(
           copied_first.id.to_s => entry(1), copied_second.id.to_s => entry(2),
@@ -131,7 +143,7 @@ RSpec.describe ReactionVariationMaterialKeys do
       it 'drops a key whose position holds a different molecule in the copy' do
         copied_second.update!(molecule: other_molecule)
 
-        reconciled = reconcile({ startingMaterials: source_keys }, origin_reaction: source)
+        reconciled = reconcile({ startingMaterials: source_keys }, origin_reactions: [source])
 
         expect(reconciled['startingMaterials']).to eq(copied_first.id.to_s => entry(1))
       end
@@ -141,12 +153,93 @@ RSpec.describe ReactionVariationMaterialKeys do
       end
     end
 
+    it 'tries several origin reactions in order and maps each key from the first that owns it' do
+      grandparent = create(:reaction, creator: user)
+      first = link(grandparent, ReactionsStartingMaterialSample, create(:sample, molecule: molecule), 0)
+      second = link(grandparent, ReactionsStartingMaterialSample, create(:sample, molecule: other_molecule), 1)
+      link(source, ReactionsStartingMaterialSample, create(:sample, molecule: molecule), 0)
+      copied_first = link(reaction, ReactionsStartingMaterialSample, create(:sample, molecule: molecule), 0)
+      copied_second = link(reaction, ReactionsStartingMaterialSample, create(:sample, molecule: other_molecule), 1)
+
+      reconciled = reconcile(
+        { startingMaterials: { first.id.to_s => entry(1), second.id.to_s => entry(2) } },
+        origin_reactions: [source, grandparent],
+      )
+
+      expect(reconciled['startingMaterials']).to eq(
+        copied_first.id.to_s => entry(1), copied_second.id.to_s => entry(2),
+      )
+    end
+
+    context 'when a copy removed an earlier material of the group, so the positions shifted' do
+      let(:third_molecule) { create(:molecule) }
+      let(:fourth_molecule) { create(:molecule) }
+      let(:dropped) { [] }
+
+      def source_materials(*molecules)
+        molecules.each_with_index.map do |mol, position|
+          link(source, ReactionsStartingMaterialSample, create(:sample, molecule: mol), position)
+        end
+      end
+
+      def copied_materials(*molecules)
+        molecules.each_with_index.map do |mol, position|
+          link(reaction, ReactionsStartingMaterialSample, create(:sample, molecule: mol), position)
+        end
+      end
+
+      def reconcile_shifted(samples)
+        keys = samples.each_with_index.to_h { |sample, index| [sample.id.to_s, entry(index + 1)] }
+        reconcile({ startingMaterials: keys }, origin_reactions: [source],
+                                               on_drop: ->(*args) { dropped << args.values_at(1, 3) })
+      end
+
+      it 'places the key on the one free own material of its molecule' do
+        removed, gone, kept = source_materials(other_molecule, third_molecule, molecule)
+        own = copied_materials(molecule).first
+
+        reconciled = reconcile_shifted([removed, gone, kept])
+
+        expect(reconciled['startingMaterials']).to eq(own.id.to_s => entry(3))
+        expect(dropped).to contain_exactly([removed.id.to_s, :no_match], [gone.id.to_s, :no_match])
+      end
+
+      it 'drops the key as ambiguous when several free own materials have its molecule' do
+        removed, gone, shifted = source_materials(third_molecule, fourth_molecule, molecule)
+        copied_materials(molecule, molecule)
+
+        reconciled = reconcile_shifted([removed, gone, shifted])
+
+        expect(reconciled['startingMaterials']).to eq({})
+        expect(dropped).to include([shifted.id.to_s, :ambiguous])
+      end
+
+      it 'drops the keys as ambiguous when several unplaced keys compete for the free material' do
+        removed, first, second = source_materials(third_molecule, molecule, molecule)
+        copied_materials(molecule)
+
+        reconcile_shifted([removed, first, second])
+
+        expect(dropped).to include([first.id.to_s, :ambiguous], [second.id.to_s, :ambiguous])
+      end
+
+      it 'does not place a key by molecule when no origin reaction owns its material' do
+        copied_materials(molecule)
+        stray = create(:sample, molecule: molecule)
+
+        reconciled = reconcile_shifted([stray])
+
+        expect(reconciled['startingMaterials']).to eq({})
+        expect(dropped).to eq([[stray.id.to_s, :no_match]])
+      end
+    end
+
     it 'does not pair molecule-less materials by position' do
       source_sample = link(source, ReactionsProductSample, create(:sample), 0)
       copied_sample = link(reaction, ReactionsProductSample, create(:sample), 0)
       [source_sample, copied_sample].each { |sample| sample.update_column(:molecule_id, nil) } # rubocop:disable Rails/SkipsModelValidations
 
-      reconciled = reconcile({ products: { source_sample.id.to_s => entry(3) } }, origin_reaction: source)
+      reconciled = reconcile({ products: { source_sample.id.to_s => entry(3) } }, origin_reactions: [source])
 
       expect(reconciled['products']).to eq({})
     end
@@ -160,7 +253,7 @@ RSpec.describe ReactionVariationMaterialKeys do
 
       reconciled = reconcile(
         { reactants: { "sbmm:#{source_same.id}" => entry(4), "sbmm:#{source_other.id}" => entry(5) } },
-        origin_reaction: source,
+        origin_reactions: [source],
       )
 
       expect(reconciled['reactants']).to eq("sbmm:#{copied_same.id}" => entry(4))
