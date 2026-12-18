@@ -226,8 +226,8 @@ module Import
 
     def component_sheet_has_only_sample_identity_columns?
       normalized_headers = component_header.map { |h| h.to_s.strip.downcase }
-      identity_headers = ['sample name', 'sample external label', 'sample uuid']
-      return false unless (normalized_headers - identity_headers).empty?
+      # Every sample identity column the export can write, not only name, external label and uuid.
+      return false unless (normalized_headers - Export::ExportTable::HEADERS_SAMPLE_ID).empty?
 
       # If there are no extra columns beyond sample identity, treat this sheet as informational only.
       true

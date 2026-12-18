@@ -259,8 +259,11 @@ export default class SampleForm extends React.Component {
       detachMofCif(sample, true);
     }
 
-    // Convert ordinary molecule structures to components, never the combined MOF molecule.
-    if (!wasMof && sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
+    // Convert ordinary molecule structures to components, never the combined MOF molecule, and
+    // never a structure with beads: splitting replaces the molfile, which loses the beads and labels.
+    const hasBeads = sample.molecule?.is_partial
+      || /^> {1,2}<(PolymersList|TextNode)>/m.test(sample.molfile || '');
+    if (!wasMof && !hasBeads && sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
       this.createComponentsFromCurrentSample(sample);
     }
 

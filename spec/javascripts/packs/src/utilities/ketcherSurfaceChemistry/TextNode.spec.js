@@ -52,6 +52,17 @@ describe('addTextNodes', () => {
     await addTextNodes([line(1, 'k1', 't_19_7', 'Pt')], {}, ketData);
     expect({ ...textNodeStruct }).toEqual({ t_19_1: 'k1' });
   });
+
+  it('links two labels that lost their beads to two different beads of the template', async () => {
+    await addTextNodes([line(9, 'k7', 't_19_7', 'Pd'), line(10, 'k8', 't_19_8', 'Pt')], {}, ketData);
+    expect({ ...textNodeStruct }).toEqual({ t_19_0: 'k7', t_19_1: 'k8' });
+  });
+
+  it('does not move a bead\'s label to a second line naming the same bead', async () => {
+    await addTextNodes([line(0, 'k0', 't_19_0', 'Pd'), line(9, 'k9', 't_19_0', 'Pt')], {}, ketData);
+    expect(textNodeStruct.t_19_0).toEqual('k0');
+    expect(Object.values(textNodeStruct)).toContain('k9');
+  });
 });
 
 describe('addTextNodes with KET 2.0 lines', () => {

@@ -381,6 +381,18 @@ describe Chemotion::ReportAPI do
       end
     end
 
+    describe 'ReportHelpers#build_column_query' do
+      let(:helpers) { Class.new { |inst| inst.extend(ReportHelpers) } }
+
+      # The selected columns are the request's own array, which later also lists the columns of the
+      # components sheet.
+      it 'does not add the composition table fields to the selected columns' do
+        components = %w[composition_table]
+        helpers.build_column_query({ components: components })
+        expect(components).to eq %w[composition_table]
+      end
+    end
+
     describe 'ReportHelpers list filters' do
       let(:helpers) { Class.new { |inst| inst.extend(ReportHelpers) } }
 

@@ -146,12 +146,10 @@ const getTemplateIdFromAlias = (alias) => {
 };
 
 // Find alias in list that matches template id (e.g. template 19 -> t_19_2)
-const findAliasByTemplateId = (aliasesByIndex, templateId) => {
-  for (const a of aliasesByIndex) {
-    if (getTemplateIdFromAlias(a) === templateId) return a;
-  }
-  return null;
-};
+// Only beads accepted by isFree, so two labels of one template never land on the same bead.
+const findAliasByTemplateId = (aliasesByIndex, templateId, isFree) => (
+  aliasesByIndex.find((a) => getTemplateIdFromAlias(a) === templateId && isFree(a)) || null
+);
 
 // generating images for ket2 format from molfile polymers list
 // Resolve the bead: the alias named in the line first (it is reliable in both the older format,
@@ -175,9 +173,9 @@ const addTextNodes = async (textNodes, textNodeMeta, ketData) => {
     let alias = isFree(fileAlias) ? fileAlias : null;
     if (!alias && isFree(aliasesByIndex[polymerIndex])) alias = aliasesByIndex[polymerIndex];
     if (!alias && templateId != null) {
-      alias = findAliasByTemplateId(aliasesByIndex, templateId);
+      alias = findAliasByTemplateId(aliasesByIndex, templateId, isFree);
     }
-    if (!alias) alias = fileAlias;
+    if (!alias && !linkedAliases.has(fileAlias)) alias = fileAlias;
     if (alias) {
       linkedAliases.add(alias);
       textNodeStruct[alias] = key;

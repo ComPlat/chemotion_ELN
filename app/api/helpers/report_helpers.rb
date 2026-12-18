@@ -1126,10 +1126,9 @@ module ReportHelpers
     selection = Export::ExportChemicals.build_chemical_column_query(selection, sel) if sel[:chemicals].present?
 
     if sel[:components].present?
+      # A new array: sel[:components] is the request's own list, which also sets the components sheet's columns.
       if sel[:components].include?('composition_table')
-        composition_table_properties.each do |field|
-          sel[:components] << field unless sel[:components].include?(field)
-        end
+        sel = sel.merge(components: sel[:components] | composition_table_properties)
       end
       return Export::ExportComponents.build_component_column_query(selection, sel)
     end

@@ -366,6 +366,23 @@ RSpec.describe 'Import::ImportSamples' do
     end
   end
 
+  describe '#check_required_component_fields' do
+    before { allow(importer).to receive(:component_sheet_exists?).and_return(true) }
+
+    # A components sheet exported only for the composition table holds the selected sample
+    # identity columns and nothing else, so it carries no structure.
+    it 'accepts a sheet holding only sample identity columns, short label and sample type included' do
+      importer.instance_variable_set(:@component_header,
+                                     ['sample name', 'short label', 'sample type', 'sample uuid'])
+      expect { importer.send(:check_required_component_fields) }.not_to raise_error
+    end
+
+    it 'still asks for a structure when other component columns are present' do
+      importer.instance_variable_set(:@component_header, ['sample uuid', 'molar mass'])
+      expect { importer.send(:check_required_component_fields) }.to raise_error(/molfile, or Smiles/)
+    end
+  end
+
   describe 'composition table' do
     describe '#parse_composition_table_data' do
       it 'does nothing when workbook has no sample_composition_table sheet' do

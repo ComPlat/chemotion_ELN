@@ -19,7 +19,23 @@ const COMPOSITION_DEFAULT_COL_DEF = {
   headerClass: ['border-end', 'px-2'],
 };
 
-const buildCompositionColumnDefs = (onFieldChange) => [
+// The components API takes these fields as numbers, so a cell edit is parsed here ("12,5" → 12.5,
+// blank → null). Text that is not a number is ignored and the cell keeps its old value.
+const parseCompositionNumber = (value) => {
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+  const parsed = parseFloat(text.replace(',', '.'));
+  return Number.isNaN(parsed) ? undefined : parsed;
+};
+
+const setNumericField = (onFieldChange, field) => (params) => {
+  const value = parseCompositionNumber(params.newValue);
+  if (value === undefined) return false;
+  onFieldChange(params.data.index, field, value);
+  return true;
+};
+
+export const buildCompositionColumnDefs = (onFieldChange) => [
   {
     headerName: 'Components',
     field: 'sourceAlias',
@@ -52,9 +68,7 @@ const buildCompositionColumnDefs = (onFieldChange) => [
     editable: true,
     cellClass: ['editable-cell', 'border-end'],
     minWidth: 110,
-    valueSetter: (params) => {
-      if (params.newValue != null) onFieldChange(params.data.index, 'weight_ratio_exp', params.newValue);
-    },
+    valueSetter: setNumericField(onFieldChange, 'weight_ratio_exp'),
   },
   {
     headerName: 'Molar mass [g/mol]',
@@ -62,9 +76,7 @@ const buildCompositionColumnDefs = (onFieldChange) => [
     editable: true,
     cellClass: ['editable-cell', 'border-end'],
     minWidth: 110,
-    valueSetter: (params) => {
-      if (params.newValue != null) onFieldChange(params.data.index, 'molar_mass', params.newValue);
-    },
+    valueSetter: setNumericField(onFieldChange, 'molar_mass'),
   },
   {
     headerName: 'Calc. mol ratio',

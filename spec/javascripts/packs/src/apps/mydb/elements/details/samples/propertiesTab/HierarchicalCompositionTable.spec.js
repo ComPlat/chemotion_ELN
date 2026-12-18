@@ -1,0 +1,35 @@
+import expect from 'expect';
+import sinon from 'sinon';
+import { buildCompositionColumnDefs } from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalCompositionTable';
+
+// The components API takes molar_mass and weight_ratio_exp as numbers; a raw string like "12,5"
+// is rejected there and the edit is lost.
+describe('HierarchicalCompositionTable editable cells', () => {
+  ['weight_ratio_exp', 'molar_mass'].forEach((field) => {
+    describe(field, () => {
+      const setValue = (newValue) => {
+        const onFieldChange = sinon.spy();
+        const column = buildCompositionColumnDefs(onFieldChange).find((c) => c.field === field);
+        const accepted = column.valueSetter({ newValue, data: { index: 1 } });
+        return { onFieldChange, accepted };
+      };
+
+      it('passes a number typed with a decimal comma on as a number', () => {
+        const { onFieldChange, accepted } = setValue('12,5');
+        expect(onFieldChange.calledOnceWith(1, field, 12.5)).toBe(true);
+        expect(accepted).toBe(true);
+      });
+
+      it('passes a cleared cell on as null', () => {
+        const { onFieldChange } = setValue('  ');
+        expect(onFieldChange.calledOnceWith(1, field, null)).toBe(true);
+      });
+
+      it('ignores text that is not a number and keeps the old value', () => {
+        const { onFieldChange, accepted } = setValue('abc');
+        expect(onFieldChange.called).toBe(false);
+        expect(accepted).toBe(false);
+      });
+    });
+  });
+});

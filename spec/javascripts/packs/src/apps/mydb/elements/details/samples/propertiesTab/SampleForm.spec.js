@@ -1426,6 +1426,25 @@ describe('SampleForm switching to hierarchical material', () => {
     expect(sample.components.filter((c) => c.name === 'HierarchicalMaterial')).toEqual([]);
   });
 
+  // Splitting a structure with beads into mixture molecules replaces its molfile, which loses the
+  // beads and their labels.
+  it('keeps the bead structure when the sample becomes a mixture', async () => {
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.molecule = { id: 1, is_partial: true };
+    const split = sinon.stub(sample, 'createComponentsFromCurrentSample').resolves(true);
+    await wrapper.instance().applySampleTypeChange({ value: 'Mixture' });
+    expect(split.called).toBe(false);
+    expect(sample.molfile).toBe(molfile);
+  });
+
+  it('still splits an ordinary structure into components when the sample becomes a mixture', async () => {
+    sample.molfile = '\n  RDKit\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n';
+    sample.molecule = { id: 1, is_partial: false };
+    const split = sinon.stub(sample, 'createComponentsFromCurrentSample').resolves(true);
+    await wrapper.instance().applySampleTypeChange({ value: 'Mixture' });
+    expect(split.called).toBe(true);
+  });
+
   it('replaces the mixture components with derived rows when the sample becomes hierarchical', async () => {
     sample.sample_type = 'Mixture';
     sample.components = [{ name: 'Benzene', molecule_id: 1 }];
