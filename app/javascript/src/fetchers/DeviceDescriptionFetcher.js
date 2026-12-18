@@ -2,6 +2,7 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 import DeviceDescription from 'src/models/DeviceDescription';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
+import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
 export default class DeviceDescriptionFetcher {
@@ -47,7 +48,10 @@ export default class DeviceDescriptionFetcher {
         const savedDeviceDescription = this.deviceDescriptionElement(json, id);
         return Promise.resolve()
           .then(() => AttachmentFetcher.updateAttachables(newFiles, 'DeviceDescription', id, []))
-          .then(() => (newFiles.length > 0 ? this.fetchById(id) : savedDeviceDescription))
+          .then(() => GenericElsFetcher.uploadGenericFiles(deviceDescription, id, 'DeviceDescription'))
+          .then(() => (newFiles.length > 0 || GenericElsFetcher.hasSegmentFiles(deviceDescription)
+            ? this.fetchById(id)
+            : savedDeviceDescription))
           .catch((error) => {
             // Creation succeeded even when uploading attachments or refreshing the record fails.
             const attachmentError = new Error(error?.message || 'Attachment processing failed.');
@@ -75,7 +79,13 @@ export default class DeviceDescriptionFetcher {
           device_image_identifier: deviceDescription.imageAttachment?.identifier || null,
         },
       }))
-      .then((json) => this.deviceDescriptionElement(json, deviceDescription.id, true));
+      .then((json) => (json?.device_description
+        ? GenericElsFetcher.uploadGenericFiles(deviceDescription, deviceDescription.id, 'DeviceDescription')
+          .then(() => (GenericElsFetcher.hasSegmentFiles(deviceDescription)
+            ? ApiClient.getJson(`/api/v1/device_descriptions/${deviceDescription.id}`)
+            : json))
+          .then((saved) => this.deviceDescriptionElement(saved, deviceDescription.id, true))
+        : this.deviceDescriptionElement(json, deviceDescription.id, true)));
   }
 
   static deleteDeviceDescription(deviceDescriptionId) {

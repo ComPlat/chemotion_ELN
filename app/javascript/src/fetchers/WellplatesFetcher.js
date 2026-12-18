@@ -2,6 +2,7 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 import Wellplate from 'src/models/Wellplate';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
+import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import { preparedCollectionParams } from 'src/utilities/FetcherHelper';
 
@@ -34,7 +35,7 @@ export default class WellplatesFetcher {
       .then((json) => {
         const { id } = json.wellplate;
         return this.wellplateAttachments(wellplate, id)
-          .then(() => this.wellplateElement(json, id));
+          .then(() => this.uploadSegmentFiles(wellplate, json, id));
       });
   }
 
@@ -47,7 +48,18 @@ export default class WellplatesFetcher {
     return Promise.all(tasks)
       .then(() => AnnotationsFetcher.updateAnnotations(wellplate))
       .then(() => ApiClient.putJson(`/api/v1/wellplates/${wellplate.id}`, { body: wellplate.serialize() }))
-      .then((json) => this.wellplateElement(json, wellplate.id));
+      .then((json) => (json?.wellplate
+        ? this.uploadSegmentFiles(wellplate, json, wellplate.id)
+        : this.wellplateElement(json, wellplate.id)));
+  }
+
+  // Posts the files of the segments' upload fields once the wellplate is saved,
+  // then reloads it so the fields show the stored attachments.
+  static uploadSegmentFiles(wellplate, json, id) {
+    return GenericElsFetcher.uploadGenericFiles(wellplate, id, 'Wellplate')
+      .then(() => (GenericElsFetcher.hasSegmentFiles(wellplate)
+        ? this.fetchById(id)
+        : this.wellplateElement(json, id)));
   }
 
   static fetchWellplatesByUIState(params) {
