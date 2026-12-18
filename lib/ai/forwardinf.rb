@@ -13,7 +13,7 @@ module Ai
     RETRO_TIMEOUT = 500
 
     RETRO_DEFAULTS = {
-      max_depth: 4, max_branching: 25, expansion_time: 60, max_ppg: 10, template_count: 100,
+      max_depth: 4, max_branching: 25, expansion_time: 60, max_ppg: 100, template_count: 100,
       max_cum_prob: 0.995, filter_threshold: 0.25, return_first: 'true',
       chemical_property_logic: 'none', max_chemprop_c: 0, max_chemprop_n: 0, max_chemprop_o: 0, max_chemprop_h: 0,
       chemical_popularity_logic: 'none', min_chempop_reactants: 5, min_chempop_products: 5
@@ -52,11 +52,13 @@ module Ai
     # Retrosynthesis tree for a target molecule.
     #
     # @param smiles [String] target SMILES
+    # @param settings [Hash] optional +max_ppg+, +expansion_time+, +max_depth+, +max_branching+ (clamped to
+    #   {RetroSettings::LIMITS}) and +forbidden_molecule+ (one SMILES the routes must avoid)
     # @return [Hash] tree-builder response; every tree node carries +'svg'+ and buyables
-    def retro(smiles)
-      json = InferenceClient.get_json(
-        '/api/treebuilder/', query: RETRO_DEFAULTS.merge(smiles: smiles), timeout: RETRO_TIMEOUT
-      )
+    def retro(smiles, settings = {})
+      query = RETRO_DEFAULTS.merge(RetroSettings.options(settings)).merge(smiles: smiles)
+      json = InferenceClient.get_json('/api/treebuilder/', query: query, timeout: RETRO_TIMEOUT)
+      add_first_steps(json, smiles, query[:forbidden_molecules])
       add_tree_drawings(json['trees'])
       target = json['request']
       target['svg'] = svg(Array(target['smiles']).first) if target.is_a?(Hash)
@@ -138,6 +140,13 @@ module Ai
         add_buyables(node)
         add_tree_drawings(node['children'])
       end
+    end
+
+    def add_first_steps(json, smiles, avoid)
+      return unless Array(json['trees']).sum { |tree| Array(tree['children']).size }.zero?
+
+      json['trees'] = RetroFirstStep.trees(smiles, avoid: avoid)
+      json['first_steps_only'] = json['trees'].any?
     end
 
     def add_buyables(node)

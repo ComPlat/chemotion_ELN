@@ -15,6 +15,7 @@ import { StoreContext, rootStore } from 'src/stores/mobx/RootStore';
 import Reaction from 'src/models/Reaction';
 import RetroActions from 'src/stores/alt/actions/RetroActions';
 import RetroStore from 'src/stores/alt/stores/RetroStore';
+import RetroSettings, { RETRO_DEFAULT_SETTINGS } from 'src/apps/mydb/elements/details/predictions/RetroSettings';
 
 const FIT_VIEW_OPTIONS = { padding: 0.15, minZoom: 0.7, maxZoom: 1 };
 
@@ -36,7 +37,7 @@ class RetroContainer extends Component {
       loading: false,
       success: false
     };
-    this.state = this.initialState;
+    this.state = { ...this.initialState, settings: RETRO_DEFAULT_SETTINGS, settingsOpen: false };
 
     // One stable value, so the boxes do not re-render on every container render.
     this.treeActions = {
@@ -87,6 +88,12 @@ class RetroContainer extends Component {
     RetroActions.resetTree();
     this.nodeCache.clear();
   };
+
+  changeSettings = (change) => this.setState(({ settings }) => ({ settings: { ...settings, ...change } }));
+
+  resetSettings = () => this.setState({ settings: RETRO_DEFAULT_SETTINGS });
+
+  toggleSettings = () => this.setState(({ settingsOpen }) => ({ settingsOpen: !settingsOpen }));
 
   getSelectedNode = () => (
     this.state.nodes.find((node) => node.id === this.state.selectedId) || {}
@@ -170,7 +177,7 @@ class RetroContainer extends Component {
   handleChange = (event) => {
     this.setState({ loading: true, selectedId: null });
     this.nodeCache.clear();
-    RetroActions.handleDrop(event);
+    RetroActions.handleDrop(event, this.state.settings);
   };
 
   handleNodeExpand = () => {
@@ -186,12 +193,12 @@ class RetroContainer extends Component {
       return;
     }
     this.setState({ loading: true, selectedId: node.id });
-    RetroActions.handleNodeExpand(node);
+    RetroActions.handleNodeExpand(node, this.state.settings);
   };
 
   render() {
     const {
-      nodes, edges, selectedId, loading, success
+      nodes, edges, selectedId, loading, success, settings, settingsOpen
     } = this.state;
     const selectedType = this.getSelectedNode().type;
     const isMoleculeSelected = selectedType === 'custom' || selectedType === 'root';
@@ -210,6 +217,13 @@ class RetroContainer extends Component {
             >
               1. Drop a molecule → 2. Click a molecule or reaction → 3. Save it, or Expand Molecule
             </PredictionHelp>
+            <RetroSettings
+              open={settingsOpen}
+              onToggle={this.toggleSettings}
+              settings={settings}
+              onChange={this.changeSettings}
+              onReset={this.resetSettings}
+            />
             <div className="dropzone">
               <DropTargetMolecule onChange={this.handleChange} />
             </div>
