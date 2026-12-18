@@ -698,12 +698,16 @@ const removeAllColors = (svgElement) => {
  * triggered before we read the canvas content.
  * Must target the iframe's document, not the host page's document.
  */
-const flushIntermediateCanvas = (iframeRef) => {
+const flushIntermediateCanvas = (iframeRef, ketcherEditor) => {
   const iframeDocument = iframeRef?.current?.contentWindow?.document;
   if (!iframeDocument) return;
 
   const svg = iframeDocument.querySelector('.StructEditor-module_intermediateCanvas__fR3ws svg');
   if (!svg) return;
+
+  // The synthetic click goes to the active tool. With a drawing tool (e.g. the bond tool that is
+  // still active after attaching a shape) it would add atoms to the canvas, so select first.
+  ketcherEditor?.tool?.('select');
 
   ['mousedown', 'mouseup', 'click'].forEach((type) => {
     svg.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
@@ -1245,7 +1249,7 @@ const onFinalCanvasSave = async (editor, iframeRef) => {
     }
     ket2Lines.push(KET_TAGS.fileEndIdentifier);
 
-    if (imagesList.length > 0) flushIntermediateCanvas(iframeRef);
+    if (imagesList.length > 0) flushIntermediateCanvas(iframeRef, editor.structureDef.editor.editor);
 
     const svgElement = imagesList.length > 0 ? await getSvgFromCanvas(iframeRef) : await prepareSvg(editor);
     resetStore();
@@ -1328,6 +1332,7 @@ export {
   centerPositionCanvas,
   onTemplateMove,
   onFinalCanvasSave,
+  flushIntermediateCanvas,
   onPasteNewShapes,
   getTitleSelector,
   saveMoveCanvas,

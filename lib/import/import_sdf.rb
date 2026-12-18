@@ -464,6 +464,8 @@ class Import::ImportSdf < Import::ImportSamples
   # spreadsheet -- an unreadable value is reported by the coercer instead of falling silently
   # to 0.0. String columns and the mirrored xref/color pair are copied as-is.
   HM_FLOAT_COLUMNS = %w[height width length diameter].freeze
+  # SDF column => xref key; these properties live in xref, as in the spreadsheet import.
+  HM_XREF_COLUMNS = { 'color' => 'color', 'state' => 'physical_state', 'particle_size' => 'particle_size' }.freeze
   HM_STRING_COLUMNS = %w[
     storage_condition material cspi shape sieve_fraction
     layer_thickness liquid_medium stabilizer
@@ -478,7 +480,7 @@ class Import::ImportSdf < Import::ImportSamples
   def assign_hierarchical_material_columns(sample, row)
     HM_FLOAT_COLUMNS.each { |key| assign_coerced(sample, key, row[key]) }
     HM_STRING_COLUMNS.each { |key| sample[key] = row[key] if row[key].present? }
-    sample.xref['color'] = row['color'] if row['color'].present?
+    HM_XREF_COLUMNS.each { |column, xref_key| sample.xref[xref_key] = row[column] if row[column].present? }
     assign_selected_hierarchical_properties(sample, row)
   end
 

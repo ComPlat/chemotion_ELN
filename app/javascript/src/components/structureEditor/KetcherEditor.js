@@ -31,7 +31,9 @@ import {
   ButtonSelectors,
   getButtonSelector,
 } from 'src/utilities/ketcherSurfaceChemistry/constants';
-import { deepCompareContent, filterTextList } from 'src/utilities/ketcherSurfaceChemistry/TextNode';
+import {
+  deepCompareContent, filterTextList, findLabelForAlias, removeLabelsOfDeletedBeads,
+} from 'src/utilities/ketcherSurfaceChemistry/TextNode';
 import { deltaToDraftContent } from 'src/utilities/ketcherSurfaceChemistry/deltaDraftContentConverter';
 import {
   runImageLayering,
@@ -136,27 +138,12 @@ const onAtomDelete = async (editor) => {
 
     imageNodeCounter = imagesList.length - 1;
     // 3rd resettle aliases in inspired atom alias A
+    const labelKeysBeforeDelete = new Set(Object.values(textNodeStruct));
     dataRes = await handleOnDeleteAtom(imagesDifferencesContainer, dataRes, imagesList);
 
-    // Sync textList to remove orphaned image-linked text nodes whose image was deleted.
-    // Free-standing labels (not in textNodeStruct) are always kept.
-    // saveMoveCanvas re-injects all of textList into the canvas, so this must be done
-    // before that call, otherwise orphaned text nodes reappear on the canvas.
-    const activeTextKeys = new Set(Object.values(textNodeStruct));
-    textListSetter(textList.filter((item) => {
-      try {
-        const { key } = JSON.parse(item.data.content).blocks[0];
-        // Keep free-standing labels (not linked to any image)
-        if (!activeTextKeys.has(key)) return true;
-        // Keep image-linked labels whose image survived
-        const linkedAlias = Object.entries(textNodeStruct).find(([, v]) => v === key)?.[0];
-        // linkedAlias has format "t_<templateId>_<imageIndex>" — split to get the index
-        const imgIdx = linkedAlias !== undefined ? parseInt(linkedAlias.split('_')[2], 10) : -1;
-        return imagesList.some((_, i) => i === imgIdx);
-      } catch (_e) {
-        return false;
-      }
-    }));
+    // saveMoveCanvas re-injects all of textList into the canvas, so the labels of the deleted
+    // beads must leave textList first, otherwise they reappear on the canvas.
+    textListSetter(removeLabelsOfDeletedBeads(textList, labelKeysBeforeDelete, textNodeStruct));
 
     dataRes.root.nodes = await filterTextList(aliasDifferences, dataRes); // remove text nodes
     await saveMoveCanvas(editor, dataRes, false, true, false);
@@ -447,18 +434,7 @@ const KetcherEditor = forwardRef((props, ref) => {
     // Returns { content, textKey } where content is full Draft content (JSON string) or null.
     const getLabelForImage = async (imageIndex) => {
       const { alias } = await findAtomByImageIndex(imageIndex);
-      if (!alias) return { content: null, textKey: null };
-      const textKey = textNodeStruct[alias];
-      if (!textKey) return { content: null, textKey: null };
-      for (const tn of (textList || [])) {
-        try {
-          const c = JSON.parse(tn.data.content);
-          if (c.blocks[0].key === textKey) {
-            return { content: tn.data.content, textKey };
-          }
-        } catch (e) { /* skip malformed nodes */ }
-      }
-      return { content: null, textKey: null };
+      return findLabelForAlias(alias, textNodeStruct, textList);
     };
 
     const selectionChangeHandler = async () => {
@@ -563,6 +539,13 @@ const KetcherEditor = forwardRef((props, ref) => {
                 const imgIdx = parseInt(aliasParts[2], 10);
                 imageNodeForTextNodeSetter([imgIdx]);
                 linkedImageIndexes = [imgIdx];
+                // Load the bead's existing label, as the image path does, so Apply updates it
+                // instead of stacking a second label on the bead.
+                ({ content: selectedTextContent, textKey: selectedTextKey } = findLabelForAlias(
+                  alias,
+                  textNodeStruct,
+                  textList
+                ));
                 break;
               }
             }

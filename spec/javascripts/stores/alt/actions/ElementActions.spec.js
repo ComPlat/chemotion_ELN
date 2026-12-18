@@ -38,7 +38,8 @@ describe('ElementActions.updateSampleForReaction', () => {
       await ElementActions.updateSampleForReaction(sample, reaction);
 
       sinon.assert.calledOnceWithExactly(saveComponents, sample, sample.components);
-      sinon.assert.callOrder(saveComponents, updateSample);
+      // The sample is saved first, so the components are checked against its new type.
+      sinon.assert.callOrder(updateSample, saveComponents);
       sinon.assert.calledOnceWithExactly(savedSample.initialComponents, ['refreshed']);
       sinon.assert.calledOnceWithExactly(reaction.updateMaterial, savedSample);
     });

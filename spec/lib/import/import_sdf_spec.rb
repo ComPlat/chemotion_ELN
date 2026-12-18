@@ -663,14 +663,14 @@ RSpec.describe Import::ImportSdf do
       expect(hm_sample.xref['color']).to eq('red')
     end
 
-    it 'does not write state to xref.physical_state' do
-      importer.assign_hierarchical_material_columns(hm_sample, { 'state' => 'solid' })
-      expect(hm_sample.xref.key?('physical_state')).to be false
+    it 'maps state into xref.physical_state, like the spreadsheet import' do
+      importer.assign_hierarchical_material_columns(hm_sample, { 'state' => 'solid_powder' })
+      expect(hm_sample.xref['physical_state']).to eq('solid_powder')
     end
 
-    it 'does not write particle_size to xref.particle_size' do
+    it 'maps particle_size into xref.particle_size, like the spreadsheet import' do
       importer.assign_hierarchical_material_columns(hm_sample, { 'particle_size' => '10' })
-      expect(hm_sample.xref.key?('particle_size')).to be false
+      expect(hm_sample.xref['particle_size']).to eq('10')
     end
 
     it 'maps HM float columns onto the sample directly' do

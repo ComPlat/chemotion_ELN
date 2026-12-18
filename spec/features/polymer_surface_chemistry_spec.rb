@@ -491,13 +491,12 @@ describe 'Polymer Surface Chemistry' do
       expect(Sample::SAMPLE_TYPES).to include('HierarchicalMaterial')
     end
 
-    it 'auto-tags sample_type as HierarchicalMaterial when the molfile carries a PolymersList payload' do
-      # set_sample_type_hierarchical_if_polymers_list before_save callback
-      sample = create(:sample, name: 'Auto HM', creator: user, molecule: molecule)
+    it 'keeps the chosen sample_type when the molfile carries a PolymersList payload' do
+      # The sample type is chosen by the user; a polymer molfile does not change it.
+      sample = create(:sample, name: 'Polymer sample', creator: user, molecule: molecule)
       sample.molfile = POLYMER_SINGLE_MOLFILE
       sample.save!
-      sample.reload
-      expect(sample.sample_type).to eq('HierarchicalMaterial')
+      expect(sample.reload.sample_type).to eq(Sample::SAMPLE_TYPE_MICROMOLECULE)
     end
 
     # rubocop:disable RSpec/MultipleExpectations

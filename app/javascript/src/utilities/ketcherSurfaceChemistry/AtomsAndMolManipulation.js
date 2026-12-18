@@ -100,31 +100,19 @@ const associateTextNodeWithNewAlias = (atomLocation, newAlias, oldAlias) => {
     } catch (e) { /* Skip */ }
   }
 
-  // Fallback: find any unassociated text at a different position
+  // Fallback: a pasted label that belongs to no bead yet. A label already linked to another bead
+  // is never taken: re-keying it would move it off the bead it belongs to. When the copy carried
+  // no label (e.g. only the bead was copied), the pasted bead simply has none.
   const associatedKeys = new Set(Object.values(textNodeStruct));
-  for (let i = 0; i < textList.length; i++) {
-    const textNode = textList[i];
+  const strayLabel = textList.find((textNode) => {
     try {
-      const content = JSON.parse(textNode.data.content);
-      const textKey = content.blocks[0]?.key;
-      const textPos = textNode.data?.position;
-
-      if (isSamePosition(textPos, originalTextPosition)) continue;
-
-      // Generate unique key if already associated elsewhere
-      let finalKey = textKey;
-      if (associatedKeys.has(textKey)) {
-        finalKey = generateUniqueTextKey();
-        content.blocks[0].key = finalKey;
-        textNode.data.content = JSON.stringify(content);
-        textList[i] = textNode;
-      }
-
-      const updatedStruct = { ...textNodeStruct };
-      updatedStruct[newAlias] = finalKey;
-      textNodeStructSetter(updatedStruct);
-      return;
-    } catch (e) { /* Skip */ }
+      return !associatedKeys.has(JSON.parse(textNode.data.content).blocks[0]?.key);
+    } catch (e) {
+      return false;
+    }
+  });
+  if (strayLabel) {
+    textNodeStructSetter({ ...textNodeStruct, [newAlias]: JSON.parse(strayLabel.data.content).blocks[0].key });
   }
 };
 
@@ -563,6 +551,7 @@ const filterImagesByDifferences = async (aliasDifferences) => {
 
 export {
   updateAtom,
+  associateTextNodeWithNewAlias,
   generateUniqueTextKey,
   addingPolymersToKetcher,
   removeMoleculeFromData,

@@ -7,7 +7,9 @@ import {
 import { latestData } from 'src/components/structureEditor/KetcherEditor';
 import {
   removeTextFromData,
+  generateUniqueTextKey,
 } from 'src/utilities/ketcherSurfaceChemistry/AtomsAndMolManipulation';
+import { parseTextNodeLine } from 'src/utilities/ketcherSurfaceChemistry/textNodeLine';
 
 // Calculate available space on left and right sides of an atom/image
 // Returns { left: number, right: number } representing distance to nearest obstacle
@@ -152,28 +154,32 @@ const findAliasByTemplateId = (aliasesByIndex, templateId) => {
 };
 
 // generating images for ket2 format from molfile polymers list
-// Resolve correct alias: prefer polymer index (canonical, handles duplicate templates),
-// then template id (for legacy/wrong-index files), then file alias.
+// Resolve the bead: the alias named in the line first (it is reliable in both the older format,
+// where the position was the global atom index, and the current one, where it is the bead index),
+// then the position, then the first bead of the same template. A bead is linked only once.
 // ketData: optional structure for alias resolution when latestData is null (initial load)
 const addTextNodes = async (textNodes, textNodeMeta, ketData) => {
   const aliasesByIndex = getAtomsWithAliasInOrder(ketData);
+  const linkedAliases = new Set();
+  const isFree = (alias) => !!alias && aliasesByIndex.includes(alias) && !linkedAliases.has(alias);
   return textNodes.map((item) => {
-    const parts = item.split(KET_TAGS.textIdentifier);
-    if (parts.length < 4) return null;
-    const [polymerIndexStr, key, fileAlias, ...rest] = parts;
-    const description = rest.join(KET_TAGS.textIdentifier);
+    // Both line formats: pos#key#alias#{Draft.js} and KET 2.0 pos#alias#{"paragraphs":[...]}.
+    const line = parseTextNodeLine(item);
+    if (!line) return null;
+    const { position: polymerIndex, alias: fileAlias, format } = line;
+    // A KET 2.0 line has no key and no Draft.js content: give it a key and rebuild it from its text.
+    const key = format === 'ket2' ? generateUniqueTextKey() : line.key;
+    const description = format === 'ket2' ? line.text : line.content;
     if (!key) return null;
-    const polymerIndex = parseInt(polymerIndexStr, 10);
     const templateId = getTemplateIdFromAlias(fileAlias);
-    let alias = null;
-    if (!Number.isNaN(polymerIndex) && polymerIndex >= 0 && polymerIndex < aliasesByIndex.length) {
-      alias = aliasesByIndex[polymerIndex];
-    }
+    let alias = isFree(fileAlias) ? fileAlias : null;
+    if (!alias && isFree(aliasesByIndex[polymerIndex])) alias = aliasesByIndex[polymerIndex];
     if (!alias && templateId != null) {
       alias = findAliasByTemplateId(aliasesByIndex, templateId);
     }
     if (!alias) alias = fileAlias;
     if (alias) {
+      linkedAliases.add(alias);
       textNodeStruct[alias] = key;
       // Use the saved Draft.js content (which preserves inlineStyleRanges for SUBSCRIPT/SUPERSCRIPT etc.)
       // when available; fall back to JSON.parse for molfiles saved before TextNodeMeta was introduced,
@@ -338,8 +344,39 @@ const filterTextList = async (_aliasDifferences, data) => {
   return [...removeTextFromData(data), ...retainedTextNodes];
 };
 
+// Drops the labels whose bead was deleted: keys that were linked to a bead before the delete
+// and no longer are. Free-standing labels and labels of surviving beads are kept.
+const removeLabelsOfDeletedBeads = (labels, keysBefore, structAfter) => {
+  const keysAfter = new Set(Object.values(structAfter));
+  const removedKeys = new Set([...keysBefore].filter((key) => !keysAfter.has(key)));
+  if (!removedKeys.size) return labels;
+  return labels.filter((item) => {
+    try {
+      return !removedKeys.has(JSON.parse(item.data.content).blocks[0].key);
+    } catch {
+      return true;
+    }
+  });
+};
+
+// The label linked to a bead: { content: Draft content (JSON string), textKey }, or nulls.
+const findLabelForAlias = (alias, struct, labels) => {
+  const textKey = alias ? struct[alias] : null;
+  if (!textKey) return { content: null, textKey: null };
+  const node = (labels || []).find((item) => {
+    try {
+      return JSON.parse(item.data.content).blocks[0].key === textKey;
+    } catch {
+      return false;
+    }
+  });
+  return node ? { content: node.data.content, textKey } : { content: null, textKey: null };
+};
+
 export {
   forTextNodeHeader,
+  findLabelForAlias,
+  removeLabelsOfDeletedBeads,
   addTextNodes,
   getAtomsWithAliasInOrder,
   isAliasConsistent,

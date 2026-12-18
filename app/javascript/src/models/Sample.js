@@ -71,6 +71,14 @@ const parseHstoreNumber = (val) => {
   return Number.isNaN(num) ? val : num;
 };
 
+// The size fields are typed as free text but stored as numbers: accept a decimal comma and a
+// trailing unit ("1,5", "5 mm"), and send '' (no value) for anything that is not a number.
+const sizeToNumber = (value) => {
+  if (typeof value === 'number') return value;
+  const parsed = parseFloat(String(value ?? '').trim().replace(',', '.'));
+  return Number.isNaN(parsed) ? '' : parsed;
+};
+
 export default class Sample extends Element {
   // isMethodRestricted(m) {
   //   return false;
@@ -571,10 +579,10 @@ export default class Sample extends Element {
       sample_details: this.sample_details,
       literatures: this.literatures,
       // color, state and particle_size are sent with `xref`
-      height: this.height || '',
-      width: this.width || '',
-      length: this.length || '',
-      diameter: this.diameter || '',
+      height: sizeToNumber(this.height),
+      width: sizeToNumber(this.width),
+      length: sizeToNumber(this.length),
+      diameter: sizeToNumber(this.diameter),
       storage_condition: this.storage_condition || '',
       material: this.material || '',
       cspi: this.cspi || '',

@@ -63,6 +63,18 @@ describe('HierarchicalMaterialSection', () => {
     expect(changes.sample_details).toMatchObject({ height: changes.height, height_unit: 'cm' });
   });
 
+  it('keeps a range as typed when the unit changes', () => {
+    sample = deepFreeze({
+      can_update: true,
+      sieve_fraction: '100-200',
+      sample_details: { selected_properties: ['sieve_fraction'], sieve_fraction_unit: 'µm' },
+    });
+    propertyInput(render()).prop('onUnitChange')('sieve_fraction', 'mm');
+    const [changes] = changed.firstCall.args;
+    expect(changes).not.toHaveProperty('sieve_fraction');
+    expect(changes.sample_details.sieve_fraction_unit).toEqual('mm');
+  });
+
   it('reports the chosen properties', () => {
     render().find('[name="hierarchicalProperties"]').prop('onChange')([{ value: 'height' }, { value: 'shape' }]);
     const [changes] = changed.firstCall.args;

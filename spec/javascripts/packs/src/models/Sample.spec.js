@@ -953,6 +953,20 @@ describe('Sample', async () => {
   });
 
   describe('Sample.serialize()', () => {
+    it('sends the hierarchical size fields as numbers', () => {
+      const sample = new Sample();
+      Object.assign(sample, {
+        height: '1,5', width: ' 2.25 ', length: '5 mm', diameter: 'abc',
+      });
+
+      const serialized = sample.serialize();
+
+      expect(serialized.height).toBe(1.5);
+      expect(serialized.width).toBe(2.25);
+      expect(serialized.length).toBe(5);
+      expect(serialized.diameter).toBe('');
+    });
+
     it('should serialize sample with all properties', () => {
       const sample = new Sample();
       sample.name = 'Test Sample';

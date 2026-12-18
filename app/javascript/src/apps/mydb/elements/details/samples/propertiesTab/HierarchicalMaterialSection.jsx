@@ -174,7 +174,9 @@ const HierarchicalMaterialSection = ({
     const changes = {};
 
     if (LENGTH_UNIT_FIELDS.includes(field) && oldUnit && oldUnit !== newUnit) {
-      const currentVal = parseFloat(sample[field] ?? details[field]);
+      // Only a single number is converted; a range such as "100-200" stays as typed.
+      const rawValue = String(sample[field] ?? details[field] ?? '').trim();
+      const currentVal = /^-?\d+(\.\d+)?$/.test(rawValue) ? Number(rawValue) : NaN;
       if (!Number.isNaN(currentVal)) {
         const converted = convertUnits(currentVal, oldUnit, newUnit);
         changes[field] = converted;
