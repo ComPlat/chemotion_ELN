@@ -61,3 +61,22 @@ describe('AdminFetcher.olsTermDisableEnable', () => {
     await expect(AdminFetcher.olsTermDisableEnable(params)).rejects.toThrow('Network request failed');
   });
 });
+
+describe('AdminFetcher.fetchInstitutionLlmProviders', () => {
+  let fetchStub;
+
+  beforeEach(() => { fetchStub = sinon.stub(global, 'fetch'); });
+  afterEach(() => { fetchStub.restore(); });
+
+  it('resolves the providers of a successful answer', async () => {
+    fetchStub.resolves(new Response(JSON.stringify({ providers: [{ id: 1 }] }), { status: 200 }));
+
+    expect(await AdminFetcher.fetchInstitutionLlmProviders()).toEqual([{ id: 1 }]);
+  });
+
+  it('rejects a failed load instead of reporting no providers', async () => {
+    fetchStub.resolves(new Response('Internal Server Error', { status: 500 }));
+
+    await expect(AdminFetcher.fetchInstitutionLlmProviders()).rejects.toThrow('HTTP 500');
+  });
+});
