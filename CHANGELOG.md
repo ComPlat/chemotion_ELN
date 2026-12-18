@@ -24,6 +24,10 @@
 * The session cookie is HttpOnly, and form posts of the Rails pages verify the CSRF token.
 * Malformed sign in requests get 400; unreadable tokens get 401.
 
+## Features and enhancements
+
+* **chemicals:** SDS extraction runs as a background job, cached per sheet, and reads any supplier's sheet; copy phrases and properties to the clipboard ([#3625](https://github.com/ComPlat/chemotion_ELN/pull/3625))
+
 # [v4.0.2]
 > (2026-11-20)
 
