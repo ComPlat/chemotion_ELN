@@ -12,7 +12,7 @@ import { cloneDeep, findIndex, merge, unionBy } from 'lodash';
 import { List } from 'immutable';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import {
-  GenUIProvider, GenInterface, GenToolbar, browseElement
+  GenUIProvider, GenInterface, GenToolbar, browseElement, ElementCoverImage
 } from 'chem-generic-ui';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
@@ -26,9 +26,12 @@ import GenericEl from 'src/models/GenericEl';
 import Attachment from 'src/models/Attachment';
 import { notification, renderFlowModal } from 'src/apps/generic/Utils';
 import GenericAttachments from 'src/components/generic/GenericAttachments';
+import { aiFeatures } from 'src/utilities/labimotionAi';
+import MyLabIMotionModal from 'src/apps/userSettings/MyLabIMotionModal';
 import GenericElWellplates from 'src/components/generic/wellplatesTab/GenericElWellplates';
 import GenericElementVariations from 'src/components/generic/variationsTab/GenericElementVariations';
-import { SegmentTabs } from 'src/components/generic/SegmentDetails';
+import { SegmentTabs, hiddenSegmentsWithInput } from 'src/components/generic/SegmentDetails';
+import { genericEditMode, isHostReadOnly } from 'src/components/generic/genericEditMode';
 import ElementDetailCard from 'src/apps/mydb/elements/details/ElementDetailCard';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
 import { formatTimeStampsOfElement } from 'src/utilities/timezoneHelper';
@@ -69,6 +72,8 @@ export default class GenericElDetails extends Component {
       // List of all visible segment tabs.
       visible: List(),
       expandAll: undefined,
+      showAiSettings: false,
+      aiSettingsBack: null,
     };
     this.onChangeUI = this.onChangeUI.bind(this);
     this.onChangeElement = this.onChangeElement.bind(this);
@@ -87,6 +92,9 @@ export default class GenericElDetails extends Component {
     this.handleExport = this.handleExport.bind(this);
     this.handleExpandAll = this.handleExpandAll.bind(this);
     this.setAttachmentDeleted = this.setAttachmentDeleted.bind(this);
+    this.openAiSettings = this.openAiSettings.bind(this);
+    this.closeAiSettings = this.closeAiSettings.bind(this);
+    this.handleAiFilled = this.handleAiFilled.bind(this);
     this.dropWellplate = this.dropWellplate.bind(this);
     this.deleteWellplate = this.deleteWellplate.bind(this);
     this.variationsRef = createRef();
@@ -318,8 +326,33 @@ export default class GenericElDetails extends Component {
     });
   }
 
+  openAiSettings(opts) {
+    this.setState({ showAiSettings: true, aiSettingsBack: opts?.onBack || null });
+  }
+
+  closeAiSettings() {
+    this.setState({ showAiSettings: false, aiSettingsBack: null });
+  }
+
+  handleAiFilled({ properties, filled, skipped, summary }) {
+    const { genericEl } = this.state;
+    if (filled > 0) {
+      const updatedEl = cloneDeep(genericEl);
+      updatedEl.properties = properties;
+      this.handleGenericElChanged(updatedEl);
+    }
+
+    notification({
+      title: 'AI auto-fill',
+      lvl: filled > 0 ? 'success' : 'info',
+      msg: summary
+        || `${filled} field(s) filled${skipped > 0 ? `, ${skipped} skipped (already had a value)` : ''}.`,
+    });
+  }
+
   elementalPropertiesItem(genericEl) {
-    const { expandAll } = this.state;
+    const { expandAll, showAiSettings, aiSettingsBack } = this.state;
+    const readOnly = isHostReadOnly(genericEl);
     const options = [];
     options.push({
       generic: genericEl,
@@ -341,7 +374,7 @@ export default class GenericElDetails extends Component {
         aiComs[ly.key] = (
           <GenericElDetailsContainers
             genericEl={genericEl}
-            readOnly={false}
+            readOnly={readOnly}
             handleElChanged={this.handleElChanged}
             noAct
             linkedAis={ai}
@@ -361,6 +394,7 @@ export default class GenericElDetails extends Component {
         fnNavi={onNaviClick}
         aiComp={aiComs}
         expandAll={expandAll}
+        editMode={genericEditMode(readOnly)}
       />
     );
     return (
@@ -372,14 +406,23 @@ export default class GenericElDetails extends Component {
             klass={genericEl.element_klass}
             fnExport={this.handleExport}
             fnReload={this.handleReload}
-            fnRetrieve={this.handleRetrieveRevision}
+            fnRetrieve={readOnly ? undefined : this.handleRetrieveRevision}
+            aiFeatures={readOnly ? null : aiFeatures()}
+            fnOpenAiSettings={this.openAiSettings}
+            onAiApply={readOnly ? null : this.handleAiFilled}
             onExpandAll={this.handleExpandAll}
+            editMode={genericEditMode(readOnly)}
           />
           {layersLayout}
         </GenUIProvider>
         <EditUserLabels
           element={genericEl}
           fnCb={this.handleGenericElChanged}
+        />
+        <MyLabIMotionModal
+          show={showAiSettings}
+          onHide={this.closeAiSettings}
+          onBack={aiSettingsBack}
         />
       </div>
     );
@@ -402,7 +445,7 @@ export default class GenericElDetails extends Component {
           <GenericElDetailsContainers
             // key={genericEl.id}
             genericEl={genericEl}
-            readOnly={false}
+            readOnly={isHostReadOnly(genericEl)}
             handleElChanged={this.handleElChanged}
             handleSubmit={this.handleSubmit}
           />
@@ -428,7 +471,7 @@ export default class GenericElDetails extends Component {
             onUndoDelete={this.handleAttachmentUndoDelete}
             onAttachmentImportComplete={this.handleAttachmentImportComplete}
             onEdit={this.handleAttachmentEdit}
-            readOnly={false}
+            readOnly={isHostReadOnly(genericEl)}
           />
         </ListGroupItem>
       </Tab>
@@ -488,7 +531,7 @@ export default class GenericElDetails extends Component {
     const tabContentList = [];
     const tabKeyContentList = [];
 
-    visible.forEach((value) => {
+    visible.concat(hiddenSegmentsWithInput(genericEl, visible)).forEach((value) => {
       const tabContent = tabContents[value];
       if (tabContent) {
         tabKeyContentList.push(value);
@@ -525,6 +568,10 @@ export default class GenericElDetails extends Component {
           saveDisabled={!genericEl.isNew && !genericEl.can_update}
           showCalendar
         >
+          <ElementCoverImage
+            element={genericEl}
+            readOnly={!genericEl.isNew && !genericEl.can_update}
+          />
           <div className="tabs-container--with-borders">
             <ElementDetailSortTab
               type={genericEl.type}

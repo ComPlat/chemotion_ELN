@@ -9,6 +9,7 @@ import {
 import UserStore from 'src/stores/alt/stores/UserStore';
 import MatrixCheck from 'src/components/common/MatrixCheck';
 import UIStore from 'src/stores/alt/stores/UIStore';
+import { genericEditMode } from 'src/components/generic/genericEditMode';
 
 const onNaviClick = (type, id) => {
   const { currentCollection } = UIStore.getState();
@@ -35,7 +36,7 @@ class GenericDSDetails extends Component {
 
   elementalPropertiesItem(genericDS) {
     const {
-      onChange, element, onDatasetChange, datasetContainer
+      onChange, element, onDatasetChange, datasetContainer, readOnly
     } = this.props;
     const { currentUser } = UserStore.getState();
     const layersLayout = (
@@ -45,6 +46,7 @@ class GenericDSDetails extends Component {
         isPreview={false}
         isActiveWF={false}
         fnNavi={onNaviClick}
+        editMode={genericEditMode(readOnly)}
         refSource={{
           element,
           datasetContainer,
@@ -57,7 +59,9 @@ class GenericDSDetails extends Component {
   }
 
   render() {
-    const { genericDS, kind, klass } = this.props;
+    const {
+      genericDS, kind, klass, readOnly
+    } = this.props;
     const currentUser =
       (UserStore.getState() && UserStore.getState().currentUser) || {};
     if (
@@ -87,6 +91,7 @@ class GenericDSDetails extends Component {
                 genericType="Dataset"
                 klass={klass}
                 fnReload={this.handleReload}
+                editMode={genericEditMode(readOnly)}
               />
             </Card.Footer>
           </Card.Body>
@@ -105,6 +110,7 @@ GenericDSDetails.propTypes = {
   element: PropTypes.object,
   datasetContainer: PropTypes.object,
   onDatasetChange: PropTypes.func,
+  readOnly: PropTypes.bool,
 };
 GenericDSDetails.defaultProps = {
   kind: '',
@@ -113,6 +119,7 @@ GenericDSDetails.defaultProps = {
   element: {},
   datasetContainer: {},
   onDatasetChange: () => {},
+  readOnly: false,
 };
 
 export default GenericDSDetails;

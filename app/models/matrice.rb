@@ -22,6 +22,8 @@
 class Matrice < ApplicationRecord
   include SequenceUtilities
 
+  include Labimotion::MatriceLabimotion
+
   # users.matrix is an int4 holding sum(2^id), so 2^31 already overflows it.
   MAX_ID = 30
 

@@ -452,3 +452,12 @@ $color-default: #777;
   text-decoration: underline;
   color: #0056b3;
 }
+
+.generic-el-tooltip {
+  .tooltip-inner {
+    max-width: 24rem;
+    text-align: left;
+    max-height: 60vh;
+    overflow: hidden;
+  }
+}

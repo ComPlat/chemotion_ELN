@@ -23,7 +23,7 @@ module Chemotion
 
       desc 'Return current_user'
       get 'current' do
-        present current_user, with: Entities::UserEntity, root: 'user', with_tokens: true
+        present current_user, with: Entities::UserEntity, root: 'user', with_tokens: true, with_ai_flags: true
       end
 
       desc 'End all API login tokens of the current user (those of POST /api/v1/public/token). ' \

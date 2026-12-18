@@ -73,6 +73,7 @@ module Chemotion
         use_case = Usecases::CellLines::Create.new(params, current_user)
         cell_line_sample = use_case.execute!
         cell_line_sample.container = update_datamodel(params[:container], element: cell_line_sample, creating: true)
+        cell_line_sample.save_segments(segments: params[:segments], current_user_id: current_user.id)
 
         return present cell_line_sample,
                        with: Entities::CellLineSampleEntity,
@@ -86,6 +87,7 @@ module Chemotion
         use_case = Usecases::CellLines::Update.new(params, current_user)
         cell_line_sample = use_case.execute!
         cell_line_sample.container = update_datamodel(params[:container], element: cell_line_sample, creating: false)
+        cell_line_sample.save_segments(segments: params[:segments], current_user_id: current_user.id)
         return present cell_line_sample,
                        with: Entities::CellLineSampleEntity,
                        policy: ElementPolicy.new(current_user, cell_line_sample)

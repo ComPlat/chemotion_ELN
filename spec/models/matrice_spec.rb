@@ -119,4 +119,42 @@ RSpec.describe Matrice do
       expect(feature_bit).to eq(0)
     end
   end
+
+  describe 'LabIMotion AI whitelist' do
+    let(:element_mx) { described_class.find_or_create_by!(name: 'genericElement') { |m| m.enabled = true } }
+    let(:user) { create(:person) }
+
+    before do
+      allow(user).to receive(:matrix_check_by_name).and_return(true)
+      # The lists sit under the server's AI switch, which CI has no files for.
+      allow(Labimotion::AiTemplate).to receive(:configured?).and_return(true)
+    end
+
+    it 'mixes in the gem concern' do
+      expect(described_class.ancestors).to include(Labimotion::MatriceLabimotion)
+    end
+
+    it 'reads both whitelists off a real feature record' do
+      element_mx.update!(configs: { 'ai_uids' => [user.id], 'fill_uids' => [user.id] })
+      expect(described_class.ai_uids('genericElement')).to eq([user.id])
+      expect(described_class.fill_uids('genericElement')).to eq([user.id])
+    end
+
+    it 'resolves a real user against them' do
+      element_mx.update!(configs: { 'ai_uids' => [user.id] })
+      expect(described_class.ai_enabled_for?(user, 'genericElement')).to be true
+      expect(described_class.ai_enabled_for_any?(user)).to be true
+    end
+
+    it 'answers the auto-fill gate the API surfaces' do
+      element_mx.update!(configs: { 'ai_uids' => [user.id], 'fill_uids' => [user.id] })
+      expect(described_class.fill_enabled_for?(user)).to be true
+      element_mx.update!(configs: { 'ai_uids' => [user.id] })
+      expect(described_class.fill_enabled_for?(user)).to be false
+    end
+
+    it 'keeps the uid reader off the public surface' do
+      expect(described_class).not_to respond_to(:whitelist_uids)
+    end
+  end
 end

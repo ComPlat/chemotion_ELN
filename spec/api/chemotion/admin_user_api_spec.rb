@@ -121,6 +121,19 @@ RSpec.describe Chemotion::AdminUserAPI do
     end
   end
 
+  describe 'GET /api/v1/admin/users' do
+    it 'lists the users without resolving their AI flags', :aggregate_failures do
+      allow(Matrice).to receive(:ai_features_for).and_call_original
+
+      get '/api/v1/admin/users'
+
+      expect(response).to have_http_status(:ok)
+      expect(parsed_json_response['users'].pluck('id')).to include(admin.id, user.id)
+      expect(parsed_json_response['users'].flat_map(&:keys)).not_to include('labimotion_ai')
+      expect(Matrice).not_to have_received(:ai_features_for)
+    end
+  end
+
   describe 'PUT /api/v1/admin/users/:id/resetPassword' do
     context 'when sending reset instructions (random=false)' do
       it 'returns success and the user email when the mail is delivered' do

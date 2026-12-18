@@ -4,7 +4,6 @@ import {
 } from 'react-bootstrap';
 import uuid from 'uuid';
 import { AsyncSelect } from 'src/components/common/Select';
-import JSONInput from 'react-json-editor-ajrm';
 import AdminFetcher from 'src/fetchers/AdminFetcher';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import AppModal from 'src/components/common/AppModal';
@@ -35,6 +34,8 @@ export default class MatrixManagement extends React.Component {
       showEditModal: false,
       showJsonModal: false,
       showJsonBtn: false,
+      jsonText: '',
+      jsonError: '',
       includeUsers: null,
       excludeUsers: null
     };
@@ -136,17 +137,34 @@ export default class MatrixManagement extends React.Component {
     this.setState({ showJsonModal: false });
   }
 
-  onChangeJson(e) {
+  onChangeJson(text) {
     const { matrice } = this.state;
-    if (e.error === false) {
-      matrice.configs = e.jsObject;
-      this.setState({ matrice, showJsonBtn: true });
+    if (!text.trim()) {
+      this.setState({ jsonText: text, jsonError: '', showJsonBtn: false });
+      return;
+    }
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Configurations must be a JSON object, e.g. { "ai_uids": [109] }');
+      }
+      matrice.configs = parsed;
+      this.setState({
+        matrice, jsonText: text, jsonError: '', showJsonBtn: true
+      });
+    } catch (err) {
+      this.setState({ jsonText: text, jsonError: err.message, showJsonBtn: false });
     }
   }
 
   editJson(matrice) {
     this.setState({
-      showJsonModal: true, showEditModal: false, matrice
+      showJsonModal: true,
+      showEditModal: false,
+      matrice,
+      jsonText: JSON.stringify(matrice.configs || {}, null, 2),
+      jsonError: '',
+      showJsonBtn: false,
     });
   }
 
@@ -308,7 +326,9 @@ export default class MatrixManagement extends React.Component {
   }
 
   renderJsonModal() {
-    const { matrice, showJsonBtn, showJsonModal } = this.state;
+    const {
+      matrice, showJsonBtn, showJsonModal, jsonText, jsonError
+    } = this.state;
 
     return (
       <AppModal
@@ -333,11 +353,22 @@ export default class MatrixManagement extends React.Component {
             </InputGroup>
           </Form.Group>
           <Form.Group controlId="formControlJson">
-            <JSONInput
-              placeholder={matrice.configs}
-              width="100%"
-              onChange={(e) => this.onChangeJson(e)}
+            <Form.Label>Configurations (JSON)</Form.Label>
+            <Form.Control
+              as="textarea"
+              rows={12}
+              className="font-monospace"
+              value={jsonText}
+              isInvalid={Boolean(jsonError)}
+              spellCheck={false}
+              onChange={(e) => this.onChangeJson(e.target.value)}
             />
+            <Form.Control.Feedback type="invalid">
+              {jsonError}
+            </Form.Control.Feedback>
+            <Form.Text muted>
+              A JSON object. Update stays disabled until it parses.
+            </Form.Text>
           </Form.Group>
         </Form>
       </AppModal>

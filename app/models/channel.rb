@@ -40,6 +40,8 @@ class Channel < ApplicationRecord
   COMMENT_ON_MY_COLLECTION = 'New comment on synchronized collection'
   COMMENT_RESOLVED = 'Comment resolved in synchronized collection'
   SEND_TPA_ATTACHMENT_NOTIFICATION = 'Send TPA attachment arrival notification'
+  TEMPLATE_SHARE_NOTIFICATION = 'Template Share Notification'
+  AI_TEMPLATE_NOTIFICATION = 'AI Template Notification'
 
   class << self
     def build_message(**args)
