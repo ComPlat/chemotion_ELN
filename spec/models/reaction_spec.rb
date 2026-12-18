@@ -394,4 +394,53 @@ RSpec.describe Reaction, type: :model do
     end
 
   end
+
+  describe '#yield_amount' do
+    let(:reaction) { create(:reaction) }
+
+    def add_product(sample, equivalent: 0.42)
+      create(:reactions_product_sample, reaction: reaction, sample: sample, equivalent: equivalent)
+      sample
+    end
+
+    def residue(loading)
+      build(:residue, custom_info: { 'formula' => 'CH', 'loading' => loading, 'polymer_type' => 'polystyrene' })
+    end
+
+    def product_with_residue(loading, sample_type: Sample::SAMPLE_TYPE_MICROMOLECULE)
+      sample = create(:sample, sample_type: sample_type)
+      sample.residues << residue(loading)
+      add_product(sample)
+    end
+
+    it 'returns the stored yield of a plain product' do
+      sample = add_product(create(:sample))
+      expect(reaction.yield_amount(sample.id)).to eq(0.42)
+    end
+
+    it 'returns nil for a sample that is not a product of the reaction' do
+      expect(reaction.yield_amount(create(:sample).id)).to be_nil
+    end
+
+    # A polymer product's yield comes from the starting material's loading, not its own.
+    it 'returns the stored yield of a polymer product that has no loading of its own' do
+      sample = product_with_residue('')
+      expect(reaction.yield_amount(sample.id)).to eq(0.42)
+    end
+
+    it 'hides the yield of a hierarchical material product without a loading' do
+      sample = product_with_residue('', sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      expect(reaction.yield_amount(sample.id)).to be_nil
+    end
+
+    it 'hides the yield of a hierarchical material product whose loading is zero' do
+      sample = product_with_residue('0', sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      expect(reaction.yield_amount(sample.id)).to be_nil
+    end
+
+    it 'returns the stored yield of a hierarchical material product with a loading' do
+      sample = product_with_residue('1.5', sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+      expect(reaction.yield_amount(sample.id)).to eq(0.42)
+    end
+  end
 end

@@ -431,8 +431,24 @@ describe('Component', () => {
           purity: 0.9,
           metrics: 'mmmm', // Default metrics string for unit preservation
           relative_molecular_weight: undefined, // Not set in this case
+          template_category: undefined,
+          template_id: null,
+          source: undefined,
+          molar_mass: undefined,
+          weight_ratio_exp: undefined,
         }
       });
+    });
+  });
+
+  describe('serializeComponent for a hierarchical material row', () => {
+    it('sends the template id and category of the bead', () => {
+      const row = new Component({
+        name: 'HierarchicalMaterial', source: 'SiO2', template_id: 70, template_category: 'basic',
+      });
+      const { component_properties: props } = row.serializeComponent();
+      expect(props.template_id).toEqual(70);
+      expect(props.template_category).toEqual('basic');
     });
   });
 

@@ -3,7 +3,11 @@ import assert from 'assert';
 import { addPolymerTags, templateAliasesPrepare } from 'src/utilities/ketcherSurfaceChemistry/PolymersTemplates';
 import { ALIAS_PATTERNS } from 'src/utilities/ketcherSurfaceChemistry/constants';
 import { deepCompareContent } from 'src/utilities/ketcherSurfaceChemistry/TextNode';
-import { hasKetcherData, loadKetcherData } from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
+import {
+  hasKetcherData,
+  loadKetcherData,
+  snapshotAtomKeys,
+} from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
 import {
   allAtoms,
   allNodes,
@@ -44,16 +48,35 @@ import {
   deleteAtomAndRemoveImageKet,
   molfileWithPolymerList,
   structureFirstBallSecondKet,
+  isolatedNonAliasedAtomKet,
+  mixedNeighboursKet,
+  threeStrayAtomsKet,
+  noAliasedAtomsKet,
 } from 'data/ketcher_mockups';
 import templates from '../../../../../public/json/surfaceChemistryShapes.json';
 
 describe('Ketcher', () => {
+  let originalFetch;
+
   beforeEach(async () => {
     resetStore();
     templateListSetter(templates);
+    // Mock fetch for tests that trigger SVG/template loading (e.g. handleAddAtom, addPolymerTags with new images)
+    originalFetch = global.fetch;
+    global.fetch = (url) => {
+      if (typeof url === 'string' && (url.includes('surfaceChemistryShapes') || url.includes('.svg'))) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(Array.isArray(templates) ? templates : []),
+          text: () => Promise.resolve('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+        });
+      }
+      return originalFetch ? originalFetch(url) : Promise.reject(new Error('No fetch mock'));
+    };
   });
 
   afterEach(() => {
+    if (originalFetch) global.fetch = originalFetch;
     resetStore();
   });
 
@@ -91,6 +114,7 @@ describe('Ketcher', () => {
       await loadKetcherData(twoMolsOneImageOneAtomWithWithoutAlias);
       assert.strictEqual(imagesList.length, 1, 'imagesList should have some length');
       assert.strictEqual(mols.length, 2, 'mols should have some length');
+      // Loading never strips atoms: mol0 keeps its carbon bonded to the aliased atom.
       assert.strictEqual(allAtoms.length, 4, 'allAtoms have invalid length');
       assert.strictEqual(allNodes.length, 4, 'allNodes have invalid length');
     });
@@ -377,6 +401,82 @@ describe('Ketcher', () => {
       assert.strictEqual(imagesList.length, 0, 'Images list should be cleared');
       await loadKetcherData(addAtomMockup);
       assert.strictEqual(allAtoms.length, 15, 'All atoms should be restored');
+    });
+  });
+
+  describe('stray atom removal edge cases', () => {
+    // Fixtures are shared module objects and stripping mutates its input, so every case loads a copy.
+    const copy = (ket) => JSON.parse(JSON.stringify(ket));
+    // Baseline = the canvas before an add-atom change; an empty set means the canvas was empty.
+    const droppedOnEmptyCanvas = { strayAtomsBaseline: new Set() };
+
+    it('should NOT remove an isolated non-aliased atom with no bonds', async () => {
+      // Bond-less non-aliased atom has neighbours.length === 0, so allNeighboursAliased is false → kept
+      await loadKetcherData(copy(isolatedNonAliasedAtomKet), droppedOnEmptyCanvas);
+      assert.strictEqual(allAtoms.length, 2, 'Isolated non-aliased atom must not be removed');
+    });
+
+    it('should NOT remove a non-aliased atom bonded to both aliased and non-aliased neighbours', async () => {
+      // Chain: aliased(0) — C(1) — C(2); atom 1 has mixed neighbours → kept
+      await loadKetcherData(copy(mixedNeighboursKet), droppedOnEmptyCanvas);
+      assert.strictEqual(allAtoms.length, 3, 'Non-aliased atom with mixed neighbours must not be removed');
+    });
+
+    it('should remove 3 stray atoms Ketcher inserted with a template dropped on an empty canvas', async () => {
+      // aliased(0) bonded to stray C(1), C(2), C(3); all new in this change → all removed
+      await loadKetcherData(copy(threeStrayAtomsKet), droppedOnEmptyCanvas);
+      assert.strictEqual(allAtoms.length, 1, 'All 3 stray carbons must be removed');
+    });
+
+    it('should leave a molecule with no aliased atoms completely untouched', async () => {
+      // Mol has 2 non-aliased carbons with a C-C bond; no template placed → nothing removed
+      await loadKetcherData(copy(noAliasedAtomsKet), droppedOnEmptyCanvas);
+      assert.strictEqual(allAtoms.length, 2, 'Non-surface-chemistry mol must not be touched');
+    });
+
+    it('keeps substituents on beads when a saved canvas is loaded or fetched', async () => {
+      // Same shape as Ketcher's stray atoms, but no add-atom baseline → nothing is stripped
+      await loadKetcherData(copy(threeStrayAtomsKet));
+      assert.strictEqual(allAtoms.length, 4, 'Substituents drawn on a bead must survive a load');
+    });
+
+    it('keeps a substituent the user draws on an existing bead', async () => {
+      // The bead was already on the canvas; the change only added the C, no new template atom
+      const ket = copy(threeStrayAtomsKet);
+      const beadOnly = copy(ket);
+      beadOnly.mol0.atoms = [beadOnly.mol0.atoms[0]];
+      const strayAtomsBaseline = snapshotAtomKeys(beadOnly, ['mol0']);
+
+      await loadKetcherData(ket, { strayAtomsBaseline });
+      assert.strictEqual(allAtoms.length, 4, 'Atoms added to an existing bead must not be removed');
+    });
+
+    it('strips only the new template\'s stray atom, not an existing bead\'s substituent', async () => {
+      // Existing: bead A0 with -C1 (user substituent). Change: new bead A2 with auto-inserted C3.
+      const ket = {
+        root: { nodes: [{ $ref: 'mol0' }] },
+        mol0: {
+          type: 'molecule',
+          atoms: [
+            { label: 'A', alias: 't_1_0', location: [0, 0, 0] },
+            { label: 'C', location: [1, 0, 0] },
+            { label: 'A', alias: 't_1_1', location: [5, 0, 0] },
+            { label: 'C', location: [6, 0, 0] },
+          ],
+          bonds: [{ type: 1, atoms: [0, 1] }, { type: 1, atoms: [2, 3] }],
+        },
+      };
+      const before = copy(ket);
+      before.mol0.atoms = before.mol0.atoms.slice(0, 2);
+      const strayAtomsBaseline = snapshotAtomKeys(before, ['mol0']);
+
+      await loadKetcherData(ket, { strayAtomsBaseline });
+      assert.deepStrictEqual(
+        ket.mol0.atoms.map((a) => a.location[0]),
+        [0, 1, 5],
+        'Only the auto-inserted carbon of the new bead is removed'
+      );
+      assert.deepStrictEqual(ket.mol0.bonds, [{ type: 1, atoms: [0, 1] }], 'Bonds are re-indexed');
     });
   });
 

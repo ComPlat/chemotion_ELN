@@ -80,8 +80,23 @@ module Entities
       expose! :sample_type
       expose! :sample_details,                                      anonymize_with: nil
       expose! :components,              unless: :displayed_in_list, anonymize_with: [],   using: 'Entities::ComponentEntity'
+      # Hierarchical material physical properties
+      # (color, state and particle_size are stored in xref and exposed via :xref)
+      expose! :storage_condition,       unless: :displayed_in_list
+      expose! :height,                  unless: :displayed_in_list
+      expose! :width,                   unless: :displayed_in_list
+      expose! :length,                  unless: :displayed_in_list
+      expose! :diameter,                unless: :displayed_in_list
+      expose! :material,                unless: :displayed_in_list
+      expose! :cspi,                    unless: :displayed_in_list
+      expose! :shape,                   unless: :displayed_in_list
+      expose! :sieve_fraction,          unless: :displayed_in_list
+      expose! :layer_thickness,         unless: :displayed_in_list
+      expose! :liquid_medium,           unless: :displayed_in_list
+      expose! :stabilizer,              unless: :displayed_in_list
     end
-    # rubocop:enable Layout/ExtraSpacing, Metrics/BlockLength
+    # rubocop:enable Metrics/BlockLength
+    # rubocop:enable Layout/ExtraSpacing
 
     expose_timestamps
 

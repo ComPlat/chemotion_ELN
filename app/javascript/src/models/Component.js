@@ -13,6 +13,8 @@ const MW_PRECISION = 2;
 export default class Component extends Sample {
   constructor(props) {
     super(props);
+    this.calcWeightRatioWithoutWeight = this.calcWeightRatioWithoutWeight.bind(this);
+    this.parseComponentSource = this.parseComponentSource.bind(this);
   }
 
   /**
@@ -646,9 +648,45 @@ export default class Component extends Sample {
 
       rootStore.notificationsStore.add({
         message: `Your input makes the purity ${purity.toFixed(2)}. Purity value should be > 0 and <= 1.`,
-        level: 'error'
+        level: 'error',
       });
     }
+  }
+
+  /**
+   * exp molar ratios (calc)/ molar mass
+   */
+  // Calc. wt.% of a labelled component whose label gives no "x%": what the explicit values leave
+  // of 100, shared equally by every labelled component without one so the column adds up to 100.
+  calcWeightRatioWithoutWeight = (components) => {
+    let explicitSum = 0;
+    let withoutWeight = 0;
+    components.forEach((item) => {
+      if (!item?.source) return;
+      const { weightRatioCalc } = this.parseComponentSource(item.source);
+      if (weightRatioCalc > 0) explicitSum += weightRatioCalc;
+      else withoutWeight += 1;
+    });
+    if (withoutWeight === 0) return 0;
+    return Math.max(0, 100 - explicitSum) / withoutWeight;
+  };
+
+  parseComponentSource(source) {
+    let weightRatioContent = 0;
+    let compContent = '';
+    if (source && source.length) {
+      if (source.indexOf('%') !== -1) {
+        const parts = source.trim();
+        // Decimal wt.% with either separator, e.g. "0.5wt.% Pt" or "2,5% Pd".
+        const match = parts?.match(/^\d+(?:[.,]\d+)?/);
+        weightRatioContent = match ? Number(match[0].replace(',', '.')) : 0;
+        compContent = source?.trim() || '';
+      } else {
+        const parts = source.split('-');
+        compContent = parts[1] || parts[0];
+      }
+    }
+    return { source, component: compContent, weightRatioCalc: weightRatioContent };
   }
 
   /**
@@ -713,7 +751,13 @@ export default class Component extends Sample {
         reference: this.reference,
         purity: this.purity,
         metrics: this.metrics || 'mmmm', // Preserve metrics for unit display
-      }
+        // Heterogeneous Material
+        template_category: this.template_category,
+        template_id: this.template_id ?? null,
+        source: this.source,
+        molar_mass: this.molar_mass,
+        weight_ratio_exp: this.weight_ratio_exp,
+      },
     };
   }
 

@@ -68,6 +68,11 @@ import { commentActivation } from 'src/utilities/CommentHelper';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import CopyButton from 'src/components/common/CopyButton';
 import { molfileProblem, MAX_MOLFILE_SIZE } from 'src/utilities/MolfileValidation';
+import {
+  carryOverHierarchicalValues,
+  moleculeNameFromLabels,
+  shouldClearHierarchicalComponents,
+} from 'src/utilities/sampleHierarchicalCompositions';
 // eslint-disable-next-line import/no-named-as-default
 import VersionsTable from 'src/apps/mydb/elements/details/VersionsTable';
 
@@ -79,7 +84,7 @@ let _pendingChemicalCreate = null;
 
 const decoupleCheck = (sample, notifications) => {
   if (!sample.decoupled && sample.molecule && sample.molecule.id === '_none_'
-    && sample.hasMoleculeStructure()) {
+    && sample.hasMoleculeStructure() && !sample.isHierarchicalMaterial()) {
     notifications.add({
       title: 'Error on Sample creation', message: 'The molecule structure is required!', level: 'error', position: 'tc'
     });
@@ -134,7 +139,7 @@ const sampleTitleAppendixLeading = (sample) => (
 const sampleTitleAppendix = (sample, handleFastInput) => (
   <>
     <ElementAnalysesLabels element={sample} key={`${sample.id}_analyses`} />
-    <PubchemLabels element={sample} />
+    {!sample.isHierarchicalMaterial() && <PubchemLabels element={sample} />}
     {sample.isNew && sample.hasMoleculeStructure() && <FastInput fnHandle={handleFastInput} />}
   </>
 );
@@ -185,7 +190,14 @@ export default class SampleDetails extends React.Component {
       showRedirectWarning: redirectedFromMixture || false,
       casInputValue: '',
       ketcherSVGError: null,
-      previousSurfaceType: null
+      previousSurfaceType: null,
+      // Heterogeneous sample props
+      state: props.sample.state || '',
+      color: props.sample.color || '',
+      height: props.sample.height || '',
+      width: props.sample.width || '',
+      length: props.sample.length || '',
+      storage_condition: props.sample.storage_condition || '',
     };
 
     this.enableComputedProps = MatrixCheck(currentUser.matrix, 'computedProp');
@@ -225,6 +237,8 @@ export default class SampleDetails extends React.Component {
     const { sample } = this.props;
     const { currentUser, showRedirectWarning } = this.state;
 
+    this._isMounted = true;
+
     UIStore.listen(this.onUIStoreChange);
 
     const { activeTab } = this.state;
@@ -252,7 +266,9 @@ export default class SampleDetails extends React.Component {
           }
           // Re-fetch chemical so ChemicalTab renders the newly-created record
           // without requiring a page refresh.
-          this.chemicalTabRef.current?.fetchChemical(sample);
+          if (this._isMounted) {
+            this.chemicalTabRef.current?.fetchChemical(sample);
+          }
         })
         .catch((err) => console.log(err));
     }
@@ -279,7 +295,6 @@ export default class SampleDetails extends React.Component {
 
     // Sync casInputValue when CAS changes
     const currentCas = sample.xref?.cas ?? '';
-
     this.setState({
       sample,
       smileReadonly,
@@ -293,6 +308,7 @@ export default class SampleDetails extends React.Component {
   }
 
   componentWillUnmount() {
+    this._isMounted = false;
     UIStore.unlisten(this.onUIStoreChange);
   }
 
@@ -335,6 +351,7 @@ export default class SampleDetails extends React.Component {
     // const casObj = {};
     MoleculesFetcher.fetchBySmi(smilesInput)
       .then((result) => {
+        if (!this._isMounted) return;
         if (!result || result == null) {
           this.context.notifications.add({
             title: 'Error on Sample creation',
@@ -463,15 +480,32 @@ export default class SampleDetails extends React.Component {
     }
   }
 
-  handleStructureEditorSave(molfile, svg, info, editorId) {
+  handleStructureEditorSave(
+    molfile,
+    svgFile = null,
+    config = null,
+    editor = 'ketcher',
+    { components, textNodesFormula } = {},
+  ) {
     const { sample } = this.state;
+    const previousMolfile = sample.molfile;
     sample.molfile = molfile;
-    const svgFile = svg; // SVG is passed as 4th parameter
-    const editor = editorId || 'ketcher'; // editorId is passed as 6th parameter
-    const config = info; // info might contain config data like smiles
     const smiles = (config && sample.molecule) ? config.smiles : null;
     sample.contains_residues = molfile?.indexOf(' R# ') > -1;
     sample.formulaChanged = true;
+
+    // For HierarchicalMaterial: keep the molar mass and exp. wt. the user entered when the editor
+    // rebuilds the rows from the labels (which resets them to 0), also for renamed labels.
+    if (sample.isHierarchicalMaterial() && components?.length > 0) {
+      if (sample.components?.length > 0) {
+        carryOverHierarchicalValues(sample.components, components, previousMolfile, molfile);
+      }
+      sample.components = components;
+    } else if (sample.isHierarchicalMaterial() && shouldClearHierarchicalComponents(previousMolfile, molfile)) {
+      // The last label was removed, so no composition row is left to show or keep.
+      sample.components = [];
+    }
+
     this.setState({ loadingMolecule: true });
 
     const fetchError = (errorMessage) => {
@@ -481,19 +515,38 @@ export default class SampleDetails extends React.Component {
         level: 'error',
         position: 'tc'
       });
-      this.setState({ loadingMolecule: false });
+      if (this._isMounted) {
+        this.setState({ loadingMolecule: false });
+      }
     };
 
     const fetchSuccess = (result) => {
       applyMolecule(sample, molfile, result);
 
-      this.setState({
-        sample,
-        molfile: sample.molfile || '',
-        smileReadonly: true,
-        pageMessage: result.ob_log,
-        loadingMolecule: false
-      });
+      // Handle temporary SVG file from structure editor
+      if (result.temp_svg) {
+        // For mixture samples, clear any existing sample_svg_file to preserve combined molecule SVG
+        // This ensures the combined molecule SVG is always displayed
+        if (sample.isMixture()) {
+          sample.sample_svg_file = null;
+        } else {
+          sample.sample_svg_file = result.temp_svg;
+        }
+      }
+
+      // A hierarchical material is named after its bead labels (see moleculeNameFromLabels).
+      const nameFromLabels = moleculeNameFromLabels(sample, textNodesFormula);
+      if (nameFromLabels) DetailActions.updateMoleculeNames(sample, nameFromLabels);
+
+      if (this._isMounted) {
+        this.setState({
+          sample,
+          molfile: sample.molfile || '',
+          smileReadonly: true,
+          pageMessage: result.ob_log,
+          loadingMolecule: false
+        });
+      }
     };
 
     const fetchMolecule = (fetchFunction) => {
@@ -581,7 +634,11 @@ export default class SampleDetails extends React.Component {
   handleExportAnalyses(sample) {
     this.setState({ startExport: true });
     AttachmentFetcher.downloadZipBySample(sample.id)
-      .then(() => { this.setState({ startExport: false }); })
+      .then(() => {
+        if (this._isMounted) {
+          this.setState({ startExport: false });
+        }
+      })
       .catch((errorMessage) => { console.log(errorMessage); });
   }
 
@@ -959,7 +1016,7 @@ export default class SampleDetails extends React.Component {
     }
 
     const label = sample.contains_residues
-      ? 'Polymer section / Elemental composition'
+      ? 'Material Detail Section / Elemental composition'
       : 'Elemental composition';
 
     const { materialGroup } = this.state;
@@ -1031,7 +1088,7 @@ export default class SampleDetails extends React.Component {
         />
         <div className="mb-2">
           {this.chemicalIdentifiersItem(sample)}
-          {sample.molecule_formula && (
+          {sample.molecule_formula && (!sample.isHierarchicalMaterial() || sample.contains_residues) && (
             this.elementalPropertiesItem(sample)
           )}
         </div>
@@ -1292,7 +1349,9 @@ export default class SampleDetails extends React.Component {
   }
 
   sampleInfo(sample) {
-    const hideMoleculeMeta = !sample.hasMoleculeStructure();
+    const isHierarchicalMaterial = sample.isHierarchicalMaterial();
+    // HM has a Ketcher structure but no meaningful MW / CAS / PubChem safety data.
+    const hideMoleculeMeta = !sample.hasMoleculeStructure() || isHierarchicalMaterial;
     const showCas = sample.isMof() || (!sample.isNew && !hideMoleculeMeta);
     const mofKey = sample.isMof() ? sample.sample_details?.mof?.mofkey : null;
     let pubchemLcss = (sample.pubchem_tag && sample.pubchem_tag.pubchem_lcss
@@ -1329,7 +1388,7 @@ export default class SampleDetails extends React.Component {
               </div>
             )}
             {showCas && <h6>{this.moleculeCas()}</h6>}
-            {lcssSign}
+            {isHierarchicalMaterial ? null : lcssSign}
           </Col>
           <Col md={8} className="position-relative">
             {this.svgOrLoading(sample)}
@@ -1622,14 +1681,20 @@ export default class SampleDetails extends React.Component {
     try {
       // Phase 1: Fetch individual molecules, create Components, add sync
       await sample.splitSmilesToMolecule(mixtureSmiles, editor);
-      this.setState({ sample });
+      if (this._isMounted) {
+        this.setState({ sample });
+      }
 
       // Phase 2: Update combined molecule/SVG
       await sample.updateMixtureMolecule();
-      this.setState({ sample, loadingMolecule: false });
+      if (this._isMounted) {
+        this.setState({ sample, loadingMolecule: false });
+      }
     } catch (error) {
       console.log(error);
-      this.setState({ loadingMolecule: false });
+      if (this._isMounted) {
+        this.setState({ loadingMolecule: false });
+      }
     }
   }
 
@@ -1643,6 +1708,7 @@ export default class SampleDetails extends React.Component {
     const { sample } = this.state;
     MoleculesFetcher.decouple(sample.molfile, sample.sample_svg_file, sample.decoupled)
       .then((result) => {
+        if (!this._isMounted) return;
         sample.molecule = result;
         sample.molecule_id = result.id;
         if (result.inchikey === 'DUMMY' || result.inchikey === 'DECOUPLED') { sample.decoupled = true; }
