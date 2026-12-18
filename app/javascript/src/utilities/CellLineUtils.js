@@ -22,6 +22,7 @@ const extractApiParameter = (cellLine) => ({
   name: cellLine.itemName,
   description: cellLine.itemDescription,
   short_label: cellLine.short_label,
+  segments: (cellLine.segments || []).map((s) => (s.serialize ? s.serialize() : s)),
   container: cellLine.container
 });
 

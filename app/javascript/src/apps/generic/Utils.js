@@ -136,30 +136,3 @@ export const elementNames = async (all = true, generics = null) => {
     return elnElements;
   }
 };
-
-export const submit = async (_action, _params) => {
-  const [action, params] = [_action, _params];
-  let result = {
-    title: 'Update template fail',
-    lvl: 'error',
-    msg: `Update ${params.update} template fail`,
-    isSuccess: false,
-  };
-  try {
-    const response = await action[`update${params.update}Template`](params.element);
-    if (!response.error) {
-      result = {
-        title: `Update ${params.update} [${params.element.label}] template`,
-        lvl: 'info',
-        msg: `Saved successfully (${params.release})`,
-        isSuccess: true,
-        response,
-      };
-    } else {
-      result = { ...result, msg: response.error };
-    }
-  } catch (errorMessage) {
-    result = { ...result, msg: errorMessage };
-  }
-  return result;
-};

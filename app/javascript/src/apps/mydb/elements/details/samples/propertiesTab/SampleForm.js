@@ -844,7 +844,7 @@ export default class SampleForm extends React.Component {
             placeholder="Enter or select a molecule name"
             allowCreateWhileLoading
             formatCreateLabel={(inputValue) => `Create "${inputValue}"`}
-            className={`flex-grow-1${molNameInvalid ? ' is-invalid' : ''} ${isMoleculeNameDisabled ? 'molecule-name-select--disabled' : ''}`}
+            className={`chemotion-select--molecule-name${molNameInvalid ? ' is-invalid' : ''}${isMoleculeNameDisabled ? ' molecule-name-select--disabled' : ''}`}
           />
           {this.structureEditorButton(!sample.can_update)}
           {molNameInvalid && (

@@ -38,7 +38,7 @@ import SamplesFetcher from 'src/fetchers/SamplesFetcher';
 import { rfValueFormat } from 'src/utilities/ElementUtils';
 import ExportSamplesButton from 'src/apps/mydb/elements/details/ExportSamplesButton';
 import { permitOn } from 'src/components/common/uis';
-import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import { addSegmentTabs, hiddenSegmentsWithInput } from 'src/components/generic/SegmentDetails';
 import AppModal from 'src/components/common/AppModal';
 import { List } from 'immutable';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
@@ -1066,6 +1066,7 @@ export default class ReactionDetails extends Component {
             environmentConditionsOpen={this.state.environmentConditionsOpen}
             onReactionChange={(r, options) => this.handleReactionChange(r, options)}
             onInputChange={(type, event) => this.handleInputChange(type, event)}
+            visible={visible}
           />
         </Tab>
       ),
@@ -1143,15 +1144,17 @@ export default class ReactionDetails extends Component {
       ),
     };
 
-    addSegmentTabs(reaction, this.handleSegmentsChange, tabContentsMap);
+    const tabTitles = {};
+    addSegmentTabs(reaction, this.handleSegmentsChange, tabContentsMap, 'scheme', tabTitles);
 
     const tabContents = [];
-    visible.forEach((value) => {
+    const tabKeys = [];
+    visible.concat(hiddenSegmentsWithInput(reaction, visible)).forEach((value) => {
       const tabContent = tabContentsMap[value];
-      if (tabContent) { tabContents.push(tabContent); }
+      if (tabContent) { tabContents.push(tabContent); tabKeys.push(value); }
     });
 
-    const currentTab = (activeTab !== 0 && activeTab) || visible[0];
+    const currentTab = (activeTab !== 0 && tabKeys.includes(activeTab) && activeTab) || visible[0];
 
     const titleTooltip = formatTimeStampsOfElement(reaction || {});
 
@@ -1249,6 +1252,7 @@ export default class ReactionDetails extends Component {
           <ElementDetailSortTab
             type="reaction"
             availableTabs={Object.keys(tabContentsMap)}
+            tabTitles={tabTitles}
             onTabPositionChanged={this.onTabPositionChanged}
             openedFromCollectionId={this.props.openedFromCollectionId}
           />

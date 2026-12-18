@@ -1,6 +1,7 @@
 /* eslint-disable react/sort-comp */
 import React from 'react';
 import PropTypes from 'prop-types';
+import { List } from 'immutable';
 import {
   Form, Row, Col, Button, InputGroup, OverlayTrigger, Tooltip
 } from 'react-bootstrap';
@@ -2571,7 +2572,9 @@ export default class ReactionDetailsScheme extends React.Component {
       reactionDescTemplate,
       displayYieldField,
     } = this.state;
-    const { reaction, onInputChange, onReactionChange } = this.props;
+    const {
+      reaction, onInputChange, onReactionChange, visible
+    } = this.props;
     const isInteractionReaction = reaction.isInteractionReaction();
     if (reaction.editedSample !== undefined) {
       const { materialGroups } = Reaction;
@@ -2773,6 +2776,7 @@ export default class ReactionDetailsScheme extends React.Component {
           additionQuillRef={this.additionQuillRef}
           onChange={(event) => this.handleMaterialsChange(event)}
           isInteractionReaction={isInteractionReaction}
+          visible={visible}
         />
       </>
     );
@@ -2784,9 +2788,11 @@ ReactionDetailsScheme.propTypes = {
   onReactionChange: PropTypes.func.isRequired,
   onInputChange: PropTypes.func.isRequired,
   environmentConditionsPanelId: PropTypes.string,
-  environmentConditionsOpen: PropTypes.bool
+  environmentConditionsOpen: PropTypes.bool,
+  visible: PropTypes.instanceOf(List),
 };
 
 ReactionDetailsScheme.defaultProps = {
-  environmentConditionsOpen: false
+  environmentConditionsOpen: false,
+  visible: null,
 };

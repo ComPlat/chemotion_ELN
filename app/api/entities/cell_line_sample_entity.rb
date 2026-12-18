@@ -14,9 +14,14 @@ module Entities
     expose :cellline_material
     expose :tag
     expose :container, using: 'Entities::ContainerEntity'
+    expose! :segments, anonymize_with: [], using: 'Labimotion::SegmentEntity'
     expose :type
 
     private
+
+    def segments
+      displayed_in_list? ? [] : object.segments
+    end
 
     def type
       'cell_line'

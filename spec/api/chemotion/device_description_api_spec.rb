@@ -11,7 +11,10 @@ describe Chemotion::DeviceDescriptionAPI do
     create(:collections_device_description, device_description: device_description, collection: collection)
   end
   let(:element_klass) { create(:element_klass, :for_device_descriptions) }
-  let(:segment_klass) { create(:segment_klass, :with_ontology_properties_template, element_klass: element_klass) }
+  let(:segment_klass) do
+    create(:segment_klass, :with_ontology_properties_template,
+           element_klass: element_klass, metadata: { 'element' => { 'tab' => 'detail', 'type' => '' } })
+  end
 
   describe 'GET /api/v1/device_descriptions/' do
     before { device_description_collection }

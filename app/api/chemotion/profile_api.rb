@@ -94,7 +94,7 @@ module Chemotion
       desc 'Return the profile of the current_user'
       get do
         profile = current_user.profile
-        data = profile.data || {}
+        data = (profile.data || {}).deep_dup
         layout = {}
         if Rails.configuration.respond_to?(:profile_default)
           layout = Rails.configuration.profile_default&.layout&.deep_dup
@@ -186,7 +186,7 @@ module Chemotion
         optional :show_external_name, type: Boolean
         optional :show_sample_name, type: Boolean
         optional :show_sample_short_label, type: Boolean
-        optional :curation, type: Integer, default: 2
+        optional :curation, type: Integer
       end
       put do
         declared_params = declared(params, include_missing: false)
@@ -217,15 +217,20 @@ module Chemotion
         if data['default_structure_editor'].nil? || data['default_structure_editor'] =~ /ketcher/i
           data['default_structure_editor'] = 'ketcher'
         end
-        new_profile = {
-          data: data.deep_merge(declared_params[:data] || {}),
-          show_external_name: declared_params[:show_external_name],
-          show_sample_name: declared_params[:show_sample_name],
-          show_sample_short_label: declared_params[:show_sample_short_label],
-          curation: declared_params[:curation],
+        new_profile = { data: data.deep_merge(declared_params[:data] || {}) }
+        %i[show_external_name show_sample_name show_sample_short_label curation].each do |key|
+          new_profile[key] = declared_params[key] if declared_params.key?(key)
+        end
+        error!('profile update failed', 500) unless current_user.profile.update!(**new_profile)
+
+        profile = current_user.profile.reload
+        {
+          data: profile.data.deep_dup,
+          show_external_name: profile.show_external_name,
+          show_sample_name: profile.show_sample_name,
+          show_sample_short_label: profile.show_sample_short_label,
+          curation: profile.curation,
         }
-        (current_user.profile.update!(**new_profile) &&
-          new_profile) || error!('profile update failed', 500)
       end
 
       desc 'post user template'

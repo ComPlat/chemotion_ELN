@@ -4,6 +4,7 @@ FactoryBot.define do
   factory :segment_klass, class: 'Labimotion::SegmentKlass' do
     label { 'segment' }
     element_klass { FactoryBot.build(:element_klass) }
+    created_by { (User.first || create(:user)).id }
 
     trait :with_ontology_properties_template do
       is_active { true }

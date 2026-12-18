@@ -118,6 +118,15 @@
     @extend .text-wrap;
   }
 
+  // Keep the auto-sized input inside single-value controls without changing multi-selects.
+  &__value-container:not(.chemotion-select__value-container--is-multi)
+    > .chemotion-select__input-container {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    grid-template-columns: 0 minmax(0, min-content);
+  }
+
   &__indicator,
   &__value-container,
   &__input-container,
@@ -306,6 +315,13 @@
 
 .input-group {
   > .chemotion-select {
+    &.chemotion-select--molecule-name {
+      // Match Bootstrap input sizing so the structure editor button stays on the same row.
+      flex: 1 1 auto;
+      width: 1%;
+      min-width: 0;
+    }
+
     &:not(:last-child) {
       .chemotion-select__control {
         border-top-right-radius: 0;

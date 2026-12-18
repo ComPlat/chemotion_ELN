@@ -24,7 +24,7 @@ import UIActions from 'src/stores/alt/actions/UIActions';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import MatrixCheck from 'src/components/common/MatrixCheck';
-import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import { addSegmentTabs, hiddenSegmentsWithInput, PropertiesSegments } from 'src/components/generic/SegmentDetails';
 import CommentSection from 'src/components/comments/CommentSection';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
 import CommentModal from 'src/components/common/CommentModal';
@@ -191,6 +191,7 @@ export default class ScreenDetails extends Component {
     const {
       wellplates, name, collaborator, result, conditions, requirements, description
     } = screen;
+    const { visible } = this.state;
 
     return (
       <Form>
@@ -270,6 +271,7 @@ export default class ScreenDetails extends Component {
           </Row>
           <Row className="mb-4">
             <Col>
+              <PropertiesSegments element={screen} onChange={this.handleSegmentsChange} visible={visible} />
               <EditUserLabels
                 element={screen}
                 fnCb={this.handleScreenChanged}
@@ -373,15 +375,18 @@ export default class ScreenDetails extends Component {
       ),
     };
 
-    addSegmentTabs(screen, this.handleSegmentsChange, tabContentsMap);
+    const tabTitles = {};
+    addSegmentTabs(screen, this.handleSegmentsChange, tabContentsMap, 'properties', tabTitles);
 
     const tabContents = [];
-    visible.forEach((value) => {
+    const tabKeys = [];
+    visible.concat(hiddenSegmentsWithInput(screen, visible)).forEach((value) => {
       const tabContent = tabContentsMap[value];
-      if (tabContent) { tabContents.push(tabContent); }
+      if (tabContent) { tabContents.push(tabContent); tabKeys.push(value); }
     });
 
-    const activeTab = (this.state.activeTab !== 0 && this.state.activeTab) || visible[0];
+    const activeTab = (this.state.activeTab !== 0 && tabKeys.includes(this.state.activeTab)
+      && this.state.activeTab) || visible[0];
 
     const flowConfiguration = {
       preview: {
@@ -417,6 +422,7 @@ export default class ScreenDetails extends Component {
           <ElementDetailSortTab
             type="screen"
             availableTabs={Object.keys(tabContentsMap)}
+            tabTitles={tabTitles}
             onTabPositionChanged={this.onTabPositionChanged}
             openedFromCollectionId={this.props.openedFromCollectionId}
           />

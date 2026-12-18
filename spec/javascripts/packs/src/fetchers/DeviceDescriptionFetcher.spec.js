@@ -5,6 +5,7 @@ import ApiClient from 'src/api_clients/ChemotionApiClient';
 import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import AnnotationsFetcher from 'src/fetchers/AnnotationsFetcher';
 import DeviceDescriptionFetcher from 'src/fetchers/DeviceDescriptionFetcher';
+import GenericElsFetcher from 'src/fetchers/GenericElsFetcher';
 import DeviceDescription from 'src/models/DeviceDescription';
 
 describe('DeviceDescriptionFetcher attachment saves', () => {
@@ -242,5 +243,69 @@ describe('DeviceDescriptionFetcher attachment saves', () => {
     expect(photo.is_deleted).toBe(true);
     photo.is_deleted = false;
     expect(device.imageAttachment).toBe(photo);
+  });
+});
+
+describe('DeviceDescriptionFetcher segment upload fields', () => {
+  let sandbox;
+  let device;
+  let genericUpload;
+  let get;
+  const segmentWithFile = { segment_klass_id: 7, files: [{ uid: 'u1', file: { name: 'spec.pdf' } }] };
+  const savedJson = { device_description: { id: 200, type: 'device_description', attachments: [] } };
+
+  beforeEach(() => {
+    sandbox = sinon.createSandbox();
+    device = DeviceDescription.buildEmpty(1);
+    sandbox.stub(AttachmentFetcher, 'uploadNewAttachmentsForContainer').resolves();
+    sandbox.stub(AttachmentFetcher, 'updateAttachables').resolves();
+    sandbox.stub(AnnotationsFetcher, 'updateAnnotations').resolves();
+    genericUpload = sandbox.stub(GenericElsFetcher, 'uploadGenericFiles').resolves(true);
+    get = sandbox.stub(ApiClient, 'getJson').resolves(savedJson);
+  });
+
+  afterEach(() => sandbox.restore());
+
+  it('uploads segment files after creating the device and reloads it', async () => {
+    device.segments = [segmentWithFile];
+    const post = sandbox.stub(ApiClient, 'postJson').resolves(savedJson);
+
+    await DeviceDescriptionFetcher.createDeviceDescription(device);
+
+    sinon.assert.calledOnceWithExactly(genericUpload, device, 200, 'DeviceDescription');
+    sinon.assert.calledOnceWithExactly(get, '/api/v1/device_descriptions/200');
+    sinon.assert.callOrder(post, genericUpload, get);
+  });
+
+  it('uploads segment files after updating the device and reloads it as updated', async () => {
+    device.id = 200;
+    device.segments = [segmentWithFile];
+    const put = sandbox.stub(ApiClient, 'putJson').resolves(savedJson);
+
+    const saved = await DeviceDescriptionFetcher.updateDeviceDescription(device);
+
+    sinon.assert.calledOnceWithExactly(genericUpload, device, 200, 'DeviceDescription');
+    sinon.assert.calledOnceWithExactly(get, '/api/v1/device_descriptions/200');
+    sinon.assert.callOrder(put, genericUpload, get);
+    expect(saved.updated).toBe(true);
+  });
+
+  it('skips the reload when no segment holds a file', async () => {
+    device.id = 200;
+    sandbox.stub(ApiClient, 'putJson').resolves(savedJson);
+
+    await DeviceDescriptionFetcher.updateDeviceDescription(device);
+
+    sinon.assert.notCalled(get);
+  });
+
+  it('does not upload when the update is rejected', async () => {
+    device.id = 200;
+    device.segments = [segmentWithFile];
+    sandbox.stub(ApiClient, 'putJson').resolves({ error: 'not allowed' });
+
+    await DeviceDescriptionFetcher.updateDeviceDescription(device);
+
+    sinon.assert.notCalled(genericUpload);
   });
 });

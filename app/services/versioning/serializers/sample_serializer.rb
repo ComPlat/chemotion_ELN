@@ -92,6 +92,14 @@ module Versioning
             label: 'Target amount unit',
             revert: %i[target_amount_unit target_amount_value],
           },
+          real_amount_value: {
+            label: 'Real amount',
+            revert: %i[real_amount_value real_amount_unit],
+          },
+          real_amount_unit: {
+            label: 'Real amount unit',
+            revert: %i[real_amount_unit real_amount_value],
+          },
           location: {
             label: 'Location',
             revert: %i[location],

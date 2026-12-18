@@ -37,6 +37,9 @@ module Chemotion
           },
           has_mof: mof_enabled,
           has_radar: radar_config.present?,
+          labimotion_ai: Matrice.ai_features_for(current_user).merge(
+            'aiFill' => Matrice.fill_enabled_for?(current_user),
+          ),
           molecule_viewer: Matrice.molecule_viewer,
           collector_address: collector_address.presence,
           third_party_apps: Entities::ThirdPartyAppEntity.represent(ThirdPartyApp.all),

@@ -1,5 +1,7 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
+import { findIndex } from 'lodash';
+import { List } from 'immutable';
 import { Row, Col, Form } from 'react-bootstrap';
 import { Select } from 'src/components/common/Select';
 import 'moment-precise-range-plugin';
@@ -12,6 +14,7 @@ import { observationPurification, solventsTL } from 'src/utilities/reactionPrede
 import { permitOn } from 'src/components/common/uis';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import { EditUserLabels } from 'src/components/UserLabels';
+import { PropertiesSegments } from 'src/components/generic/SegmentDetails';
 
 function dummy() { return true; }
 
@@ -23,12 +26,22 @@ export default class ReactionDetailsPurification extends Component {
     this.handleOnSolventSelect = this.handleOnSolventSelect.bind(this);
     this.deletePSolvent = this.deletePSolvent.bind(this);
     this.dropPSolvent = this.dropPSolvent.bind(this);
+    this.handleSegmentsChange = this.handleSegmentsChange.bind(this);
   }
 
   handleOnReactionChange(reaction) {
     const { onReactionChange } = this.props;
 
     onReactionChange(reaction);
+  }
+
+  handleSegmentsChange(se) {
+    const { reaction } = this.props;
+    const { segments } = reaction;
+    const idx = findIndex(segments, (o) => o.segment_klass_id === se.segment_klass_id);
+    if (idx >= 0) { segments.splice(idx, 1, se); } else { segments.push(se); }
+    reaction.segments = segments;
+    this.handleOnReactionChange(reaction);
   }
 
   handlePurificationChange(selected) {
@@ -104,6 +117,7 @@ export default class ReactionDetailsPurification extends Component {
       additionQuillRef,
       onChange,
       isInteractionReaction,
+      visible,
     } = this.props;
     return (
       <>
@@ -158,6 +172,12 @@ export default class ReactionDetailsPurification extends Component {
                 ) : <QuillViewer value={reaction.observation} />
               }
             </div>
+            <PropertiesSegments
+              element={reaction}
+              onChange={this.handleSegmentsChange}
+              kind="scheme"
+              visible={visible}
+            />
             <div className="mx-0 mt-2">
               <EditUserLabels element={reaction} fnCb={this.handleOnReactionChange} />
             </div>
@@ -176,6 +196,7 @@ ReactionDetailsPurification.propTypes = {
   additionQuillRef: PropTypes.object,
   onChange: PropTypes.func,
   isInteractionReaction: PropTypes.bool,
+  visible: PropTypes.instanceOf(List),
 };
 
 ReactionDetailsPurification.defaultProps = {
@@ -185,4 +206,5 @@ ReactionDetailsPurification.defaultProps = {
   onChange: () => {},
   additionQuillRef: {},
   isInteractionReaction: false,
+  visible: null,
 };

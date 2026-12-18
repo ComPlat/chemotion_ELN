@@ -55,7 +55,7 @@ import NmrSimTab from 'src/apps/mydb/elements/details/samples/nmrSimTab/NmrSimTa
 import FastInput from 'src/apps/mydb/elements/details/samples/FastInput';
 import ScifinderSearch from 'src/components/scifinder/ScifinderSearch';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
-import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import { addSegmentTabs, hiddenSegmentsWithInput, PropertiesSegments } from 'src/components/generic/SegmentDetails';
 import MeasurementsTab from 'src/apps/mydb/elements/details/samples/measurementsTab/MeasurementsTab';
 import { validateCas } from 'src/utilities/CasValidation';
 import ChemicalTab from 'src/components/chemicals/ChemicalTab';
@@ -1073,7 +1073,8 @@ export default class SampleDetails extends React.Component {
   }
 
   samplePropertiesTab(ind) {
-    const { sample } = this.state;
+    const { sample, visible } = this.state;
+
     return (
       <Tab eventKey={ind} title="Properties" key={`Props${sample.id.toString()}`}>
         {!sample.isNew && <CommentSection section="sample_properties" element={sample} />}
@@ -1093,6 +1094,7 @@ export default class SampleDetails extends React.Component {
             this.elementalPropertiesItem(sample)
           )}
         </div>
+        <PropertiesSegments element={sample} onChange={this.handleSegmentsChange} visible={visible} />
         <EditUserLabels element={sample} fnCb={this.handleSampleChanged} />
         <div className="mt-2">
           <PrivateNoteElement element={sample} disabled={!sample.can_update} />
@@ -1815,25 +1817,13 @@ export default class SampleDetails extends React.Component {
       nmr_sim: 'NMR Simulation',
     };
 
-    addSegmentTabs(sample, this.handleSegmentsChange, tabContentsMap);
+    addSegmentTabs(sample, this.handleSegmentsChange, tabContentsMap, 'properties', tabTitlesMap);
     const stb = [];
     const tabContents = [];
-    visible.forEach((value) => {
+    visible.concat(hiddenSegmentsWithInput(sample, visible)).forEach((value) => {
       const tabContent = tabContentsMap[value];
       if (tabContent) { tabContents.push(tabContent); }
       stb.push(value);
-    });
-
-    let segmentKlasses = (UserStore.getState() && UserStore.getState().segmentKlasses) || [];
-    segmentKlasses = segmentKlasses.filter((s) => s.element_klass && s.element_klass.name === sample.type);
-    segmentKlasses.forEach((klass) => {
-      const visIdx = visible.indexOf(klass.label);
-      const idx = findIndex(sample.segments, (o) => o.segment_klass_id === klass.id);
-      if (visIdx < 0 && idx > -1) {
-        const tabContent = tabContentsMap[klass.label];
-        if (tabContent) { tabContents.push(tabContent); }
-        stb.push(klass.label);
-      }
     });
 
     const { pageMessage, ketcherSVGError } = this.state;
@@ -1862,7 +1852,7 @@ export default class SampleDetails extends React.Component {
       ) : null;
 
     const activeTab = (this.state.activeTab !== 0 && stb.indexOf(this.state.activeTab) > -1
-      && this.state.activeTab) || visible.get(0);
+      && this.state.activeTab) || visible.find((key) => tabContentsMap[key]);
 
     const pendingToSave = sample.isPendingToSave || isChemicalEdited;
     const hasComponents = !sample.isMixture() || sample.hasComponents();

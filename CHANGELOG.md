@@ -8,6 +8,8 @@
 * Accounts with two-factor sign in use API tokens (`chemtoken_`, created in the account settings) for scripts and API clients: the password token endpoints answer them with 401 `otp_required`.
 * Migration `AddTokenVersionsToUsers` adds four columns to `users`. Accounts locked before the upgrade are not carried over as administrator locks. To keep such an account locked, unlock it in the user administration and then lock it again.
 * Form posts of the Rails pages (sign in, sign out, account settings, two-factor links) check the CSRF token and the browser's `Origin` header against the URL the application sees. Behind a reverse proxy, forward the original `Host`, port included, and the scheme the browser used (nginx: `proxy_set_header Host $http_host;` and `proxy_set_header X-Forwarded-Proto $scheme;`, where `$scheme` must be the browser's scheme: if TLS ends at a load balancer in front of nginx, pass on its `X-Forwarded-Proto` instead; Apache: `ProxyPreserveHost On` and `RequestHeader set X-Forwarded-Proto "https"`), and do not set `Referrer-Policy: no-referrer`, which makes browsers send `Origin: null`. Otherwise sign in fails; the log names both values.
+* MOF generation uses the shared `:url:`, `:profile:` and `:secret_key:` settings in `config/converter.yml`; `MOF_SERVICE_URL` and `config/mof_service.yml` are not read. Set `:mof: true` in the active environment only when that converter provides the `/mofid` endpoint and MOFid runtime. An absent flag disables MOF, and the production example sets `:mof: false`. There is no separate MOF URL override: changing `:url:` also redirects other conversions. URL prefixes are preserved, so `https://converter.example/api/v1/` sends MOF requests to `https://converter.example/api/v1/mofid`.
+* The same MOF settings apply to p2d images. `Dockerfile.p2d` downloads `config/converter.yml` from `https://payload.chemserv.scc.kit.edu/converter.yml`; maintainers of that payload should set `:mof:` explicitly (`false` unless the shared converter supports MOF). Setting `MOF_SERVICE_URL` on a p2d image does not select a dedicated MOF converter.
 
 ## Changes
 
@@ -21,6 +23,10 @@
 * Two-factor e-mail links: enabling and disabling use separate links, disabling asks for a confirmation, and an enable link stops working once two-factor sign in is on.
 * The session cookie is HttpOnly, and form posts of the Rails pages verify the CSRF token.
 * Malformed sign in requests get 400; unreadable tokens get 401.
+
+## Features and enhancements
+
+* **chemicals:** SDS extraction runs as a background job, cached per sheet, and reads any supplier's sheet; copy phrases and properties to the clipboard ([#3625](https://github.com/ComPlat/chemotion_ELN/pull/3625))
 
 # [v4.0.2]
 > (2026-11-20)

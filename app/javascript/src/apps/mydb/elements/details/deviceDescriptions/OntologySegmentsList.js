@@ -1,19 +1,50 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Accordion, Form } from 'react-bootstrap';
 import { cloneDeep } from 'lodash';
-import { Constants, GenInterface, GenToolbar } from 'chem-generic-ui';
+import { GenInterface, GenUIProvider, filterSegmentKlasses } from 'chem-generic-ui';
 
 import UserStore from 'src/stores/alt/stores/UserStore';
-import ElementActions from 'src/stores/alt/actions/ElementActions';
+import GenericSGDetails from 'src/components/generic/GenericSGDetails';
+import { genericEditMode, isHostReadOnly } from 'src/components/generic/genericEditMode';
 import Segment from 'src/models/Segment';
+import { rootStore } from 'src/stores/mobx/RootStore';
+import {
+  keepLinksUnique, setupComponentRows, setupLayerLinks, tidyLinks,
+} from 'src/apps/mydb/elements/details/deviceDescriptions/SetupComponents';
 import { observer } from 'mobx-react';
 
 const OntologySegmentsList = ({ store, element, isSelection }) => {
+  const isSetup = element.device_class === 'setup';
+
+  const componentsKey = isSetup
+    ? setupComponentRows(element).map((row) => `${row.device_description_id}:${row.short_label}`).join('|')
+    : null;
+  const layerLinksFor = useMemo(
+    () => (componentsKey === null ? null : setupLayerLinks(() => store.device_description)),
+    [componentsKey, store]
+  );
+
   const ontologies = element['ontologies'] || [];
   if (ontologies.length < 1) { return null; }
 
+  const restoreWithUniqueLinks = (restored, previousProperties) => {
+    const { segment, messages } = keepLinksUnique(element, restored, previousProperties);
+    messages.forEach((message) => rootStore.notificationsStore.add({
+      title: 'Link not restored', message, level: 'warning', autoDismiss: 8,
+    }));
+    return segment;
+  };
+
+  const withTidyLinks = (segments, ontologiesNow = element.ontologies) => (
+    isSetup && tidyLinks({ ...element, ontologies: ontologiesNow, segments })
+  ) || segments;
+
   let list = [];
-  const segmentKlasses = (UserStore.getState() && UserStore.getState().segmentKlasses) || [];
+  const segmentKlasses = filterSegmentKlasses(
+    (UserStore.getState() && UserStore.getState().segmentKlasses) || [],
+    element,
+    'detail'
+  );
   let existingSegment = {}
 
   const toggleSegment = (segment) => {
@@ -25,28 +56,7 @@ const OntologySegmentsList = ({ store, element, isSelection }) => {
     const sid = segments.findIndex((s) => s.segment_klass_id === segment.segment_klass_id);
     if (sid >= 0) { segments.splice(sid, 1, segment); } else { segments.push(segment); }
 
-    store.changeDeviceDescription('segments', segments);
-  }
-
-  const handleRetrieveRevision = (revision, cb) => {
-    let segments = [...element.segments];
-    const selectedSegmentId = store.selected_segment_id;
-    const sid = segments.findIndex((s) => s.id === selectedSegmentId);
-
-    if (sid !== -1) {
-      segments[sid].properties = revision;
-      cb();
-      store.changeDeviceDescription('segments', segments);
-      store.setSelectedSegmentId(0);
-    } 
-  }
-
-  const handleExport = (segment) => {
-    ElementActions.exportElement(segment, 'Segment', 'docx');
-  }
-
-  const handleExpandAll = (expanded) => {
-    store.changeSegmentExpandAll(expanded)
+    store.changeDeviceDescription('segments', withTidyLinks(segments));
   }
 
   const changeFormSelection = (index_ontology, index_segment, event) => {
@@ -54,21 +64,9 @@ const OntologySegmentsList = ({ store, element, isSelection }) => {
     let ontologies = [...element.ontologies];
     ontologies[index_ontology].segments[index_segment].show = event.target.checked;
     store.changeDeviceDescription('ontologies', ontologies);
-  }
-
-  const segmentVersionToolbar = (segment, segmentKlass, index, j) => {
-    return (
-      <GenToolbar
-        generic={segment}
-        genericType={Constants.GENERIC_TYPES.SEGMENT}
-        klass={segmentKlass}
-        fnExport={handleExport}
-        fnReload={handleSegmentsChange}
-        fnRetrieve={handleRetrieveRevision}
-        onExpandAll={handleExpandAll}
-        key={`revisions-buttons-${index}-${j}`}
-      />
-    );
+    const segments = element.segments || [];
+    const tidied = withTidyLinks(segments, ontologies);
+    if (tidied !== segments) { store.changeDeviceDescription('segments', tidied); }
   }
 
   const displayGenericSegment = (segment) => {
@@ -82,17 +80,21 @@ const OntologySegmentsList = ({ store, element, isSelection }) => {
         isSearch={false}
         isActiveWF
         fnNavi={() => {}}
-        expandAll={store.segment_expand_all}
+        expandAll={false}
+        editMode={genericEditMode(isHostReadOnly(element))}
       />
     );
-    return <div style={{ margin: '5px' }}>{layersLayout}</div>;
+    return (
+      <GenUIProvider defaultShowOverview={false}>
+        <div style={{ margin: '5px' }}>{layersLayout}</div>
+      </GenUIProvider>
+    );
   }
 
   const genericFormFields = (rows, ontology, index) => {
     ontology['segments'].forEach((segment, j) => {
-      const segmentKlass = segmentKlasses.find(
-        (s) => s.element_klass && s.element_klass.name === element.type && segment['segment_klass_id'] == s.id
-      );
+      const segmentKlass = segmentKlasses.find((s) => segment['segment_klass_id'] == s.id);
+      if (!segmentKlass) { return; }
       existingSegment = element['segments'].find((s) => {
         return segment['segment_klass_id'] === s.segment_klass_id;
       });
@@ -130,10 +132,17 @@ const OntologySegmentsList = ({ store, element, isSelection }) => {
       } else {
         if (segment['show'] || segment['show'] === undefined) {
           rows.push(
-            <div>
-              {segmentVersionToolbar(segmentElement, segmentKlass, index, j)}
-              {displayGenericSegment(segmentElement)}
-            </div>
+            <GenericSGDetails
+              key={`ontology-segment-${index}-${segment.segment_klass_id}`}
+              uiCtrl
+              segment={segmentElement}
+              layerLinks={layerLinksFor ? layerLinksFor(segment.segment_klass_id) : null}
+              fnRestored={isSetup ? restoreWithUniqueLinks : null}
+              klass={segmentKlass}
+              onChange={handleSegmentsChange}
+              defaultShowOverview={false}
+              readOnly={isHostReadOnly(element)}
+            />
           );
         }
       }
@@ -151,7 +160,11 @@ const OntologySegmentsList = ({ store, element, isSelection }) => {
         if (!ontology['segments']) { return null; }
         if (store.ontology_index_for_edit !== index && store.ontology_index_for_edit !== -1) { return null; }
 
-        const showSegment = ontology['segments'].filter((s) => s['show'] !== false);
+        const detailSegments = ontology['segments'].filter(
+          (s) => segmentKlasses.some((klass) => String(klass.id) === String(s['segment_klass_id']))
+        );
+        if (detailSegments.length < 1) { return null; }
+        const showSegment = detailSegments.filter((s) => s['show'] !== false);
         if (showSegment.length < 1 && !isSelection) { return null; }
 
         let deletedClass = '';

@@ -5,6 +5,14 @@ require 'rails_helper'
 RSpec.describe MofService do
   let(:service_url) { 'http://converter:4000/' }
   let(:cif) { "data_test\n_cell_length_a 1.0\n" }
+  let(:converter_config) do
+    ActiveSupport::OrderedOptions.new.tap do |config|
+      config.url = service_url
+      config.mof = true
+      config.profile = 'eln-profile'
+      config.secret_key = 'converter-secret'
+    end
+  end
 
   # The converter returns every value as a string under a "mofid." namespace.
   let(:converter_response) do
@@ -22,46 +30,70 @@ RSpec.describe MofService do
     }
   end
 
-  # Mirrors what config_for returns in production, so #mof_service_url and the
-  # #disabled? predicate (via OrderedOptions#method_missing) behave for real.
-  def mof_config(url:, disabled:)
-    ActiveSupport::OrderedOptions.new.tap do |config|
-      config.mof_service_url = url
-      # config/default_missing.yml stores a literal "disabled?" key because
-      # OrderedOptions#disabled? just reads self["disabled?"]; mirror that.
-      config.disabled = disabled
-      config[:disabled?] = disabled
-    end
-  end
-
-  before do
-    allow(Rails.configuration).to receive(:respond_to?).and_call_original
-    allow(Rails.configuration).to receive(:respond_to?).with(:mof_service).and_return(true)
-    allow(Rails.configuration).to receive(:mof_service).and_return(
-      mof_config(url: service_url, disabled: false),
-    )
+  around do |example|
+    previous_config = Rails.configuration.try(:converter)
+    Rails.configuration.converter = converter_config
+    example.run
+  ensure
+    Rails.configuration.converter = previous_config
   end
 
   describe '.enabled?' do
-    it 'is true when the service URL is configured' do
-      expect(described_class).to be_enabled
+    it 'disables MOF without making a request when the flag is absent and the converter URL is present' do
+      converter_config.delete(:mof)
+      allow(HTTParty).to receive(:post).and_call_original
+
+      expect(described_class).not_to be_enabled
+      expect(described_class.new(cif).analyze).to be_nil
+      expect(HTTParty).not_to have_received(:post)
     end
 
-    it 'is false when disabled' do
-      allow(Rails.configuration).to receive(:mof_service).and_return(
-        mof_config(url: service_url, disabled: true),
-      )
+    it 'is true when MOF is explicitly enabled with a valid converter URL' do
+      expect(described_class).to be_enabled
+      expect(described_class).not_to be_disabled
+    end
+
+    it 'disables MOF without making a request when the flag is false and the converter URL is present' do
+      converter_config.mof = false
+      allow(HTTParty).to receive(:post).and_call_original
+
       expect(described_class).not_to be_enabled
+      expect(described_class.new(cif).analyze).to be_nil
+      expect(HTTParty).not_to have_received(:post)
+    end
+
+    it 'is false when the converter configuration is absent' do
+      allow(Rails.configuration).to receive(:converter).and_return(nil)
+      expect(described_class).not_to be_enabled
+      expect(described_class).to be_disabled
+      expect(described_class.new(cif).analyze).to be_nil
+    end
+
+    [nil, '', 'not a URL', 'ftp://converter:4000/', 'http:///mofid'].each do |url|
+      context "with an invalid converter URL #{url.inspect}" do
+        let(:service_url) { url }
+
+        it 'disables MOF without making a request' do
+          expect(described_class).not_to be_enabled
+          expect(described_class).to be_disabled
+          expect(described_class.new(cif).analyze).to be_nil
+        end
+      end
     end
   end
 
   describe '#analyze' do
-    ['http://converter:4000/api/v1', 'http://converter:4000/api/v1/'].each do |base_url|
+    [
+      'http://converter:4000',
+      'http://converter:4000/api/v1',
+      'http://converter:4000/api/v1/',
+      'https://converter.example.test/api/v1/',
+    ].each do |base_url|
       context "with base URL #{base_url}" do
         let(:service_url) { base_url }
 
         it 'preserves the API prefix and appends mofid exactly once' do
-          stub = stub_request(:post, 'http://converter:4000/api/v1/mofid')
+          stub = stub_request(:post, "#{base_url.chomp('/')}/mofid")
                  .to_return(status: 200, body: converter_response.to_json)
 
           expect(described_class.new(cif).analyze['mofid']).to eq(converter_response['mofid.mofid'])
@@ -162,12 +194,22 @@ RSpec.describe MofService do
 
     it 'posts the CIF as a multipart file field' do
       stub = stub_request(:post, "#{service_url}mofid")
-             .with(headers: { 'Content-Type' => %r{\Amultipart/form-data} })
+             .with(basic_auth: %w[eln-profile converter-secret],
+                   headers: { 'Content-Type' => %r{\Amultipart/form-data} })
              .to_return(status: 200, body: converter_response.to_json)
 
       described_class.new(cif).analyze
 
       expect(stub).to have_been_requested
+    end
+
+    it 'keeps the MOF timeout below the browser timeout' do
+      stub_request(:post, "#{service_url}mofid").to_return(status: 200, body: converter_response.to_json)
+      allow(HTTParty).to receive(:post).and_call_original
+
+      described_class.new(cif).analyze
+
+      expect(HTTParty).to have_received(:post).with("#{service_url}mofid", hash_including(timeout: 180))
     end
 
     it 'returns nil when the converter returns an empty object (runtime missing)' do

@@ -82,7 +82,7 @@ const PropertiesForm = ({ readonly = false }) => {
     { key: 'vendor_device_id', label: 'No' },
     { key: 'short_label', label: 'Device SL' },
     { key: 'vendor_device_name', label: 'Name' },
-    { key: 'url', label: 'ELN Link' },
+    { key: 'url', label: 'Link' },
     { key: 'details', label: 'Details' },
     { key: 'version_doi', label: 'Identifier (DOI)' },
   ];
@@ -90,7 +90,7 @@ const PropertiesForm = ({ readonly = false }) => {
   const componentFields = [
     { key: 'vendor_device_name', label: 'Component of - setup name' },
     { key: 'vendor_device_id', label: 'Setup ID' },
-    { key: 'url', label: 'ELN Link' },
+    { key: 'url', label: 'Link' },
     { key: 'version_doi', label: 'Setup Identifier (DOI)' },
     { key: 'version_doi_url', label: 'Setup Identifier (DOI) link' },
   ];

@@ -50,7 +50,7 @@ describe Chemotion::UserAPI do
   describe 'GET /api/v1/users/current' do
     context 'when authorization runs via session' do
       let(:expected_response) do
-        Entities::UserEntity.represent(user, root: :user, with_tokens: true).to_json
+        Entities::UserEntity.represent(user, root: :user, with_tokens: true, with_ai_flags: true).to_json
       end
 
       before do
@@ -60,13 +60,17 @@ describe Chemotion::UserAPI do
       it 'returns current user' do
         expect(response.body).to eq(expected_response)
       end
+
+      it 'includes the resolved AI flags' do
+        expect(parsed_json_response['user']).to have_key('labimotion_ai')
+      end
     end
 
     context 'when authorization runs via jwt' do
       include_context 'api request jwt context'
 
       let(:expected_response) do
-        Entities::UserEntity.represent(jwt_user.reload, root: :user, with_tokens: true).to_json
+        Entities::UserEntity.represent(jwt_user.reload, root: :user, with_tokens: true, with_ai_flags: true).to_json
       end
 
       before do

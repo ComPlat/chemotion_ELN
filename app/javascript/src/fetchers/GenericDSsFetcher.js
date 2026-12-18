@@ -14,16 +14,14 @@ export default class GenericDSsFetcher extends GenericBaseFetcher {
     return ApiClient.getJson('/api/v1/generic_dataset/klasses');
   }
 
+  static findTemplate(olsTermId) {
+    return ApiClient.getJson(`/api/v1/generic_dataset/find_template?ols_term_id=${encodeURIComponent(olsTermId)}`);
+  }
+
   static listDatasetKlass(params = {}) {
     const path = params.is_active === undefined
       ? 'list_dataset_klass'
       : `list_dataset_klass?is_active=${params.is_active}`;
     return ApiClient.getJson(`/api/v1/generic_dataset/${path}`);
-  }
-
-  static updateDatasetTemplate(params) {
-    return ApiClient.postJson('/api/v1/generic_elements/update_template', {
-      body: { ...params, klass: 'DatasetKlass' }
-    });
   }
 }

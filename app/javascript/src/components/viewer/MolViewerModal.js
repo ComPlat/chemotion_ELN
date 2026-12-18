@@ -38,6 +38,7 @@ function MolViewerModal(props) {
         fnInit={() => LoadingActions.start()}
         fnCb={() => LoadingActions.stop()}
         src="/api/v1/converter/structure"
+        showExport
       />
     </AppModal>
   );

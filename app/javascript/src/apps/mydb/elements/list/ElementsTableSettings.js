@@ -1,5 +1,6 @@
 import React from 'react';
 import { CloseButton, Popover, Form } from 'react-bootstrap';
+import { ElementIcon } from 'chem-generic-ui';
 
 import TabLayoutEditor from 'src/apps/mydb/elements/tabLayout/TabLayoutEditor';
 import ConfigOverlayButton from 'src/components/common/ConfigOverlayButton';
@@ -26,7 +27,7 @@ function TabItem({ item }) {
 
   return (
     <div className="d-flex gap-2 align-items-center">
-      <i className={icon} />
+      <ElementIcon iconName={`${icon}`} />
       {label}
     </div>
   )
