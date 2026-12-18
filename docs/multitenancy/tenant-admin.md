@@ -22,6 +22,9 @@ section with their effective value and their description.
   secret that the Tenant Admin set themselves; a secret from the operator's default stays. Secrets are stored
   encrypted.
 
+- **Own address, own secret.** A secret from the operator is used only with the operator's address. Setting your own
+  address, for example `smtp.address` or `converter.url`, shows the matching secret as not set; enter your own.
+
 - **Removing values.** Emptying a text, number or JSON field and saving removes the own value. Then the operator's
   default or the default applies again. A switch (Boolean) cannot be removed, only turned on or off.
 

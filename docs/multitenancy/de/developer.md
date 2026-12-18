@@ -77,14 +77,16 @@ schon beim Speichern.
      type: "Integer"
    ```
 
-   Felder ohne Angabe bekommen Defaults: `available_for_tenant_admin: false`, `secret: false`,
+   Felder ohne Angabe bekommen Defaults: `available_for_tenant_admin: false`, `bound_keys: []`, `secret: false`,
    `type: "String"`, kein `default_value`.
 
 2. Entscheiden, wer den Wert setzt. `available_for_tenant_admin: true` nur, wenn ein Tenant Admin ihn gefahrlos
    ändern darf; Pfade auf dem Server, Schlüssel und Grenzen der Sicherheit bleiben beim Betreiber.
 
 3. Passwörter, Tokens und Client-Secrets mit `secret: true` markieren. Sie werden dann verschlüsselt gespeichert und
-   in der Oberfläche nie angezeigt.
+   in der Oberfläche nie angezeigt. Ein Secret, das irgendwohin gesendet wird, nennt in `bound_keys` die Schlüssel,
+   die sagen wohin, etwa `bound_keys: ['converter.url']`. Setzt der Tenant Admin einen davon, gilt das Secret des
+   Betreibers nicht mehr (`AppConfigItem#bound_key_set_by_tenant?`).
 
 4. Den Wert dort lesen, wo er gebraucht wird, mit `AppConfig.get` zur Laufzeit. Nicht in einem Initializer, einer
    Konstante oder beim Laden einer Klasse lesen, sonst wirkt eine Änderung in der Oberfläche erst nach einem

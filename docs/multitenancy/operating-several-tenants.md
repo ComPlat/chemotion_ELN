@@ -56,6 +56,21 @@ For each key the Tenant Admin may set, the operator decides per tenant whether t
 Admin can change (`KEY__DEFAULT`) or a fixed value (`KEY`). How this works is described in
 [README.md](README.md), section "How a key is set".
 
+A secret of the operator (`KEY` or `KEY__DEFAULT`) is only sent to an address the Tenant Admin has not set. Once
+the Tenant Admin sets one of the keys bound to a secret, the operator's secret no longer applies there; the Tenant
+Admin then enters their own. This keeps a shared credential, such as the password of a common mail relay, with the
+operator. To share one, also set the bound keys (`KEY`), for example `SMTP__ADDRESS` with `SMTP__PASSWORD`.
+
+| Secret | Bound keys |
+|---|---|
+| `smtp.password` | `smtp.address`, `smtp.tls`, `smtp.ssl_mode`, `smtp.authentication` |
+| `compute_config.hmac_secret` | `compute_config.server` |
+| `converter.secret_key` | `converter.url` |
+| `datacite.api_password` | `datacite.base_uri` |
+| `radar.client_secret` | `radar.url` |
+| `datacollectors.mailcollector.password` | `datacollectors.mailcollector.server`, `datacollectors.mailcollector.ssl` |
+| `omniauth.openid_connect.client_secret` | `omniauth.openid_connect.scheme`, `.host`, `.token_endpoint`, `.issuer` |
+
 What the Tenant Admin then sets up themselves is described in [tenant-admin.md](tenant-admin.md): sign-in and
 registration, sign-in providers, mail delivery, the addresses of the shared services, OnlyOffice, DataCite, RADAR,
 SciFinder-n, data collectors, layouts and some switches in the user interface.

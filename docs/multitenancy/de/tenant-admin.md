@@ -23,6 +23,10 @@ Abschnitts mit ihrem wirksamen Wert und ihrer Beschreibung.
   Tenant Admin selbst gesetzt hat; ein Secret aus der Vorgabe des Betreibers bleibt bestehen. Gespeichert werden
   Secrets verschlüsselt.
 
+- **Eigene Adresse, eigenes Secret.** Ein Secret des Betreibers gilt nur mit der Adresse des Betreibers. Wer eine
+  eigene Adresse setzt, etwa `smtp.address` oder `converter.url`, sieht das zugehörige Secret als nicht gesetzt und
+  trägt ein eigenes ein.
+
 - **Werte entfernen.** Ein Text-, Zahlen- oder JSON-Feld leeren und speichern entfernt den eigenen Wert. Dann gilt
   wieder die Vorgabe des Betreibers oder der Default. Einen Schalter (Boolean) kann man nicht entfernen, nur an- oder
   ausschalten.

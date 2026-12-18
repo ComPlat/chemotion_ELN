@@ -6,12 +6,15 @@ class AppConfigItem
 
   attr_reader :key, :item_definition, :tenant_config_item
 
-  def initialize(key:, item_definition:, tenant_config_item: nil)
+  # @param config [AppConfig, nil] the configuration this item belongs to; needed to look up its
+  #   +bound_keys+, without it they are not checked
+  def initialize(key:, item_definition:, tenant_config_item: nil, config: nil)
     @key = key
+    @config = config
     # Only the field names are symbolized, not deep: a default_value that is a map keeps its keys as written.
     definition = (item_definition || {}).symbolize_keys
-    @item_definition = definition.with_defaults(available_for_tenant_admin: false, default_value: nil, description: nil,
-                                                secret: false, type: 'String')
+    @item_definition = definition.with_defaults(available_for_tenant_admin: false, bound_keys: [], default_value: nil,
+                                                description: nil, secret: false, type: 'String')
     @tenant_config_item = tenant_config_item
   end
 
@@ -25,6 +28,8 @@ class AppConfigItem
 
   # Not filter_map: it would also drop a Boolean false and let a true default win.
   def value
+    return typecaster.cast(tenant_value) if bound_key_set_by_tenant?
+
     [
       operator_value,
       tenant_value,
@@ -63,6 +68,17 @@ class AppConfigItem
 
   def app_default_value
     item_definition[:default_value]
+  end
+
+  # A secret is sent to the address in its +bound_keys+ (smtp.password to smtp.address). Once the tenant admin
+  # has set one of them, only the tenant's own secret applies there, never the operator's (KEY, KEY__DEFAULT).
+  def bound_key_set_by_tenant?
+    return false if @config.nil?
+
+    item_definition[:bound_keys].any? do |bound_key|
+      bound = @config.get_item(bound_key)
+      bound && bound.operator_value.nil? && !bound.tenant_value.nil?
+    end
   end
 
   private
