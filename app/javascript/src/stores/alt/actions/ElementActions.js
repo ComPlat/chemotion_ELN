@@ -279,10 +279,11 @@ class ElementActions {
     };
   }
 
-  createSample(params, closeView = false) {
+  createSample(params, closeView = false, onCreated) {
     return (dispatch) => {
       SamplesFetcher.create(params)
         .then((result) => {
+          if (onCreated) onCreated(result);
           dispatch({ element: result, closeView, components: params.components })
         }).catch((errorMessage) => {
           console.log(errorMessage);
@@ -325,24 +326,36 @@ class ElementActions {
     };
   }
 
-  updateSampleForReaction(sample, reaction, closeView = true) {
+  updateSampleForReaction(sample, reaction, closeView = true, saveCallbacks = null) {
     return async (dispatch) => {
       try {
         // Save components first if it's a mixture and capture the API response so
         // newly inserted rows pick up their real DB ids on subsequent saves.
         let savedComponents = null;
-        if (sample.isMixture() && sample.components) {
+        if (!saveCallbacks && sample.isMixture() && sample.components) {
           savedComponents = await ComponentsFetcher.saveOrUpdateComponents(sample, sample.components);
         }
 
         // Update sample
-        const newSample = await SamplesFetcher.update(sample);
+        let newSample = await SamplesFetcher.update(sample, { confirmSave: !!saveCallbacks });
+        if (saveCallbacks && sample.isMixture() && sample.components) {
+          try {
+            savedComponents = await ComponentsFetcher.saveOrUpdateComponents(newSample, sample.components, { confirmSave: true });
+          } catch (error) {
+            // The sample response still contains the previously stored components.
+            newSample.components = sample.components;
+            saveCallbacks.beforeDispatch(newSample);
+            throw error;
+          }
+        }
 
         // Initialize components on newSample before updating material in reaction
         if (sample.isMixture() && sample.components) {
           const refreshed = Component.refreshFromApi(savedComponents, sample.components);
           newSample.initialComponents(refreshed);
         }
+
+        if (saveCallbacks) newSample = saveCallbacks.beforeDispatch(newSample);
 
         // Update the material in the reaction and dispatch
         reaction.updateMaterial(newSample);
@@ -352,25 +365,42 @@ class ElementActions {
           reaction,
           sample: newSample,
           closeView,
+          preserveSelection: !!saveCallbacks,
         });
+        if (saveCallbacks) saveCallbacks.onComplete(true);
       } catch (errorMessage) {
         console.log(errorMessage);
         // Ensure loading stops even on error
         LoadingActions.stop();
+        if (saveCallbacks) saveCallbacks.onComplete(false, errorMessage);
       }
     };
   }
 
-  updateSample(params, closeView = false) {
-    return (dispatch) => {
-      SamplesFetcher.update(params)
-        .then((result) => {
-          dispatch({ element: result, closeView, components: params.components })
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
-        });
+  updateSample(params, closeView = false, saveCallbacks = null) {
+    return async (dispatch) => {
+      try {
+        let result = await SamplesFetcher.update(params, { confirmSave: !!saveCallbacks });
+        const componentsSaved = !!saveCallbacks && params.isMixture() && !!params.components;
+        if (componentsSaved) {
+          try {
+            const savedComponents = await ComponentsFetcher.saveOrUpdateComponents(result, params.components, { confirmSave: true });
+            result.initialComponents(Component.refreshFromApi(savedComponents, params.components));
+          } catch (error) {
+            // The sample response still contains the previously stored components.
+            result.components = params.components;
+            saveCallbacks.beforeDispatch(result);
+            throw error;
+          }
+        }
+        if (saveCallbacks) result = saveCallbacks.beforeDispatch(result);
+        dispatch({ element: result, closeView, components: params.components, componentsSaved, preserveSelection: !!saveCallbacks });
+        if (saveCallbacks) saveCallbacks.onComplete(true);
+      } catch (errorMessage) {
+        console.log(errorMessage);
+        LoadingActions.stop();
+        if (saveCallbacks) saveCallbacks.onComplete(false, errorMessage);
+      }
     };
   }
 
@@ -708,16 +738,18 @@ class ElementActions {
     };
   }
 
-  updateSampleForWellplate(sample, wellplate) {
-    return (dispatch) => {
-      SamplesFetcher.update(sample)
-        .then((newSample) => {
-          dispatch(wellplate)
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
-        });
+  updateSampleForWellplate(sample, wellplate, saveCallbacks = null) {
+    return async (dispatch) => {
+      try {
+        const newSample = await SamplesFetcher.update(sample, { confirmSave: !!saveCallbacks });
+        if (saveCallbacks) saveCallbacks.beforeDispatch(newSample);
+        dispatch(wellplate);
+        if (saveCallbacks) saveCallbacks.onComplete(true);
+      } catch (errorMessage) {
+        console.log(errorMessage);
+        LoadingActions.stop();
+        if (saveCallbacks) saveCallbacks.onComplete(false, errorMessage);
+      }
     };
   }
 

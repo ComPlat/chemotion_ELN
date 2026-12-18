@@ -549,7 +549,9 @@ class ElementStore {
     this.changeCurrentElement(sample);
   }
 
-  handleUpdateSampleForReaction({ reaction, sample, closeView }) {
+  handleUpdateSampleForReaction({ reaction, sample, closeView, preserveSelection = false }) {
+    // Keep the originating reaction when replacing the editor with the saved sample.
+    sample.belongTo = reaction;
     // UserActions.fetchCurrentUser();
     ElementActions.handleSvgReactionChange(reaction);
 
@@ -557,9 +559,14 @@ class ElementStore {
     // No need to do it again here
 
     if (closeView) {
-      this.changeCurrentElement(reaction);
-    } else {
-      this.changeCurrentElement(sample);
+      // Return only while the saved sample is active and its reaction is still open.
+      if (SameEleTypId(this.state.currentElement, sample)
+        && this.elementIndex(this.state.selecteds, reaction) !== -1) {
+        this.changeCurrentElement(reaction);
+      }
+    } else if (this.elementIndex(this.state.selecteds, sample) !== -1) {
+      // A late response must not reopen a tab that was closed in the meantime.
+      this.changeCurrentElement(sample, preserveSelection);
     }
 
     // TODO: check if this is needed with the new handling of changing CE
@@ -567,8 +574,8 @@ class ElementStore {
     this.handleUpdateElement(sample);
   }
 
-  handleUpdateLinkedElement({ element, closeView, components }) {
-    if (element instanceof Sample && element.isMixture()) {
+  handleUpdateLinkedElement({ element, closeView, components, componentsSaved = false, preserveSelection = false }) {
+    if (!componentsSaved && element instanceof Sample && element.isMixture()) {
       // Seed element with current Component instances so names display immediately
       // without waiting for saveOrUpdateComponents to resolve.
       if (Array.isArray(components) && components.length > 0) {
@@ -588,8 +595,9 @@ class ElementStore {
     }
     if (closeView) {
       this.deleteCurrentElement(element);
-    } else {
-      this.changeCurrentElement(element);
+    } else if (this.elementIndex(this.state.selecteds, element) !== -1) {
+      // A late response must not reopen a tab that was closed in the meantime.
+      this.changeCurrentElement(element, preserveSelection);
     }
     this.handleUpdateElement(element);
   }
@@ -1294,9 +1302,13 @@ class ElementStore {
     return true;
   }
 
-  changeCurrentElement(nextEl) {
+  changeCurrentElement(nextEl, preserveSelection = false) {
     const { selecteds } = this.state;
     const index = this.elementIndex(selecteds, nextEl);
+    if (preserveSelection && index !== -1 && !SameEleTypId(this.state.currentElement, nextEl)) {
+      this.state.selecteds = this.updateElement(nextEl, index);
+      return;
+    }
     this.synchronizeElements(this.state.currentElement);
 
     if (index === -1) {
@@ -1631,10 +1643,16 @@ class ElementStore {
   }
 
   preferredCloseKey(deleteEl, newSelecteds) {
-    // Special close behavior for SBMM opened from a reaction:
+    // Keep the active tab selected when a different tab closes.
+    const activeElement = this.state.selecteds[this.state.activeKey];
+    const activeIndex = this.elementIndex(newSelecteds, activeElement);
+    if (activeIndex >= 0) return activeIndex;
+
+    // Special close behavior for samples opened from a reaction:
     // return to the originating reaction tab instead of generic "left tab".
     // This avoids wrong tab selection when multiple reactions are open.
-    if (deleteEl?.type === 'sequence_based_macromolecule_sample' && deleteEl?.belongTo?.type === 'reaction') {
+    if (['sample', 'sequence_based_macromolecule_sample'].includes(deleteEl?.type)
+      && deleteEl?.belongTo?.type === 'reaction') {
       const targetReactionId = deleteEl.belongTo.id;
       const reactionIndex = this.elementIndex(newSelecteds, { type: 'reaction', id: targetReactionId });
       if (reactionIndex >= 0) {

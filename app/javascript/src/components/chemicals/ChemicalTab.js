@@ -162,6 +162,7 @@ export default class ChemicalTab extends React.Component {
   }
 
   handleSubmitSave() {
+    if (this.inventorySavePending) return;
     const { chemical } = this.state;
     const {
       sample,
@@ -188,21 +189,22 @@ export default class ChemicalTab extends React.Component {
     }
 
     const isNewChemical = chemical.isNew;
+    this.inventorySavePending = true;
+    const submittedChecksum = chemical.checksum();
+    const requestOptions = {
+      handleResponseSuccess: (response) => {
+        if (!response.ok) throw new Error(`Inventory save failed (HTTP ${response.status}).`);
+        return response.status === 204 ? true : response.json();
+      },
+      handleResponseError: (error) => { throw error; },
+    };
     const saveRequest = isNewChemical
-      ? ChemicalFetcher.create(params)
-      : ChemicalFetcher.update(params);
-
-    if (isNewChemical) {
-      chemical.isNew = false;
-      editChemical(false);
-      chemical.updateChecksum();
-    }
+      ? ChemicalFetcher.create(params, requestOptions)
+      : ChemicalFetcher.update(params, requestOptions);
 
     saveRequest
       .then((response) => {
-        // ChemotionApiClient resolves error statuses too; a refusal arrives as { error }.
         if (response?.error) {
-          if (isNewChemical) chemical.isNew = true;
           editChemical(true);
           this.notify({
             title: 'Inventory data not saved',
@@ -212,24 +214,32 @@ export default class ChemicalTab extends React.Component {
           });
           if (onInventorySaveComplete) onInventorySaveComplete(false);
         } else if (response) {
-          if (isNewChemical) {
-            this.setState({ chemical });
-          } else {
-            editChemical(false);
-            chemical.updateChecksum();
-            this.setState({ chemical });
+          if (isNewChemical && !response.id) {
+            throw new Error('The server did not confirm inventory creation.');
           }
-
-          if (onInventorySaveComplete) onInventorySaveComplete(true);
+          const hasNewerEdits = this.state.chemical !== chemical || chemical.checksum() !== submittedChecksum;
+          if (isNewChemical) {
+            chemical.id = response.id;
+            chemical.isNew = false;
+          }
+          if (!hasNewerEdits) chemical.updateChecksum();
+          editChemical(hasNewerEdits);
+          this.setState({ chemical: this.state.chemical });
+          if (onInventorySaveComplete) onInventorySaveComplete(true, hasNewerEdits);
         } else if (onInventorySaveComplete) {
           onInventorySaveComplete(false);
         }
       })
       .catch((errorMessage) => {
-        console.log(errorMessage);
+        editChemical(true);
+        this.notify({
+          title: 'Inventory data not saved', message: errorMessage.message,
+          level: 'error', position: 'tc',
+        });
         if (onInventorySaveComplete) onInventorySaveComplete(false);
       })
       .finally(() => {
+        this.inventorySavePending = false;
         setSaveInventory(false);
       });
   }
@@ -362,6 +372,21 @@ export default class ChemicalTab extends React.Component {
       chemical_data: chemical._chemical_data || null,
       cas: sample?.xref?.cas ?? '',
     };
+  }
+
+  beginChemicalCreate(snapshot) {
+    // Ignore the initial fetch of an empty record while creating this inventory.
+    this.chemicalFetchVersion = (this.chemicalFetchVersion || 0) + 1;
+    this.setState({ chemical: new Chemical(snapshot) });
+  }
+
+  markChemicalCreated({ id }) {
+    const { chemical } = this.state;
+    if (chemical) {
+      chemical.id = id;
+      chemical.isNew = false;
+      this.setState({ chemical });
+    }
   }
 
   // The provider is absent in shallow renders; a missing toast must not take the
@@ -694,7 +719,10 @@ export default class ChemicalTab extends React.Component {
     if (sample === undefined || sample.is_new) {
       return;
     }
+    this.chemicalFetchVersion = (this.chemicalFetchVersion || 0) + 1;
+    const fetchVersion = this.chemicalFetchVersion;
     ChemicalFetcher.fetchChemical(sample.id, type).then((chemical) => {
+      if (this.unmounted || fetchVersion !== this.chemicalFetchVersion) return;
       if (chemical !== null) {
         this.setState({ chemical });
       }

@@ -24,6 +24,55 @@ configure({ adapter: new Adapter() });
 
 const sample = Sample.buildEmpty(2);
 
+describe('ChemicalTab accepting a created record while edits are pending', () => {
+  afterEach(() => sinon.restore());
+
+  it('updates the created record without losing either the original data or newer edits', async () => {
+    const savedSample = new Sample({ ...sample, id: 43, is_new: false });
+    const instance = new ChemicalTab({
+      sample: savedSample, type: 'sample', editChemical: sinon.spy(), setSaveInventory: sinon.spy(),
+    });
+    instance.setState = (patch) => Object.assign(instance.state, patch);
+    instance.beginChemicalCreate({ chemical_data: [{ location: 'Shelf 1', price: '10' }], cas: '1-2-3' });
+    const { chemical } = instance.state;
+    chemical.buildChemical('price', 'New edit');
+
+    instance.markChemicalCreated({ id: 71 });
+
+    expect(instance.state.chemical).toBe(chemical);
+    expect(chemical.id).toBe(71);
+    expect(chemical.isNew).toBe(false);
+    expect(chemical.chemical_data[0].price).toBe('New edit');
+    expect(chemical.chemical_data[0].location).toBe('Shelf 1');
+    expect(chemical.isPendingToSave).toBe(true);
+
+    const update = sinon.stub(ChemicalFetcher, 'update').resolves({ id: 71 });
+    const create = sinon.spy(ChemicalFetcher, 'create');
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(update.calledOnce).toBe(true);
+    expect(update.firstCall.args[0].chemical_data[0]).toEqual({ location: 'Shelf 1', price: 'New edit' });
+    expect(create.called).toBe(false);
+  });
+
+  it('does not replace the pending inventory with an older empty fetch response', async () => {
+    const savedSample = new Sample({ ...sample, id: 43, is_new: false });
+    const instance = new ChemicalTab({ sample: savedSample });
+    instance.setState = (patch) => Object.assign(instance.state, patch);
+    let resolveFetch;
+    sinon.stub(ChemicalFetcher, 'fetchChemical').returns(new Promise((resolve) => { resolveFetch = resolve; }));
+
+    instance.fetchChemical(savedSample);
+    instance.beginChemicalCreate({ chemical_data: [{ price: '10' }], cas: '1-2-3' });
+    resolveFetch(Chemical.buildEmpty());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(instance.state.chemical.chemical_data[0].price).toBe('10');
+    expect(instance.state.chemical.isNew).toBe(true);
+  });
+});
+
 describe('ChemicalTab basic rendering', () => {
   let wrapper = null;
 
@@ -1396,5 +1445,91 @@ describe('ChemicalTab saving a change the server refuses', () => {
     expect(onInventorySaveComplete.calledOnceWith(false)).toBe(true);
     expect(editChemical.calledWith(true)).toBe(true);
     expect(notify.calledOnce).toBe(true);
+  });
+});
+
+describe('ChemicalTab confirming an inventory save', () => {
+  let instance;
+  let chemical;
+  let complete;
+  let edit;
+
+  beforeEach(() => {
+    complete = sinon.spy();
+    edit = sinon.spy();
+    instance = new ChemicalTab({
+      sample: new Sample({ ...sample, id: 42, is_new: false }),
+      type: 'sample', editChemical: edit, setSaveInventory: sinon.spy(),
+      onInventorySaveComplete: complete,
+    });
+    instance.setState = (patch) => Object.assign(instance.state, patch);
+    sinon.stub(instance, 'notify');
+    chemical = createChemical([{ price: '10' }]);
+    chemical.isNew = false;
+    chemical.updateChecksum();
+    chemical.buildChemical('price', '20');
+    instance.state.chemical = chemical;
+  });
+  afterEach(() => sinon.restore());
+
+  [false, true].forEach((creating) => {
+    it(`preserves edits made while ${creating ? 'creating' : 'updating'} inventory`, async () => {
+      chemical.isNew = creating;
+      let resolveSave;
+      const request = sinon.stub(ChemicalFetcher, creating ? 'create' : 'update')
+        .returns(new Promise((resolve) => { resolveSave = resolve; }));
+      instance.handleSubmitSave();
+      instance.handleFieldChanged('price', '30');
+      instance.handleSubmitSave();
+      expect(request.calledOnce).toBe(true);
+      resolveSave(creating ? { id: 71 } : true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(chemical.chemical_data[0].price).toBe('30');
+      expect(chemical.isPendingToSave).toBe(true);
+      expect(chemical.isNew).toBe(false);
+      if (creating) expect(chemical.id).toBe(71);
+      expect(edit.lastCall.args[0]).toBe(true);
+      expect(complete.calledOnceWith(true, true)).toBe(true);
+    });
+  });
+
+  it('rejects a failed HTTP status even when its JSON body is truthy', async () => {
+    sinon.stub(global, 'fetch').resolves(new Response('{}', { status: 500 }));
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(false)).toBe(true);
+    expect(chemical.isPendingToSave).toBe(true);
+    expect(instance.notify.calledOnce).toBe(true);
+  });
+
+  it('keeps new inventory retryable after a network failure', async () => {
+    chemical.isNew = true;
+    sinon.stub(global, 'fetch').rejects(new Error('Offline'));
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(false)).toBe(true);
+    expect(chemical.isNew).toBe(true);
+    expect(chemical.isPendingToSave).toBe(true);
+    expect(edit.lastCall.args[0]).toBe(true);
+  });
+
+  it('accepts a confirmed 204 update and clears only the submitted edits', async () => {
+    sinon.stub(global, 'fetch').resolves(new Response(null, { status: 204 }));
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(true, false)).toBe(true);
+    expect(chemical.isPendingToSave).toBe(false);
+    expect(edit.lastCall.args[0]).toBe(false);
+  });
+
+  it('keeps new inventory pending if the response does not confirm its identity', async () => {
+    chemical.isNew = true;
+    sinon.stub(ChemicalFetcher, 'create').resolves({});
+    instance.handleSubmitSave();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(complete.calledOnceWith(false)).toBe(true);
+    expect(chemical.isNew).toBe(true);
+    expect(chemical.isPendingToSave).toBe(true);
   });
 });
