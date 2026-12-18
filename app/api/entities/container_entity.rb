@@ -59,6 +59,7 @@ module Entities
       metadata[:report] = report
       metadata[:status] = ext_meta['status']
       metadata[:kind] = ext_meta['kind']
+      metadata[:kind_ontology] = ext_meta['kind_ontology'] if ext_meta['kind_ontology'].present?
       metadata[:index] = ext_meta['index']
       metadata[:instrument] = ext_meta['instrument']
       metadata[:preferred_thumbnail] = ext_meta['preferred_thumbnail']

@@ -62,6 +62,17 @@ describe('ElementStore ontology refreshes', () => {
         expect(fetchRxno.callCount).toBe(type === 'reaction' ? 1 : 0);
       });
 
+      it('refreshes BAO for an external term selected from the BAO tree', () => {
+        const container = Container.init();
+        const analysis = Container.buildAnalysis('CHEBI:16646 | carbohydrate');
+        analysis.extended_metadata.kind_ontology = 'bao';
+        container.children[0].children.push(analysis);
+
+        save(container);
+
+        sinon.assert.calledOnce(fetchBao);
+      });
+
       it('skips BAO for CHMO-only analyses and retains the other refreshes', () => {
         const container = Container.init();
         container.children[0].children.push(Container.buildAnalysis('CHMO:0000593 | NMR'));
