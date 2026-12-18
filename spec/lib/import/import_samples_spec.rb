@@ -528,6 +528,39 @@ RSpec.describe 'Import::ImportSamples' do
         expect(sample_with_uuid.components.where(name: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL).count).to eq(0)
       end
 
+      # The export lists the rows by calc. wt.%, not by position, so the order differs from the
+      # components' order.
+      context 'when the sample already has its components' do # rubocop:disable RSpec/NestedGroups
+        before do
+          sample_with_uuid.update!(sample_type: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL)
+          sample_with_uuid.components.create!(name: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL, position: 0,
+                                              component_properties: { 'source' => '40% support',
+                                                                      'template_id' => 70 })
+          sample_with_uuid.components.create!(name: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL, position: 1,
+                                              component_properties: { 'source' => '60% Pd', 'template_id' => 2 })
+        end
+
+        it 'puts each row on the component with the same source' do
+          importer.send(:apply_composition_table_data, sample_with_uuid, row_with_uuid)
+
+          by_template = sample_with_uuid.components.reload.to_h do |c|
+            [c.component_properties['template_id'], c.component_properties.slice('source', 'molar_mass')]
+          end
+          expect(by_template).to eq(70 => { 'source' => '40% support', 'molar_mass' => 200.0 },
+                                    2 => { 'source' => '60% Pd', 'molar_mass' => 106.4 })
+        end
+      end
+
+      it 'notes on the row when the composition table cannot be applied' do
+        allow(Molecule).to receive(:find_or_create_dummy).and_raise(StandardError, 'boom')
+        importer.instance_variable_set(:@current_row_number, 2)
+
+        importer.send(:apply_composition_table_data, sample_with_uuid, row_with_uuid)
+
+        notes = importer.instance_variable_get(:@field_notes)[2]
+        expect(notes.map { |n| n[:header] }).to include('composition table')
+      end
+
       it 'does nothing when composition_table_data has no entry for sample uuid' do
         importer.instance_variable_set(:@composition_table_data, {})
         importer.send(:apply_composition_table_data, sample_with_uuid, row_with_uuid)

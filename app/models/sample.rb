@@ -256,6 +256,7 @@ class Sample < ApplicationRecord
               :set_loading_from_ea
   before_save :auto_set_short_label
   before_save :set_residue_polymer_type_for_hierarchical_material
+  before_save :drop_older_hierarchical_copies
   before_create :check_molecule_name
   before_create :set_boiling_melting_points
   after_create :create_root_container
@@ -577,8 +578,8 @@ class Sample < ApplicationRecord
   def loading
     return nil unless residues[0]
 
-    val = residues[0].custom_info['loading']
-    val.present? ? val.to_d : nil
+    # Float like the other amount fields; nil (not 0.0) when no loading is set.
+    residues[0].custom_info['loading'].presence&.to_f
   end
 
   def attach_svg(svg = sample_svg_file)
@@ -760,6 +761,17 @@ class Sample < ApplicationRecord
   end
 
   private
+
+  # The HIERARCHICAL_PROPERTY_KEYS readers fall back to older copies in sample_details/xref
+  # while a column is nil. Once a column is written, the column is the value, so the copies go;
+  # otherwise clearing a column would bring the old value back.
+  def drop_older_hierarchical_copies
+    written = HIERARCHICAL_PROPERTY_KEYS.map(&:to_s).select { |key| will_save_change_to_attribute?(key) }
+    return if written.empty?
+
+    self.sample_details = sample_details.except(*written) if sample_details.present?
+    self.xref = xref.except(*written) if xref.present?
+  end
 
   def remove_mixture_components_for_mof
     components.reload.destroy_all if sample_type == SAMPLE_TYPE_MOF

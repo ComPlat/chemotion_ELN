@@ -558,12 +558,8 @@ module Chemotion
           molecular_mass: params[:molecular_mass],
           sum_formula: params[:sum_formula],
           sample_type: params[:sample_type],
-          sample_details: (params[:sample_details] || {}).merge(
-            %w[height width length storage_condition diameter material cspi
-               shape sieve_fraction layer_thickness liquid_medium stabilizer]
-              .index_with { |k| params[k.to_sym] },
-          ).compact,
-          # Mirror hierarchical properties into DB columns so create + update stay in sync
+          sample_details: params[:sample_details] || {},
+          # Hierarchical properties live in their DB columns only
           # (color, state and particle_size are stored in xref)
           height: params[:height],
           width: params[:width],

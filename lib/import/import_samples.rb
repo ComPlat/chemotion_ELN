@@ -1326,25 +1326,43 @@ module Import
       return if dummy_molecule.blank?
 
       hm_components = sample.components.where(name: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL).order(:position).to_a
-      composition_rows.each_with_index do |row_data, idx|
+      next_position = hm_components.size
+      match_composition_rows(composition_rows, hm_components).each do |row_data, component|
         props = {
           'molecule_id' => dummy_molecule.id,
           'source' => row_data[:source].to_s.presence,
           'weight_ratio_exp' => row_data[:weight_ratio_exp],
           'molar_mass' => row_data[:molar_mass],
         }.compact
-        if hm_components[idx]
-          hm_components[idx].update!(component_properties: hm_components[idx].component_properties.merge(props))
+        if component
+          component.update!(component_properties: component.component_properties.merge(props))
         else
           sample.components.create!(
             name: Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL,
-            position: idx,
+            position: next_position,
             component_properties: props,
           )
+          next_position += 1
         end
       end
     rescue StandardError => e
       Rails.logger.error("apply_composition_table_data failed for sample: #{e.message}")
+      note_field_issue('composition table', sample_uuid, "Composition table not applied: #{failure_reason(e)}")
+    end
+
+    # Pairs each composition row with the component it belongs to. The export lists rows by
+    # calc. wt.%, not by position, so a row goes to the component with the same source; rows
+    # without one take the remaining components in position order, and the rest get none.
+    # @return [Array<Array(Hash, Component, nil)>]
+    def match_composition_rows(rows, components)
+      remaining = components.dup
+      matched = rows.map do |row|
+        source = row[:source].to_s
+        component = remaining.find { |c| source.present? && c.component_properties['source'] == source }
+        remaining.delete(component)
+        [row, component]
+      end
+      matched.map { |row, component| [row, component || remaining.shift] }
     end
     # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 

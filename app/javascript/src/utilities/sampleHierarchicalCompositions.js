@@ -187,7 +187,19 @@ const carryOverHierarchicalValues = (existingComponents, newComponents, previous
   return newComponents;
 };
 
+// The molecule name to set from the editor's bead labels, or null to leave the name alone.
+// Only a hierarchical material is named after its labels: other sample types share their
+// molecule, so renaming it would change the name for every sample using it.
+const moleculeNameFromLabels = (sample, labelsFormula) => {
+  if (!sample.isHierarchicalMaterial() || !labelsFormula) return null;
+
+  const name = labelsFormula.replace(/\s*\n\s*/g, ' ').trim();
+  if (!name || name === sample.molecule_name_label) return null;
+  return name;
+};
+
 export {
+  moleculeNameFromLabels,
   shouldClearHierarchicalComponents,
   carryOverHierarchicalValues,
   templateIdFromMolfileLabel,

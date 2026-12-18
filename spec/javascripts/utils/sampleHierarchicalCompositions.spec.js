@@ -6,6 +6,7 @@ import buildHierarchicalMaterialRows, {
   carryOverHierarchicalValues,
   deriveComponentsFromMolfile,
   templateIdFromMolfileLabel,
+  moleculeNameFromLabels,
 } from '../../../app/javascript/src/utilities/sampleHierarchicalCompositions';
 
 // A plain object that mirrors what ElementStore produces after spreading component_properties
@@ -405,5 +406,29 @@ describe('N21 TextNode template and dual-format derivation', () => {
       makeHMComponent({ source: 'PtPd', template_id: null }),
     ], molfile);
     assert.strictEqual(rowsData[0].template_id, 9);
+  });
+});
+
+describe('moleculeNameFromLabels', () => {
+  const sample = (hierarchical, currentName = '') => ({
+    isHierarchicalMaterial: () => hierarchical,
+    molecule_name_label: currentName,
+  });
+
+  it('returns the label formula as one line for a hierarchical material', () => {
+    assert.strictEqual(moleculeNameFromLabels(sample(true), 'Pt\n  Rh '), 'Pt Rh');
+  });
+
+  it('returns null for any other sample type, so its molecule keeps its name', () => {
+    assert.strictEqual(moleculeNameFromLabels(sample(false), 'Pt Rh'), null);
+  });
+
+  it('returns null when the molecule already has that name', () => {
+    assert.strictEqual(moleculeNameFromLabels(sample(true, 'Pt Rh'), 'Pt\nRh'), null);
+  });
+
+  it('returns null without labels', () => {
+    assert.strictEqual(moleculeNameFromLabels(sample(true), ''), null);
+    assert.strictEqual(moleculeNameFromLabels(sample(true), undefined), null);
   });
 });

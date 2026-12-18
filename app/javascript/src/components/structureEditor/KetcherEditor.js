@@ -514,12 +514,9 @@ const KetcherEditor = forwardRef((props, ref) => {
                   break;
                 }
               }
-              if (!linkedImageIndexes && imagesList.length > 0) {
-                // textNodeStruct lookup failed (e.g. after load); default to index 0.
-                // All text on this canvas belongs to a polymer image.
-                imageNodeForTextNodeSetter([0]);
-                linkedImageIndexes = [0];
-              }
+              // A label no bead links to is a free label: it belongs to no image, so editing it
+              // must not touch any bead's label (nor keep a bead picked earlier).
+              if (!linkedImageIndexes) imageNodeForTextNodeSetter(null);
             }
           } catch (e) {
             console.error('Error reading selected text node from Ketcher struct:', e);

@@ -70,6 +70,7 @@ import CopyButton from 'src/components/common/CopyButton';
 import { molfileProblem, MAX_MOLFILE_SIZE } from 'src/utilities/MolfileValidation';
 import {
   carryOverHierarchicalValues,
+  moleculeNameFromLabels,
   shouldClearHierarchicalComponents,
 } from 'src/utilities/sampleHierarchicalCompositions';
 // eslint-disable-next-line import/no-named-as-default
@@ -533,12 +534,9 @@ export default class SampleDetails extends React.Component {
         }
       }
 
-      // Auto-create a molecule name from the Ketcher text-node formula and assign it.
-      // Collapse any newlines/extra whitespace so the label renders on a single line.
-      if (textNodesFormula?.length > 0) {
-        const normalizedFormula = textNodesFormula.replace(/\s*\n\s*/g, ' ').trim();
-        DetailActions.updateMoleculeNames(sample, normalizedFormula);
-      }
+      // A hierarchical material is named after its bead labels (see moleculeNameFromLabels).
+      const nameFromLabels = moleculeNameFromLabels(sample, textNodesFormula);
+      if (nameFromLabels) DetailActions.updateMoleculeNames(sample, nameFromLabels);
 
       if (this._isMounted) {
         this.setState({

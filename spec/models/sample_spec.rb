@@ -245,6 +245,22 @@ RSpec.describe Sample do
                       xref: { 'storage_condition' => 'xref' })
       expect(sample.storage_condition).to eq('column-value')
     end
+
+    it 'stays empty after the column is cleared, though an older copy was in sample_details or xref' do
+      sample = create(:sample, height: 5.0, sample_details: { 'height' => 5.0 }, xref: { 'height' => 5.0 })
+
+      sample.update!(height: nil)
+
+      expect(sample.reload.height).to be_nil
+    end
+
+    it 'keeps the older copy while the column is not written' do
+      sample = create(:sample, sample_details: { 'height' => 5.0 })
+
+      sample.update!(name: 'renamed')
+
+      expect(sample.reload.height).to eq(5.0)
+    end
   end
 
   describe 'main-owned physical properties in xref (color, physical_state, particle_size)' do
@@ -949,9 +965,16 @@ RSpec.describe Sample do
     describe '#loading' do
       let(:residue) { build(:residue, custom_info: { 'loading' => '1.5' }) }
 
-      it 'returns the loading as a decimal when set' do
+      it 'returns the loading as a Float when set' do
         sample.residues << residue
-        expect(sample.loading).to eq(1.5.to_d)
+        expect(sample.loading).to be_a(Float)
+        expect(sample.loading).to eq(1.5)
+      end
+
+      it 'keeps mol amounts of a polymer sample as Floats' do
+        sample.residues << residue
+        allow(sample).to receive(:contains_residues).and_return(true)
+        expect(sample.convert_to_unit(2.0, 'mol')).to be_a(Float)
       end
 
       it 'returns nil when loading value is absent (blank string)' do

@@ -44,7 +44,11 @@ export default class ComponentsFetcher {
    * @returns {Promise<Object>} A promise resolving to the updated components response
    */
   static saveOrUpdateComponents(sample, components) {
-    const serializedComponents = components?.length
+    // The API replaces the sample's components with the list sent, so a missing list must not
+    // be sent as [] (that deletes them all). Only a deliberate [] clears them.
+    if (components == null) return Promise.resolve(null);
+
+    const serializedComponents = components.length
       ? components.map((component) => (
         typeof component.serializeComponent === 'function'
           ? component.serializeComponent()

@@ -36,6 +36,23 @@ describe('ComponentsFetcher methods', () => {
   });
 
   describe('saveOrUpdateComponents', () => {
+    it('sends nothing when no component list was given, so no component is deleted', async () => {
+      const result = await ComponentsFetcher.saveOrUpdateComponents({ id: 456 }, undefined);
+      await ComponentsFetcher.saveOrUpdateComponents({ id: 456 }, null);
+
+      sinon.assert.notCalled(fetchStub);
+      expect(result).toBeNull();
+    });
+
+    it('sends an empty list when the components were cleared on purpose', async () => {
+      fetchStub.resolves(new Response(JSON.stringify([]), { status: 200 }));
+
+      await ComponentsFetcher.saveOrUpdateComponents({ id: 456 }, []);
+
+      sinon.assert.calledOnce(fetchStub);
+      expect(JSON.parse(fetchStub.firstCall.args[1].body).components).toEqual([]);
+    });
+
     it('should save or update components successfully', async () => {
       const sample = { id: 456 };
       const components = [{ serializeComponent: () => ({ id: 1, name: 'Component B' }) }];

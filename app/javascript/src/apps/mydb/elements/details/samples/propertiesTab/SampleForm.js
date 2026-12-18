@@ -116,8 +116,12 @@ export default class SampleForm extends React.Component {
     // were built from: a fresh Sample after save, or the structure editor assigning new components
     // to the same sample object. prevProps.sample is that same mutated object, so comparing
     // prevProps with this.props would miss the second case; the remembered array does not.
+    // Compared item by item: the mixture components view wraps the same components in a new
+    // array on every render, and rebuilding for that would re-render it without end.
     const nextComponents = this.props.sample?.components;
-    if (nextComponents !== this.syncedComponents) {
+    const sameItems = (a, b) => a === b
+      || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => item === b[i]));
+    if (!sameItems(nextComponents, this.syncedComponents)) {
       this.syncedComponents = nextComponents;
       this.setState({ components: flattenApiFormatComponents(nextComponents || []) });
     }
@@ -201,6 +205,9 @@ export default class SampleForm extends React.Component {
   handleHierarchicalPropertiesChanged = (changes) => {
     const { sample, handleSampleChanged } = this.props;
     Object.assign(sample, changes);
+    // The edit check (Element#checksum) ignores numbers and blanks, so a cleared or changed
+    // dimension would not enable Save on its own.
+    sample.changed = true;
     handleSampleChanged(sample);
   };
 
@@ -213,12 +220,21 @@ export default class SampleForm extends React.Component {
 
     const wasMof = sample.isMof();
     const changingMofType = wasMof !== (sampleType.value === 'MOF');
+    // Hierarchical rows (no molecule) and molecule components cannot be carried across
+    // that switch: drop them, so the new type's components are built below.
+    const changingHierarchicalType = sample.isHierarchicalMaterial()
+      !== (sampleType.value === SAMPLE_TYPE_HIERARCHICAL_MATERIAL);
     // Clear while still a MOF so its molecule ID, name, and SVG are reset too.
     if (changingMofType && wasMof) sample.clearMoleculeData();
 
     // selectedSampleType = {label: 'Single molecule', value: 'Micromolecule'}
     sample.updateSampleType(sampleType.value);
     this.setState({ selectedSampleType: sampleType, pendingTypeChange: null });
+
+    if (changingHierarchicalType) {
+      sample.components = [];
+      this.setState({ components: [] });
+    }
 
     if (changingMofType) {
       this.mofAnalysisRequest = {};

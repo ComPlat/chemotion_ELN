@@ -115,6 +115,7 @@ function SampleName({ sample }) {
       <div>
         <p className="mb-2 fix-font-size">
           {polymerName}
+          {polymerName && !isHierarchicalMaterial && ' '}
           {!isHierarchicalMaterial && <ClipboardCopyText text={sumFormulaCom} clipText={clipText} />}
         </p>
         {moleculeName}

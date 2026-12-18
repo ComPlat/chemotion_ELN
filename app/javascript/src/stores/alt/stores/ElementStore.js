@@ -577,8 +577,9 @@ class ElementStore {
   }
 
   handleUpdateLinkedElement({ element, closeView, components }) {
-    if (element instanceof Sample && (element.isMixture() || element.isHierarchicalMaterial())) {
-      element.initialComponents(components || []);
+    // No component list means the components were not part of this update: leave them as they are.
+    if (element instanceof Sample && (element.isMixture() || element.isHierarchicalMaterial()) && components) {
+      element.initialComponents(components);
       ComponentsFetcher.saveOrUpdateComponents(element, components)
         .then((savedComponents) => {
           const refreshed = Component.refreshFromApi(savedComponents, components);
