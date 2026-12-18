@@ -295,6 +295,7 @@ module PubChem
     options = { timeout: 15, headers: { 'Content-Type' => 'text/json' }, format: 'plain' }
     page = "#{http_s}#{PUBCHEM_HOST}/rest/pug_view/categories/compound/#{cid}/JSON"
     resp = HTTParty.get(page, options)
+    return {} if resp.code == 404 # PubChem knows the compound but holds no vendor data for it
     return nil unless resp.success?
 
     result = JSON.parse(resp.body, symbolize_names: true)

@@ -85,16 +85,46 @@ const stopping = (handler) => (event) => {
 
 const SHOWN_VENDORS = 5;
 
+const MAX_BATCH = 20;
+const BATCH_WAIT_MS = 50;
+const RETRY_WAIT_MS = 1000;
+const LOOKUP_FAILED = { error: 'PubChem lookup failed' };
+
 const compoundInfoCache = new Map();
+const waitingLookups = new Map();
+
+const postCompoundInfos = (smiles) => ApiClient
+  .postJson('/api/v1/prediction/compound_infos', { body: { smiles } })
+  .catch(() => ({}));
+
+const lookUp = async (smiles) => {
+  const results = await postCompoundInfos(smiles);
+  const failed = smiles.filter((one) => !results[one] || results[one].error);
+  if (failed.length === 0) return results;
+  await new Promise((resolve) => { setTimeout(resolve, RETRY_WAIT_MS); });
+  return { ...results, ...(await postCompoundInfos(failed)) };
+};
+
+const sendWaitingLookups = async () => {
+  const batch = [...waitingLookups];
+  waitingLookups.clear();
+  for (let from = 0; from < batch.length; from += MAX_BATCH) {
+    const chunk = batch.slice(from, from + MAX_BATCH);
+    // eslint-disable-next-line no-await-in-loop
+    const results = await lookUp(chunk.map(([smiles]) => smiles));
+    chunk.forEach(([smiles, resolve]) => {
+      const info = results[smiles];
+      resolve(!info || info.error ? LOOKUP_FAILED : info);
+    });
+  }
+};
 
 const fetchCompoundInfo = (smiles) => {
   if (!compoundInfoCache.has(smiles)) {
-    const request = ApiClient.getJson(`/api/v1/prediction/compound_info?smiles=${encodeURIComponent(smiles)}`)
-      .then((json) => {
-        if (!json || json.error) compoundInfoCache.delete(smiles);
-        return json || { error: 'PubChem lookup failed' };
-      });
-    compoundInfoCache.set(smiles, request);
+    compoundInfoCache.set(smiles, new Promise((resolve) => {
+      if (waitingLookups.size === 0) setTimeout(sendWaitingLookups, BATCH_WAIT_MS);
+      waitingLookups.set(smiles, resolve);
+    }));
   }
   return compoundInfoCache.get(smiles);
 };

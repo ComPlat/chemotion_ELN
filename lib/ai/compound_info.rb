@@ -5,10 +5,41 @@ module Ai
   module CompoundInfo
     PREFERRED = (['Sigma-Aldrich', 'Thermo Fisher Scientific'] + Chemotion::ChemicalsService::CURATED_VENDORS).freeze
 
+    MAX_BATCH = 20
+    FOUND_TTL = 1.day
+    NOT_FOUND_TTL = 1.hour
+    RETRY_WAIT_SECONDS = 2
+
     module_function
 
     def lookup(smiles)
-      Rails.cache.fetch(['ai/compound_info', smiles], expires_in: 1.day, skip_nil: true) { fetch(smiles).presence }
+      key = ['ai/compound_info', smiles]
+      cached = Rails.cache.read(key)
+      return cached unless cached.nil?
+
+      info = fetch_again_once(smiles)
+      Rails.cache.write(key, info, expires_in: info.empty? ? NOT_FOUND_TTL : FOUND_TTL)
+      info
+    end
+
+    # PubChem answers 429 when it is asked too much; a short wait usually clears it.
+    def fetch_again_once(smiles)
+      fetch(smiles)
+    rescue StandardError
+      sleep RETRY_WAIT_SECONDS
+      fetch(smiles)
+    end
+
+    # One at a time: PubChem answers 429 to bursts, and threads gained no speed.
+    def lookup_all(list)
+      list.uniq.index_with { |smiles| safe_lookup(smiles) }
+    end
+
+    def safe_lookup(smiles)
+      lookup(smiles)
+    rescue StandardError => e
+      Rails.logger.error("[Ai::CompoundInfo] #{e.class}: #{e.message}")
+      { error: Forwardinf::ERROR_MESSAGE }
     end
 
     def fetch(smiles)

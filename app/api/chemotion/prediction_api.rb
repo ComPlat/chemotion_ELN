@@ -94,15 +94,15 @@ module Chemotion
         end
       end
 
-      resource :compound_info do
-        desc 'CAS number and vendor links of a SMILES, from PubChem'
+      resource :compound_infos do
+        desc 'CAS number and vendor links for several SMILES at once, from PubChem'
         params do
-          requires :smiles, type: String
+          requires :smiles, type: Array[String], desc: "At most #{Ai::CompoundInfo::MAX_BATCH} SMILES"
         end
-        get do
-          Ai::CompoundInfo.lookup(params[:smiles]) || {}
-        rescue StandardError => e
-          Ai::Forwardinf.error_body(e)
+        post do
+          error!('Too many molecules', 400) if params[:smiles].size > Ai::CompoundInfo::MAX_BATCH
+
+          Ai::CompoundInfo.lookup_all(params[:smiles])
         end
       end
 
