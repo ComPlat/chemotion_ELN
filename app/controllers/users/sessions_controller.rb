@@ -15,7 +15,7 @@ module Users
       requested_user = find_requested_user
       # devise.db_login_enabled: refused before Devise checks the password (no hint whether it was right),
       # so the refused attempt does not count towards the account lock
-      return refuse_password_login unless requested_user&.password_login_allowed?
+      return refuse_password_login if password_login_refused?(requested_user)
 
       # Only short-circuits here when no OTP code has been submitted yet -
       # must NOT validate one if it's present. validate_and_consume_otp! is a
@@ -109,10 +109,18 @@ module Users
       AppConfig.get('devise.db_login_enabled') ? message : :password_login_disabled
     end
 
+    # The same lookup as Devise's own (User.find_first_by_auth_conditions): the email in any case.
     def find_requested_user
-      User.where(name_abbreviation: params[:user][:login])
-          .or(User.where(email: params[:user][:login]))
-          .take
+      User.find_first_by_auth_conditions(login: params[:user][:login])
+    end
+
+    # A known user who may not sign in with a password is refused, and so is an unknown login while password
+    # login is off: the same answer for both, so it does not tell which logins exist. With password login on,
+    # an unknown login goes on to Devise and gets its usual answer.
+    def password_login_refused?(user)
+      return !user.password_login_allowed? if user
+
+      !AppConfig.get('devise.db_login_enabled')
     end
 
     def render_otp_required(error: nil)

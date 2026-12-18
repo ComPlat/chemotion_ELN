@@ -66,6 +66,25 @@ describe 'Password login with devise.disabled_db_login', type: :request do
 
         expect(response.parsed_body['message']).to eq('Invalid Login or password.')
       end
+
+      it 'lets a person in with the email in another case' do
+        post '/users/sign_in', params: { user: { login: person.email.upcase, password: 'testtest' } }, as: :json
+
+        expect(controller.current_user).to eq(person)
+      end
+
+      it 'answers an unknown login as a wrong password, not as a disabled password login' do
+        post '/users/sign_in', params: { user: { login: 'nobody', password: 'testtest' } }, as: :json
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body['message']).to eq('Invalid Login or password.')
+      end
+    end
+
+    it 'refuses a person who signs in with the email in another case' do
+      post '/users/sign_in', params: { user: { login: person.email.upcase, password: 'testtest' } }, as: :json
+
+      expect(response.parsed_body['message']).to eq(I18n.t('devise.failure.password_login_disabled'))
     end
   end
 
