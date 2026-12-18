@@ -183,7 +183,7 @@ datacollectors.mailcollector.aliases:
   available_for_tenant_admin: true
   type: "Array"
 datacollectors.keydir:
-  available_for_tenant_admin: true
+  available_for_tenant_admin: false
   default_value: 'config/data_collector_keys'
   description: "Directory of the ssh keys for sftp collection"
 datacollectors.sftpusers:

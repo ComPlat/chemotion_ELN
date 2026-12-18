@@ -97,6 +97,8 @@ RSpec.describe AppConfig do
       converter.expected_version
       indigo_service.expected_version
       spectra.chemspectra.expected_version
+      datacollectors.keydir
+      datacollectors.localcollectors
     ]
 
     operator_keys.each do |key|
@@ -119,10 +121,6 @@ RSpec.describe AppConfig do
 
       expect(described_class.get(key)).to eq(without_row)
       expect(described_class.get(key)).not_to eq('https://tenant.example')
-    end
-
-    it 'leaves datacollectors.keydir to the tenant admin' do
-      expect(described_class.get_item_definition('datacollectors.keydir')[:available_for_tenant_admin]).to be(true)
     end
 
     it 'keeps metrics.token secret and without a default', :aggregate_failures do

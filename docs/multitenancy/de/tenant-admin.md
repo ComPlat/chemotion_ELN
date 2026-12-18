@@ -54,13 +54,14 @@ Freigegeben sind 138 von 177 Einstellungen, alle mit `available_for_tenant_admin
 | DOI (`datacite`) | `prefix`, `device_prefix`, `research_plan_prefix`, `base_uri`, `api_username`, `api_password`*, `device_publisher`, `device_creator` |
 | Publikation (`radar`) | `url`, `client_id`, `client_secret`*, `redirect_uri`, `email`, `backlink`, `publisher`, `resource`, `resourceType`, `softwareName`, `softwareVersion` |
 | SciFinder-n (`scifinder_n`) | `provider.metadata`, `provider.host`, `provider.client_id`, `provider.redirect`, `provider.redirect_host`, `provider.sso`, `provider.authorization_endpoint`, `provider.token_endpoint` |
-| Datensammler (`datacollectors`) | `services`, `mailcollector.server`, `mailcollector.mail_address`, `mailcollector.password`*, `mailcollector.port`, `mailcollector.ssl`, `mailcollector.aliases`, `keydir`, `sftpusers`* |
+| Datensammler (`datacollectors`) | `services`, `mailcollector.server`, `mailcollector.mail_address`, `mailcollector.password`*, `mailcollector.port`, `mailcollector.ssl`, `mailcollector.aliases`, `sftpusers`* |
 | Layouts (`profile_default`) | `layout` und je Element `layout_detail_*` |
 | Oberfläche (`ui_components`) | `weighing_tasks`, `sample_explorer` |
 
 Nicht einstellen kann der Tenant Admin unter anderem: die öffentliche Adresse und die Kennung der Instanz, die
-Aufbewahrung des Audits, die Passwort-Regeln, die Ablage der Dateien, lokale Verzeichnisse für Datensammler, die
-erwarteten Versionen der Dienste und die Kürzel-Regeln. Diese setzt der Betreiber.
+Aufbewahrung des Audits, die Passwort-Regeln, die Ablage der Dateien, lokale Verzeichnisse und das
+SSH-Schlüsselverzeichnis für Datensammler, die erwarteten Versionen der Dienste und die Kürzel-Regeln. Diese setzt der
+Betreiber.
 
 ### Anmeldung steuern
 
