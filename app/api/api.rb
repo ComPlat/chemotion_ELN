@@ -234,6 +234,7 @@ class API < Grape::API
   mount Chemotion::AdminAffiliationAPI
   mount Chemotion::AdminUserAPI
   mount Chemotion::AdminInfoSupportAPI
+  mount Chemotion::AdminInventoryIntegrationAPI
   mount Chemotion::EditorAPI
   mount Chemotion::UiAPI
   mount Chemotion::OlsTermsAPI
@@ -266,6 +267,7 @@ class API < Grape::API
   mount Chemotion::SequenceBasedMacromoleculeAPI
   mount Chemotion::SequenceBasedMacromoleculeSampleAPI
   mount Chemotion::CollectionShareAPI
+  mount Chemotion::InventoryIntegrationAPI
   mount Chemotion::CollectionElementsAPI
   mount Chemotion::AuthenticationAPI
 
