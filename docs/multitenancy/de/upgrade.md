@@ -37,8 +37,9 @@ nicht `__DEFAULT`.
 Werte vom Typ `Array` oder `JSON` stehen als JSON in der Variable, etwa
 `CONVERTER__EXT='[".txt",".xy"]'`. Ein `Boolean` ist `true` oder `false`, ein `Integer` eine ganze Zahl. Die Anwendung
 prüft einen Wert erst, wenn sie ihn liest: Ein `Boolean`, der nicht genau `true` ist, gilt als `false`. Ein
-`Integer`, der keine Zahl ist, auch ein leerer Wert, führt beim Lesen zu einem Fehler; bei den `DEVISE__`-Zahlen
-schon beim Start, bei anderen Schlüsseln etwa erst beim Laden von *Tenant Configs*.
+`Integer`, der keine Zahl ist, führt beim Lesen zu einem Fehler; bei den `DEVISE__`-Zahlen schon beim Start, bei
+anderen Schlüsseln etwa erst beim Laden von *Tenant Configs*. Eine leere Variable gilt als nicht gesetzt, außer bei
+einem `String`, wo sie ein leerer Wert ist.
 
 ## Schritt 1: Vorbereitung
 
@@ -115,8 +116,7 @@ Bei zwei Variablen reicht das Umbenennen allein nicht:
   neuen Namen gilt als `false`, dann gehen wieder Mails hinaus.
 
 - `DEVISE_ALLOW_UNCONFIRMED=''` bedeutete „unbegrenzt“. `DEVISE__ALLOW_UNCONFIRMED` ist eine ganze Zahl (Tage); ein
-  leerer Wert ist keine Zahl: Unbestätigte Konten können sich dann nicht anmelden, und *Tenant Configs* lädt nicht.
-  Die Variable weglassen; der Default ist 10000 Tage. „Unbegrenzt“ gibt es nicht mehr.
+  leerer Wert gilt als nicht gesetzt, dann gilt der Default von 10000 Tagen. „Unbegrenzt“ gibt es nicht mehr.
 
 Der Ketcher-Renderdienst bleibt wie bisher aus, solange keine Adresse gesetzt ist. Wer ihn betreibt, setzt statt
 `config/ketcher_service.yml` jetzt `KETCHER_SERVICE__URL`, im Docker-Setup etwa `http://ketchersvc:4000/render`, oder
@@ -185,8 +185,9 @@ hat. Er muss vor der Migration in Schritt 5 erledigt sein, denn auch `rails db:m
 2. **Alte Variablen entfernen.** Jeden alten Namen aus der Tabelle in Schritt 2 und `DEVISE_DISABLED_SIGN_UP` aus
    `.env` und aus der Umgebung des Containers entfernen. Das gilt auch für leere Zeilen wie
    `DEVISE_DISABLED_SIGN_UP=''` aus dem alten Beispiel.
-3. **Leere Werte entfernen.** Eine neue Variable vom Typ `Integer` oder `Boolean` nicht leer setzen, sondern
-   weglassen, etwa `DEVISE__ALLOW_UNCONFIRMED`. Dann gilt der Default.
+3. **Leere Werte prüfen.** Eine leere neue Variable gilt als nicht gesetzt, außer bei einem `String`: Dort ist sie
+   ein leerer Wert und gewinnt gegen die Tenant-Einstellung, etwa `SMTP__ADDRESS=` aus einer Compose-Datei, deren
+   eigene Variable nicht gesetzt ist. Eine solche Variable weglassen, wenn der leere Wert nicht gemeint ist.
 
 Die Anwendung liest diese Dateien und alten Variablen nicht mehr. Bleibt ein Rest liegen, bricht sie entweder den
 Start ab und nennt ihn, oder sie übergeht ihn, und sein Wert geht verloren. Nach diesem Schritt kann keins von beidem

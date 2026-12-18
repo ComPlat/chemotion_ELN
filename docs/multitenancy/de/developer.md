@@ -44,7 +44,8 @@ Der Wert kommt aus der ersten Quelle, die nicht `nil` ist:
 4. `default_value` aus `config/app_config.yml`.
 
 Jede Quelle wird vor dem Vergleich in den deklarierten Typ gewandelt. Ein `false` zählt als Wert und gewinnt
-gegen einen späteren `true`-Default.
+gegen einen späteren `true`-Default. Eine leere Umgebungsvariable gilt als nicht gesetzt, außer bei einem `String`:
+Dort ist der leere Wert ein eigener Wert, etwa schaltet eine leere Dienst-Adresse den Dienst ab.
 
 Bevor die Tabelle `tenant_config_items` existiert (frische Datenbank während der Migration) oder solange die
 Datenbank nicht erreichbar ist, gelten nur Umgebungsvariablen und Defaults.

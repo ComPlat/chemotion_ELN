@@ -44,7 +44,8 @@ The value comes from the first source that is not `nil`:
 4. `default_value` from `config/app_config.yml`.
 
 Each source is converted into the declared type before the comparison. A `false` counts as a value and wins over a
-later `true` default.
+later `true` default. An empty environment variable counts as not set, except for a `String`: there the empty value
+is a value of its own, for example an empty service address switches the service off.
 
 Before the table `tenant_config_items` exists (fresh database during migration) or while the database is not
 reachable, only environment variables and defaults apply.

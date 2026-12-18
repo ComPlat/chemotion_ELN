@@ -100,7 +100,7 @@ Devise.setup do |config| # rubocop:disable Metrics/BlockLength
   # a value less than 10 in other environments. Note that, for bcrypt (the default
   # encryptor), the cost increases exponentially with the number of stretches (e.g.
   # a value of 20 is already extremely slow: approx. 60 seconds for 1 calculation).
-  config.stretches = Integer(ENV['DEVISE__BCRYPT_COST'] || (Rails.env.test? ? 1 : 10))
+  config.stretches = Integer(ENV['DEVISE__BCRYPT_COST'].presence || (Rails.env.test? ? 1 : 10))
 
   # Setup a pepper to generate the encrypted password.
   # config.pepper = 'PASSWORD'
@@ -147,8 +147,9 @@ Devise.setup do |config| # rubocop:disable Metrics/BlockLength
 
   # ==> Configuration for :validatable
   # Range for password length.
-  config.password_length =
-    Integer(ENV['DEVISE__PASSWORD_MIN_LENGTH'] || 8)..Integer(ENV['DEVISE__PASSWORD_MAX_LENGTH'] || 72)
+  password_min_length = Integer(ENV['DEVISE__PASSWORD_MIN_LENGTH'].presence || 8)
+  password_max_length = Integer(ENV['DEVISE__PASSWORD_MAX_LENGTH'].presence || 72)
+  config.password_length = password_min_length..password_max_length
 
   # Email regex used to validate email formats. It simply asserts that
   # one (and only one) @ exists in the given string. This is mainly
@@ -181,7 +182,7 @@ Devise.setup do |config| # rubocop:disable Metrics/BlockLength
 
   # Number of authentication tries before locking an account if lock_strategy
   # is failed attempts.
-  config.maximum_attempts = Integer(ENV['DEVISE__MAXIMUM_ATTEMPTS'] || 5)
+  config.maximum_attempts = Integer(ENV['DEVISE__MAXIMUM_ATTEMPTS'].presence || 5)
 
   # Time interval to unlock the account if :time is enabled as unlock_strategy.
   config.unlock_in = 10.minutes

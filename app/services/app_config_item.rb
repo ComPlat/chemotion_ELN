@@ -34,7 +34,7 @@ class AppConfigItem
   end
 
   def operator_value
-    ENV.fetch(operator_value_env_key, nil)
+    env_value(operator_value_env_key)
   end
 
   # Example: converter.secret_key --> CONVERTER__SECRET_KEY
@@ -53,8 +53,7 @@ class AppConfigItem
   end
 
   def operator_default_value
-    env_key = operator_default_value_env_key
-    ENV.fetch(env_key, nil)
+    env_value(operator_default_value_env_key)
   end
 
   # example: converter.secret_key --> CONVERTER__SECRET_KEY__DEFAULT
@@ -67,6 +66,16 @@ class AppConfigItem
   end
 
   private
+
+  # A blank variable counts as unset, except for a String: there an empty value is a value of its own
+  # (an empty service address switches the service off). Any other type cannot be cast from a blank, and
+  # an operator value would also lock the setting for the tenant admin.
+  def env_value(env_key)
+    value = ENV.fetch(env_key, nil)
+    return value if item_definition[:type] == 'String'
+
+    value.presence
+  end
 
   def typecaster
     @typecaster ||= AppConfigTypecaster.new(item_definition[:type])

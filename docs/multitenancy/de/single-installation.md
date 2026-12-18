@@ -17,9 +17,9 @@ Diese Seite fasst zusammen, was sich beim Upgrade ändert. Die einzelnen Schritt
   `SMTP_ADDRESS`. Die Anwendung startet nicht, solange ein alter Name gesetzt ist, auch mit leerem Wert, und nennt
   dann alle auf einmal.
 
-- **Werte passend zum Typ.** Ein Boolean ist `true` oder `false`, ein Integer eine ganze Zahl; ein leerer Wert ist
-  keins von beidem. Geprüft wird erst, wenn die Anwendung den Wert liest: Ein Boolean, der nicht `true` ist, gilt als
-  `false`; ein Integer, der keine Zahl ist, führt beim Lesen zu einem Fehler.
+- **Werte passend zum Typ.** Ein Boolean ist `true` oder `false`, ein Integer eine ganze Zahl; ein leerer Wert gilt
+  als nicht gesetzt, außer bei einem String. Geprüft wird erst, wenn die Anwendung den Wert liest: Ein Boolean, der
+  nicht `true` ist, gilt als `false`; ein Integer, der keine Zahl ist, führt beim Lesen zu einem Fehler.
 
 - **Ruby 3.3.14** aus dem vorausgehenden Fix-Paket.
 
@@ -50,7 +50,7 @@ Installation:
 - die siebzehn YAML-Dateien löschen, nachdem ihre Werte übertragen sind, ausdrücklich auch `profile_default.yml`,
   `ui_components.yml` und `user_props.yml`;
 - alle alten Variablennamen und `DEVISE_DISABLED_SIGN_UP` entfernen, auch leere Zeilen;
-- neue Variablen vom Typ Integer oder Boolean nicht leer setzen, sondern weglassen.
+- neue String-Variablen weglassen, die nur versehentlich leer wären; ein leerer String zählt als Wert.
 
 Bleibt ein Rest liegen, bricht die Anwendung den Start ab und nennt ihn, oder sie übergeht ihn, und sein Wert geht
 verloren. Die Schritte stehen in [upgrade.md](upgrade.md), Schritt 3.
