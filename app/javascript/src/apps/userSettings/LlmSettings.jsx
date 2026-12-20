@@ -647,7 +647,6 @@ const LlmSettings = ({ userId }) => {
                             onChange={(opt) => patchMapping(taskName, { model: opt ? opt.value : '' })}
                             onCreateOption={(val) => patchMapping(taskName, { model: val })}
                             formatCreateLabel={(val) => `Use "${val}"`}
-                            menuPosition="fixed"
                           />
                         </td>
                       </tr>

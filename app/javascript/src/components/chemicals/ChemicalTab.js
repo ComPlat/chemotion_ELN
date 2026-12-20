@@ -741,7 +741,8 @@ export default class ChemicalTab extends React.Component {
       parts.push('The sheet prints no codes, so they were matched from the statement wording; check them');
     }
     if (fromWording && unmatched) parts.push(`${unmatched} statements matched no known phrase`);
-    parts.push(...ChemicalTab.propertySummary({ written, skipped }));
+    if (written.length) parts.push(`Sample properties set: ${written.join(', ')}`);
+    if (skipped.length) parts.push(`Not in a unit the sample takes: ${skipped.join(', ')}`);
 
     return {
       title: 'Read from the safety data sheet',
@@ -749,13 +750,6 @@ export default class ChemicalTab extends React.Component {
       level: fromWording ? 'warning' : 'success',
       position: 'tc',
     };
-  }
-
-  static propertySummary({ written, skipped }) {
-    const parts = [];
-    if (written.length) parts.push(`Sample properties set: ${written.join(', ')}`);
-    if (skipped.length) parts.push(`Not in a unit the sample takes: ${skipped.join(', ')}`);
-    return parts;
   }
 
   // The extractor omits rather than guesses, so say which step stopped short.
@@ -2124,7 +2118,7 @@ export default class ChemicalTab extends React.Component {
       : 'Save the safety data sheet first';
 
     let label = 'Extract from sheet';
-    if (isReading) label = 'Reading sheet…';
+    if (isReading) label = 'Reading sheet...';
     if (isAiRunning) label = 'Extracting with AI…';
 
     const extractButton = (
@@ -2169,7 +2163,7 @@ export default class ChemicalTab extends React.Component {
           placement="top"
           overlay={(
             <Tooltip id="viewChemProp">
-              {extracted ? 'View the properties read from this sheet' : 'Extract from this sheet first'}
+              {extracted ? 'Click to view the properties read from this sheet' : 'Extract from this sheet first'}
             </Tooltip>
           )}
         >

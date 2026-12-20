@@ -100,21 +100,17 @@ const AccessRule = ({
       <AsyncSelect
         isMulti
         value={rule.exclude_users || []}
-        matchProp="name"
         placeholder="Users or groups to exclude…"
         loadOptions={loadUserByName}
         onChange={(val) => onChange({ exclude_users: val || [] })}
-        menuPosition="fixed"
       />
     ) : (
       <AsyncSelect
         isMulti
         value={rule.include_users || []}
-        matchProp="name"
         placeholder="Users or groups to allow…"
         loadOptions={loadUserByName}
         onChange={(val) => onChange({ include_users: val || [] })}
-        menuPosition="fixed"
       />
     )}
   </div>

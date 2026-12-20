@@ -127,7 +127,7 @@ LlmProviderRow.defaultProps = {
 
 const LlmProviderList = ({
   providers, profiles, api, title, addLabel, emptyText, deleteHint, keyHelp,
-  defaultProviderId, onMakeDefault, onChanged, radioName, manageable,
+  defaultProviderId, onMakeDefault, onChanged, manageable,
 }) => {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -252,7 +252,7 @@ const LlmProviderList = ({
           onConfirmDelete={handleDelete}
           removing={removingId === provider.id}
           deleteHint={deleteHint}
-          radioName={radioName}
+          radioName="llm-default-provider"
           manageable={manageable}
         />
       ))}
@@ -305,7 +305,6 @@ LlmProviderList.propTypes = {
   onMakeDefault: PropTypes.func,
   // Reload the providers from the server after an add / edit / delete.
   onChanged: PropTypes.func.isRequired,
-  radioName: PropTypes.string,
   // False leaves only delete, for providers kept after their owner lost the right to add any.
   manageable: PropTypes.bool,
 };
@@ -313,7 +312,6 @@ LlmProviderList.propTypes = {
 LlmProviderList.defaultProps = {
   defaultProviderId: null,
   onMakeDefault: null,
-  radioName: 'llm-default-provider',
   manageable: true,
 };
 

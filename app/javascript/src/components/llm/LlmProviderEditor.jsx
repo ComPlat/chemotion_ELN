@@ -27,7 +27,7 @@ export const BLANK_LLM_DRAFT = {
 // A draft is complete when the request it describes could actually be made:
 // every protocol needs a model, and a Chat Completions endpoint could be
 // anyone's so it has to be given (the Anthropic and Gemini APIs default theirs).
-export const llmDraftProblem = (draft) => {
+const llmDraftProblem = (draft) => {
   if (!draft.name.trim()) return 'Give this provider a name so you can tell it apart in the list.';
   if (!draft.default_model.trim()) return 'Enter the default model — every request carries one.';
   if (draft.api_protocol === CHAT_COMPLETIONS_PROTOCOL && !draft.base_url.trim()) {
@@ -40,7 +40,7 @@ const trimmed = (value) => (value || '').trim();
 
 // draft.saved holds a saved provider's stored values. The server drops the stored key
 // when the protocol or URL changes without a new one.
-export const llmEndpointChanged = (draft) => !!draft.saved && (
+const llmEndpointChanged = (draft) => !!draft.saved && (
   draft.api_protocol !== draft.saved.api_protocol || trimmed(draft.base_url) !== trimmed(draft.saved.base_url)
 );
 

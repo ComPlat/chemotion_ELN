@@ -61,11 +61,9 @@ const FeatureGatePane = ({
         <AsyncSelect
           isMulti
           value={include_users}
-          matchProp="name"
           placeholder="Search by name…"
           loadOptions={loadUserByName}
           onChange={(val) => onChange({ include_users: val || [] })}
-          menuPosition="fixed"
         />
         <Form.Text className="text-muted">{includeHelp}</Form.Text>
       </Form.Group>
@@ -75,11 +73,9 @@ const FeatureGatePane = ({
         <AsyncSelect
           isMulti
           value={exclude_users}
-          matchProp="name"
           placeholder="Search by name…"
           loadOptions={loadUserByName}
           onChange={(val) => onChange({ exclude_users: val || [] })}
-          menuPosition="fixed"
         />
         <Form.Text className="text-muted">{excludeHelp}</Form.Text>
       </Form.Group>
