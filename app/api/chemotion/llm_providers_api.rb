@@ -50,11 +50,6 @@ module Chemotion
       # protocol, model and key. Every action here is scoped to current_user:
       # a personal provider is reachable by nobody else, by id or otherwise.
       namespace :llm_providers do
-        desc 'List my own LLM providers (keys masked)'
-        get do
-          { providers: LlmProvider.for_user(current_user).map { |p| present_llm_provider(p) } }
-        end
-
         desc 'Add one of my own LLM providers'
         params do
           requires :name,          type: String, desc: 'Label shown in my provider list'

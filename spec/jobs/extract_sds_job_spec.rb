@@ -280,7 +280,7 @@ RSpec.describe ExtractSdsJob do
       end
 
       it 'does NOT call LlmTaskRunner and sets an error notification' do
-        expect(LlmTaskRunner).not_to receive(:run)
+        expect(LlmTaskRunner).not_to receive(:new)
         job = described_class.new
         job.perform(sample_id: sample.id, user_id: user.id)
         expect(job.instance_variable_get(:@notification_level)).to eq('error')

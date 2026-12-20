@@ -13,14 +13,11 @@
 #   8. Return the validated result
 #
 # Usage:
-#   # Simple call — passes context text only
-#   result = LlmTaskRunner.run(
+#   result = LlmTaskRunner.new(
 #     task_name: 'sds_extraction',
 #     user:      current_user,
 #     context:   sds_text,
-#   )
-#
-#   # Extra keyword arguments fill the task's other {{placeholders}}.
+#   ).run
 #
 # Error handling:
 #   Errors::LlmNotConfiguredError  — no provider found for user
@@ -32,17 +29,6 @@ class LlmTaskRunner
   # Floor for the retry cap, so a task that sets a small (or no) max_tokens still
   # gets room for a JSON answer on the second attempt.
   RETRY_MIN_MAX_TOKENS = 16_000
-
-  # Convenience class-level entry point.
-  #
-  # @param task_name [String]
-  # @param user      [User]
-  # @param context   [String]  Primary context text (substituted for {{context}})
-  # @param params    [Hash]    Additional template variables (e.g. question:, structure:)
-  # @return [Hash, String]     Validated JSON hash for json-output tasks; String for text-output tasks
-  def self.run(task_name:, user:, context:, **params)
-    new(task_name: task_name, user: user, context: context, params: params).run
-  end
 
   # The provider resolution that actually SERVED the most recent #run (nil until
   # #run runs). After a fallback this is the default-model resolution, not the
@@ -56,11 +42,10 @@ class LlmTaskRunner
   attr_reader :requested_model
 
   # +resolution+ is one the caller already resolved for this user and task.
-  def initialize(task_name:, user:, context:, params: {}, resolution: nil)
+  def initialize(task_name:, user:, context:, resolution: nil)
     @task_name       = task_name.to_s
     @user            = user
     @context         = context.to_s
-    @params          = params || {}
     @given           = resolution
     @resolution      = nil
     @requested_model = nil
@@ -118,7 +103,7 @@ class LlmTaskRunner
     # A rejected key is a configuration problem, not a busy model: retrying
     # solves nothing and the fallback would only spend a second key.
     raise
-  rescue Errors::LlmProviderError, Errors::LlmTimeoutError, Errors::LlmRateLimitError => e
+  rescue Errors::LlmProviderError => e
     fallback = default_fallback_resolution
     # Only another model on the SAME provider. No point retrying the same one
     # (without a task override, primary already IS the default), and the content
@@ -217,7 +202,7 @@ class LlmTaskRunner
     system_content = task.system_prompt
     messages << { role: 'system', content: system_content } if system_content.present?
 
-    user_content = task.render_user_prompt(context: @context, **@params.transform_keys(&:to_sym))
+    user_content = task.render_user_prompt(context: @context)
     messages << { role: 'user', content: user_content }
 
     messages

@@ -140,8 +140,6 @@ class ExtractSdsJob < ApplicationJob
   # config/llm_tasks/sds_extraction.yml take together.
   RUN_DEADLINE = 20.minutes
 
-  # A run started before this is dead or has overrun; a late write from it is
-  # refused by #owns_run?, so a new run may claim the sample.
   # Whether an extraction for the sample waits in the queue: no run is stamped on the
   # chemical until a worker picks the job up. A row older than a run may live is ignored.
   def self.queued?(sample_id)
@@ -150,6 +148,8 @@ class ExtractSdsJob < ApplicationJob
                 .exists?(['handler LIKE ?', "%job_class: #{name}\n%- sample_id: #{sample_id.to_i}\n%"])
   end
 
+  # A run started before this is dead or has overrun; a late write from it is
+  # refused by #owns_run?, so a new run may claim the sample.
   def self.stale_before
     [Delayed::Worker.max_run_time, RUN_DEADLINE].min.ago
   end

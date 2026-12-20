@@ -18,17 +18,6 @@ module Chemotion
                                     .sort_by(&:name)
                                     .map(&:to_h)
         end
-
-        desc 'Get metadata for a specific LLM task'
-        params do
-          requires :name, type: String, desc: 'Task name (e.g. sds_extraction)'
-        end
-        get ':name' do
-          task = Chemotion::LlmTaskRegistry.find(params[:name])
-          task.to_h
-        rescue ArgumentError => e
-          error!(e.message, 404)
-        end
       end
 
       resource :provider_profiles do
@@ -53,12 +42,9 @@ module Chemotion
       resource :access do
         desc 'Which AI access gates the current user is granted (drives AI-settings visibility)'
         get do
-          institution = LlmProviderResolver.institution_provider_allowed?(current_user)
-          personal    = LlmProviderResolver.user_api_key_allowed?(current_user)
           {
-            institution_allowed: institution,
-            personal_allowed: personal,
-            any_allowed: institution || personal,
+            any_allowed: LlmProviderResolver.institution_provider_allowed?(current_user) ||
+              LlmProviderResolver.user_api_key_allowed?(current_user),
           }
         end
       end

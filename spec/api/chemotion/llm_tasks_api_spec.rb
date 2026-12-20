@@ -22,12 +22,6 @@ describe Chemotion::LlmTasksAPI do
       expect(names).to include('sds_extraction')
       expect(response.body).not_to include('system_prompt')
     end
-
-    it 'answers 404 for a task the registry does not know' do
-      get '/api/v1/llm/tasks/no_such_task'
-
-      expect(response).to have_http_status(:not_found)
-    end
   end
 
   describe 'GET /api/v1/llm/available' do
@@ -46,14 +40,25 @@ describe Chemotion::LlmTasksAPI do
   end
 
   describe 'GET /api/v1/llm/access' do
-    after { Matrice.find_by(name: 'aiUserApiKey')&.destroy }
+    after { Matrice.where(name: %w[aiUserApiKey aiGlobalProvider]).destroy_all }
 
-    it 'reports each gate separately' do
-      Matrice.find_or_create_by(name: 'aiUserApiKey').update!(enabled: false, include_ids: [], exclude_ids: [])
+    def close_gate(name)
+      Matrice.find_or_create_by(name: name).update!(enabled: false, include_ids: [], exclude_ids: [])
+    end
+
+    it 'allows AI while one gate is open' do
+      close_gate('aiUserApiKey')
       get '/api/v1/llm/access'
 
-      expect(JSON.parse(response.body))
-        .to eq('institution_allowed' => true, 'personal_allowed' => false, 'any_allowed' => true)
+      expect(JSON.parse(response.body)).to eq('any_allowed' => true)
+    end
+
+    it 'refuses AI once both gates are closed' do
+      close_gate('aiUserApiKey')
+      close_gate('aiGlobalProvider')
+      get '/api/v1/llm/access'
+
+      expect(JSON.parse(response.body)).to eq('any_allowed' => false)
     end
   end
 

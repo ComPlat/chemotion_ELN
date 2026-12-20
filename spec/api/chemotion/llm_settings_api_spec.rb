@@ -508,19 +508,6 @@ describe Chemotion::LlmSettingsAPI do
       end
     end
 
-    describe 'GET' do
-      it 'lists only my own providers' do
-        mine = create(:llm_provider, :personal, user: user)
-        create(:llm_provider, :personal, user: create(:person))
-        create(:llm_provider) # the institution provider
-
-        get '/api/v1/users/llm_providers', headers: headers
-
-        ids = JSON.parse(response.body)['providers'].pluck('id')
-        expect(ids).to eq([mine.id])
-      end
-    end
-
     describe 'PUT' do
       let!(:mine) { create(:llm_provider, :personal, user: user, api_key: 'sk-mine') }
 

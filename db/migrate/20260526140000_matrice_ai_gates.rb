@@ -71,7 +71,7 @@ class MatriceAiGates < ActiveRecord::Migration[6.1]
   # Rewrite config/matrices.json (frontend name→id map) and rematerialise every
   # user's matrix bitmask so the gates are reflected immediately.
   def regenerate_matrix_artifacts
-    Matrice.gen_matrices_json if Matrice.respond_to?(:gen_matrices_json)
-    User.gen_matrix if defined?(User) && User.respond_to?(:gen_matrix)
+    Matrice.gen_matrices_json
+    User.gen_matrix
   end
 end

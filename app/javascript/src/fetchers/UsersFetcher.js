@@ -360,7 +360,7 @@ export default class UsersFetcher {
   // Which AI access gates the current user is granted (drives AI-settings tab
   // visibility). Fails closed (no access) on error.
   static fetchLlmAccess() {
-    const denied = { institution_allowed: false, personal_allowed: false, any_allowed: false };
+    const denied = { any_allowed: false };
     return fetch('/api/v1/llm/access', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : denied))
       .catch(() => denied);

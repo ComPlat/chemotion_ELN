@@ -94,7 +94,6 @@ module Chemotion
           requires :default_model, type: String, desc: 'Model used unless a task names another'
           optional :base_url,      type: String, desc: 'Required for the Chat Completions API'
           optional :api_key,       type: String
-          optional :restrict_models, type: Boolean, desc: 'Offer only the models an access rule names'
         end
         post do
           provider = LlmProvider.new(

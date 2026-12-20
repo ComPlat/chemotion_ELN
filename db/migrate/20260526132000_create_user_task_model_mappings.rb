@@ -12,7 +12,7 @@ class CreateUserTaskModelMappings < ActiveRecord::Migration[6.1]
       # Chemotion::LlmTaskRegistry is the authoritative source of valid task names.
       t.string :task_name, null: false
 
-      # The model identifier to use for this task (e.g. 'kit.qwen3.5-397b-A17b').
+      # The model identifier to use for this task (e.g. 'gpt-4o-mini').
       # Null when the override names only a provider.
       t.string :model
 

@@ -7,6 +7,10 @@
 require 'rails_helper'
 
 RSpec.describe LlmTaskRunner do
+  def run_task(**args)
+    described_class.new(**args).run
+  end
+
   let(:user)          { create(:person) }
   let(:base_url)      { 'https://ki-toolbox.scc.kit.edu/api' }
   let(:api_key)       { 'sk-test-runner-key' }
@@ -51,7 +55,7 @@ RSpec.describe LlmTaskRunner do
     end
 
     it 'returns a validated Hash with extracted chemical data' do
-      result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+      result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
       expect(result).to be_a(Hash)
       expect(result['chemical_name']).to eq('Phenol')
       expect(result['cas_number']).to eq('108-95-2')
@@ -167,13 +171,13 @@ RSpec.describe LlmTaskRunner do
     end
 
     it 'passes json_mode: true to LlmClient' do
-      described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+      run_task(task_name: 'sds_extraction', user: user, context: sds_text)
       expect(WebMock).to(have_requested(:post, "#{base_url}/v1/chat/completions")
         .with { |req| JSON.parse(req.body)['response_format'] == { 'type' => 'json_object' } })
     end
 
     it 'sends a non-blank user prompt containing the context text' do
-      described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+      run_task(task_name: 'sds_extraction', user: user, context: sds_text)
       expect(WebMock).to(have_requested(:post, "#{base_url}/v1/chat/completions")
         .with { |req| JSON.parse(req.body)['messages'].any? { |m| m['content'].include?(sds_text) } })
     end
@@ -183,7 +187,7 @@ RSpec.describe LlmTaskRunner do
       expect(LlmClient).to receive(:new).with(
         hash_including(timeout: task.timeout_seconds),
       ).and_call_original
-      described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+      run_task(task_name: 'sds_extraction', user: user, context: sds_text)
     end
 
     context 'when the model returns mixture SDS data with spaced P-statement codes' do
@@ -217,26 +221,26 @@ RSpec.describe LlmTaskRunner do
       end
 
       it 'normalises combined P-statement codes (removes spaces around +)' do
-        result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(result['precautionary_statements']).to include('P301+P312')
         expect(result['precautionary_statements']).to include('P304+P340+P310')
         expect(result['precautionary_statements']).not_to include('P301 + P312')
       end
 
       it 'returns mixture_components array' do
-        result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(result['mixture_components']).to be_an(Array)
         expect(result['mixture_components'].pluck('cas_number')).to include('50-00-0')
       end
 
       it 'returns eu_h_statements' do
-        result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(result['eu_h_statements']).to include('EUH071')
       end
 
       it 'passes validation even though cas_number is absent (mixture)' do
         expect do
-          described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+          run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         end.not_to raise_error
       end
     end
@@ -259,7 +263,7 @@ RSpec.describe LlmTaskRunner do
       end
 
       it 'strips markdown fences and parses JSON correctly' do
-        result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(result).to be_a(Hash)
         expect(result['chemical_name']).to eq('Phenol')
       end
@@ -274,12 +278,12 @@ RSpec.describe LlmTaskRunner do
       end
 
       it 'raises Errors::LlmProviderError' do
-        expect { described_class.run(task_name: 'sds_extraction', user: user, context: sds_text) }
+        expect { run_task(task_name: 'sds_extraction', user: user, context: sds_text) }
           .to raise_error(Errors::LlmProviderError, /invalid JSON/)
       end
 
       it 'does not quote the model output, which the job notification and audit log carry' do
-        expect { described_class.run(task_name: 'sds_extraction', user: user, context: sds_text) }
+        expect { run_task(task_name: 'sds_extraction', user: user, context: sds_text) }
           .to raise_error(Errors::LlmProviderError) { |error| expect(error.message).not_to include("'Not'") }
       end
     end
@@ -303,14 +307,14 @@ RSpec.describe LlmTaskRunner do
       end
 
       it 'retries once and returns the recovered result' do
-        result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(result['chemical_name']).to eq('Acetone')
         expect(WebMock).to have_requested(:post, "#{base_url}/v1/chat/completions").twice
       end
 
       it 'retries with a max_tokens larger than the first attempt' do
         task = Chemotion::LlmTaskRegistry.find('sds_extraction')
-        described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(WebMock).to(have_requested(:post, "#{base_url}/v1/chat/completions")
           .with { |req| JSON.parse(req.body)['max_tokens'] > task.max_tokens.to_i })
       end
@@ -326,7 +330,7 @@ RSpec.describe LlmTaskRunner do
       end
 
       it 'raises a clear empty-response error (not a cryptic JSON error)' do
-        expect { described_class.run(task_name: 'sds_extraction', user: user, context: sds_text) }
+        expect { run_task(task_name: 'sds_extraction', user: user, context: sds_text) }
           .to raise_error(Errors::LlmProviderError, /empty response.*token limit/m)
       end
     end
@@ -344,7 +348,7 @@ RSpec.describe LlmTaskRunner do
       end
 
       it 'extracts the JSON object from the surrounding prose' do
-        result = described_class.run(task_name: 'sds_extraction', user: user, context: sds_text)
+        result = run_task(task_name: 'sds_extraction', user: user, context: sds_text)
         expect(result['chemical_name']).to eq('Phenol')
         expect(result['cas_number']).to eq('108-95-2')
       end
@@ -384,58 +388,15 @@ RSpec.describe LlmTaskRunner do
     end
 
     it 'returns raw text (not parsed as JSON)' do
-      result = described_class.run(task_name: 'report_generation', user: user, context: experiment_data)
+      result = run_task(task_name: 'report_generation', user: user, context: experiment_data)
       expect(result).to be_a(String)
       expect(result).to eq(report_text)
     end
 
     it 'does NOT set json_mode on the request' do
-      described_class.run(task_name: 'report_generation', user: user, context: experiment_data)
+      run_task(task_name: 'report_generation', user: user, context: experiment_data)
       expect(WebMock).not_to(have_requested(:post, "#{base_url}/v1/chat/completions")
         .with { |req| JSON.parse(req.body).key?('response_format') })
-    end
-  end
-
-  # ── Extra template variables ───────────────────────────────────────────────
-
-  describe '.run with an extra template variable' do
-    let(:question) { 'What protecting group should I use for an amine?' }
-
-    let(:assistant_task) do
-      Chemotion::LlmTaskDefinition.new(
-        'name' => 'research_assistant',
-        'output_format' => 'text',
-        'prompts' => {
-          'system' => 'You are a synthesis assistant.',
-          'user_template' => "Experiment context:\n{{context}}\n\nQuestion:\n{{question}}",
-        },
-      )
-    end
-
-    before do
-      allow(Chemotion::LlmTaskRegistry).to receive(:find).with('research_assistant').and_return(assistant_task)
-      stub_request(:post, "#{base_url}/v1/chat/completions")
-        .to_return(
-          status: 200,
-          body: { 'choices' => [{ 'message' => { 'content' => 'Use Boc protection.' } }] }.to_json,
-          headers: { 'Content-Type' => 'application/json' },
-        )
-    end
-
-    it 'substitutes both context and question in the user prompt' do
-      described_class.run(
-        task_name: 'research_assistant',
-        user: user,
-        context: 'Amine synthesis experiment',
-        question: question,
-      )
-      expect(WebMock).to(have_requested(:post, "#{base_url}/v1/chat/completions")
-        .with do |req|
-          msgs     = JSON.parse(req.body)['messages']
-          user_msg = msgs.find { |m| m['role'] == 'user' }
-          user_msg['content'].include?('Amine synthesis experiment') &&
-            user_msg['content'].include?(question)
-        end)
     end
   end
 
@@ -443,14 +404,14 @@ RSpec.describe LlmTaskRunner do
 
   describe 'error handling' do
     it 'raises ArgumentError for unknown task name' do
-      expect { described_class.run(task_name: 'nonexistent', user: user, context: 'x') }
+      expect { run_task(task_name: 'nonexistent', user: user, context: 'x') }
         .to raise_error(ArgumentError, /Unknown LLM task/)
     end
 
     it 'raises LlmNotConfiguredError when no provider is configured' do
       provider.update!(enabled: false)
       expect do
-        described_class.run(task_name: 'sds_extraction', user: user, context: 'x')
+        run_task(task_name: 'sds_extraction', user: user, context: 'x')
       end.to raise_error(Errors::LlmNotConfiguredError)
     end
 
@@ -462,7 +423,7 @@ RSpec.describe LlmTaskRunner do
 
       it 'raises LlmAuthenticationError' do
         expect do
-          described_class.run(task_name: 'sds_extraction', user: user, context: 'x')
+          run_task(task_name: 'sds_extraction', user: user, context: 'x')
         end.to raise_error(Errors::LlmAuthenticationError)
       end
     end
@@ -481,7 +442,7 @@ RSpec.describe LlmTaskRunner do
     end
 
     def run_task
-      described_class.run(task_name: 'sds_extraction', user: user, context: 'x')
+      described_class.new(task_name: 'sds_extraction', user: user, context: 'x').run
     end
 
     it 'is skipped when the task names a class that does not exist' do
@@ -528,7 +489,7 @@ RSpec.describe LlmTaskRunner do
       expect(LlmAuditLogger).to receive(:log).with(
         hash_including(user: user, task: 'sds_extraction', success: true),
       )
-      described_class.run(task_name: 'sds_extraction', user: user, context: 'test')
+      run_task(task_name: 'sds_extraction', user: user, context: 'test')
     end
 
     it 'calls LlmAuditLogger.log with success: false on error' do
@@ -539,7 +500,7 @@ RSpec.describe LlmTaskRunner do
         hash_including(success: false, error: an_instance_of(Errors::LlmProviderError)),
       )
       expect do
-        described_class.run(task_name: 'sds_extraction', user: user, context: 'test')
+        run_task(task_name: 'sds_extraction', user: user, context: 'test')
       end.to raise_error(Errors::LlmProviderError)
     end
   end
