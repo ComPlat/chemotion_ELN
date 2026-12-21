@@ -6,7 +6,7 @@ import {
   Col,
   Button
 } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 

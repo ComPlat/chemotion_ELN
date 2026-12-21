@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Table, Button, Modal, Form, InputGroup, OverlayTrigger, Tooltip,
 } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import InfoSupportLinksFetcher from 'src/fetchers/InfoSupportLinksFetcher';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 

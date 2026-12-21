@@ -1,5 +1,5 @@
 /* eslint-disable no-underscore-dangle */
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import StructureDef from 'src/models/StructureDef';
 
 export default class StructureEditor {

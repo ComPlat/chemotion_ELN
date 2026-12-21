@@ -2,7 +2,7 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
 import { Row, Col } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { Map } from 'immutable';
 import {
   Citation, doiValid, sanitizeDoi, groupByCitation, AddButton, LiteratureInput, LiteralType
