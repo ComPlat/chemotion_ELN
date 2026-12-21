@@ -119,7 +119,14 @@ export const buildCompositionColumnDefs = (onFieldChange) => [
  * Mounted deferred (one animation frame) to avoid ResizeObserver loop errors
  * when switching sample type during a heavy layout change.
  */
-const HierarchicalCompositionTable = ({ components, molfile, onFieldChange }) => {
+// A saved sample already exists, so asking to create it would be wrong; its table fills from the structure.
+export const compositionNoRowsMessage = (isNew) => (isNew
+  ? 'Create sample to generate the table.'
+  : 'Draw the structure to generate the table.');
+
+const HierarchicalCompositionTable = ({
+  components, molfile, onFieldChange, isNew,
+}) => {
   const [mounted, setMounted] = useState(false);
   const [shapesJson, setShapesJson] = useState(null);
 
@@ -170,7 +177,7 @@ const HierarchicalCompositionTable = ({ components, molfile, onFieldChange }) =>
           onFirstDataRendered={fitColumnsToGrid}
           singleClickEdit
           stopEditingWhenCellsLoseFocus
-          overlayNoRowsTemplate="Create sample to generate the table."
+          overlayNoRowsTemplate={compositionNoRowsMessage(isNew)}
         />
       </div>
     </>
@@ -182,6 +189,12 @@ HierarchicalCompositionTable.propTypes = {
   components: PropTypes.array.isRequired,
   molfile: PropTypes.string,
   onFieldChange: PropTypes.func.isRequired,
+  isNew: PropTypes.bool,
+};
+
+HierarchicalCompositionTable.defaultProps = {
+  molfile: null,
+  isNew: false,
 };
 
 export default HierarchicalCompositionTable;

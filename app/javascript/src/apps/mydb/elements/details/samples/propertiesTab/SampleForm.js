@@ -1855,6 +1855,7 @@ export default class SampleForm extends React.Component {
         components={components}
         molfile={this.props.sample?.molfile}
         onFieldChange={this.handleComponentFieldChanged}
+        isNew={!!this.props.sample?.isNew}
       />
     );
   }

@@ -1,6 +1,6 @@
 import expect from 'expect';
 import sinon from 'sinon';
-import { buildCompositionColumnDefs } from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalCompositionTable';
+import { buildCompositionColumnDefs, compositionNoRowsMessage } from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalCompositionTable';
 
 // The components API takes molar_mass and weight_ratio_exp as numbers; a raw string like "12,5"
 // is rejected there and the edit is lost.
@@ -39,5 +39,15 @@ describe('HierarchicalCompositionTable editable cells', () => {
         expect(accepted).toBe(false);
       });
     });
+  });
+});
+
+describe('HierarchicalCompositionTable empty message', () => {
+  it('asks to create the sample while it is new', () => {
+    expect(compositionNoRowsMessage(true)).toEqual('Create sample to generate the table.');
+  });
+
+  it('does not ask to create a sample that is already saved', () => {
+    expect(compositionNoRowsMessage(false)).not.toMatch(/create sample/i);
   });
 });
