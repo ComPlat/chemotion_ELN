@@ -53,16 +53,62 @@ RSpec.describe AppConfigItem do
       expect { item(type: 'Integer', default_value: 300).value }.to raise_error(ArgumentError, /sixty/)
     end
 
-    it 'does not accept an empty string as an Integer' do
-      ENV['PROBE__SETTING'] = ''
-
-      expect { item(type: 'Integer', default_value: 300).value }.to raise_error(ArgumentError)
-    end
-
     it 'raises on JSON that does not parse' do
       ENV['PROBE__SETTING'] = '{"a": 1'
 
       expect { item(type: 'JSON').value }.to raise_error(JSON::ParserError)
+    end
+  end
+
+  describe 'a blank variable' do
+    let(:stored) { instance_double(TenantConfigItem, unencrypted_value: tenant_stored) }
+    let(:tenant_stored) { nil }
+
+    def tenant_item(type:, default_value: nil)
+      described_class.new(key: 'probe.setting', tenant_config_item: stored,
+                          item_definition: { 'type' => type, 'default_value' => default_value,
+                                             'available_for_tenant_admin' => true })
+    end
+
+    around do |example|
+      ENV.delete('PROBE__SETTING__DEFAULT')
+      example.run
+    ensure
+      ENV.delete('PROBE__SETTING__DEFAULT')
+    end
+
+    it 'counts as unset for an Integer, so the default applies', :aggregate_failures do
+      ENV['PROBE__SETTING'] = ''
+      expect(item(type: 'Integer', default_value: 300).value).to eq(300)
+
+      ENV['PROBE__SETTING'] = '  '
+      expect(item(type: 'Integer', default_value: 300).operator_value).to be_nil
+    end
+
+    context 'with a tenant value' do
+      let(:tenant_stored) { 'true' }
+
+      it 'leaves a Boolean to the tenant admin', :aggregate_failures do
+        ENV['PROBE__SETTING'] = ''
+        boolean = tenant_item(type: 'Boolean', default_value: false)
+
+        expect(boolean.operator_value).to be_nil
+        expect(boolean.value).to be(true)
+      end
+    end
+
+    it 'counts as unset in the __DEFAULT variable too' do
+      ENV['PROBE__SETTING__DEFAULT'] = ''
+
+      expect(item(type: 'Integer', default_value: 300).value).to eq(300)
+    end
+
+    it 'is an empty value of its own for a String, which overrides the default', :aggregate_failures do
+      ENV['PROBE__SETTING'] = ''
+      string = item(type: 'String', default_value: 'http://converter:4000/')
+
+      expect(string.operator_value).to eq('')
+      expect(string.value).to eq('')
     end
   end
 

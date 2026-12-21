@@ -97,6 +97,8 @@ RSpec.describe AppConfig do
       converter.expected_version
       indigo_service.expected_version
       spectra.chemspectra.expected_version
+      datacollectors.keydir
+      datacollectors.localcollectors
     ]
 
     operator_keys.each do |key|
@@ -119,10 +121,6 @@ RSpec.describe AppConfig do
 
       expect(described_class.get(key)).to eq(without_row)
       expect(described_class.get(key)).not_to eq('https://tenant.example')
-    end
-
-    it 'leaves datacollectors.keydir to the tenant admin' do
-      expect(described_class.get_item_definition('datacollectors.keydir')[:available_for_tenant_admin]).to be(true)
     end
 
     it 'keeps metrics.token secret and without a default', :aggregate_failures do
@@ -159,6 +157,73 @@ RSpec.describe AppConfig do
     it 'keeps the secret keys without a default', :aggregate_failures do
       expect(described_class.get_item_definition('converter.secret_key')[:default_value]).to be_nil
       expect(described_class.get('converter.secret_key')).to be_nil
+    end
+  end
+
+  # A secret of the operator is only sent to the address the operator (or the default) gives.
+  describe 'secrets with bound_keys' do
+    names = %w[SMTP__PASSWORD SMTP__PASSWORD__DEFAULT SMTP__ADDRESS]
+
+    around do |example|
+      saved = names.index_with { |name| ENV.fetch(name, nil) }
+      names.each { |name| ENV.delete(name) }
+      example.run
+    ensure
+      saved.each { |name, value| value.nil? ? ENV.delete(name) : ENV[name] = value }
+    end
+
+    def store(key, value)
+      TenantConfigItem.new(key: key).tap { |item| item.value = value }.save!
+    end
+
+    it 'names only keys that exist, and only on secrets', :aggregate_failures do
+      described_class.definitions.each do |key, definition|
+        bound_keys = Array(definition['bound_keys'])
+        next if bound_keys.empty?
+
+        expect(definition['secret']).to be(true), key
+        expect(bound_keys - described_class.definitions.keys).to be_empty, key
+      end
+    end
+
+    it 'uses the operator secret while the address is not the tenant admin\'s', :aggregate_failures do
+      ENV['SMTP__PASSWORD__DEFAULT'] = 'operator-secret'
+      expect(described_class.get('smtp.password')).to eq('operator-secret')
+
+      ENV['SMTP__ADDRESS'] = 'relay.operator.example'
+      store('smtp.address', 'relay.tenant.example')
+      expect(described_class.get('smtp.password')).to eq('operator-secret')
+    end
+
+    it 'withholds the operator secret once the tenant admin set a bound address', :aggregate_failures do
+      ENV['SMTP__PASSWORD'] = 'operator-secret'
+      store('smtp.address', 'relay.tenant.example')
+
+      expect(described_class.get('smtp.password')).to be_nil
+      expect(described_class.get('smtp.address')).to eq('relay.tenant.example')
+    end
+
+    it 'withholds it for a bound Boolean too' do
+      ENV['SMTP__PASSWORD__DEFAULT'] = 'operator-secret'
+      store('smtp.tls', false)
+
+      expect(described_class.get('smtp.password')).to be_nil
+    end
+
+    it 'uses the tenant admin\'s own secret with their own address' do
+      ENV['SMTP__PASSWORD__DEFAULT'] = 'operator-secret'
+      store('smtp.address', 'relay.tenant.example')
+      store('smtp.password', 'tenant-secret')
+
+      expect(described_class.get('smtp.password')).to eq('tenant-secret')
+    end
+
+    it 'shows the withheld secret as not set on the admin page' do
+      ENV['SMTP__PASSWORD__DEFAULT'] = 'operator-secret'
+      store('smtp.address', 'relay.tenant.example')
+
+      item = described_class.new.get_item('smtp.password')
+      expect(Entities::TenantConfigItemEntity.represent(item).as_json[:value]).to be_nil
     end
   end
 

@@ -26,7 +26,7 @@ module Users
 
     # PUT /resource/password
 
-    # rubocop:disable Metrics/AbcSize, Metrics/PerceivedComplexity
+    # rubocop:disable Metrics/AbcSize
     def update
       self.resource = resource_class.reset_password_by_token(resource_params)
 
@@ -35,12 +35,7 @@ module Users
         message_key = :updated_not_active
         token = nil
 
-        # A user with two-factor sign in signs in afterwards with the one-time code;
-        # the reset itself neither signs in nor issues a token.
-        # An account that cannot sign in (locked, inactive, unconfirmed) only gets the new
-        # password.
-        if sign_in_after_reset_password? && !resource.otp_required_for_login &&
-           resource.active_for_authentication?
+        if sign_in_after_reset?(resource)
           message_key = :updated
           resource.after_database_authentication
           reset_session_for(resource)
@@ -64,12 +59,22 @@ module Users
         render json: { message: resource.errors.messages }, status: :bad_request
       end
     end
-    # rubocop:enable Metrics/AbcSize, Metrics/PerceivedComplexity
+    # rubocop:enable Metrics/AbcSize
 
     protected
 
     def sign_in_after_reset_password?
       resource_class.sign_in_after_reset_password
+    end
+
+    # A user with two-factor sign in signs in afterwards with the one-time code;
+    # the reset itself neither signs in nor issues a token.
+    # An account that cannot sign in (locked, inactive, unconfirmed) only gets the new
+    # password, as does a user who may not sign in with a password at all
+    # (devise.db_login_enabled off).
+    def sign_in_after_reset?(user)
+      sign_in_after_reset_password? && !user.otp_required_for_login &&
+        user.active_for_authentication? && user.password_login_allowed?
     end
 
     def warden_message(key, default)

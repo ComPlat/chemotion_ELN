@@ -23,6 +23,10 @@ Abschnitts mit ihrem wirksamen Wert und ihrer Beschreibung.
   Tenant Admin selbst gesetzt hat; ein Secret aus der Vorgabe des Betreibers bleibt bestehen. Gespeichert werden
   Secrets verschlüsselt.
 
+- **Eigene Adresse, eigenes Secret.** Ein Secret des Betreibers gilt nur mit der Adresse des Betreibers. Wer eine
+  eigene Adresse setzt, etwa `smtp.address` oder `converter.url`, sieht das zugehörige Secret als nicht gesetzt und
+  trägt ein eigenes ein.
+
 - **Werte entfernen.** Ein Text-, Zahlen- oder JSON-Feld leeren und speichern entfernt den eigenen Wert. Dann gilt
   wieder die Vorgabe des Betreibers oder der Default. Einen Schalter (Boolean) kann man nicht entfernen, nur an- oder
   ausschalten.
@@ -54,13 +58,14 @@ Freigegeben sind 138 von 177 Einstellungen, alle mit `available_for_tenant_admin
 | DOI (`datacite`) | `prefix`, `device_prefix`, `research_plan_prefix`, `base_uri`, `api_username`, `api_password`*, `device_publisher`, `device_creator` |
 | Publikation (`radar`) | `url`, `client_id`, `client_secret`*, `redirect_uri`, `email`, `backlink`, `publisher`, `resource`, `resourceType`, `softwareName`, `softwareVersion` |
 | SciFinder-n (`scifinder_n`) | `provider.metadata`, `provider.host`, `provider.client_id`, `provider.redirect`, `provider.redirect_host`, `provider.sso`, `provider.authorization_endpoint`, `provider.token_endpoint` |
-| Datensammler (`datacollectors`) | `services`, `mailcollector.server`, `mailcollector.mail_address`, `mailcollector.password`*, `mailcollector.port`, `mailcollector.ssl`, `mailcollector.aliases`, `keydir`, `sftpusers`* |
+| Datensammler (`datacollectors`) | `services`, `mailcollector.server`, `mailcollector.mail_address`, `mailcollector.password`*, `mailcollector.port`, `mailcollector.ssl`, `mailcollector.aliases`, `sftpusers`* |
 | Layouts (`profile_default`) | `layout` und je Element `layout_detail_*` |
 | Oberfläche (`ui_components`) | `weighing_tasks`, `sample_explorer` |
 
 Nicht einstellen kann der Tenant Admin unter anderem: die öffentliche Adresse und die Kennung der Instanz, die
-Aufbewahrung des Audits, die Passwort-Regeln, die Ablage der Dateien, lokale Verzeichnisse für Datensammler, die
-erwarteten Versionen der Dienste und die Kürzel-Regeln. Diese setzt der Betreiber.
+Aufbewahrung des Audits, die Passwort-Regeln, die Ablage der Dateien, lokale Verzeichnisse und das
+SSH-Schlüsselverzeichnis für Datensammler, die erwarteten Versionen der Dienste und die Kürzel-Regeln. Diese setzt der
+Betreiber.
 
 ### Anmeldung steuern
 

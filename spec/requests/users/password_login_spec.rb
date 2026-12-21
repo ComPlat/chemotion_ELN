@@ -66,6 +66,25 @@ describe 'Password login with devise.disabled_db_login', type: :request do
 
         expect(response.parsed_body['message']).to eq('Invalid Login or password.')
       end
+
+      it 'lets a person in with the email in another case' do
+        post '/users/sign_in', params: { user: { login: person.email.upcase, password: 'testtest' } }, as: :json
+
+        expect(controller.current_user).to eq(person)
+      end
+
+      it 'answers an unknown login as a wrong password, not as a disabled password login' do
+        post '/users/sign_in', params: { user: { login: 'nobody', password: 'testtest' } }, as: :json
+
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body['message']).to eq('Invalid Login or password.')
+      end
+    end
+
+    it 'refuses a person who signs in with the email in another case' do
+      post '/users/sign_in', params: { user: { login: person.email.upcase, password: 'testtest' } }, as: :json
+
+      expect(response.parsed_body['message']).to eq(I18n.t('devise.failure.password_login_disabled'))
     end
   end
 
@@ -77,6 +96,30 @@ describe 'Password login with devise.disabled_db_login', type: :request do
 
     it 'gives an admin a token' do
       post '/api/v1/public/token', params: { username: admin.name_abbreviation, password: 'testtest' }
+
+      expect(response.parsed_body['token']).to be_present
+    end
+  end
+
+  describe 'PUT /users/password (reset password)' do
+    def reset_password(user)
+      token = user.send_reset_password_instructions
+      params = { reset_password_token: token, password: 'changed123', password_confirmation: 'changed123' }
+      put '/users/password', params: { user: params }, as: :json
+    end
+
+    it 'changes the password of a person without signing in or returning a token', :aggregate_failures do
+      reset_password(person)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('message' => 'Your password has been changed successfully.',
+                                              'token' => nil)
+      expect(person.reload.valid_password?('changed123')).to be true
+      expect(session['warden.user.user.key']).to be_nil
+    end
+
+    it 'signs an admin in' do
+      reset_password(admin)
 
       expect(response.parsed_body['token']).to be_present
     end

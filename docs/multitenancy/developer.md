@@ -44,7 +44,8 @@ The value comes from the first source that is not `nil`:
 4. `default_value` from `config/app_config.yml`.
 
 Each source is converted into the declared type before the comparison. A `false` counts as a value and wins over a
-later `true` default.
+later `true` default. An empty environment variable counts as not set, except for a `String`: there the empty value
+is a value of its own, for example an empty service address switches the service off.
 
 Before the table `tenant_config_items` exists (fresh database during migration) or while the database is not
 reachable, only environment variables and defaults apply.
@@ -76,14 +77,16 @@ when it is saved.
      type: "Integer"
    ```
 
-   Fields that are not given get defaults: `available_for_tenant_admin: false`, `secret: false`,
+   Fields that are not given get defaults: `available_for_tenant_admin: false`, `bound_keys: []`, `secret: false`,
    `type: "String"`, no `default_value`.
 
 2. Decide who sets the value. Use `available_for_tenant_admin: true` only if a tenant admin may change it safely;
    paths on the server, keys and security limits stay with the operator.
 
 3. Mark passwords, tokens and client secrets with `secret: true`. They are then stored encrypted and never shown in
-   the UI.
+   the UI. A secret that is sent somewhere lists the keys that say where in `bound_keys`, for example
+   `bound_keys: ['converter.url']`. Once the tenant admin sets one of them, the operator's secret is no longer used
+   (`AppConfigItem#bound_key_set_by_tenant?`).
 
 4. Read the value where it is needed, with `AppConfig.get` at runtime. Do not read it in an initializer, a constant
    or when a class is loaded; otherwise a change in the UI takes effect only after a restart. If this cannot be

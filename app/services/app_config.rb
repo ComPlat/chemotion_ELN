@@ -43,7 +43,7 @@ class AppConfig
 
     self.class.definitions.each do |key, item_definition|
       configuration_items << AppConfigItem.new(key: key, item_definition: item_definition,
-                                               tenant_config_item: tenant_config_items[key])
+                                               tenant_config_item: tenant_config_items[key], config: self)
     end
 
     self

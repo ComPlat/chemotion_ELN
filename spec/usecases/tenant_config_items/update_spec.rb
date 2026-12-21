@@ -115,6 +115,14 @@ RSpec.describe Usecases::TenantConfigItems::Update do
       expect(changed_keys).to be_empty
     end
 
+    it 'does not count a blank variable as set by the operator for a typed key' do
+      ENV['UI_COMPONENTS__WEIGHING_TASKS'] = ''
+
+      write('ui_components.weighing_tasks' => true)
+
+      expect(AppConfig.get('ui_components.weighing_tasks')).to be(true)
+    end
+
     it 'never puts a value into an error message' do
       expect { write('converter.timeout' => 'sixty-secret') }
         .to raise_error(described_class::Error) { |error| expect(error.errors.to_json).not_to include('sixty-secret') }

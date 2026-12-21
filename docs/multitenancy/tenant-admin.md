@@ -22,6 +22,9 @@ section with their effective value and their description.
   secret that the Tenant Admin set themselves; a secret from the operator's default stays. Secrets are stored
   encrypted.
 
+- **Own address, own secret.** A secret from the operator is used only with the operator's address. Setting your own
+  address, for example `smtp.address` or `converter.url`, shows the matching secret as not set; enter your own.
+
 - **Removing values.** Emptying a text, number or JSON field and saving removes the own value. Then the operator's
   default or the default applies again. A switch (Boolean) cannot be removed, only turned on or off.
 
@@ -52,13 +55,13 @@ marked with * are secrets.
 | DOI (`datacite`) | `prefix`, `device_prefix`, `research_plan_prefix`, `base_uri`, `api_username`, `api_password`*, `device_publisher`, `device_creator` |
 | Publication (`radar`) | `url`, `client_id`, `client_secret`*, `redirect_uri`, `email`, `backlink`, `publisher`, `resource`, `resourceType`, `softwareName`, `softwareVersion` |
 | SciFinder-n (`scifinder_n`) | `provider.metadata`, `provider.host`, `provider.client_id`, `provider.redirect`, `provider.redirect_host`, `provider.sso`, `provider.authorization_endpoint`, `provider.token_endpoint` |
-| Data collectors (`datacollectors`) | `services`, `mailcollector.server`, `mailcollector.mail_address`, `mailcollector.password`*, `mailcollector.port`, `mailcollector.ssl`, `mailcollector.aliases`, `keydir`, `sftpusers`* |
+| Data collectors (`datacollectors`) | `services`, `mailcollector.server`, `mailcollector.mail_address`, `mailcollector.password`*, `mailcollector.port`, `mailcollector.ssl`, `mailcollector.aliases`, `sftpusers`* |
 | Layouts (`profile_default`) | `layout` and per element `layout_detail_*` |
 | User interface (`ui_components`) | `weighing_tasks`, `sample_explorer` |
 
 Among other things, the Tenant Admin cannot set: the public address and the identifier of the instance, the audit
-retention, the password rules, the file storage, local directories for data collectors, the expected versions of
-the services and the abbreviation rules. The operator sets these.
+retention, the password rules, the file storage, local directories and the SSH key directory for data collectors, the
+expected versions of the services and the abbreviation rules. The operator sets these.
 
 ### Controlling sign-in
 

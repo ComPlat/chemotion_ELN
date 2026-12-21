@@ -37,8 +37,9 @@ Configs* and not `__DEFAULT`.
 Values of type `Array` or `JSON` are written as JSON in the variable, for example
 `CONVERTER__EXT='[".txt",".xy"]'`. A `Boolean` is `true` or `false`, an `Integer` is a whole number. The application
 checks a value only when it reads it: a `Boolean` that is not exactly `true` counts as `false`. An
-`Integer` that is not a number, including an empty value, causes an error when it is read; for the `DEVISE__` numbers
-already at start, for other keys only later, for example when *Tenant Configs* is loaded.
+`Integer` that is not a number causes an error when it is read; for the `DEVISE__` numbers already at start, for
+other keys only later, for example when *Tenant Configs* is loaded. An empty variable counts as not set, except for a
+`String`, where it is an empty value.
 
 ## Step 1: Preparation
 
@@ -115,8 +116,7 @@ For two variables, renaming alone is not enough:
   value `nomail` under the new name counts as `false`, and mails go out again.
 
 - `DEVISE_ALLOW_UNCONFIRMED=''` meant "unlimited". `DEVISE__ALLOW_UNCONFIRMED` is a whole number (days); an
-  empty value is not a number: unconfirmed accounts then cannot sign in, and *Tenant Configs* does not load.
-  Leave the variable out; the default is 10000 days. "Unlimited" no longer exists.
+  empty value counts as not set, so the default of 10000 days applies. "Unlimited" no longer exists.
 
 The Ketcher render service stays off, as before, as long as no address is set. An installation that runs it now
 sets `KETCHER_SERVICE__URL` instead of `config/ketcher_service.yml`, in the Docker setup for example
@@ -185,8 +185,9 @@ It must be done before the migration in step 5, because `rails db:migrate` also 
 2. **Remove old variables.** Remove every old name from the table in step 2 and `DEVISE_DISABLED_SIGN_UP` from
    `.env` and from the container environment. This also applies to empty lines such as
    `DEVISE_DISABLED_SIGN_UP=''` from the old example.
-3. **Remove empty values.** Do not set a new variable of type `Integer` or `Boolean` to an empty value; leave it
-   out instead, for example `DEVISE__ALLOW_UNCONFIRMED`. Then the default applies.
+3. **Check empty values.** An empty new variable counts as not set, except for a `String`: there it is an empty
+   value and wins over the tenant setting, for example `SMTP__ADDRESS=` from a compose file whose own variable is
+   unset. Leave such a variable out unless the empty value is meant.
 
 The application no longer reads these files and old variables. If anything is left behind, it either aborts the
 start and names it, or it ignores it, and its value is lost. After this step, neither can

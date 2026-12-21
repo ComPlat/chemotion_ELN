@@ -57,6 +57,22 @@ Für jeden Schlüssel, den der Tenant Admin setzen darf, entscheidet der Betreib
 eine änderbare Vorgabe (`SCHLUESSEL__DEFAULT`) oder einen festen Wert (`SCHLUESSEL`). Wie das wirkt, steht in
 [README.md](README.md), Abschnitt „Wie ein Schlüssel gesetzt wird“.
 
+Ein Secret des Betreibers (`SCHLUESSEL` oder `SCHLUESSEL__DEFAULT`) geht nur an eine Adresse, die der Tenant Admin
+nicht gesetzt hat. Sobald der Tenant Admin einen der an ein Secret gebundenen Schlüssel setzt, gilt dort das Secret
+des Betreibers nicht mehr; der Tenant Admin trägt dann ein eigenes ein. So bleibt ein geteilter Zugang, etwa das
+Passwort eines gemeinsamen Mail-Relays, beim Betreiber. Wer einen Zugang teilen will, setzt auch die gebundenen
+Schlüssel fest (`SCHLUESSEL`), etwa `SMTP__ADDRESS` zu `SMTP__PASSWORD`.
+
+| Secret | Gebundene Schlüssel |
+|---|---|
+| `smtp.password` | `smtp.address`, `smtp.tls`, `smtp.ssl_mode`, `smtp.authentication` |
+| `compute_config.hmac_secret` | `compute_config.server` |
+| `converter.secret_key` | `converter.url` |
+| `datacite.api_password` | `datacite.base_uri` |
+| `radar.client_secret` | `radar.url` |
+| `datacollectors.mailcollector.password` | `datacollectors.mailcollector.server`, `datacollectors.mailcollector.ssl` |
+| `omniauth.openid_connect.client_secret` | `omniauth.openid_connect.scheme`, `.host`, `.token_endpoint`, `.issuer` |
+
 Was der Tenant Admin danach selbst einstellt, steht in [tenant-admin.md](tenant-admin.md): Anmeldung und
 Registrierung, Anmelde-Provider, Mailversand, die Adressen der gemeinsamen Dienste, OnlyOffice, DataCite, RADAR,
 SciFinder-n, Datensammler, Layouts und einige Schalter der Oberfläche.

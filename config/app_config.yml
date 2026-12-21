@@ -61,6 +61,7 @@ compute_config.server:
   description: "Address url of the service"
 compute_config.hmac_secret:
   available_for_tenant_admin: true
+  bound_keys: ['compute_config.server']
   description: "Authorization key"
   secret: true
 compute_config.receiving_secret:
@@ -86,6 +87,7 @@ converter.profile:
   description: "Basic-Auth user"
 converter.secret_key:
   available_for_tenant_admin: true
+  bound_keys: ['converter.url']
   description: "Basic-Auth password"
   secret: true
 converter.timeout:
@@ -144,6 +146,7 @@ datacite.api_username:
   available_for_tenant_admin: true
 datacite.api_password:
   available_for_tenant_admin: true
+  bound_keys: ['datacite.base_uri']
   secret: true
 datacite.device_publisher:
   available_for_tenant_admin: true
@@ -169,6 +172,7 @@ datacollectors.mailcollector.mail_address:
   description: "IMAP login (email)"
 datacollectors.mailcollector.password:
   available_for_tenant_admin: true
+  bound_keys: ['datacollectors.mailcollector.server', 'datacollectors.mailcollector.ssl']
   description: "IMAP password"
   secret: true
 datacollectors.mailcollector.port:
@@ -183,7 +187,7 @@ datacollectors.mailcollector.aliases:
   available_for_tenant_admin: true
   type: "Array"
 datacollectors.keydir:
-  available_for_tenant_admin: true
+  available_for_tenant_admin: false
   default_value: 'config/data_collector_keys'
   description: "Directory of the ssh keys for sftp collection"
 datacollectors.sftpusers:
@@ -396,6 +400,11 @@ omniauth.openid_connect.client_id:
   description: "Client ID for openid connect"
 omniauth.openid_connect.client_secret:
   available_for_tenant_admin: true
+  bound_keys:
+    - 'omniauth.openid_connect.scheme'
+    - 'omniauth.openid_connect.host'
+    - 'omniauth.openid_connect.token_endpoint'
+    - 'omniauth.openid_connect.issuer'
   description: "Client secret for openid connect"
   secret: true
 omniauth.openid_connect.redirect_uri:
@@ -666,6 +675,7 @@ radar.client_id:
   available_for_tenant_admin: true
 radar.client_secret:
   available_for_tenant_admin: true
+  bound_keys: ['radar.url']
   secret: true
 radar.redirect_uri:
   available_for_tenant_admin: true
@@ -764,6 +774,7 @@ smtp.username:
   available_for_tenant_admin: true
 smtp.password:
   available_for_tenant_admin: true
+  bound_keys: ['smtp.address', 'smtp.tls', 'smtp.ssl_mode', 'smtp.authentication']
   secret: true
 smtp.tls:
   available_for_tenant_admin: true
