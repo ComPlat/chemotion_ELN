@@ -149,3 +149,28 @@ describe('Material — equivalent change source', () => {
     expect(events[1].isEquivalentEdit).toBe(false);
   });
 });
+
+// A polymer product's yield comes from the starting material's loading, so a product without
+// its own loading still shows its equivalent; only a hierarchical material needs its own loading.
+describe('Material — yield in a reaction with loading-based samples', () => {
+  const reaction = {
+    getReferenceMaterial: () => ({ coefficient: 1 }),
+    hasLoadingBasedSamples: () => true,
+  };
+  const yieldOf = (material) => new Material({ reaction, materialGroup: 'products' })
+    .calculateYield(material, reaction);
+
+  it('shows the equivalent for a polymer product without its own loading', () => {
+    const polymer = {
+      contains_residues: true, residues: [{ custom_info: {} }], equivalent: 0.85, isHierarchicalMaterial: () => false,
+    };
+    expect(yieldOf(polymer)).toEqual('85%');
+  });
+
+  it('shows n.a. for a hierarchical material product without a loading', () => {
+    const hm = {
+      contains_residues: true, residues: [{ custom_info: {} }], equivalent: 0.85, isHierarchicalMaterial: () => true,
+    };
+    expect(yieldOf(hm)).toEqual('n.a.');
+  });
+});

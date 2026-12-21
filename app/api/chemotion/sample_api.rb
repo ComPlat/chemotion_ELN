@@ -623,9 +623,8 @@ module Chemotion
 
         sample.validate!
         sample.container = update_datamodel(params[:container], element: sample, creating: true)
-        if params[:xref]&.fetch(:inventory_label, nil)
-          sample.update_inventory_label(params[:xref][:inventory_label], params[:collection_id])
-        end
+        # Also for a blank label: the collection's inventory then assigns the next one.
+        sample.update_inventory_label(params[:xref]&.[](:inventory_label), params[:collection_id])
         sample.save!
 
         create_literatures_and_literals(sample, literatures)

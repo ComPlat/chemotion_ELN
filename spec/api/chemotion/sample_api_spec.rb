@@ -1054,6 +1054,19 @@ describe Chemotion::SampleAPI do
 
     before { post '/api/v1/samples', params: params, as: :json }
 
+    # A new sample sends a blank inventory label; the collection's inventory then assigns the next one.
+    context 'when the sample is created in an inventory collection with a blank label' do
+      let(:inventory) { create(:inventory, prefix: 'ABC', counter: 4) }
+      let(:inventory_collection) { create(:collection, user_id: user.id, inventory_id: inventory.id) }
+      let(:params) { super().merge(xref: {}, collection_id: inventory_collection.id) }
+
+      it 'assigns the next inventory label and moves the counter on' do
+        expect(response).to have_http_status(:created)
+        expect(Sample.find_by(name: 'test').xref['inventory_label']).to eq 'ABC-5'
+        expect(inventory.reload.counter).to eq 5
+      end
+    end
+
     context 'when a MOF has no resolved molecule' do
       let(:params) do
         super().merge(sample_type: Sample::SAMPLE_TYPE_MOF, molfile: nil, collection_id: collection.id,

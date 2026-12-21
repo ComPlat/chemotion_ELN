@@ -316,14 +316,14 @@ class Material extends Component {
       // Polymers + HM both derive amount_mol from loading × mass, so yield is
       // best displayed straight from the (clamped) equivalent for either.
       //
-      // Guard: a loading-based material with no loading value cannot have a
+      // Guard: a hierarchical material with no loading value cannot have a
       // meaningful yield — the stored `equivalent` for such rows may be stale
       // from a pre-fix save (e.g. computed via molecule MW before the HM
       // branch existed). Show `n.a.` in that case rather than a misleading
-      // clamped percentage.
-      const loadingBased = material.isHierarchicalMaterial?.() || material.contains_residues;
+      // clamped percentage. Not for polymers: a polymer product's yield comes
+      // from the starting material's loading (as Reaction#hierarchical_material_without_loading?).
       const hasLoading = !!material.residues?.[0]?.custom_info?.loading;
-      if (loadingBased && !hasLoading) {
+      if (material.isHierarchicalMaterial?.() && !hasLoading) {
         calculateYield = 'n.a.';
       } else if (isNumeric(material.equivalent)) {
         const eq = material.equivalent <= 1 ? material.equivalent : 1;

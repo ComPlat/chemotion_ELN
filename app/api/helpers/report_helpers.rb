@@ -828,6 +828,19 @@ module ReportHelpers
           , s.molfile_version
           , s.stereo
           , s.sample_type
+          , s.sample_details
+          , s.height
+          , s.width
+          , s.length
+          , s.diameter
+          , s.storage_condition
+          , s.material
+          , s.cspi
+          , s.shape
+          , s.sieve_fraction
+          , s.layer_thickness
+          , s.liquid_medium
+          , s.stabilizer
         from samples s
         union all
         select
@@ -866,6 +879,19 @@ module ReportHelpers
           , null::varchar as molfile_version
           , null::jsonb as stereo
           , 'SequenceBasedMacromolecule'::varchar as sample_type
+          , '{}'::jsonb as sample_details
+          , null::float as height
+          , null::float as width
+          , null::float as length
+          , null::float as diameter
+          , null::varchar as storage_condition
+          , null::varchar as material
+          , null::varchar as cspi
+          , null::varchar as shape
+          , null::varchar as sieve_fraction
+          , null::varchar as layer_thickness
+          , null::varchar as liquid_medium
+          , null::varchar as stabilizer
         from sequence_based_macromolecule_samples sbms
       ) as s on s_dl.s_id = s.id and s_dl.source_type = s.source_type
       inner join (

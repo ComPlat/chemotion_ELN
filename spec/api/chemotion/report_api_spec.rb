@@ -609,6 +609,19 @@ describe Chemotion::ReportAPI do
 
           expect(sheet_names('reaction')).to eq ['here']
         end
+
+        # The reaction sheet reads its samples through a union with sbmm samples, which has to
+        # carry the hierarchical material columns the sample column list can select.
+        it 'exports hierarchical material columns of the reaction samples' do
+          Sample.find_by(name: 'here').update!(height: 2.5, storage_condition: 'Glovebox')
+          export({ reaction: select_all }, columns: { sample: %w[name height storage_condition] })
+
+          expect(response).to have_http_status(:created)
+          rows = Roo::Spreadsheet.open(StringIO.new(response.body), extension: :xlsx).sheet('reaction').to_a
+          row = rows.drop(1).find { |r| r[rows.first.index('sample name')] == 'here' }
+          expect(row.values_at(rows.first.index('height'), rows.first.index('storage condition')))
+            .to eq [2.5, 'Glovebox']
+        end
       end
 
       context 'with a labelled and an unlabelled reaction using solvents of the same name' do
