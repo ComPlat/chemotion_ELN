@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useState, useCallback, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import {
   Button,
   Form,

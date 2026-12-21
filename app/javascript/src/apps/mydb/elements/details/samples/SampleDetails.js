@@ -13,7 +13,7 @@ import SVG from 'react-inlinesvg';
 import AppModal from 'src/components/common/AppModal';
 import { CreatableSelect } from 'src/components/common/Select';
 import { cloneDeep, findIndex, set } from 'lodash';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { List } from 'immutable';
 
 import ElementActions from 'src/stores/alt/actions/ElementActions';

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Card, Row, Col } from 'react-bootstrap';
 import moment from 'moment';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
 

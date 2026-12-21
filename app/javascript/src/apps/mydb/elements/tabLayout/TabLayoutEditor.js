@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { ListGroup } from 'react-bootstrap';
 import { useDrag, useDrop } from 'react-dnd';
 import { List } from 'immutable';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 
 function Item({ scope, payload, index, isVisible, children, handlePositionChange }) {
   const ref = useRef(null);
