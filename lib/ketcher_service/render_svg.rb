@@ -9,10 +9,14 @@ module KetcherService
   #
   # @return [Boolean] True if service is disabled, false otherwise
   def self.disabled?
-    Rails.configuration.ketcher_service&.disabled? || false
+    uri = URI.parse(AppConfig.get('ketcher_service.url').to_s)
+    !uri.is_a?(URI::HTTP) || uri.host.blank? || AppConfig.get('ketcher_service.disabled') == true
+  rescue URI::InvalidURIError
+    true
   end
 
   # Use Ketcher-as-a-Service to render molfiles to SVG
+  # rubocop: disable Metrics/AbcSize
   module RenderSvg
     def self.call_render_service(url, request)
       use_ssl = url.instance_of? URI::HTTPS
@@ -44,9 +48,10 @@ module KetcherService
       Rails.logger.error("Can't parse reply: #{e.message}")
       raise
     end
+    # rubocop: enable Metrics/AbcSize
 
     def self.svg(molfile)
-      url = URI(Rails.configuration.ketcher_service.url)
+      url = URI(AppConfig.get('ketcher_service.url'))
       request = Net::HTTP::Post.new(url.path, { 'Content-Type' => 'application/json' })
       request.body = { molfile: molfile.force_encoding('utf-8') }.to_json
       svg = RenderSvg.call_render_service(url, request)

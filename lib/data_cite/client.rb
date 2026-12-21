@@ -2,17 +2,17 @@
 
 module DataCite
   class Client
-    DATA_CITE_BASE_URI = ENV['DATA_CITE_BASE_URI']
     include HTTParty
-    base_uri DATA_CITE_BASE_URI
     format :json
 
     class NotFoundError < StandardError; end
     class UnprocessableEntity < StandardError; end
 
+    # Read per client (i.e. per sync), not at class load, so tenant-set values apply without a restart.
     def initialize
-      @username = ENV['DATA_CITE_API_USERNAME']
-      @password = ENV['DATA_CITE_API_PASSWORD']
+      @base_uri = AppConfig.get('datacite.base_uri')
+      @username = AppConfig.get('datacite.api_username')
+      @password = AppConfig.get('datacite.api_password')
     end
 
     def get(doi)
@@ -38,7 +38,7 @@ module DataCite
     def handle_response
       response = yield
 
-      ap response.parsed_response if Rails.env.development?
+      Rails.logger.debug response.parsed_response if Rails.env.development?
 
       raise NotFoundError if response.code == 404
       raise UnprocessableEntity, prepare_error(response) if response.code == 422
@@ -52,13 +52,14 @@ module DataCite
 
     def options
       {
+        base_uri: @base_uri,
         basic_auth: {
           username: @username,
-          password: @password
+          password: @password,
         },
         headers: {
-          'Content-Type': 'application/vnd.api+json'
-        }
+          'Content-Type': 'application/vnd.api+json',
+        },
       }
     end
   end

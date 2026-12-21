@@ -14,9 +14,17 @@ user_cnt.times do |idx|
 end
 
 Person.find_each do |u|
+  # one demo project per person: a re-run of the seeds (e.g. prepare-db.sh) must not add
+  # another "project …" collection with 100 samples every time
+  project_label = "project #{u.name_abbreviation}-"
+  if Collection.where(user_id: u.id).where('label LIKE ?', "#{Collection.sanitize_sql_like(project_label)}%").exists?
+    puts "*** Skipping demo project for #{u.name_abbreviation} — already seeded"
+    next
+  end
+
   collection = Collection.create(
     user_id: u.id,
-    label: "project #{u.name_abbreviation}-#{Faker::Color.color_name}"
+    label: "#{project_label}#{Faker::Color.color_name}"
     # ancestry: '/',
     # position:
   )

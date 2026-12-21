@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_11_20_123254) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -93,6 +93,21 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.index ["attachable_type", "attachable_id"], name: "index_attachments_on_attachable_type_and_attachable_id"
     t.index ["identifier"], name: "index_attachments_on_identifier", unique: true
     t.index ["version"], name: "index_attachments_on_version", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
+  end
+
+  create_table "audit_events", force: :cascade do |t|
+    t.integer "actor_id"
+    t.string "actor_type", null: false
+    t.string "action", null: false
+    t.string "subject_type"
+    t.integer "subject_id"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["action"], name: "index_audit_events_on_action"
+    t.index ["actor_id"], name: "index_audit_events_on_actor_id"
+    t.index ["actor_type"], name: "index_audit_events_on_actor_type"
+    t.index ["created_at"], name: "index_audit_events_on_created_at"
+    t.index ["subject_type", "subject_id"], name: "index_audit_events_on_subject_type_and_subject_id"
   end
 
   create_table "authentication_keys", id: :serial, force: :cascade do |t|
@@ -1670,6 +1685,17 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.index ["channel_id", "user_id"], name: "index_subscriptions_on_channel_id_and_user_id", unique: true
   end
 
+  create_table "tenant_config_items", force: :cascade do |t|
+    t.string "key", null: false
+    t.jsonb "unencrypted_value"
+    t.jsonb "encrypted_value"
+    t.bigint "updated_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_tenant_config_items_on_key", unique: true
+    t.index ["updated_by_id"], name: "index_tenant_config_items_on_updated_by_id"
+  end
+
   create_table "text_templates", id: :serial, force: :cascade do |t|
     t.string "type"
     t.integer "user_id", null: false
@@ -1714,6 +1740,21 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.datetime "created_at", precision: nil
     t.datetime "updated_at", precision: nil
     t.datetime "deleted_at", precision: nil
+  end
+
+  create_table "user_roles", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name", null: false
+    t.string "scope_type"
+    t.bigint "scope_id"
+    t.bigint "granted_by"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["granted_by"], name: "index_user_roles_on_granted_by"
+    t.index ["user_id", "name", "scope_type", "scope_id"], name: "index_user_roles_uniqueness", unique: true
+    t.index ["user_id", "name", "scope_type"], name: "index_user_roles_type_scoped_uniqueness", unique: true, where: "((scope_type IS NOT NULL) AND (scope_id IS NULL))"
+    t.index ["user_id", "name"], name: "index_user_roles_unscoped_uniqueness", unique: true, where: "((scope_type IS NULL) AND (scope_id IS NULL))"
+    t.index ["user_id"], name: "index_user_roles_on_user_id"
   end
 
   create_table "users", id: :serial, force: :cascade do |t|
@@ -1889,6 +1930,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
   add_foreign_key "sample_tasks", "users", column: "creator_id"
   add_foreign_key "sequence_based_macromolecule_samples", "sequence_based_macromolecules"
   add_foreign_key "sequence_based_macromolecule_samples", "users"
+  add_foreign_key "tenant_config_items", "users", column: "updated_by_id"
+  add_foreign_key "user_roles", "users"
+  add_foreign_key "user_roles", "users", column: "granted_by", on_delete: :nullify
   create_function :user_instrument, sql_definition: <<-'SQL'
       CREATE OR REPLACE FUNCTION public.user_instrument(user_id integer, sc text)
        RETURNS TABLE(instrument text)

@@ -1,14 +1,9 @@
 # frozen_string_literal: true
-sfn_config = {}
 
-if File.exist? Rails.root.join('config', 'scifinder_n.yml')
-  sfn_config = Rails.application.config_for :scifinder_n
-  Rails.application.configure do
-    config.sfn_config = ActiveSupport::OrderedOptions.new
-    config.sfn_config.provider = sfn_config[:provider]
-  end
-  # the service is autoloaded: build the provider once the application is initialized
-  Rails.application.config.after_initialize do
-    Chemotion::ScifinderNService.provider_builder
-  end
+# The SciFinder-n OAuth provider. A middleware cannot be added later, so it is always registered;
+# its settings are read per request in the setup phase (AppConfig is not available here).
+Rails.application.config.middleware.use OmniAuth::Builder do
+  provider :oauth2, pkce: true,
+                    token_endpoint_auth_method: 'none',
+                    setup: ->(env) { Chemotion::ScifinderNService.omniauth_setup(env) }
 end

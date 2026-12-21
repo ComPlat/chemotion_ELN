@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # == Schema Information
 #
 # Table name: text_templates
@@ -20,6 +22,11 @@
 #
 
 class ReactionDescriptionTextTemplate < TextTemplate
-  # STI: this file is only here because of rails model autoloading.
-  # place all code in app/models/text_template.rb.
+  DEFAULT_TEMPLATES = {
+    _toolbar: %w[
+      ndash water-free resin-solvent resin-solvent-reagent hand-stop
+      reaction-procedure gpx-a gpx-b washed-nahco3 acidified-hcl tlc-control
+      dried isolated residue-purified residue-adsorbed residue-dissolved
+    ],
+  }.freeze
 end

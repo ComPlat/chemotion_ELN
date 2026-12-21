@@ -4,7 +4,7 @@ describe Chemotion::ExplorerAPI do
   include_context 'api request authorization context'
 
   # The endpoint is gated behind the :sample_explorer UI component flag; enable it
-  # explicitly so these specs are independent of config/ui_components.yml.
+  # explicitly so these specs are independent of config/app_config.yml.
   before { allow(UiComponents).to receive(:enabled?).with(:sample_explorer).and_return(true) }
 
   let(:other_user) { create(:person) }

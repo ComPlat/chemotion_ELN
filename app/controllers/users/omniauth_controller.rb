@@ -3,6 +3,12 @@
 module Users
   class OmniauthController < Devise::OmniauthCallbacksController
     PROVIDER_GITHUB = 'github'
+    PROVIDER_SHIBBOLETH = 'shibboleth'
+    IDP_ATTRIBUTE_HEADERS = {
+      'entitlements' => 'HTTP_ENTITLEMENT',
+      'affiliation' => 'HTTP_AFFILIATION',
+      'isMemberOf' => 'HTTP_ISMEMBEROF',
+    }.freeze
 
     def github
       auth_handler
@@ -46,16 +52,25 @@ module Users
       auth&.info&.email
     end
 
-    def groups
-      entitlements = auth.extra.raw_info.entitlements
-      entitlements&.map do |str|
-        match = str.match(/(group:[^#]+)/)
-        match[1] if match
+    # raw_info first, Shibboleth headers as fallback: entitlement attributes are not in the provider's info_fields.
+    def idp_attributes
+      raw = idp_raw_info
+      IDP_ATTRIBUTE_HEADERS.to_h do |key, header|
+        [key, Array(raw[key].presence || shibboleth_header(header))]
       end
     rescue StandardError => e
       Rails.logger.error(e.message)
-      Rails.logger.error(e.backtrace.join("\n"))
-      []
+      {}
+    end
+
+    def idp_raw_info
+      auth&.dig('extra', 'raw_info')&.to_hash || {}
+    rescue StandardError
+      {}
+    end
+
+    def shibboleth_header(name)
+      request.env[name]&.split(';') if auth&.provider == PROVIDER_SHIBBOLETH
     end
 
     def affiliation
@@ -80,10 +95,10 @@ module Users
         provider: auth.provider,
         first_name: first_name,
         last_name: last_name,
-        groups: groups,
       }
       @user = User.from_omniauth(params)
       if @user.persisted?
+        Usecases::Identity::SyncGroups.execute!(user: @user, attributes: idp_attributes)
         sign_in_and_redirect @user, event: :authentication
       else
         session_handler

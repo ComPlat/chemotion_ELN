@@ -89,14 +89,37 @@ describe Chemotion::UserAPI do
 
   describe 'GET /api/v1/users/list_editors' do
     before do
-      create(:matrice, name: 'ketcherEditor', enabled: true)
-      create(:matrice, name: 'marvinjsEditor', enabled: false)
-      user.reload
-      get '/api/v1/users/list_editors'
+      allow(user).to receive(:matrix_check_by_name).and_return(false)
+      allow(user).to receive(:matrix_check_by_name).with('chemdrawEditor').and_return(true)
+      allow(user).to receive(:matrix_check_by_name).with('ketcherEditor').and_return(true)
     end
 
-    it 'returns only the editors enabled for the current user' do
-      expect(parsed_json_response['matrices'].pluck('name')).to eq(['ketcherEditor'])
+    it 'lists the enabled editors with their enabled_structure_editors.* value' do
+      get '/api/v1/users/list_editors'
+
+      expect(parsed_json_response).to eq(
+        [
+          { 'label' => 'chemdrawEditor (chemdraw)', 'value' => 'chemdraw' },
+          { 'label' => 'ketcherEditor (ketcher)', 'value' => 'ketcher' },
+        ],
+      )
+    end
+
+    it 'takes the value from AppConfig' do
+      allow(AppConfig).to receive(:get).and_call_original
+      allow(AppConfig).to receive(:get).with('enabled_structure_editors.ketcher').and_return('ketcher2')
+
+      get '/api/v1/users/list_editors'
+
+      expect(parsed_json_response).to include({ 'label' => 'ketcherEditor (ketcher)', 'value' => 'ketcher2' })
+    end
+
+    it 'returns an empty list when no editor is enabled for the user' do
+      allow(user).to receive(:matrix_check_by_name).and_return(false)
+
+      get '/api/v1/users/list_editors'
+
+      expect(parsed_json_response).to eq([])
     end
   end
 
@@ -105,8 +128,21 @@ describe Chemotion::UserAPI do
       get '/api/v1/users/omniauth_providers'
     end
 
-    it 'returns the omniauth providers configured for the app' do
-      expect(parsed_json_response['providers']).to eq(Devise.omniauth_configs.keys.map(&:to_s))
+    it 'returns the omniauth providers enabled for the tenant' do
+      expect(parsed_json_response['providers']).to eq(Chemotion::OmniauthProviders.new.enabled.map(&:to_s))
+    end
+
+    context 'when github is enabled' do
+      around do |example|
+        ENV['OMNIAUTH__GITHUB__ENABLE'] = 'true'
+        example.run
+      ensure
+        ENV.delete('OMNIAUTH__GITHUB__ENABLE')
+      end
+
+      it 'names it' do
+        expect(parsed_json_response['providers']).to eq(['github'])
+      end
     end
 
     # Regression: this used to serialize the whole current_user object, leaking

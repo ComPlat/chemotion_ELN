@@ -1376,10 +1376,10 @@ module Import
     # Built from the instance's own public URL (PUBLIC_URL, via config.root_url), so a report produced
     # on a production instance links into that instance rather than wherever it was developed.
     def sample_url(sample_id)
-      base = Rails.application.config.root_url.presence
+      base = Tenant.root_uri
       return nil if base.nil?
 
-      "#{base.chomp('/')}/mydb/collection/#{@collection_id}/sample/#{sample_id}"
+      "#{base.to_s.chomp('/')}/mydb/collection/#{@collection_id}/sample/#{sample_id}"
     end
 
     def report_filename

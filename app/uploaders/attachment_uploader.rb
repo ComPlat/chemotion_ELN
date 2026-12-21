@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 class AttachmentUploader < Shrine
-  MAX_SIZE = Rails.configuration.shrine_storage.maximum_size * 1024 * 1024
-
   plugin :derivatives
   plugin :remove_attachment
   plugin :validation_helpers
@@ -10,9 +8,11 @@ class AttachmentUploader < Shrine
   plugin :add_metadata
   plugin :determine_mime_type, analyzer: :marcel, analyzer_options: { filename_fallback: true }
 
+  # shrine.maximum_size (MB), read per upload
   Attacher.validate do
-    validate_max_size MAX_SIZE,
-                      message: "File #{record.filename} cannot be uploaded. File size must be less than #{Rails.configuration.shrine_storage.maximum_size} MB" # rubocop:disable Layout/LineLength
+    max_size = AppConfig.get('shrine.maximum_size')
+    validate_max_size max_size * 1024 * 1024,
+                      message: "File #{record.filename} cannot be uploaded. File size must be less than #{max_size} MB"
   end
 
   def generate_location(io, context = {}) # rubocop:disable Metrics/PerceivedComplexity

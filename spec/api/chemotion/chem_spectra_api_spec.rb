@@ -150,8 +150,10 @@ describe Chemotion::ChemSpectraAPI do
     let(:layouts) { { 'datatypes' => { 'INFRARED' => ['INFRARED SPECTRUM'] } } }
 
     before do
-      allow(Rails.configuration.spectra).to receive(:chemspectra)
-        .and_return(ActiveSupport::OrderedOptions.new.merge!(url: 'http://chemspectra.test'))
+      app_config = AppConfig.new
+      allow(AppConfig).to receive(:new).and_return(app_config)
+      allow(app_config).to receive(:get_value).and_call_original
+      allow(app_config).to receive(:get_value).with('spectra.chemspectra.url').and_return('http://chemspectra.test')
       allow(Rails.configuration).to receive(:path_spectra_data_type).and_return(data_type_file)
       layouts_response = instance_double(HTTParty::Response, code: 200, body: layouts.to_json)
       allow(HTTParty).to receive(:get).and_return(layouts_response)

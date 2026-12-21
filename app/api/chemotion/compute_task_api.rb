@@ -1,5 +1,18 @@
 module Chemotion
   class ComputeTaskAPI < Grape::API
+    helpers do
+      def compute_base_url
+        uri = URI.parse(AppConfig.get('compute_config.server').to_s)
+        error!('Compute service is not configured', 503) unless uri.is_a?(URI::HTTP) && uri.host.present?
+
+        uri.query = uri.fragment = nil
+        uri.path = ''
+        uri.to_s
+      rescue URI::InvalidURIError
+        error!('Compute service is not configured', 503)
+      end
+    end
+
     resource :compute_tasks do
       desc 'Return all computational tasks.'
       get :all do
@@ -21,13 +34,7 @@ module Chemotion
         get :check do
           task = ComputedProp.find(params[:id])
 
-          cconfig = Rails.configuration.compute_config
-          uri = URI.parse(cconfig.server)
-          uri.query = uri.fragment = nil
-          uri.path = ""
-          check_uri = "#{uri.to_s}/check/#{task.task_id}"
-
-          req = HTTParty.get(check_uri)
+          req = HTTParty.get("#{compute_base_url}/check/#{task.task_id}")
           if req.code == 200
             task.status = req.body.downcase
             task.save!
@@ -40,13 +47,7 @@ module Chemotion
         get :revoke do
           task = ComputedProp.find(params[:id])
 
-          cconfig = Rails.configuration.compute_config
-          uri = URI.parse(cconfig.server)
-          uri.query = uri.fragment = nil
-          uri.path = ""
-          check_uri = "#{uri.to_s}/revoke/#{task.task_id}"
-
-          req = HTTParty.get(check_uri)
+          req = HTTParty.get("#{compute_base_url}/revoke/#{task.task_id}")
           if req.code == 200
             task.status = 'revoked'
             task.save!

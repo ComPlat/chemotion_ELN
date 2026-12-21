@@ -25,6 +25,22 @@ RSpec.describe Metadata do
   describe 'to_radar_json' do
     let(:metadata) { create(:metadata) }
 
+    before do
+      dummy_radar_config = {
+        'radar.email' => 'example@example.com',
+        'radar.backlink' => 'https://example.com',
+        'radar.publisher' => 'Example Publisher',
+        'radar.resource' => 'Example Resource',
+        'radar.resourceType' => 'Example',
+        'radar.softwareName' => 'Chemotion ELN',
+        'radar.softwareVersion' => '23.42',
+      }
+
+      dummy_radar_config.each do |key, value|
+        TenantConfigItem.create!(key: key, value: value)
+      end
+    end
+
     it 'is possible to convert to a radar json' do
       radar_metadata = metadata.to_radar_json
       radar_metadata_json = JSON.parse(radar_metadata)

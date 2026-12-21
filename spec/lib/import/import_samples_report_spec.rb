@@ -366,7 +366,7 @@ RSpec.describe Import::ImportSamples do
         cell.href if cell.respond_to?(:href)
       end
       expect(hrefs)
-        .to include("#{Rails.application.config.root_url}/mydb/collection/#{collection.id}/sample/#{sample.id}")
+        .to include("#{Tenant.root_uri}/mydb/collection/#{collection.id}/sample/#{sample.id}")
     end
 
     it 'adds no link for a row that created no sample' do

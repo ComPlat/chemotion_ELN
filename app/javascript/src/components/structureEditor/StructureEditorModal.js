@@ -105,7 +105,6 @@ export default class StructureEditorModal extends React.Component {
       showModal: props.showModal,
       showWarning: props.hasChildren || props.hasParent || false,
       molfile: props.molfile,
-      matriceConfigs: [],
       editor: null,
       selectedShape: null,
       selectedCommonTemplate: null,

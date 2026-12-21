@@ -82,11 +82,6 @@ jobs:
           cp .env.test.example .env.test
           cd config
           cp database.yml.ci database.yml
-          cp -f datacollectors.yml.example datacollectors.yml
-          cp -f profile_default.yml.example profile_default.yml
-          cp -f shrine.yml.example shrine.yml
-          cp -f storage.yml.example storage.yml
-          cp -f radar.yml.example radar.yml
           touch klasses.json
           bundle config set without ''
 

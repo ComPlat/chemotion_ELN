@@ -66,7 +66,7 @@ module Datacollector
     #  @note `@` and `-` is not allowed in name abbreviation
     #  @param  [String] The input string
     #  @return [String] The email or name abbreviation
-    #  @todo: should consider potential customized regex as set in config/user_props.yml
+    #  @todo: should consider potential customized regex as set in app_config.yml (user_props.name_abbreviation.format)
     #    see User#name_abbreviation_format
     def parse_identifier(info)
       # remove potential path
