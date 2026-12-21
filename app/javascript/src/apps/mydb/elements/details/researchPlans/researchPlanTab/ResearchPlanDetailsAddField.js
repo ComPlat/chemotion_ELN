@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import PropTypes from 'prop-types';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import {
   Button, ButtonGroup, Tooltip, OverlayTrigger
 } from 'react-bootstrap';

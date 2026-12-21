@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Form, Button
 } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 
 import AppModal from 'src/components/common/AppModal';
 import ClipboardActions from 'src/stores/alt/actions/ClipboardActions';

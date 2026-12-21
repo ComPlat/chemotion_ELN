@@ -2,7 +2,7 @@
 
 import React from 'react';
 import PropTypes from 'prop-types';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { Tooltip, Button, OverlayTrigger, SplitButton, ButtonGroup } from 'react-bootstrap';
 import MenuItem from 'src/components/legacyBootstrap/MenuItem'
 

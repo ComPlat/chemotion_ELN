@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Form, Button, OverlayTrigger, Tooltip
 } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import Literature from 'src/models/Literature';
 import { getKeysOfMap,createCitationTypeMap } from 'src/apps/mydb/elements/details/literature/CitationTools';
 import CreateButton from '../../../../../components/common/CreateButton';
