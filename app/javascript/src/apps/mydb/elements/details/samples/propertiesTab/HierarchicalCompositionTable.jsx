@@ -35,6 +35,10 @@ const setNumericField = (onFieldChange, field) => (params) => {
   return true;
 };
 
+// Edited as text: for numeric data ag-grid would pick its number editor, whose <input type="number">
+// drops a decimal comma in an English browser ("8,5" → 85). setNumericField parses the text instead.
+const NUMERIC_TEXT_CELL = { cellDataType: false, cellEditor: 'agTextCellEditor' };
+
 export const buildCompositionColumnDefs = (onFieldChange) => [
   {
     headerName: 'Components',
@@ -68,6 +72,7 @@ export const buildCompositionColumnDefs = (onFieldChange) => [
     editable: true,
     cellClass: ['editable-cell', 'border-end'],
     minWidth: 110,
+    ...NUMERIC_TEXT_CELL,
     valueSetter: setNumericField(onFieldChange, 'weight_ratio_exp'),
   },
   {
@@ -76,6 +81,7 @@ export const buildCompositionColumnDefs = (onFieldChange) => [
     editable: true,
     cellClass: ['editable-cell', 'border-end'],
     minWidth: 110,
+    ...NUMERIC_TEXT_CELL,
     valueSetter: setNumericField(onFieldChange, 'molar_mass'),
   },
   {

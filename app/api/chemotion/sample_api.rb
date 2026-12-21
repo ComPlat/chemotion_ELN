@@ -104,6 +104,7 @@ module Chemotion
           col_id = ui_state[:currentCollectionId]
           sample_ids = Sample.for_user(current_user.id)
                              .for_ui_state_with_collection(ui_state[:sample], CollectionsSample, col_id)
+          samples = Sample.where(id: sample_ids)
           # Splitting adds a new subsample to the target collection, so authorize that collection
           # directly. ElementsPolicy#share_all? would take MAX(permission_level) across every
           # collection each sample belongs to, wrongly allowing a split into a read-only
@@ -111,7 +112,7 @@ module Chemotion
           # :add_elements. writable_collection_for is :add_elements-aware and scoped to this collection.
           error!('401 Unauthorized', 401) unless writable_collection_for(col_id)
 
-          Sample.where(id: sample_ids).find_each do |sample|
+          samples.each do |sample|
             sample.create_subsample(current_user, col_id, true, 'sample')
           end
 

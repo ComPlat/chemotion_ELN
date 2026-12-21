@@ -63,6 +63,16 @@ describe('HierarchicalMaterialSection', () => {
     expect(changes.sample_details).toMatchObject({ height: changes.height, height_unit: 'cm' });
   });
 
+  // A sample imported without a unit shows the field's first unit (µm), so that is the unit to
+  // convert from.
+  it('converts from the displayed default unit when no unit is stored', () => {
+    sample = deepFreeze({ can_update: true, height: 2000, sample_details: { selected_properties: ['height'] } });
+    propertyInput(render()).prop('onUnitChange')('height', 'mm');
+    const [changes] = changed.firstCall.args;
+    expect(changes.height).toBeCloseTo(2);
+    expect(changes.sample_details.height_unit).toEqual('mm');
+  });
+
   it('keeps a range as typed when the unit changes', () => {
     sample = deepFreeze({
       can_update: true,

@@ -170,7 +170,8 @@ const HierarchicalMaterialSection = ({
   const handleUnitChange = (field, newUnit) => {
     const details = { ...(sample.sample_details || {}) };
     const unitKey = `${field}_unit`;
-    const oldUnit = details[unitKey];
+    // Without a stored unit the field shows its first unit, so convert from that one.
+    const oldUnit = details[unitKey] ?? FIELD_UNIT_OPTIONS[field]?.[0]?.value;
     const changes = {};
 
     if (LENGTH_UNIT_FIELDS.includes(field) && oldUnit && oldUnit !== newUnit) {

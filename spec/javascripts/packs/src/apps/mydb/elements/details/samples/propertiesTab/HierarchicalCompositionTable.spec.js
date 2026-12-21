@@ -14,6 +14,14 @@ describe('HierarchicalCompositionTable editable cells', () => {
         return { onFieldChange, accepted };
       };
 
+      // ag-grid picks its number editor for numeric data; that <input type="number"> drops the
+      // comma in an English browser, so "8,5" would arrive as 85.
+      it('edits as text so a decimal comma reaches the parser', () => {
+        const column = buildCompositionColumnDefs(() => {}).find((c) => c.field === field);
+        expect(column.cellDataType).toBe(false);
+        expect(column.cellEditor).toBe('agTextCellEditor');
+      });
+
       it('passes a number typed with a decimal comma on as a number', () => {
         const { onFieldChange, accepted } = setValue('12,5');
         expect(onFieldChange.calledOnceWith(1, field, 12.5)).toBe(true);
