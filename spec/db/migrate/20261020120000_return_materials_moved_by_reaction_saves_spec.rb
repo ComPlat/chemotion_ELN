@@ -107,6 +107,27 @@ RSpec.describe 'migration 20261020120000: ReturnMaterialsMovedByReactionSaves' d
     end
   end
 
+  context "when someone else changed an amount's value after the copy's save changed its unit" do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:other_user) { create(:person) }
+    let(:sample) { old_sample(target_amount_value: 10, target_amount_unit: 'g') }
+    let!(:link) { link_to(original, sample) }
+
+    before do
+      as_request(user, moved_at) do
+        copy.update!(updated_at: Time.current)
+        link.sample.update!(target_amount_value: 3, target_amount_unit: 'l')
+        link.update!(reaction_id: copy.id)
+      end
+      as_request(other_user, moved_at + 1.hour) { Sample.find(sample.id).update!(target_amount_value: 7) }
+      migration.up
+    end
+
+    it 'keeps the unit with the value', :aggregate_failures do
+      expect(link.reload.reaction_id).to eq(original.id)
+      expect(sample.reload).to have_attributes(target_amount_value: 7, target_amount_unit: 'l')
+    end
+  end
+
   context 'when someone else changed a moved starting material after the move' do # rubocop:disable RSpec/MultipleMemoizedHelpers
     let(:other_user) { create(:person) }
     let(:sample) { old_sample(target_amount_value: 10) }

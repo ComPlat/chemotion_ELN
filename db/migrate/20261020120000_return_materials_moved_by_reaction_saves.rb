@@ -41,6 +41,9 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     target_amount_value target_amount_unit real_amount_value real_amount_unit metrics
     name short_label external_label solvent dry_solvent
   ].freeze
+  # columns of one amount, kept or restored together: a value is only meaningful with its unit (the
+  # metrics only hold display prefixes of values stored in base units)
+  AMOUNT_GROUPS = [%w[target_amount_value target_amount_unit], %w[real_amount_value real_amount_unit]].freeze
   # link types with an equivalent (Sample#update_equivalent_for_reactions)
   EQUIVALENT_TYPES = %w[ReactionsStartingMaterialSample ReactionsReactantSample ReactionsProductSample].freeze
   # what a split takes from the sample of the time it left a reaction (it keeps its own label)
@@ -483,7 +486,8 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
   end
 
   # Sets the sample's columns back to their values when the link last left the original reaction, where
-  # every later change of the column came from a save of a reaction that took it.
+  # every later change of the column came from a save of a reaction that took it. An amount's value and
+  # unit are kept together when either of them is ({AMOUNT_GROUPS}).
   #
   # @return [Array<String>] the changed columns kept because someone else changed them
   def restore_sample(sample, history, stretches, sample_history, notes)
@@ -497,6 +501,12 @@ class ReturnMaterialsMovedByReactionSaves < ActiveRecord::Migration[6.1]
     changed = SAMPLE_COLUMNS.select { |column| before.key?(column) && later.any? { |v| v['c'].key?(column) } }
     takers = taker_saves(history, taker_stretches) if changed.any?
     kept, restored = changed.partition { |column| !later.select { |v| v['c'].key?(column) }.all?(&takers) }
+    AMOUNT_GROUPS.each do |group|
+      next if (group & kept).empty?
+
+      kept |= group & restored
+      restored -= group
+    end
     notes[:kept_columns] << sample.id if kept.any?
     write_sample(sample.id, restored.index_with { |column| before[column] }, notes)
     kept
