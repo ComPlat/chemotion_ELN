@@ -593,6 +593,54 @@ RSpec.describe Import::ImportSdf do
       end
     end
 
+    # Exports before the fix wrote the editor's own "$$$$" after a polymer molfile, so the record's
+    # data fields came after a separator of their own, without a CTAB.
+    describe '#split_into_records' do
+      let(:polymer_record) do
+        <<~MOL
+          \n  Ketcher  01010101 2D
+
+            1  0  0  0  0  0  0  0  0  0999 V2000
+              0.0000    0.0000    0.0000 R#  0  0  0  0  0  0  0  0  0  0  0  0
+          M  END
+          > <PolymersList>
+          0/95/1.00-1.00
+        MOL
+      end
+      let(:data_fields) { ">  <NAME>\nbead sample\n\n>  <HEIGHT>\n2.5\n\n" }
+
+      it 'merges a data-only chunk into the record before it' do
+        records = mapper.send(:split_into_records, "#{polymer_record}$$$$\n#{data_fields}$$$$\n")
+
+        expect(records.size).to eq 1
+        expect(records.first).to include('M  END', '> <PolymersList>', '>  <NAME>', '>  <HEIGHT>')
+      end
+
+      it 'keeps two ordinary records apart' do
+        records = mapper.send(:split_into_records, "#{polymer_record}#{data_fields}$$$$\n#{polymer_record}$$$$\n")
+
+        expect(records.size).to eq 2
+      end
+    end
+
+    describe '#find_or_create_polymer_molfile_entry with data fields' do
+      let(:record) { "ctab\nM  END\n> <PolymersList>\n0/95/1.00-1.00\n>  <NAME>\nbead sample\n\n" }
+
+      before do
+        allow(Import::PolymerMoleculeResolver).to receive(:call) do |molfile, **|
+          Import::PolymerMoleculeResolver::Result.new(molecule: resolved_molecule, raw_molfile: molfile, babel_info: {})
+        end
+      end
+
+      it 'reads the data fields but keeps them out of the stored molfile' do
+        row = mapper.find_or_create_polymer_molfile_entry(record, nil)
+
+        expect(row['NAME']).to eq 'bead sample'
+        expect(row[:molfile]).to include('> <PolymersList>')
+        expect(row[:molfile]).not_to include('NAME')
+      end
+    end
+
     describe '#sanitize_molfile' do
       # A minimal CTAB with a non-ASCII molecule name in the header (line 1, before M  END).
       # .b simulates bytea → ASCII-8BIT as returned by PostgreSQL.

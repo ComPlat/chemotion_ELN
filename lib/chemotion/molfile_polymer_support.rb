@@ -121,6 +121,24 @@ module Chemotion
         line.match?(/\AM\s+END\z/i)
     end
 
+    # Data blocks the structure editor writes into the molfile itself; any other SDF data field
+    # belongs to the record, not to the structure.
+    EDITOR_DATA_TAGS = %w[PolymersList TextNode /TextNode TextNodeMeta /TextNodeMeta MoleculesList].freeze
+
+    # Drops the SDF data fields (">  <NAME>" and so on) of a record, keeping the CTAB and the
+    # editor's own blocks (see EDITOR_DATA_TAGS), so a polymer molfile is stored without them.
+    #
+    # @param molfile [String, nil]
+    # @return [String]
+    def strip_sdf_data_fields(molfile)
+      keep = true
+      to_utf8(molfile).lines.each_with_object(+'') do |line, kept|
+        tag = line[/\A>\s*<([^>]*)>/, 1]
+        keep = EDITOR_DATA_TAGS.include?(tag.strip) if tag
+        kept << line if keep
+      end
+    end
+
     # Appends the trailing newline Open Babel needs. Deliberately does NOT touch the front of the
     # molfile: MOL is positional, line 1 is the title and may legitimately be empty, so callers
     # must preserve a leading newline rather than have it re-added here. Prepending

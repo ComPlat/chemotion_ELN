@@ -156,7 +156,20 @@ class Import::ImportSdf < Import::ImportSamples
   COUNTS_LINE = /^\s*\d+\s+\d+.*V[23]000/.freeze
 
   def split_into_records(encoded_file)
-    encoded_file.split(/\${4}\r?\n/).map { |record| restore_molfile_title_line(record) }
+    merge_data_only_chunks(encoded_file.split(/\${4}\r?\n/)).map { |record| restore_molfile_title_line(record) }
+  end
+
+  # Exports before the fix kept the structure editor's own "$$$$" after a polymer molfile, so the
+  # record's data fields arrive as a chunk of their own, without a CTAB. Fold such a chunk back into
+  # the record before it rather than drop it with the blank entries in #read_data.
+  def merge_data_only_chunks(chunks)
+    chunks.each_with_object([]) do |chunk, records|
+      if records.any? && chunk.exclude?(MOLFILE_BLOCK_END_LINE) && chunk.match?(/^>\s*</)
+        records[-1] = records[-1].end_with?("\n") ? records[-1] + chunk : "#{records[-1]}\n#{chunk}"
+      else
+        records << chunk
+      end
+    end
   end
 
   def restore_molfile_title_line(record)
@@ -836,12 +849,14 @@ class Import::ImportSdf < Import::ImportSamples
   end
 
   # When molfile has PolymersList/TextNode: keep full molfile, clean for babel, find/create molecule, reprocess SVG.
+  # The record's data fields are read from the full record but kept out of the stored molfile.
   def find_or_create_polymer_molfile_entry(raw_molfile, _babel_info_from_batch)
-    result = Import::PolymerMoleculeResolver.call(raw_molfile, defer_pubchem_lookup: @defer_pubchem_lookup)
+    structure = Chemotion::MolfilePolymerSupport.strip_sdf_data_fields(raw_molfile)
+    result = Import::PolymerMoleculeResolver.call(structure, defer_pubchem_lookup: @defer_pubchem_lookup)
     # A polymer record has as much to fall back on as any other.
     return molfile_entry_without_inchikey(raw_molfile) if result.molecule.blank?
 
-    process_molfile_opt_data(result.raw_molfile).merge(
+    process_molfile_opt_data(raw_molfile).merge(
       inchikey: result.molecule.inchikey,
       svg: "molecules/#{result.molecule.molecule_svg_file}",
       name: result.molecule.iupac_name,
