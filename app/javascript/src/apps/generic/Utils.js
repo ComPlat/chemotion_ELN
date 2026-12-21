@@ -1,7 +1,7 @@
 /* eslint-disable react/forbid-prop-types */
 import React from 'react';
 import { OverlayTrigger, Tooltip } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { filter, cloneDeep } from 'lodash';
 import { Constants } from 'chem-generic-ui';
 import { rootStore } from 'src/stores/mobx/RootStore';

@@ -2,7 +2,7 @@ import React from 'react';
 import {
   Table, Button, Form, Tooltip, OverlayTrigger, InputGroup
 } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { AsyncSelect } from 'src/components/common/Select';
 import AdminFetcher from 'src/fetchers/AdminFetcher';
 import { StoreContext } from 'src/stores/mobx/RootStore';

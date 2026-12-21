@@ -6,7 +6,7 @@ import React, {
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import PropTypes from 'prop-types';
 import { toJS } from 'mobx';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import {
   Button, Form, Row, Col, Table, InputGroup, Card, Container
 } from 'react-bootstrap';

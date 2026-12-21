@@ -18,7 +18,7 @@ import {
 } from 'src/components/structureEditor/EditorsInstances';
 import EditorRenderer from 'src/components/structureEditor/EditorRenderer';
 import Component from 'src/models/Component';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 
 function EditorList(props) {
   const { options, fnChange, value } = props;
@@ -86,7 +86,7 @@ EditorControls.defaultProps = {
 function postComponents(components) {
   return components?.map(
     (comp, idx) => new Component({
-      id: uuid(),
+      id: uuid.v4(),
       name: 'HierarchicalMaterial',
       position: idx,
       molecule: { id: Math.random().toFixed(2) * 100 }, // TODO: should be discussion, duplication is not concerned in this case

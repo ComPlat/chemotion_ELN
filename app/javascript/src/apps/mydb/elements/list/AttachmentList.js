@@ -7,7 +7,7 @@ import {
 } from 'react-bootstrap';
 import ImageAnnotationEditButton from 'src/apps/mydb/elements/details/researchPlans/ImageAnnotationEditButton';
 import { values, last } from 'lodash';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import mime from 'mime-types';
 import SpinnerPencilIcon from 'src/components/common/SpinnerPencilIcon';
 import Dropzone from 'src/components/common/Dropzone';
