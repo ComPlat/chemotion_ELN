@@ -82,6 +82,39 @@ RSpec.describe RepairReactionSampleCollectionsTask do
     expect(results.find { |r| r.sample_id == foreign.id }&.action).to eq(:cross_owner)
   end
 
+  # An account can own collections from before it was turned into a group. Its members don't own them
+  # (see Collection.own_collections_for).
+  context 'when the owner of the collection was turned into a group' do
+    let(:member) { create(:person) }
+
+    def turn_owner_into_group
+      owner.update!(type: 'Group')
+      UsersGroup.create!(user_id: member.id, group_id: owner.id)
+    end
+
+    it 'adds a sample held in another collection of the group' do
+      create(:collection, user: owner, label: 'samples').samples << sample
+      link_and_strip
+      turn_owner_into_group
+
+      results = described_class.execute!(dry_run: false)
+
+      expect(member?).to be true
+      expect(results.map(&:action)).to eq([:added])
+    end
+
+    it "reports, and leaves alone, a sample held only in a member's collection" do
+      held = create(:sample, creator: member, collections: [create(:collection, user: member)])
+      link_and_strip(ReactionsPurificationSolventSample, held)
+      turn_owner_into_group
+
+      results = described_class.execute!(dry_run: false)
+
+      expect(member?(held)).to be false
+      expect(results.map(&:to_a)).to eq([[collection.id, held.id, reaction.id, :cross_owner]])
+    end
+  end
+
   context 'when a side of the pair is gone' do
     before { link_and_strip }
 
