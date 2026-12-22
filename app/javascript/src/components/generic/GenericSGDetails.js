@@ -4,6 +4,7 @@ import React, { Component } from 'react';
 import PropTypes from 'prop-types';
 import { GenUIProvider, GenInterface, GenToolbar } from 'chem-generic-ui';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
+import { genericEditMode } from 'src/components/generic/genericEditMode';
 
 class GenericSGDetails extends Component {
   constructor(props) {
@@ -32,17 +33,20 @@ class GenericSGDetails extends Component {
   }
 
   handleRetrieveRevision(revision, cb) {
-    const { segment, onChange } = this.props;
+    const { segment, onChange, fnRestored } = this.props;
+    const previous = segment.properties;
     segment.properties = revision;
     segment.properties = revision.properties;
     segment.metadata = revision.metadata;
     segment.changed = true;
     cb();
-    onChange(segment);
+    onChange(fnRestored ? fnRestored(segment, previous) : segment);
   }
 
   elementalPropertiesItem(segment) {
-    const { onChange, fnNavi, isSearch } = this.props;
+    const {
+      onChange, fnNavi, isSearch, layerLinks, readOnly,
+    } = this.props;
     const { expandAll } = this.state;
     const layersLayout = (
       <GenInterface
@@ -55,25 +59,31 @@ class GenericSGDetails extends Component {
         isActiveWF
         fnNavi={fnNavi}
         expandAll={expandAll}
+        layerLinks={layerLinks}
+        editMode={genericEditMode(readOnly)}
       />
     );
     return <div style={{ margin: '5px' }}>{layersLayout}</div>;
   }
 
   render() {
-    const { uiCtrl, segment, klass } = this.props;
+    const {
+      uiCtrl, segment, klass, defaultShowOverview, layerLinks, readOnly,
+    } = this.props;
     if (!uiCtrl || Object.keys(segment).length === 0) return null;
     return (
       <div>
-        <GenUIProvider>
+        <GenUIProvider defaultShowOverview={defaultShowOverview}>
           <GenToolbar
             generic={segment}
             genericType="Segment"
             klass={klass}
             fnExport={this.handleExport}
             fnReload={this.handleReload}
-            fnRetrieve={this.handleRetrieveRevision}
+            fnRetrieve={readOnly ? undefined : this.handleRetrieveRevision}
             onExpandAll={this.handleExpandAll}
+            layerLinks={layerLinks}
+            editMode={genericEditMode(readOnly)}
           />
           {this.elementalPropertiesItem(segment)}
         </GenUIProvider>
@@ -89,12 +99,20 @@ GenericSGDetails.propTypes = {
   onChange: PropTypes.func.isRequired,
   fnNavi: PropTypes.func,
   isSearch: PropTypes.bool,
+  defaultShowOverview: PropTypes.bool,
+  layerLinks: PropTypes.object,
+  fnRestored: PropTypes.func,
+  readOnly: PropTypes.bool,
 };
 GenericSGDetails.defaultProps = {
   segment: {},
   klass: {},
   fnNavi: () => {},
   isSearch: false,
+  defaultShowOverview: true,
+  layerLinks: null,
+  fnRestored: null,
+  readOnly: false,
 };
 
 export default GenericSGDetails;

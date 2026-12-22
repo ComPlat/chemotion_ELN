@@ -1,7 +1,7 @@
 /* eslint-disable react/forbid-prop-types */
 import React from 'react';
 import { OverlayTrigger, Tooltip } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { filter, cloneDeep } from 'lodash';
 import { Constants } from 'chem-generic-ui';
 import { rootStore } from 'src/stores/mobx/RootStore';
@@ -135,31 +135,4 @@ export const elementNames = async (all = true, generics = null) => {
     console.error('Can not get Element Names:', error);
     return elnElements;
   }
-};
-
-export const submit = async (_action, _params) => {
-  const [action, params] = [_action, _params];
-  let result = {
-    title: 'Update template fail',
-    lvl: 'error',
-    msg: `Update ${params.update} template fail`,
-    isSuccess: false,
-  };
-  try {
-    const response = await action[`update${params.update}Template`](params.element);
-    if (!response.error) {
-      result = {
-        title: `Update ${params.update} [${params.element.label}] template`,
-        lvl: 'info',
-        msg: `Saved successfully (${params.release})`,
-        isSuccess: true,
-        response,
-      };
-    } else {
-      result = { ...result, msg: response.error };
-    }
-  } catch (errorMessage) {
-    result = { ...result, msg: errorMessage };
-  }
-  return result;
 };

@@ -50,6 +50,19 @@ export default class ReactionsFetcher {
       .then((json) => this.reactionElement(json, id));
   }
 
+  // Only the container, without building a Reaction: reactionElement also dispatches gas-phase actions.
+  static fetchContainer(id) {
+    return ApiClient.getJson(`/api/v1/reactions/${id}`, {
+      handleResponseSuccess: (response) => {
+        if (!response.ok) {
+          throw new Error(`Failed to reload reaction ${id}`);
+        }
+        return response.json();
+      },
+      handleResponseError: (error) => { throw error; },
+    }).then((json) => json?.reaction?.container ?? null);
+  }
+
   static findByShortLabel(shortLabel) {
     return ApiClient.getJson(`/api/v1/reactions/findByShortLabel/${shortLabel}`);
   }
@@ -67,7 +80,9 @@ export default class ReactionsFetcher {
         const { id } = json.reaction;
         return GenericElsFetcher.uploadGenericFiles(reaction, id, 'Reaction')
           .then(() => this.updateAnnotationsInReaction(reaction))
-          .then(() => this.reactionElement(json, id));
+          .then(() => (GenericElsFetcher.hasSegmentFiles(reaction)
+            ? this.fetchById(id)
+            : this.reactionElement(json, id)));
       });
   }
 
@@ -75,18 +90,20 @@ export default class ReactionsFetcher {
     const tasks = [
       AttachmentFetcher.uploadNewAttachmentsForContainer(reaction.container),
       ...reaction.products.map((prod) => AttachmentFetcher.uploadNewAttachmentsForContainer(prod.container)),
-      GenericElsFetcher.uploadGenericFiles(reaction, reaction.id, 'Reaction'),
     ];
 
     return Promise.all(tasks)
       .then(() => this.updateAnnotationsInReaction(reaction))
       .then(() => ApiClient.putJson(`/api/v1/reactions/${reaction.id}`, { body: reaction.serialize() }))
       .then((json) => this.ensureSaveSucceeded(json))
-      .then((json) => this.reactionElement(json, reaction.id));
+      .then((json) => GenericElsFetcher.uploadGenericFiles(reaction, reaction.id, 'Reaction')
+        .then(() => (GenericElsFetcher.hasSegmentFiles(reaction)
+          ? this.fetchById(reaction.id)
+          : this.reactionElement(json, reaction.id))));
   }
 
   static ensureSaveSucceeded(json) {
-    if (json?.error) { throw new Error(json.error); }
+    if (json?.error || !json?.reaction) { throw new Error(json?.error); }
     return json;
   }
 

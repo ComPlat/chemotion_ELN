@@ -1,4 +1,4 @@
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import sha256 from 'sha256';
 import _ from 'lodash';
 import { List } from 'immutable';

@@ -141,7 +141,8 @@ const searchValuesByFilters = (store) => {
       if (val.field.sub_fields && val.field.sub_fields.length >= 1 && val.sub_values.length >= 1) {
         const values = searchValuesBySubFields(val, table);
         searchValues.push(...values);
-      } else if (val.field.table === 'device_descriptions' && val.field.opt !== undefined) {
+      } else if (val.field.table === 'device_descriptions' && val.field.opt !== undefined
+        && !['software', 'data_storage_locations'].includes(val.field.column)) {
         const label = `${val.field.column.toLowerCase()} ${val.field.label.toLowerCase()}`;
         searchValues.push([val.link, table, label, val.match, value, val.unit].join(' '));
       } else if (val.available_options?.length >= 1) {

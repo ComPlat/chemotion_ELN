@@ -8,7 +8,6 @@ import InventoryLabelSettings from 'src/apps/settings/InventoryLabelSettings';
 import ScifinderCredential from 'src/apps/scifinderCredential/ScifinderCredential';
 import UserSetting from 'src/components/structureEditor/UserSetting';
 import OmniauthCredential from 'src/apps/omniauthCredential/OmniauthCredential';
-import UserCounter from 'src/apps/userCounter/UserCounter';
 import TreeViewItem from 'src/components/common/TreeViewItem';
 import AuthToken from 'src/apps/userSettings/AuthToken';
 import { TwoFactorSettings } from 'src/apps/userSettings/TwoFA';
@@ -278,7 +277,6 @@ const ProfileSettings = ({ currentUser }) => {
         </Card.Body>
       </Card>
       <UserSetting />
-      <UserCounter />
     </Container>
   );
 }

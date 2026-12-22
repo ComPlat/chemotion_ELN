@@ -393,6 +393,7 @@ export default class SampleDetailsComponents extends React.Component {
 
     currentComponent.updateRatio(newRatio, materialGroup, totalVolume, referenceMoles);
     SampleDetailsComponents.updateTotalVolumeIfConcentrationLocked(currentComponent, sample);
+    sample.calculateTotalMixtureMass();
   }
 
   /**
@@ -425,6 +426,8 @@ export default class SampleDetailsComponents extends React.Component {
     if (referenceComponent && referenceComponent.id === sampleID) {
       this.handleReferenceComponentUpdateFromPurity(lockAmountColumnSolids, materialGroup);
     }
+
+    sample.calculateTotalMixtureMass();
   }
 
   /**

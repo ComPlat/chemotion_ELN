@@ -501,6 +501,44 @@ describe 'Reporter::Docx::DetailReaction' do
         end
       end
     end
+
+    context 'when rendering variations with incomplete stored data' do
+      def detail(variations)
+        Reporter::Docx::DetailReaction.new(
+          reaction: OpenStruct.new(variations: variations),
+          mol_serials: [],
+          index: prev_index,
+          si_rxn_settings: all_si_rxn_settings,
+        )
+      end
+
+      def material(**entries)
+        { aux: { sumFormula: 'C6H6', isReference: true, gasType: 'off' } }.merge(entries)
+      end
+
+      let(:amount) { { value: 2.5, unit: 'mmol' } }
+
+      it 'skips material entries stored as nil' do
+        variation = { startingMaterials: { '1' => material(amount: amount, concentration: nil) } }
+        rendered = detail([variation]).send(:variations).first['startingMaterials']
+
+        expect(rendered).to eq(["C6H6:\n(Ref)\namount: 2.5 mmol;\n"])
+      end
+
+      it 'skips materials stored as nil and tolerates a missing aux' do
+        variation = { reactants: { '1' => nil, '2' => { amount: amount } } }
+        rendered = detail([variation]).send(:variations).first['reactants']
+
+        expect(rendered).to eq([":\namount: 2.5 mmol;\n"])
+      end
+
+      it 'renders an empty list for a missing material group' do
+        rendered = detail([{ products: { '1' => material(amount: amount) } }]).send(:variations).first
+
+        expect(rendered['startingMaterials']).to eq([])
+        expect(rendered['products']).to eq(["C6H6:\n(Ref)\namount: 2.5 mmol;\n"])
+      end
+    end
   end
 end
 # rubocop:enable RSpec/BeforeAfterAll, RSpec/MultipleExpectations

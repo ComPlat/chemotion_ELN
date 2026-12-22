@@ -6,7 +6,7 @@ import {
   Col,
   Button
 } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import UserActions from 'src/stores/alt/actions/UserActions';
 

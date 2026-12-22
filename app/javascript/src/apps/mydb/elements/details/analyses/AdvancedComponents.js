@@ -100,7 +100,7 @@ function AnalysisListItem({
           />
         </Form.Group>
         <Form.Group controlId="formOLS">
-          <Form.Label>Type (Chemical Methods Ontology)</Form.Label>
+          <Form.Label>Type (Chemical Methods / BioAssay Ontology)</Form.Label>
           <OlsTreeSelect
             selectName="chmo"
             selectedValue={container.extended_metadata?.kind || ''}

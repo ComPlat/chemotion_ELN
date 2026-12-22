@@ -53,9 +53,10 @@ export default class UsersFetcher {
     return ApiClient.putJson('/api/v1/profiles', { body: params });
   }
 
+  // Resolves an empty list when the request fails or the answer carries no devices
   static fetchNoVNCDevices(id = 0) {
     return ApiClient.getJson(`/api/v1/devices/novnc?id=${id}`)
-      .then((json) => json.devices);
+      .then((json) => json?.devices ?? []);
   }
 
   static createGroup(params = {}) {
@@ -143,10 +144,14 @@ export default class UsersFetcher {
     return ApiClient.putJson('/api/v1/users/two_factor');
   }
 
+  // Rails pages (sign in, sign out, account) check the CSRF token of every non-GET request.
+  static csrfHeaders() {
+    return { 'X-CSRF-Token': DocumentHelper.getMetaContent('csrf-token') };
+  }
+
   static logoutUser() {
     return ApiClient.deleteRequest('/users/sign_out', {
-      data: { authenticity_token: DocumentHelper.getMetaContent('csrf-token') },
-      headers: {},
+      headers: UsersFetcher.csrfHeaders(),
       handleResponseSuccess: (response) => response
     });
   }
@@ -154,7 +159,7 @@ export default class UsersFetcher {
   static submitAsForm(url, method, body) {
     const options = {
       body,
-      headers: {},
+      headers: UsersFetcher.csrfHeaders(),
       handleResponseSuccess: (response) => response
     };
     if (method === 'PUT') {

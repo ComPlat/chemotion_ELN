@@ -19,16 +19,17 @@ import AttachmentFetcher from 'src/fetchers/AttachmentFetcher';
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
-import DetailActions from 'src/stores/alt/actions/DetailActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import UserStore from 'src/stores/alt/stores/UserStore';
 import { collectionHasPermission } from 'src/utilities/collectionUtilities';
 import PropertiesForm from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/PropertiesForm';
+import { addSegmentTabs, PropertiesSegments } from 'src/components/generic/SegmentDetails';
 import AttachmentForm from 'src/apps/mydb/elements/details/deviceDescriptions/attachmentsTab/AttachmentForm';
 import AnalysesContainer from 'src/apps/mydb/elements/details/deviceDescriptions/analysesTab/AnalysesContainer';
 import MaintenanceForm from 'src/apps/mydb/elements/details/deviceDescriptions/maintenanceTab/MaintenanceForm';
 import DetailsForm from 'src/apps/mydb/elements/details/deviceDescriptions/detailsTab/DetailsForm';
+import { tidyLinks } from 'src/apps/mydb/elements/details/deviceDescriptions/SetupComponents';
 // eslint-disable-next-line import/no-named-as-default
 import VersionsTable from 'src/apps/mydb/elements/details/VersionsTable';
 
@@ -81,9 +82,31 @@ function DeviceDescriptionDetails({ openedFromCollectionId }) {
 
   const disabled = (index) => (!!(deviceDescription.isNew && index !== 0));
 
-  visibleTabs.forEach((key, i) => {
+  const handleSegmentsChange = (se) => {
+    const segments = [...(deviceDescription.segments || [])];
+    const idx = segments.findIndex((o) => o.segment_klass_id === se.segment_klass_id);
+    if (idx >= 0) { segments.splice(idx, 1, se); } else { segments.push(se); }
+    deviceDescriptionsStore.changeDeviceDescription('segments', segments);
+  };
+
+  const segmentTabs = {};
+  addSegmentTabs(deviceDescription, handleSegmentsChange, segmentTabs, 'properties', tabTitles);
+
+  let hostTabIndex = -1;
+  visibleTabs.forEach((key) => {
+    if (segmentTabs[key]) {
+      tabContents.push(segmentTabs[key]);
+      return;
+    }
+    if (!tabContentComponents[key]) return;
+    hostTabIndex += 1;
     tabContents.push(
-      <Tab eventKey={key} title={tabTitles[key]} key={`${key}_${deviceDescription.id}`} disabled={disabled(i)}>
+      <Tab
+        eventKey={key}
+        title={tabTitles[key]}
+        key={`${key}_${deviceDescription.id}`}
+        disabled={disabled(hostTabIndex)}
+      >
         {
           !deviceDescription.isNew
           && <CommentSection section={`device_description_${key}`} element={deviceDescription} />
@@ -92,6 +115,14 @@ function DeviceDescriptionDetails({ openedFromCollectionId }) {
           key: `${deviceDescription.id}-${key}`,
           readonly: isReadOnly()
         })}
+        {key === 'properties' && (
+          <PropertiesSegments
+            element={deviceDescription}
+            onChange={handleSegmentsChange}
+            visible={visibleTabs}
+            showHiddenWithInput={false}
+          />
+        )}
       </Tab>
     );
   });
@@ -106,13 +137,15 @@ function DeviceDescriptionDetails({ openedFromCollectionId }) {
 
   const handleSubmit = () => {
     LoadingActions.start();
-    if (deviceDescription.is_new) {
-      DetailActions.close(deviceDescription, true);
-      ElementActions.createDeviceDescription(deviceDescription);
+    const segments = tidyLinks(deviceDescription);
+    if (segments) { deviceDescriptionsStore.changeDeviceDescription('segments', segments); }
+    const toSave = deviceDescriptionsStore.device_description;
+    if (toSave.is_new) {
+      ElementActions.createDeviceDescription(toSave);
     } else {
-      ElementActions.updateDeviceDescription(deviceDescription);
+      ElementActions.updateDeviceDescription(toSave);
     }
-    deviceDescriptionsStore.setCurrentDeviceDescriptionIdToSave(`${deviceDescription.id}`);
+    deviceDescriptionsStore.setCurrentDeviceDescriptionIdToSave(`${toSave.id}`);
   };
 
   const deviceDescriptionIsValid = () => true; // TODO: validation
@@ -155,7 +188,7 @@ function DeviceDescriptionDetails({ openedFromCollectionId }) {
       <div className="tabs-container--with-borders">
         <ElementDetailSortTab
           type="device_description"
-          availableTabs={Object.keys(tabContentComponents)}
+          availableTabs={[...Object.keys(tabContentComponents), ...Object.keys(segmentTabs)]}
           tabTitles={tabTitles}
           onTabPositionChanged={onTabPositionChanged}
           openedFromCollectionId={openedFromCollectionId}

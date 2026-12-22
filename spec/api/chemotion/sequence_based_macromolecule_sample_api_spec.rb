@@ -169,6 +169,41 @@ describe Chemotion::SequenceBasedMacromoleculeSampleAPI do
         end.to change(SequenceBasedMacromolecule, :count).by(1)
       end
 
+      context 'when the target collection is shared with the user without add permission' do
+        let(:target) do
+          create(:collection, user: create(:person)).tap do |collection|
+            create(:collection_share, collection: collection, shared_with: logged_in_user,
+                                      permission_level: CollectionShare.permission_level(:edit_elements))
+          end
+        end
+
+        it 'refuses the request and creates nothing' do
+          expect do
+            post '/api/v1/sequence_based_macromolecule_samples',
+                 params: post_for_uniprot_sbmm.merge(collection_id: target.id), as: :json
+          end.not_to change(SequenceBasedMacromoleculeSample, :count)
+          expect(response).to have_http_status(:forbidden)
+        end
+      end
+
+      context 'when the target collection is shared with the user with add permission' do
+        let(:target) do
+          create(:collection, user: create(:person)).tap do |collection|
+            create(:collection_share, collection: collection, shared_with: logged_in_user,
+                                      permission_level: CollectionShare.permission_level(:add_elements))
+          end
+        end
+
+        it 'creates the sample in that collection' do
+          post '/api/v1/sequence_based_macromolecule_samples',
+               params: post_for_uniprot_sbmm.merge(collection_id: target.id), as: :json
+
+          expect(response).to have_http_status(:created)
+          created_id = parsed_json_response['sequence_based_macromolecule_sample']['id']
+          expect(SequenceBasedMacromoleculeSample.find(created_id).collections).to include(target)
+        end
+      end
+
       it 'uses existing SBMM records if possible' do
         expect do
           post '/api/v1/sequence_based_macromolecule_samples', params: post_for_uniprot_sbmm, as: :json

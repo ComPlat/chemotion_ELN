@@ -48,11 +48,14 @@ export default class CellLinesFetcher {
         },
       }))
       .then((json) => GenericElsFetcher.uploadGenericFiles(cellLine, json.id, 'CellLineSample')
-        .then(() => {
+        .then(() => (GenericElsFetcher.hasSegmentFiles(cellLine)
+          ? ApiClient.getJson(`/api/v1/cell_lines/${json.id}`)
+          : json))
+        .then((saved) => {
           rootStore.notificationsStore.add(successfullyCreatedParameter);
           // eslint-disable-next-line no-param-reassign
           user.cell_lines_count += 1;
-          return this.cellLineElement(params.collection_id, json);
+          return this.cellLineElement(params.collection_id, saved);
         }));
   }
 
@@ -91,6 +94,14 @@ export default class CellLinesFetcher {
           return cellLineItem;
         },
       }))
+      .then((json) => {
+        // handleResponseError above hands back the unsaved item: nothing to upload then
+        if (json === cellLineItem || !json || json.error) return json;
+        return GenericElsFetcher.uploadGenericFiles(cellLineItem, cellLineItem.id, 'CellLineSample')
+          .then(() => (GenericElsFetcher.hasSegmentFiles(cellLineItem)
+            ? ApiClient.getJson(`/api/v1/cell_lines/${cellLineItem.id}`)
+            : json));
+      })
       .then((json) => {
         rootStore.notificationsStore.add(successfullyUpdatedParameter);
         return this.cellLineElement(params.collection_id, json);

@@ -5,6 +5,7 @@
 - database.yml
 - storage.yml
 - indigo_service.yml (if indigo service is required)
+- converter.yml (used for conversions and CIF → MOFid/MOFkey generation)
 
 **write temporary in run-ruby-dev.sh**
 - rake db:create

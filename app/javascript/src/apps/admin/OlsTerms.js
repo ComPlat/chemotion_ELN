@@ -143,15 +143,14 @@ export default class OlsTerms extends React.Component {
 
   handleSaveBtn() {
     const { enableIds, disableIds } = this.state;
-    AdminFetcher.olsTermDisableEnable({ owl_name: this.state.selectName, enableIds, disableIds })
-      .then((result) => {
-        if (result === true) {
-          alert('Updated successfully!');
-          this.setState({ enableIds: [], disableIds: [] });
-          this.initialOls(this.state.selectName);
-        } else {
-          alert('update error, please check system log!');
-        }
+    return AdminFetcher.olsTermDisableEnable({ owl_name: this.state.selectName, enableIds, disableIds })
+      .then(() => {
+        alert('Updated successfully!');
+        this.setState({ enableIds: [], disableIds: [] });
+        this.initialOls(this.state.selectName);
+      })
+      .catch((error) => {
+        alert(error.message);
       });
   }
 
@@ -170,6 +169,7 @@ export default class OlsTerms extends React.Component {
             <DropdownButton variant='light' className='mb-3' id="dropdown-basic-button" title={this.state.selectName === '' ? 'Ols Terms' : this.state.selectName}>
               <Dropdown.Item key="rxno" onClick={() => this.handleSelectName('rxno')}>rxno</Dropdown.Item>
               <Dropdown.Item key="chmo" onClick={() => this.handleSelectName('chmo')}>chmo</Dropdown.Item>
+              <Dropdown.Item key="bao" onClick={() => this.handleSelectName('bao')}>bao</Dropdown.Item>
             </DropdownButton>
             <h3>{this.state.selectName}</h3>
             <Button

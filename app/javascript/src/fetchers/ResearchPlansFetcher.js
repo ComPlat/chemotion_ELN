@@ -64,7 +64,9 @@ export default class ResearchPlansFetcher {
                 autoDismiss: 0,
               });
             }
-            return this.researchPlanElement(json, id);
+            return GenericElsFetcher.hasSegmentFiles(researchPlan)
+              ? this.fetchById(id)
+              : this.researchPlanElement(json, id);
           });
       });
   }
@@ -78,10 +80,14 @@ export default class ResearchPlansFetcher {
     ];
 
     return Promise.all(tasks)
-      .then(() => GenericElsFetcher.uploadGenericFiles(researchPlan, researchPlan.id, 'ResearchPlan', true))
       .then(() => AnnotationsFetcher.updateAnnotations(researchPlan))
       .then(() => ApiClient.putJson(`/api/v1/research_plans/${researchPlan.id}`, { body: researchPlan.serialize() }))
-      .then((json) => this.researchPlanElement(json, researchPlan.id));
+      .then((json) => (json?.research_plan
+        ? GenericElsFetcher.uploadGenericFiles(researchPlan, researchPlan.id, 'ResearchPlan', true)
+          .then(() => (GenericElsFetcher.hasSegmentFiles(researchPlan)
+            ? this.fetchById(researchPlan.id)
+            : this.researchPlanElement(json, researchPlan.id)))
+        : this.researchPlanElement(json, researchPlan.id)));
   }
 
   static updateSVGFile(svgFile, isChemdraw = false) {

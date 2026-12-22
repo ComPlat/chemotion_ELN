@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useState, useCallback, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import {
   Button,
   Form,
@@ -30,6 +30,12 @@ const handleLoginSubmit = async ({ form, url }) => {
   const { status, redirected } = res;
   if (redirected) {
     window.location = res.url;
+  }
+  if (status === 422) {
+    // The CSRF token of the page is out of date (signed in or out in another tab):
+    // reload the page to get the current one.
+    window.location.reload();
+    return { status };
   }
   let html;
   let content;
@@ -94,7 +100,7 @@ const ExtendedSignInForm = ({
       setShowOtp(false);
       setWrongOtp(false);
       replaceWarningsInLogin(resText.html);
-    } else if (resText.content.otp_required) {
+    } else if (resText.content?.otp_required) {
       setShowOtp(true);
       setWrongOtp(resText.content.otp_wrong);
     }

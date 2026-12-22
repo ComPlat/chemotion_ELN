@@ -37,6 +37,9 @@ en:
       eln_iso8601: "%Y-%m-%dT%H:%M:%S%z"
   two_factor_auth_controller:
     request_disable:
+      confirm_header: "Disable Two-Factor Authentication?"
+      confirm_message: "Signing in will no longer ask for a code from your authenticator app."
+      confirm_button: "Disable 2FA"
       header: "Two-Factor Authentication disabled!"
       message: "Successfully disabled Two-Factor Authentication."
     verify:
@@ -48,6 +51,7 @@ en:
       error_message_wrong_token: "Token is not a valid 2FA token!"
       error_message_no_token: "Token is not a valid!"
       error_message_expired_token: "Token expired! please request a new token!"
+      error_message_already_enabled: "Two-factor authentication is already enabled for this account."
   two_factor_auth_mailer:
     greeting: "Hallo %{name},"
     enable_mail:

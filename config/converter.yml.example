@@ -5,12 +5,16 @@
 # and of the production images, both reached on the `chemotion` network. Set
 # :url: to empty in production to disable the converter. An overriding :url:
 # must end with `/`: requests are built as <url><endpoint>.
+# MOF generation uses this same URL at <url>mofid; the converter build must
+# include the MOFid endpoint and runtime.
+# Set :mof: true to enable MOF generation while keeping other conversions enabled.
 #
 # :profile and :secret_key are the client credentials registered on the
 # converter service. The values below are development defaults; change them in
 # production.
 shared:
   :url: 'http://converter:4000/'
+  :mof: true
   :profile: 'chemotion'
   :secret_key: 'chemotion'
   :timeout: 300
@@ -48,6 +52,7 @@ test:
 
 # Production accepts a narrower set of extensions than development and test.
 production:
+  :mof: false
   :ext:
     - '.aif'
     - '.brml'

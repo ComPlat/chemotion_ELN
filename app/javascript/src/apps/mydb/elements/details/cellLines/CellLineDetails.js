@@ -1,4 +1,5 @@
 import React from 'react';
+import { findIndex } from 'lodash';
 import CommentSection from 'src/components/comments/CommentSection';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
 import CommentModal from 'src/components/common/CommentModal';
@@ -20,6 +21,7 @@ import ElementDetailCard from 'src/apps/mydb/elements/details/ElementDetailCard'
 import GeneralProperties from 'src/apps/mydb/elements/details/cellLines/propertiesTab/GeneralProperties';
 import AnalysesContainer from 'src/apps/mydb/elements/details/cellLines/analysesTab/AnalysesContainer';
 import DetailsTabLiteratures from 'src/apps/mydb/elements/details/literature/DetailsTabLiteratures';
+import { PropertiesSegments } from 'src/components/generic/SegmentDetails';
 import { formatTimeStampsOfElement } from 'src/utilities/timezoneHelper';
 
 class CellLineDetails extends React.Component {
@@ -62,6 +64,18 @@ class CellLineDetails extends React.Component {
     const { cellLineDetailsStore } = this.context;
     cellLineDetailsStore.removeCellLineFromStore(cellLineItem.id);
     DetailActions.close(cellLineItem, true);
+  }
+
+  handleSegmentsChange(se) {
+    const { cellLineItem } = this.props;
+    const segments = cellLineItem.segments || [];
+    const idx = findIndex(segments, (o) => o.segment_klass_id === se.segment_klass_id);
+    if (idx >= 0) { segments.splice(idx, 1, se); } else { segments.push(se); }
+    cellLineItem.segments = segments;
+    const { cellLineDetailsStore } = this.context;
+    const mobXItem = cellLineDetailsStore.cellLines(cellLineItem.id);
+    if (mobXItem) { mobXItem.setChanged(true); }
+    this.forceUpdate();
   }
 
   handleTabChange(eventKey) {
@@ -110,6 +124,10 @@ class CellLineDetails extends React.Component {
                 item={cellLineItem}
                 readOnly={readOnly}
               />
+              <PropertiesSegments
+                element={cellLineItem}
+                onChange={(se) => this.handleSegmentsChange(se)}
+              />
             </Tab>
             <Tab eventKey="tab2" title="Analyses" key="tab2">
               {
@@ -152,6 +170,8 @@ CellLineDetails.propTypes = {
     isNew: PropTypes.bool,
     // eslint-disable-next-line react/forbid-prop-types
     literatures: PropTypes.arrayOf(PropTypes.object),
+    // eslint-disable-next-line react/forbid-prop-types
+    segments: PropTypes.arrayOf(PropTypes.object),
     disease: PropTypes.string.isRequired
   }).isRequired,
 };

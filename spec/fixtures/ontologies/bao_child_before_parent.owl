@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:owl="http://www.w3.org/2002/07/owl#">
+  <owl:Ontology rdf:about="http://www.bioassayontology.org/bao/bao_complete.owl"/>
+  <owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000002">
+    <rdfs:label>test assay</rdfs:label>
+    <rdfs:subClassOf rdf:resource="http://www.bioassayontology.org/bao#BAO_0000001"/>
+  </owl:Class>
+  <owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0000001">
+    <rdfs:label>bioassay</rdfs:label>
+    <rdfs:subClassOf rdf:resource="http://www.bioassayontology.org/bao#BAO_0002753"/>
+  </owl:Class>
+  <owl:Class rdf:about="http://www.bioassayontology.org/bao#BAO_0002753">
+    <rdfs:label>assay method component</rdfs:label>
+  </owl:Class>
+</rdf:RDF>

@@ -1,5 +1,6 @@
 import React, { useEffect, useContext } from 'react';
 import { ToggleButtonGroup, ToggleButton, Tooltip, OverlayTrigger, Stack, Accordion, Form, ButtonGroup } from 'react-bootstrap';
+import { ElementIcon } from 'chem-generic-ui';
 import {
   togglePanel, handleClear, showErrorMessage, panelVariables,
   AccordeonHeaderButtonForSearchForm, SearchButtonToolbar
@@ -92,7 +93,7 @@ const TextSearch = () => {
             className={`${value[0]}s` === searchStore.searchElement.element_table ? 'active' : null}
           >
             <OverlayTrigger delayShow={500} placement="top" overlay={tooltip}>
-              <i className={iconClass} />
+              <span><ElementIcon iconName={iconClass} /></span>
             </OverlayTrigger>
           </ToggleButton>
         );

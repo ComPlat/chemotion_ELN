@@ -28,7 +28,7 @@ import ElementDetailCard from 'src/apps/mydb/elements/details/ElementDetailCard'
 import DetailCardButton from 'src/apps/mydb/elements/details/DetailCardButton';
 import ExportSamplesButton from 'src/apps/mydb/elements/details/ExportSamplesButton';
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
-import { addSegmentTabs } from 'src/components/generic/SegmentDetails';
+import { addSegmentTabs, hiddenSegmentsWithInput, PropertiesSegments } from 'src/components/generic/SegmentDetails';
 import PrivateNoteElement from 'src/apps/mydb/elements/details/PrivateNoteElement';
 import CommentSection from 'src/components/comments/CommentSection';
 import CommentActions from 'src/stores/alt/actions/CommentActions';
@@ -346,6 +346,7 @@ export default class WellplateDetails extends Component {
             handleAddReadout={(c) => this.handleAddReadout(c)}
             handleRemoveReadout={(c) => this.handleRemoveReadout(c)}
           />
+          <PropertiesSegments element={wellplate} onChange={this.handleSegmentsChange} visible={visible} />
           <EditUserLabels
             element={wellplate}
             fnCb={this.handleWellplateChanged}
@@ -406,16 +407,19 @@ export default class WellplateDetails extends Component {
       ),
     };
 
-    addSegmentTabs(wellplate, this.handleSegmentsChange, tabContentsMap);
+    const tabTitles = {};
+    addSegmentTabs(wellplate, this.handleSegmentsChange, tabContentsMap, 'properties', tabTitles);
 
     const tabContents = [];
-    visible.forEach((value) => {
+    const tabKeys = [];
+    visible.concat(hiddenSegmentsWithInput(wellplate, visible)).forEach((value) => {
       const tabContent = tabContentsMap[value];
-      if (tabContent) { tabContents.push(tabContent); }
+      if (tabContent) { tabContents.push(tabContent); tabKeys.push(value); }
     });
 
     // eslint-disable-next-line react/destructuring-assignment
-    const activeTab = (this.state.activeTab !== 0 && this.state.activeTab) || visible[0];
+    const activeTab = (this.state.activeTab !== 0 && tabKeys.includes(this.state.activeTab)
+      && this.state.activeTab) || visible[0];
 
     return (
       <ElementDetailCard
@@ -432,6 +436,7 @@ export default class WellplateDetails extends Component {
           <ElementDetailSortTab
             type="wellplate"
             availableTabs={Object.keys(tabContentsMap)}
+            tabTitles={tabTitles}
             onTabPositionChanged={this.onTabPositionChanged}
             openedFromCollectionId={this.props.openedFromCollectionId}
           />

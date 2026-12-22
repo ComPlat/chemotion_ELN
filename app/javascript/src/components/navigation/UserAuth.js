@@ -22,11 +22,16 @@ import { UserLabelModal } from 'src/components/UserLabels';
 import GroupElement from 'src/components/navigation/GroupElement';
 import { formatDate } from 'src/utilities/timezoneHelper';
 import AccountProfile from 'src/apps/userSettings/AccountProfile';
+import MyLabimotion from 'src/apps/myLabimotion/MyLabimotion';
+import { readMyLabimotionLink, clearMyLabimotionLink } from 'src/utilities/myLabimotionLink';
+import MatrixCheck from 'src/components/common/MatrixCheck';
+import { canOpenAnyDesigner } from 'chem-generic-ui';
 
 export default class UserAuth extends Component {
   static contextType = StoreContext;
   constructor(props) {
     super(props);
+    const labimotionLink = readMyLabimotionLink(window.location.search);
     this.state = {
       currentUser: null,
       showModal: false,
@@ -35,6 +40,8 @@ export default class UserAuth extends Component {
       currentDevices: [],
       showSubscription: false,
       showSettings: false,
+      showLabimotion: Boolean(labimotionLink),
+      labimotionLink,
       currentSubscriptions: [],
       showDeviceMetadataModal: false,
       device: {},
@@ -55,6 +62,8 @@ export default class UserAuth extends Component {
     this.handleSettingsShow = this.handleSettingsShow.bind(this);
     this.handleSettingsHide = this.handleSettingsHide.bind(this);
     this.renderSettings = this.renderSettings.bind(this);
+    this.handleLabimotionShow = this.handleLabimotionShow.bind(this);
+    this.renderLabimotion = this.renderLabimotion.bind(this);
 
     this.promptTextCreator = this.promptTextCreator.bind(this);
 
@@ -67,6 +76,7 @@ export default class UserAuth extends Component {
     UserStore.listen(this.onChange);
     UserActions.fetchCurrentUser();
     window.addEventListener('chemotion:open-settings', this.handleSettingsShow);
+    clearMyLabimotionLink();
   }
 
   componentWillUnmount() {
@@ -75,8 +85,12 @@ export default class UserAuth extends Component {
   }
 
   onChange(state) {
-    this.setState({
-      currentUser: state.currentUser,
+    this.setState((prev) => {
+      const next = { currentUser: state.currentUser };
+      if (prev.labimotionLink && !prev.currentUser && state.currentUser && !canOpenAnyDesigner(state.currentUser)) {
+        return { ...next, showLabimotion: false, labimotionLink: null };
+      }
+      return next;
     });
   }
 
@@ -287,6 +301,54 @@ export default class UserAuth extends Component {
     UserActions.fetchCurrentUser();
     this.setState({ showSettings: false });
   };
+
+  handleLabimotionShow() {
+    this.setState({ showLabimotion: true, labimotionLink: null });
+  }
+
+  handleLabimotionHide = () => {
+    UserActions.fetchCurrentUser();
+    UserActions.fetchProfile();
+    UserActions.fetchGenericEls();
+    UserActions.fetchSegmentKlasses();
+    UserActions.fetchDatasetKlasses();
+    this.setState({ showLabimotion: false, labimotionLink: null });
+  };
+
+  handleLabimotionClose = () => {
+    const { showSettings } = this.state;
+    if (!showSettings) this.handleLabimotionHide();
+  };
+
+  renderLabimotion() {
+    const { showLabimotion, labimotionLink } = this.state;
+    if (!showLabimotion) {
+      return null;
+    }
+
+    return (
+      <div style={{
+        zIndex: 15,
+        background: 'white',
+        position: 'fixed',
+        left: 0,
+        width: '100vw',
+        top: 0,
+        bottom: 0,
+        margin: 0,
+        height: 'auto',
+        overflow: 'auto',
+      }}
+      >
+        <MyLabimotion
+          closeSettings={this.handleLabimotionClose}
+          initialPage={labimotionLink?.page}
+          fineTune={labimotionLink?.fineTune}
+          userMenu={this.renderUserMenu({ variant: 'light', size: 'sm', inLabimotion: true })}
+        />
+      </div>
+    );
+  }
 
   renderAffiliations() {
     const { showAffiliations } = this.state;
@@ -625,6 +687,50 @@ export default class UserAuth extends Component {
     );
   }
 
+  renderUserMenu({ variant, size, inLabimotion = false }) {
+    const { currentUser } = this.state;
+    const canOpenLabimotion = MatrixCheck(currentUser.matrix, 'genericElement') || canOpenAnyDesigner(currentUser);
+
+    return (
+      <Dropdown>
+        <Dropdown.Toggle variant={variant} size={size}>
+          <i className="fa fa-user me-1" />
+          {currentUser.name}
+        </Dropdown.Toggle>
+        <Dropdown.Menu>
+          <Dropdown.Item
+            eventKey="1"
+            onClick={this.handleSettingsShow}
+          >
+            Settings
+          </Dropdown.Item>
+          {!inLabimotion && canOpenLabimotion && (
+            <Dropdown.Item onClick={this.handleLabimotionShow}>My LabIMotion</Dropdown.Item>
+          )}
+          <Dropdown.Item onClick={this.handleShow}>My Groups & Devices</Dropdown.Item>
+          <Dropdown.Item onClick={this.handleLabelShow}>My Labels</Dropdown.Item>
+          {/* <Dropdown.Item onClick={this.handleSubscriptionShow}>My Subscriptions</Dropdown.Item>
+                Disable for now as there is no subsciption channel yet (Paggy) */}
+          <Dropdown.Item eventKey="7" href="/command_n_control">
+            My Devices
+          </Dropdown.Item>
+          {currentUser.molecule_editor && (
+            <Dropdown.Item eventKey="6" href="/molecule_moderator">
+              Molecule Moderator
+            </Dropdown.Item>
+          )}
+          <Dropdown.Item eventKey="12" href="/converter_admin">
+            Converter Profile
+          </Dropdown.Item>
+          <Dropdown.Item onClick={() => UserActions.logout()}>
+            <i className="fa fa-sign-out me-1" />
+            Log out
+          </Dropdown.Item>
+        </Dropdown.Menu>
+      </Dropdown>
+    );
+  }
+
   render() {
     const { currentUser, showLabelModal, showSubscription } = this.state;
     const { userMenuDropdownToggleVariant } = this.props;
@@ -634,43 +740,10 @@ export default class UserAuth extends Component {
 
     return (
       <>
-        <Dropdown>
-          <Dropdown.Toggle variant={userMenuDropdownToggleVariant}>
-            <i className="fa fa-user me-1" />
-            {currentUser.name}
-          </Dropdown.Toggle>
-          <Dropdown.Menu>
-            <Dropdown.Item
-              eventKey="1"
-              onClick={this.handleSettingsShow}
-            >
-              Settings
-            </Dropdown.Item>
-            <Dropdown.Item onClick={this.handleShow}>My Groups & Devices</Dropdown.Item>
-            <Dropdown.Item onClick={this.handleLabelShow}>My Labels</Dropdown.Item>
-            {/* <Dropdown.Item onClick={this.handleSubscriptionShow}>My Subscriptions</Dropdown.Item>
-                  Disable for now as there is no subsciption channel yet (Paggy) */}
-            <Dropdown.Item eventKey="7" href="/command_n_control">
-              My Devices
-            </Dropdown.Item>
-            {currentUser.molecule_editor && (
-              <Dropdown.Item eventKey="6" href="/molecule_moderator">
-                Molecule Moderator
-              </Dropdown.Item>
-            )}
-            <Dropdown.Item eventKey="12" href="/converter_admin">
-              Converter Profile
-            </Dropdown.Item>
-            <Dropdown.Item eventKey="8" href="/generic_elements_admin">Generic Designer</Dropdown.Item>
-
-            <Dropdown.Item onClick={() => UserActions.logout()}>
-              <i className="fa fa-sign-out me-1" />
-              Log out
-            </Dropdown.Item>
-          </Dropdown.Menu>
-        </Dropdown>
+        {this.renderUserMenu({ variant: userMenuDropdownToggleVariant })}
 
         {this.renderModal()}
+        {this.renderLabimotion()}
         {this.renderSettings()}
         <UserLabelModal
           showLabelModal={showLabelModal}

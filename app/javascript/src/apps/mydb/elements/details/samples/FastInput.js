@@ -4,7 +4,7 @@ import {
   InputGroup, OverlayTrigger, Tooltip, Form, Button
 } from 'react-bootstrap';
 import PropTypes from 'prop-types';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import CasLookupFetcher from 'src/fetchers/CasLookupFetcher';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';

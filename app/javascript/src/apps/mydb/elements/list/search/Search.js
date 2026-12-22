@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button, Dropdown, DropdownButton } from 'react-bootstrap';
+import { ElementIcon } from 'chem-generic-ui';
 
 import AutoCompleteInput from 'src/apps/mydb/elements/list/search/AutoCompleteInput';
 import SearchModal from 'src/components/searchModal/SearchModal';
@@ -91,7 +92,7 @@ export default class Search extends React.Component {
       if (elements.find((e) => e.value === elementType)) {
         return (<i className={`icon-${elementType.slice(0, -1)}`} />);
       }
-      if (genericEl) return (<i className={genericEl.icon_name} />);
+      if (genericEl) return (<ElementIcon iconName={genericEl.icon_name} />);
       return elementType;
     };
 

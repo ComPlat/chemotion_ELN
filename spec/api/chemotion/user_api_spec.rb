@@ -50,7 +50,7 @@ describe Chemotion::UserAPI do
   describe 'GET /api/v1/users/current' do
     context 'when authorization runs via session' do
       let(:expected_response) do
-        Entities::UserEntity.represent(user, root: :user, with_tokens: true).to_json
+        Entities::UserEntity.represent(user, root: :user, with_tokens: true, with_ai_flags: true).to_json
       end
 
       before do
@@ -60,13 +60,17 @@ describe Chemotion::UserAPI do
       it 'returns current user' do
         expect(response.body).to eq(expected_response)
       end
+
+      it 'includes the resolved AI flags' do
+        expect(parsed_json_response['user']).to have_key('labimotion_ai')
+      end
     end
 
     context 'when authorization runs via jwt' do
       include_context 'api request jwt context'
 
       let(:expected_response) do
-        Entities::UserEntity.represent(jwt_user.reload, root: :user, with_tokens: true).to_json
+        Entities::UserEntity.represent(jwt_user.reload, root: :user, with_tokens: true, with_ai_flags: true).to_json
       end
 
       before do
@@ -136,6 +140,21 @@ describe Chemotion::UserAPI do
 
     it 'updates the given counter and preserves the others' do
       expect(parsed_json_response['counters']).to eq('samples' => '5', 'reactions' => '0', 'wellplates' => '0')
+    end
+  end
+
+  describe 'POST /api/v1/users/auth_token' do
+    context 'when the two-factor secret can no longer be decrypted' do
+      before do
+        user.update!(otp_secret: User.generate_otp_secret, otp_required_for_login: true)
+        allow(user).to receive(:otp_secret).and_raise(OpenSSL::Cipher::CipherError)
+        post '/api/v1/users/auth_token', params: { otp_attempt: '123456' }
+      end
+
+      it 'drops the secret and asks to set up two-factor sign in again' do
+        expect(response).to have_http_status(:unauthorized)
+        expect(user.reload.otp_required_for_login).to be false
+      end
     end
   end
 
@@ -258,12 +277,33 @@ describe Chemotion::UserAPI do
       novnc_device.people << user
       device_without_target.people << user
       unrelated_novnc_device
-      get '/api/v1/devices/novnc'
     end
 
     it 'returns only accessible devices that have a novnc target' do
+      get '/api/v1/devices/novnc'
       ids = parsed_json_response['devices'].pluck('id')
       expect(ids).to contain_exactly(novnc_device.id)
+    end
+
+    it 'returns the requested device when it is accessible' do
+      get '/api/v1/devices/novnc', params: { id: novnc_device.id }
+      ids = parsed_json_response['devices'].pluck('id')
+      expect(ids).to eq([novnc_device.id])
+    end
+
+    it 'returns no device for an id the user has no relation to' do
+      get '/api/v1/devices/novnc', params: { id: unrelated_novnc_device.id }
+      expect(parsed_json_response['devices']).to eq([])
+    end
+
+    it 'returns no device for an accessible device without a novnc target' do
+      get '/api/v1/devices/novnc', params: { id: device_without_target.id }
+      expect(parsed_json_response['devices']).to eq([])
+    end
+
+    it 'only accepts an integer id' do
+      get '/api/v1/devices/novnc', params: { id: "#{novnc_device.id}x" }
+      expect(response).to have_http_status(:bad_request)
     end
   end
 

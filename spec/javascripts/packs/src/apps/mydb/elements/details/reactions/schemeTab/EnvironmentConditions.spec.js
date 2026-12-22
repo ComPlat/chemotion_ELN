@@ -47,11 +47,10 @@ const changeInput = (wrapper, index, value) => {
 
 // Re-evaluate the import-time definitions without changing the modules other specs use.
 const loadPanelWithPressureUnits = (pressureUnits) => {
-  // Stub the underlying CommonJS export; chem-generic-ui exposes a read-only getter.
-  const core = require('generic-ui-core');
-  const getUnits = core.genUnits;
-  sinon.stub(core, 'genUnits').callsFake((quantity, ...args) => (
-    quantity === 'pressure' ? pressureUnits : getUnits(quantity, ...args)
+  const cgu = require('chem-generic-ui');
+  const realGetGenSI = cgu.getGenSI;
+  sinon.stub(cgu, 'getGenSI').callsFake((quantity, ...args) => (
+    quantity === 'pressure' ? pressureUnits : realGetGenSI(quantity, ...args)
   ));
   const paths = [
     require.resolve('src/utilities/EnvironmentConditions'),

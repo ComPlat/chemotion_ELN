@@ -42,7 +42,7 @@ RSpec.describe Labimotion::GenericHelpers, type: :helper do
 
     context 'when a file is upload' do
       let(:tmp_file) { fixture_file_upload(Rails.root.join('spec/fixtures/upload.png')) }
-      let(:files) {  [{ filename: 'test', container_id: '', tempfile: tmp_file, type: '' }] }
+      let(:files) { [{ filename: 'test', container_id: '', tempfile: tmp_file.tempfile, type: '' }] }
       let(:del_files) { nil }
       let(:type) { 'ResearchPlan' }
       let(:id) { research_plan.id }

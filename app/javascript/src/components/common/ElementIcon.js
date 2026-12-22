@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { ElementIcon as BaseElementIcon } from 'chem-generic-ui';
 
 export function resolveElementIconClass({
   element,
@@ -26,15 +27,8 @@ export default function ElementIcon({
   const resolvedClassName = resolveElementIconClass({
     element,
   });
-  const iconClassName = [resolvedClassName, className].filter(Boolean).join(' ');
 
-  return (
-    <i
-      className={iconClassName}
-      title={title}
-      aria-hidden="true"
-    />
-  );
+  return <BaseElementIcon iconName={resolvedClassName} title={title} className={className} />;
 }
 
 ElementIcon.propTypes = {

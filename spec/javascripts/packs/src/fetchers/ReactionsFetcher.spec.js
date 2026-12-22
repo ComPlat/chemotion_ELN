@@ -47,3 +47,20 @@ describe('reaction save validation failures', () => {
     });
   });
 });
+
+describe('ReactionsFetcher.fetchContainer', () => {
+  afterEach(() => sinon.restore());
+
+  it('resolves with the reaction container', async () => {
+    const container = { id: 5, children: [] };
+    sinon.stub(global, 'fetch').resolves(new Response(JSON.stringify({ reaction: { id: 1, container } })));
+
+    expect(await ReactionsFetcher.fetchContainer(1)).toEqual(container);
+  });
+
+  it('rejects when the reaction cannot be loaded', async () => {
+    sinon.stub(global, 'fetch').resolves(new Response(JSON.stringify({ error: 'nope' }), { status: 401 }));
+
+    await expect(ReactionsFetcher.fetchContainer(1)).rejects.toThrow('Failed to reload reaction 1');
+  });
+});

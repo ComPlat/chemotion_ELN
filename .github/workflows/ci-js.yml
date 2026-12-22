@@ -25,9 +25,9 @@ jobs:
 #        node-version: [22.20.0]
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           path: tmp/main
@@ -35,7 +35,7 @@ jobs:
 
       - name: Setup Nodejs
         id: setup_node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version-file: .tool-versions
           #node-version: ${{ matrix.node-version }}

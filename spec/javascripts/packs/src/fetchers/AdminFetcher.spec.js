@@ -42,11 +42,22 @@ describe('AdminFetcher.olsTermDisableEnable', () => {
     expect(result).toBe(true);
   });
 
-  it('resolves false on a non-2xx response', async () => {
-    fetchStub.resolves(new Response(JSON.stringify({ error: 'boom' }), { status: 422 }));
+  it('rejects with the import-first message when BAO has not been imported', async () => {
+    const message = 'Import the BAO ontology before changing term visibility.';
+    fetchStub.resolves(new Response(JSON.stringify({ error: message }), { status: 422 }));
 
-    const result = await AdminFetcher.olsTermDisableEnable(params);
+    await expect(AdminFetcher.olsTermDisableEnable(params)).rejects.toThrow(message);
+  });
 
-    expect(result).toBe(false);
+  it('uses a readable fallback when the error response is not JSON', async () => {
+    fetchStub.resolves(new Response('Internal Server Error', { status: 500 }));
+
+    await expect(AdminFetcher.olsTermDisableEnable(params)).rejects.toThrow('Unable to update ontology terms.');
+  });
+
+  it('propagates network errors to the caller', async () => {
+    fetchStub.rejects(new Error('Network request failed'));
+
+    await expect(AdminFetcher.olsTermDisableEnable(params)).rejects.toThrow('Network request failed');
   });
 });
