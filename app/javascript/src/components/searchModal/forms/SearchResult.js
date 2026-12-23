@@ -6,6 +6,7 @@ import {
   Tab, OverlayTrigger, Tooltip,
   ButtonToolbar, Button, Alert, Stack, ToggleButtonGroup, ToggleButton,
 } from 'react-bootstrap';
+import { ElementIcon } from 'chem-generic-ui';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import { capitalizeWords } from 'src/utilities/textHelper';
@@ -206,7 +207,7 @@ const SearchResult = ({ handleClear }) => {
       >
         <OverlayTrigger delayShow={500} placement="top" overlay={tooltip}>
           <div className="d-inline-flex align-items-center">
-            <i className={`${iconClass} pe-1`} />
+            <ElementIcon iconName={iconClass} className="pe-1" />
             <span className="fs-6">
               (
               {tabResult.total_elements}

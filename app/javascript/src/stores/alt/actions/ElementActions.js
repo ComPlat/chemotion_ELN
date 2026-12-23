@@ -4,6 +4,7 @@ import alt from 'src/stores/alt/alt';
 import UIActions from 'src/stores/alt/actions/UIActions';
 import UserActions from 'src/stores/alt/actions/UserActions';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
+import DetailActions from 'src/stores/alt/actions/DetailActions';
 
 import { rootStore } from 'src/stores/mobx/RootStore';
 import UIFetcher from 'src/fetchers/UIFetcher';
@@ -132,27 +133,37 @@ class ElementActions {
   }
 
   createGenericEl(params) {
-    return (dispatch) => {
-      GenericElsFetcher.create(params)
-        .then((result) => { dispatch(result); })
-        .catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
+    return (dispatch) => GenericElsFetcher.create(params)
+      .then((result) => { dispatch(result); })
+      .catch((errorMessage) => {
+        console.log(errorMessage);
+        rootStore.notificationsStore.add({
+          title: 'Could not create element',
+          message: errorMessage?.message || 'Please try again.',
+          level: 'error',
+          position: 'tr',
+          autoDismiss: 0,
         });
-    };
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   updateGenericEl(params, closeView = false) {
-    return (dispatch) => {
-      GenericElsFetcher.update(params)
-        .then((result) => { dispatch({ element: result, closeView }); })
-        .catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
+    return (dispatch) => GenericElsFetcher.update(params)
+      .then((result) => { dispatch({ element: result, closeView }); })
+      .catch((errorMessage) => {
+        console.log(errorMessage);
+        rootStore.notificationsStore.add({
+          title: 'Could not save element',
+          message: errorMessage?.message || 'Please try again.',
+          level: 'error',
+          position: 'tr',
+          autoDismiss: 0,
         });
-    };
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   splitElements(ui_state, name) {
@@ -532,29 +543,37 @@ class ElementActions {
   }
 
   createReaction(params) {
-    return (dispatch) => {
-      ReactionsFetcher.create(params)
-        .then((result) => {
-          dispatch(result);
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-        }).finally(() => {
-          LoadingActions.stop();
+    return (dispatch) => ReactionsFetcher.create(params)
+      .then((result) => {
+        dispatch(result);
+      }).catch((errorMessage) => {
+        rootStore.notificationsStore.add({
+          title: 'Could not save reaction',
+          message: errorMessage.message || 'Please try again.',
+          level: 'error',
+          position: 'tr',
+          autoDismiss: 0,
         });
-    };
+      }).finally(() => {
+        LoadingActions.stop();
+      });
   }
 
   updateReaction(params, closeView = false) {
-    return (dispatch) => {
-      ReactionsFetcher.update(params)
-        .then((result) => {
-          dispatch({ element: result, closeView });
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-        }).finally(() => {
-          LoadingActions.stop();
+    return (dispatch) => ReactionsFetcher.update(params)
+      .then((result) => {
+        dispatch({ element: result, closeView });
+      }).catch((errorMessage) => {
+        rootStore.notificationsStore.add({
+          title: 'Could not save reaction',
+          message: errorMessage.message || 'Please try again.',
+          level: 'error',
+          position: 'tr',
+          autoDismiss: 0,
         });
-    };
+      }).finally(() => {
+        LoadingActions.stop();
+      });
   }
 
   generateEmptyReaction(collection_id) {
@@ -923,16 +942,26 @@ class ElementActions {
   }
 
   createDeviceDescription(params) {
-    return (dispatch) => {
-      DeviceDescriptionFetcher.createDeviceDescription(params)
-        .then((result) => {
-          dispatch(result);
-        }).catch((errorMessage) => {
-          console.log(errorMessage);
-          // Ensure loading stops even on error
-          LoadingActions.stop();
-        });
-    };
+    return (dispatch) => DeviceDescriptionFetcher.createDeviceDescription(params)
+      .then((result) => {
+        DetailActions.close(params, true);
+        dispatch(result);
+      }).catch((errorMessage) => {
+        if (errorMessage?.savedDeviceDescription) {
+          DetailActions.close(params, true);
+          dispatch(errorMessage.savedDeviceDescription);
+          rootStore.notificationsStore.add({
+            title: 'Device saved, but attachment processing failed',
+            message: `The device was saved. ${errorMessage.message} Check its attachments before retrying.`,
+            level: 'error',
+            position: 'tr',
+            autoDismiss: 0,
+          });
+        }
+        console.log(errorMessage);
+        // Ensure loading stops even on error
+        LoadingActions.stop();
+      });
   }
 
   copyDeviceDescriptionFromClipboard(collection_id) {

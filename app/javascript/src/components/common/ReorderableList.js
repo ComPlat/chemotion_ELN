@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { useDrag, useDrop } from 'react-dnd';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import cs from 'classnames';
 
 import DragHandle from 'src/components/common/DragHandle';

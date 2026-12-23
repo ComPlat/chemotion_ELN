@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { set, isEmpty } from 'lodash';
 import { List } from 'immutable';
+import { segmentKlassTab } from 'chem-generic-ui';
 import AppModal from 'src/components/common/AppModal';
 import CollectionTabLayoutEditor from 'src/apps/mydb/collections/CollectionTabLayoutEditor';
 import UserStore from 'src/stores/alt/stores/UserStore';
@@ -76,12 +77,13 @@ function layoutsForCollection(collection, allElements, profileData) {
     const defaultLayout = (profileData && profileData[`layout_detail_${name}`]) || {};
     const layout = isEmpty(tabsSegment[name]) ? defaultLayout : tabsSegment[name];
 
-    const segmentKlasses = (UserStore.getState() && UserStore.getState().segmentKlasses) || [];
-    const segmentLabels = segmentKlasses
-      .filter((s) => s.element_klass && s.element_klass.name === name)
-      .map((s) => s.label);
+    const segmentKlasses = ((UserStore.getState() && UserStore.getState().segmentKlasses) || [])
+      .filter((s) => s.element_klass && s.element_klass.name === name);
+    const isDetail = (s) => segmentKlassTab(s) === 'detail';
+    const detailLabels = segmentKlasses.filter(isDetail).map((s) => s.label);
+    const segmentLabels = segmentKlasses.filter((s) => !isDetail(s)).map((s) => s.label);
 
-    const tabsFromProfile = Object.keys(defaultLayout);
+    const tabsFromProfile = Object.keys(defaultLayout).filter((key) => !detailLabels.includes(key));
     const availableTabs = [...new Set([...tabsFromProfile, ...segmentLabels])];
 
     acc[name] = getArrayFromLayout(layout, name, false, availableTabs);

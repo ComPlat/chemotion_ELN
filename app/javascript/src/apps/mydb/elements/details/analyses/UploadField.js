@@ -399,7 +399,7 @@ const UploadField = ({ disabled = false, element, setElement }) => {
           <Col lg={5}>
             <FolderDropzone handleChange={handleChange} />
             {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-            <label className="form-label">Type (Chemical Methods Ontology)</label>
+            <label className="form-label">Type (Chemical Methods / BioAssay Ontology)</label>
             <OlsTreeSelect
               selectName="chmo"
               selectedValue={ontology}

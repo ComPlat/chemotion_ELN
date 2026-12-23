@@ -23,7 +23,14 @@ module Chemotion
 
       desc 'Return current_user'
       get 'current' do
-        present current_user, with: Entities::UserEntity, root: 'user', with_tokens: true
+        present current_user, with: Entities::UserEntity, root: 'user', with_tokens: true, with_ai_flags: true
+      end
+
+      desc 'End all API login tokens of the current user (those of POST /api/v1/public/token). ' \
+           'API tokens (chemtoken_) are not ended; they are revoked one by one.'
+      delete 'login_tokens' do
+        current_user.invalidate_login_tokens!(:api)
+        status 204
       end
 
       resource :two_factor do
@@ -50,10 +57,10 @@ module Chemotion
         end
       end
 
-      desc 'list structure editors'
+      desc 'list the licensed structure editors enabled for the current user (Ketcher is always available)'
       get 'list_editors' do
         editors = []
-        %w[chemdrawEditor marvinjsEditor ketcherEditor].each do |str|
+        %w[chemdrawEditor marvinjsEditor].each do |str|
           editors.push(str) if current_user.matrix_check_by_name(str)
         end
         matrices = Matrice.where(name: editors)
@@ -137,6 +144,8 @@ module Chemotion
           optional :name, type: String, desc: 'Name of the item'
         end
         post do
+          # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+          current_user.discard_undecryptable_otp_secret!
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({
@@ -169,6 +178,8 @@ module Chemotion
         end
 
         post do
+          # signed in already: a secret that can no longer be decrypted is dropped, as at sign in
+          current_user.discard_undecryptable_otp_secret!
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({
@@ -190,15 +201,16 @@ module Chemotion
     end
 
     resource :devices do
+      desc 'Remote display settings of the devices accessible to the current user'
       params do
-        optional :id, type: String, regexp: /\d+/, default: '0'
+        optional :id, type: Integer, default: 0, desc: 'device id; 0 lists all devices that have a remote display'
       end
 
       get :novnc do
-        devices = if params[:id] == '0'
-                    Device.by_user_ids(user_ids).where.not(novnc_target: nil).group('devices.id').order('devices.name')
+        devices = if params[:id].zero?
+                    Device.by_user_ids(user_ids).where.not(novnc_target: nil).distinct.order('devices.name')
                   else
-                    Device.by_user_ids(user_ids).where(id: params[:id]).group('devices.id')
+                    Device.by_user_ids(user_ids).where(id: params[:id]).where.not(novnc_target: nil).distinct
                   end
         present devices, with: Entities::DeviceNovncEntity, root: 'devices'
       end

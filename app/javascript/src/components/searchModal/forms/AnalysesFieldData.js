@@ -23,7 +23,7 @@ export default {
             },
             {
               column: 'kind',
-              label: 'Type (Chemical Methods Ontology)',
+              label: 'Type (Chemical Methods / BioAssay Ontology)',
               key: 'analyses',
               table: 'containers',
               type: 'chmos',

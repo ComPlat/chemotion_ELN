@@ -16,6 +16,7 @@
 #  to           :date
 #  domain       :string
 #  cat          :string
+#  ror_id       :string
 #
 
 class Affiliation < ApplicationRecord
@@ -23,6 +24,32 @@ class Affiliation < ApplicationRecord
 
   has_many :user_affiliations, dependent: :destroy
   has_many :users, through: :user_affiliations
+
+  # Case/accent-insensitive key for matching near-duplicate free-text values.
+  def self.normalize_key(value)
+    return '' if value.blank?
+
+    key = value.to_s
+               .unicode_normalize(:nfkd)
+               .gsub(/\p{Mn}/, '')
+               .downcase
+               .gsub(/[^\p{L}\p{N}]+/, ' ')
+               .strip
+    key.presence || value.to_s.downcase.strip
+  end
+
+  # Returns the first-seen stored value matching value's normalized key, else value.
+  def self.canonical(field, value)
+    return value if value.blank?
+
+    key = normalize_key(value)
+    match = nil
+    where.not(field => [nil, '']).in_batches(of: 1_000) do |batch|
+      match = batch.distinct.pluck(field).find { |v| normalize_key(v) == key }
+      break if match
+    end
+    match || value
+  end
 
   def output_array_full
     [group, department, organization, country]

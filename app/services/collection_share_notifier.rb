@@ -10,6 +10,10 @@ class CollectionShareNotifier
     @actor = actor
   end
 
+  def notify_tree_changed!(user_ids)
+    notify!(user_ids, "#{@actor.name} made changes to a collection shared with you.", silent: true)
+  end
+
   # @param user_ids [Array<Integer>, Integer] recipient id(s) — Person and/or Group; the
   #   notification pipeline resolves a Group to its members on its own
   # @param silent [Boolean] true suppresses the recipient's toast popup (it is still

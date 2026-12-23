@@ -203,7 +203,7 @@ class GenericAttachments extends Component {
         {this.renderImageEditModal()}
         <div className="d-flex justify-content-between align-items-center gap-4 mb-4">
           <div className="flex-grow-1">
-            {customDropzone(onDrop)}
+            {!readOnly && customDropzone(onDrop)}
           </div>
           {attachments?.length > 0
           && sortingAndFilteringUI(
@@ -259,13 +259,17 @@ class GenericAttachments extends Component {
                     <ButtonToolbar>
                       {downloadButton(attachment)}
                       <ThirdPartyAppButton attachment={attachment} options={this.thirdPartyApps} />
-                      <EditButton attachment={attachment} onChange={this.props.onEdit} />
-                      {annotateButton(attachment, () => {
-                        this.setState({
-                          imageEditModalShown: true,
-                          chosenAttachment: attachment,
-                        });
-                      })}
+                      {!readOnly && (
+                        <>
+                          <EditButton attachment={attachment} onChange={this.props.onEdit} />
+                          {annotateButton(attachment, () => {
+                            this.setState({
+                              imageEditModalShown: true,
+                              chosenAttachment: attachment,
+                            });
+                          })}
+                        </>
+                      )}
                     </ButtonToolbar>
                     <div className="ms-2">
                       {removeButton(attachment, onDelete, readOnly)}

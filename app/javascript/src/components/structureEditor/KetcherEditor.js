@@ -11,7 +11,7 @@ import PropTypes from 'prop-types';
 import React, {
   useEffect, useRef, useImperativeHandle, forwardRef, useState
 } from 'react';
-import { findTemplateByPayload } from 'src/utilities/ketcherSurfaceChemistry/Ketcher2SurfaceChemistryUtils';
+import { findTemplateByPayload } from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 import { PolymerListModal } from 'src/components/structureEditor/PolymerListModal';
 import TextEditorModal from 'src/components/structureEditor/TextEditorModal';
 import {

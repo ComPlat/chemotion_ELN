@@ -381,7 +381,8 @@ describe 'Reporter::Docx::DetailReaction' do
       let!(:first_serialized_reaction) { create_reaction_report(reaction_with_valid_vessel_size, sample3) }
       let(:invalid_vessel_size) { { 'amount' => nil, 'unit' => nil } }
       let!(:reaction_with_nil_vessel_size) { create(:reaction, vessel_size: invalid_vessel_size) }
-      let!(:second_serialized_reaction) { create_reaction_report(reaction_with_nil_vessel_size, sample3) }
+      let(:other_product) { create(:sample, name: 'Sample 3', collections: [collection]) }
+      let!(:second_serialized_reaction) { create_reaction_report(reaction_with_nil_vessel_size, other_product) }
       let!(:report_one) do
         Reporter::Docx::DetailReaction.new(
           reaction: OpenStruct.new(first_serialized_reaction),
@@ -498,6 +499,44 @@ describe 'Reporter::Docx::DetailReaction' do
 
           expect(detail.send(:calculate_mixture_amount_mol, sample, 5.0)).to be_within(1e-9).of(0.5)
         end
+      end
+    end
+
+    context 'when rendering variations with incomplete stored data' do
+      def detail(variations)
+        Reporter::Docx::DetailReaction.new(
+          reaction: OpenStruct.new(variations: variations),
+          mol_serials: [],
+          index: prev_index,
+          si_rxn_settings: all_si_rxn_settings,
+        )
+      end
+
+      def material(**entries)
+        { aux: { sumFormula: 'C6H6', isReference: true, gasType: 'off' } }.merge(entries)
+      end
+
+      let(:amount) { { value: 2.5, unit: 'mmol' } }
+
+      it 'skips material entries stored as nil' do
+        variation = { startingMaterials: { '1' => material(amount: amount, concentration: nil) } }
+        rendered = detail([variation]).send(:variations).first['startingMaterials']
+
+        expect(rendered).to eq(["C6H6:\n(Ref)\namount: 2.5 mmol;\n"])
+      end
+
+      it 'skips materials stored as nil and tolerates a missing aux' do
+        variation = { reactants: { '1' => nil, '2' => { amount: amount } } }
+        rendered = detail([variation]).send(:variations).first['reactants']
+
+        expect(rendered).to eq([":\namount: 2.5 mmol;\n"])
+      end
+
+      it 'renders an empty list for a missing material group' do
+        rendered = detail([{ products: { '1' => material(amount: amount) } }]).send(:variations).first
+
+        expect(rendered['startingMaterials']).to eq([])
+        expect(rendered['products']).to eq(["C6H6:\n(Ref)\namount: 2.5 mmol;\n"])
       end
     end
   end

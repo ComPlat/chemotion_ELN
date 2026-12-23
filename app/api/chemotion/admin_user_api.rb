@@ -61,11 +61,18 @@ module Chemotion
 
           # rubocop:disable Rails/SkipsModelValidations
           elsif existing_user.nil?
-            deleted_user.update_columns(deleted_at: nil, name_abbreviation: params[:name_abbreviation])
+            # restore runs the restore callbacks, which end earlier login tokens
+            User.transaction do
+              deleted_user.restore
+              deleted_user.update_columns(name_abbreviation: params[:name_abbreviation])
+            end
             { status: 'success',
               message: 'Account successfully restored' }
           elsif existing_user.present?
-            deleted_user.update_columns(deleted_at: nil, account_active: false)
+            User.transaction do
+              deleted_user.restore
+              deleted_user.update_columns(account_active: false, deactivated_by_lock: false)
+            end
             { status: 'warning',
               message: 'Account restored. Warning: Abbreviation already exists! Please update the Abbr and Email' }
           end
@@ -120,11 +127,13 @@ module Chemotion
           end
           put do
             # (un)lock user - does nothing when params[:enable] is nil
+            # An administrator's lock also deactivates the account and ends its login tokens
+            # (see User#lock_by_admin!); unlocking reactivates only what the lock deactivated.
             case params.delete(:enable)
             when true
-              @user.unlock_access!
+              @user.unlock_by_admin!
             when false
-              @user.lock_access!(send_instructions: false)
+              @user.lock_by_admin!
             end
 
             # confirm user new email - does nothing when params[:reconfirm_user] is nil
@@ -207,6 +216,8 @@ module Chemotion
             params do
               optional :is_templates_moderator, type: Boolean,
                                                 desc: 'enable or disable ketcherails template moderation'
+              optional :affiliation_moderator, type: Boolean,
+                                               desc: 'enable or disable affiliation suggestion moderation'
               optional :molecule_editor, type: Boolean, desc: 'enable or disable molecule moderation'
               optional :converter_admin, type: Boolean, desc: 'converter profile'
               optional :global_text_template_editor, type: Boolean, desc: 'enable editing global text templates'
@@ -223,6 +234,11 @@ module Chemotion
               case params[:is_templates_moderator]
               when true, false
                 pdata = pdata.merge('is_templates_moderator' => params[:is_templates_moderator])
+              end
+
+              case params[:affiliation_moderator]
+              when true, false
+                pdata = pdata.merge('affiliation_moderator' => params[:affiliation_moderator])
               end
 
               case params[:converter_admin]

@@ -118,13 +118,16 @@ module Import
         import_collections if @gt == false
         import_samples
         import_residues
+        # before the reaction links: a sample split for a further link copies its parent's chemical and components
+        if @gt == false
+          import_chemicals
+          import_components
+        end
         import_reactions
         import_reactions_samples
         import_elements
 
         if @gt == false
-          import_chemicals
-          import_components
           import_wellplates
           import_wells
           import_research_plans
@@ -356,6 +359,7 @@ module Import
           'inventory_sample',
           'sample_type',
         ).merge(
+          sample_details: localize_sample_details(fields['sample_details']),
           created_by: @current_user_id,
           collections: fetch_many(
             'Collection', 'CollectionsSample', 'sample_id', 'collection_id', uuid
@@ -432,6 +436,7 @@ module Import
           'tlc_description',
           'rf_value',
           'temperature',
+          'environment',
           'status',
           'solvent',
           'short_label',
@@ -477,6 +482,11 @@ module Import
         ReactionsProductSample,
       ].each do |model|
         @data.fetch(model.name, {}).each do |uuid, fields|
+          reaction = @instances.fetch('Reaction').fetch(fields.fetch('reaction_id'))
+          sample = @instances.fetch('Sample').fetch(fields.fetch('sample_id'))
+          # a sample belongs to one reaction in one role: a further link gets a sample of its own
+          sample = sample_for_another_link(sample, reaction) if sample.reactions_samples.exists?
+
           # create the reactions_sample
           reactions_sample = model.create!(fields.slice(
             'reference',
@@ -489,15 +499,19 @@ module Import
             'conversion_rate',
             'weight_percentage_reference',
             'weight_percentage',
-          ).merge(
-            reaction: @instances.fetch('Reaction').fetch(fields.fetch('reaction_id')),
-            sample: @instances.fetch('Sample').fetch(fields.fetch('sample_id')),
-          ))
+          ).merge(reaction: reaction, sample: sample))
 
           # add reactions_sample to the @instances map
           update_instances!(uuid, reactions_sample)
         end
       end
+    end
+
+    # A sample split from the given one, as the reaction editor creates it for a sample dropped
+    # onto a reaction.
+    def sample_for_another_link(sample, reaction)
+      @current_user ||= User.find(@current_user_id)
+      sample.create_subsample(@current_user, reaction.collections.pluck(:id), true, 'reaction')
     end
 
     def import_wellplates
@@ -659,7 +673,7 @@ module Import
         attachment = Attachment.where(
           'id IN (?) AND filename LIKE ? ',
           @attachments,
-          fields.fetch('identifier') << '%',
+          "#{fields.fetch('identifier')}%",
         ).first
 
         if attachable.present? && attachment.present?
@@ -686,6 +700,7 @@ module Import
               # created_at: fields.fetch('created_at'),
               # updated_at: fields.fetch('updated_at')
             )
+            select_device_image(attachable, attachable_uuid, attachment, fields) if attachable_type == 'DeviceDescription'
           end
         end
         # TODO: if attachment.checksum != fields.fetch('checksum')
@@ -696,6 +711,16 @@ module Import
       end
     rescue StandardError => e
       Rails.logger.error(e.backtrace)
+    end
+
+    def select_device_image(device, device_uuid, attachment, fields)
+      source_device = @data.fetch('DeviceDescription', {}).fetch(device_uuid, {})
+      selected = if source_device.key?('device_image_identifier')
+                   source_device['device_image_identifier'] == fields['identifier']
+                 else
+                   device.device_image_identifier.nil? && attachment.type_image?
+                 end
+      device.update!(device_image_identifier: attachment.identifier) if selected
     end
 
     def import_elements
@@ -951,6 +976,29 @@ module Import
       LOG
 
       @logger.error(log_content)
+    end
+
+    # MOF building blocks cache this instance's molecule id and SVG name. Those
+    # ids mean nothing on another instance, so look the molecule up again here.
+    def localize_sample_details(details)
+      fragments = details.is_a?(Hash) ? details.dig('mof', 'fragments') : nil
+      return details unless fragments.is_a?(Array)
+
+      details.merge('mof' => details['mof'].merge('fragments' => fragments.map { |frag| localize_mof_fragment(frag) }))
+    end
+
+    def localize_mof_fragment(fragment)
+      return fragment unless fragment.is_a?(Hash)
+
+      local = fragment.except('molecule_id', 'svg_file')
+      smiles = fragment['cano_smiles'].presence || fragment['smiles'].presence
+      molecule = smiles && Molecule.find_or_create_by_cano_smiles(smiles, defer_pubchem_lookup: @defer_pubchem_lookup)
+      return local unless molecule
+
+      local.merge('molecule_id' => molecule.id, 'svg_file' => molecule.molecule_svg_file)
+    rescue StandardError => e
+      Rails.logger.warn("MOF fragment #{smiles} could not be resolved on import: #{e.message}")
+      local
     end
 
     # When molfile has > <PolymersList>, find or create molecule and reprocess SVG so SvgRenderer can inject polymer images.

@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {
-  Button, Form, Dropdown
+  Button, Form, Dropdown, OverlayTrigger, Tooltip
 } from 'react-bootstrap';
 import { PermissionConst } from 'src/utilities/PermissionConst';
 import { allElnElements, allElnElmentsWithLabel, allGenericElements } from 'src/apps/generic/Utils';
@@ -37,6 +37,8 @@ CreateElementDropdownToggle.propTypes = {
 };
 
 export default class CreateElementButton extends React.Component {
+  static nextInstanceId = 0;
+
   static filterParamsFromUIStateByElementType(uiState, elementType) {
     const collectionId = uiState.currentCollection && uiState.currentCollection.id;
 
@@ -82,8 +84,11 @@ export default class CreateElementButton extends React.Component {
 
   constructor(props) {
     super(props);
+    CreateElementButton.nextInstanceId += 1;
+    this.collectionTooltipId = `create-element-collection-tooltip-${CreateElementButton.nextInstanceId}`;
     this.state = {
       isDisabled: true,
+      collectionRequired: true,
       samples: [],
       collectionId: null,
       layout: UserStore.getState().profile?.data?.layout || {},
@@ -129,7 +134,7 @@ export default class CreateElementButton extends React.Component {
 
   onUIStoreChange({ currentCollection }) {
     if (!currentCollection) {
-      this.setState({ isDisabled: true });
+      this.setState({ isDisabled: true, collectionRequired: true });
       return;
     }
 
@@ -140,12 +145,16 @@ export default class CreateElementButton extends React.Component {
       permission_level
     } = currentCollection;
 
+    const isAllCollection = label === 'All' && is_locked;
     // Creating an element adds it to the collection, so it needs AddElements — not merely EditElements.
     const newIsDisabled = permission_level !== undefined
       ? (collection_share_id && permission_level < PermissionConst.AddElements)
-      : (label === 'All' && is_locked);
+      : isAllCollection;
 
-    this.setState({ isDisabled: newIsDisabled });
+    this.setState({
+      isDisabled: newIsDisabled,
+      collectionRequired: !!(newIsDisabled && isAllCollection),
+    });
   }
 
   createWellplateFromSamples() {
@@ -220,7 +229,7 @@ export default class CreateElementButton extends React.Component {
   }
 
   render() {
-    const { isDisabled, layout } = this.state;
+    const { isDisabled, collectionRequired, layout } = this.state;
     const itemTables = [];
     const sortedLayout = Object.entries(layout)
       .filter((o) => o[1] && o[1] > 0)
@@ -242,6 +251,13 @@ export default class CreateElementButton extends React.Component {
       }
     });
 
+    const createToggle = (
+      <Dropdown.Toggle
+        as={CreateElementDropdownToggle}
+        disabled={isDisabled}
+      />
+    );
+
     return (
       <Dropdown
         className="create-element-dropdown"
@@ -249,10 +265,28 @@ export default class CreateElementButton extends React.Component {
         drop="up"
         align="end"
       >
-        <Dropdown.Toggle
-          as={CreateElementDropdownToggle}
-          disabled={isDisabled}
-        />
+        {collectionRequired ? (
+          <OverlayTrigger
+            placement="top"
+            overlay={(
+              <Tooltip id={this.collectionTooltipId}>
+                Select or create a collection under “My Collections” to create elements.
+              </Tooltip>
+            )}
+          >
+            {/* Disabled buttons cannot receive hover or focus, so expose the tooltip through the wrapper. */}
+            <span
+              className="d-inline-block"
+              tabIndex={0}
+              role="button"
+              aria-label="Create"
+              aria-disabled={true}
+              style={{ cursor: 'not-allowed' }}
+            >
+              {createToggle}
+            </span>
+          </OverlayTrigger>
+        ) : createToggle}
         <Dropdown.Menu className="shadow">
           {this.createWellplateModal()}
           {itemTables}

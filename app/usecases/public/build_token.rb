@@ -2,20 +2,10 @@
 
 module Usecases
   module Public
+    # Token for POST /api/v1/public/token; see {Usecases::Authentication::BuildToken}.
     class BuildToken
       def self.execute!(params)
-        user = User.where(name_abbreviation: params[:username]).or(User.where(email: params[:username])).take
-
-        return if user.blank?
-        return unless user.valid_password?(params[:password])
-
-        payload = {
-          first_name: user.first_name,
-          user_id: user.id,
-          last_name: user.last_name,
-        }
-
-        JsonWebToken.encode(payload)
+        Usecases::Authentication::BuildToken.execute!(params)
       end
     end
   end

@@ -24,7 +24,10 @@ module Entities
     expose :confirmed_at, if: ->(obj, _opts) { obj.respond_to? :confirmed_at }
     expose :current_sign_in_at, if: ->(obj, _opts) { obj.respond_to? :current_sign_in_at }
     expose :locked_at, if: ->(obj, _opts) { obj.respond_to? :locked_at }
+    expose :locked_by_admin, if: ->(obj, _opts) { obj.respond_to? :locked_by_admin },
+                             documentation: { type: 'Boolean', desc: 'locked by an administrator' }
     expose :is_templates_moderator, documentation: { type: 'Boolean', desc: 'ketcherails template administrator' }
+    expose :affiliation_moderator, documentation: { type: 'Boolean', desc: 'affiliation suggestion moderator' }
     expose :molecule_editor, documentation: { type: 'Boolean', desc: 'molecule administrator' }
     expose :converter_admin, documentation: { type: 'Boolean', desc: 'converter administrator' }
     expose :global_text_template_editor, documentation: { type: 'Boolean', desc: 'global text template editor' }
@@ -32,11 +35,19 @@ module Entities
     expose :matrix, documentation: { type: 'Integer', desc: "User's matrix" }
     expose :counters
     expose :generic_admin, documentation: { type: 'Hash', desc: 'Generic administrator' }
+    expose :labimotion_ai, documentation: { type: 'Hash', desc: 'Resolved AI feature flags' },
+                           if: ->(_user, opts) { opts[:with_ai_flags] }
     expose :otp_required_for_login, documentation: { type: 'Boolean', desc: 'If 2fa is enabled' }
     expose :profile
     expose :api_tokens, as: :tokens, using: Entities::ApiTokenEntity,
                         if: ->(_user, opts) { opts[:with_tokens] } do |user, _options|
       user.api_tokens.not_expired
+    end
+
+    def labimotion_ai
+      Matrice.ai_features_for(object).merge(
+        'aiFill' => Matrice.fill_enabled_for?(object),
+      )
     end
 
     def samples_count

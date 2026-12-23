@@ -13,6 +13,15 @@ module Chemotion
   # dense while behavior is being stabilized; keep suppressions narrow and revisit later.
   # rubocop:disable Metrics/ClassLength, Metrics/MethodLength, Metrics/BlockLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity, Metrics/ParameterLists, Layout/LineLength, Naming/PredicatePrefix, Naming/MethodParameterName, Lint/UselessRescue, Style/ComparableClamp
   class SvgRenderer
+    # Id of a glyph definition in an Indigo SVG. Accepts every form seen in practice:
+    #   glyph-0-1                  Indigo before 1.49 (legacy)
+    #   glyph-0-1_1a2b3c4d         legacy id after Chemotion::Sanitizer remapped it
+    #   i2d35c239-glyph-0-1        Indigo 1.49+, which prefixes each render with a random token
+    #   i2d35c239-glyph-0-1_1a2b3c4d  the prefixed id after remapping
+    # The optional token before "glyph-" is the only addition to the legacy rules (id starts with "glyph-",
+    # matched case-insensitively when removing placeholder glyphs).
+    GLYPH_ID_PATTERN = /\A(?:[A-Za-z0-9]+-)?glyph-/i
+
     # Renders SVG from molfile. Service order can be chosen or auto-detected from molfile.
     #
     # @param struct [String] The molfile structure to render
@@ -496,7 +505,7 @@ module Chemotion
 
       doc.xpath('//*[local-name()="use"]').each do |use_el|
         href = use_el['xlink:href'] || use_el['href']
-        next unless href.to_s.start_with?('#') && href.to_s.match?(/^#glyph-/i)
+        next unless href.to_s.start_with?('#') && glyph_id?(href.to_s[1..])
 
         ux = (use_el['x'] || 0).to_f
         uy = (use_el['y'] || 0).to_f
@@ -633,11 +642,17 @@ module Chemotion
       svg
     end
 
+    # @param id [String, nil] an element id or the part of a <use> href after "#"
+    # @return [Boolean] true when the id names a glyph definition, in any form listed at GLYPH_ID_PATTERN
+    def self.glyph_id?(id)
+      GLYPH_ID_PATTERN.match?(id.to_s)
+    end
+
     # Returns the glyph id (without #) that represents the letter R: the first glyph in defs
     # that is referenced by at least one <use> element.
     def self.find_r_glyph_id(doc)
-      defs_glyph_ids = doc.xpath('//*[local-name()="defs"]//*[local-name()="g"][starts-with(@id,"glyph-")]')
-                          .pluck('id').compact.uniq.sort
+      defs_glyph_ids = doc.xpath('//*[local-name()="defs"]//*[local-name()="g"][@id]')
+                          .pluck('id').select { |id| glyph_id?(id) }.uniq.sort
       return nil if defs_glyph_ids.empty?
 
       referenced = doc.xpath('//*[local-name()="use"]').filter_map do |u|

@@ -8,6 +8,68 @@ import Reaction from 'src/models/Reaction';
 import Component from 'src/models/Component';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 
+describe('Sample MOF validity', () => {
+  let sample;
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.sample_type = 'MOF';
+    sample.sample_details = { mof: { mofid: 'C MOFid-v1.pcu.cat0' } };
+    sample.molecule = { id: 4, inchikey: 'RESOLVED-KEY' };
+    sample.molfile = 'resolved molfile';
+  });
+
+  it('accepts a MOF with an identifier and a resolved molecule', () => {
+    expect(sample.isValid).toBe(true);
+  });
+
+  it('does not accept an inherited molfile without MOF identifiers', () => {
+    sample.sample_details = {};
+    expect(sample.isValid).toBe(false);
+  });
+
+  it('requires a molecule even with MOF identifiers and a molfile', () => {
+    sample.molecule = null;
+    expect(sample.isValid).toBe(false);
+  });
+
+  it('requires a molfile even when a molecule has resolved', () => {
+    sample.molfile = '';
+    expect(sample.isValid).toBe(false);
+  });
+
+  ['', 'DUMMY', 'DECOUPLED'].forEach((inchikey) => {
+    it(`rejects a molecule with an unusable InChIKey: ${JSON.stringify(inchikey)}`, () => {
+      sample.molecule = { id: 4, inchikey };
+      expect(sample.isValid).toBe(false);
+    });
+  });
+
+  it('rejects a molecule without a server ID', () => {
+    sample.molecule = { inchikey: 'KEY' };
+    expect(sample.isValid).toBe(false);
+  });
+
+  it('does not let the decoupled flag bypass MOF validation', () => {
+    sample.decoupled = true;
+    sample.molecule = null;
+    expect(sample.isValid).toBe(false);
+  });
+
+  it('retains the ordinary sample and mixture validation paths', () => {
+    sample.sample_type = 'Micromolecule';
+    sample.sample_details = {};
+    expect(sample.isValid).toBeTruthy();
+    sample.molfile = '';
+    sample.decoupled = true;
+    expect(sample.isValid).toBeTruthy();
+    sample.decoupled = false;
+    sample.sample_type = 'Mixture';
+    sample.components = [{ position: 0 }];
+    expect(sample.isValid).toBeTruthy();
+  });
+});
+
 describe('Sample', async () => {
   const referenceSample = await SampleFactory.build('SampleFactory.water_100g');
   const product = await SampleFactory.build('SampleFactory.water_100g');
@@ -1228,6 +1290,60 @@ describe('Sample', async () => {
   });
 
   describe('Sample.calculateTotalMixtureMass()', () => {
+    it('preserves explicit volume and establishes density for solids without solvent or initial density', () => {
+      const s = new Sample({
+        sample_type: 'Mixture',
+        sample_details: { total_mixture_volume_l: 0.01 },
+        solvent: [],
+        density: 0,
+        amount_value: 0.01,
+        amount_unit: 'l',
+      });
+      s.components = [{ material_group: 'solid', amount_g: 2 }];
+
+      s.calculateTotalMixtureMass();
+
+      expect(s.amount_unit).toBe('l');
+      expect(s.amount_value).toBeCloseTo(0.01, 8);
+      expect(s.amount_l).toBeCloseTo(0.01, 8);
+      expect(s.total_mixture_mass_g).toBeCloseTo(12, 8);
+      expect(s.amount_g).toBeCloseTo(12, 8);
+      expect(s.density).toBeCloseTo(1.2, 8);
+    });
+
+    [undefined, 0].forEach((volume) => {
+      it(`keeps a dry mixture in grams when total volume is ${volume}`, () => {
+        const s = new Sample({
+          sample_type: 'Mixture',
+          sample_details: { total_mixture_volume_l: volume },
+          solvent: [],
+          density: 0,
+        });
+        s.components = [{ material_group: 'solid', amount_g: 2 }];
+
+        s.calculateTotalMixtureMass();
+
+        expect(s.amount_unit).toBe('g');
+        expect(s.amount_g).toBe(2);
+        expect(s.total_mixture_mass_g).toBe(2);
+        expect(s.amount_l).toBe(0);
+        expect(s.density).toBe(0);
+      });
+    });
+
+    it('allows clearing an explicit total volume to zero', () => {
+      const s = new Sample({ sample_type: 'Mixture', solvent: [], density: 0 });
+      s.components = [{ material_group: 'solid', amount_g: 2, handleTotalVolumeChanges: () => {} }];
+      s.setTotalMixtureVolume(0.01);
+
+      s.setTotalMixtureVolume(0);
+
+      expect(s.total_mixture_volume_l).toBe(0);
+      expect(s.amount_l).toBe(0);
+      expect(s.total_mixture_mass_g).toBe(2);
+      expect(s.density).toBe(0);
+    });
+
     it('sums solids and liquids, and includes solvents when total volume is NOT present', () => {
       const s = new Sample();
       s.sample_type = 'Mixture';

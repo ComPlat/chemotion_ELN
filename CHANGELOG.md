@@ -1,5 +1,128 @@
 # Chemotion_ELN Changelog
 
+# [Unreleased]
+
+## Upgrade notes
+
+* API login tokens (`POST /api/v1/public/token`, `POST /api/v1/authentication/token`) are issued anew: tokens issued before this version are refused, and API clients sign in once again. Login tokens are now valid for 2 weeks by default; set `JWT_TTL_HOURS` to change it.
+* Accounts with two-factor sign in use API tokens (`chemtoken_`, created in the account settings) for scripts and API clients: the password token endpoints answer them with 401 `otp_required`.
+* Migration `AddTokenVersionsToUsers` adds four columns to `users`. Accounts locked before the upgrade are not carried over as administrator locks. To keep such an account locked, unlock it in the user administration and then lock it again.
+* Form posts of the Rails pages (sign in, sign out, account settings, two-factor links) check the CSRF token and the browser's `Origin` header against the URL the application sees. Behind a reverse proxy, forward the original `Host`, port included, and the scheme the browser used (nginx: `proxy_set_header Host $http_host;` and `proxy_set_header X-Forwarded-Proto $scheme;`, where `$scheme` must be the browser's scheme: if TLS ends at a load balancer in front of nginx, pass on its `X-Forwarded-Proto` instead; Apache: `ProxyPreserveHost On` and `RequestHeader set X-Forwarded-Proto "https"`), and do not set `Referrer-Policy: no-referrer`, which makes browsers send `Origin: null`. Otherwise sign in fails; the log names both values.
+* MOF generation uses the shared `:url:`, `:profile:` and `:secret_key:` settings in `config/converter.yml`; `MOF_SERVICE_URL` and `config/mof_service.yml` are not read. Set `:mof: true` in the active environment only when that converter provides the `/mofid` endpoint and MOFid runtime. An absent flag disables MOF, and the production example sets `:mof: false`. There is no separate MOF URL override: changing `:url:` also redirects other conversions. URL prefixes are preserved, so `https://converter.example/api/v1/` sends MOF requests to `https://converter.example/api/v1/mofid`.
+* The same MOF settings apply to p2d images. `Dockerfile.p2d` downloads `config/converter.yml` from `https://payload.chemserv.scc.kit.edu/converter.yml`; maintainers of that payload should set `:mof:` explicitly (`false` unless the shared converter supports MOF). Setting `MOF_SERVICE_URL` on a p2d image does not select a dedicated MOF converter.
+
+## Changes
+
+* Each kind of token (sign in, document editor, two-factor link, third-party app) is accepted only where it was issued for; editor tokens are valid for one day.
+* API login tokens end when the password or two-factor sign in changes, when the account is deactivated, loses its confirmation, is deleted or restored, and on `DELETE /api/v1/users/login_tokens`.
+* Token endpoints count failed attempts and refuse locked, inactive and unconfirmed accounts, like the sign in page. Login tokens, API tokens and editor tokens stop working when the account is deactivated, loses its confirmation or is locked by an administrator; a lock after failed sign in attempts stops password sign in and ends open browser sessions, while existing tokens keep working.
+* An administrator's lock lasts until the administrator unlocks the account; it also deactivates the account, and unlocking reactivates only what the lock deactivated.
+* Two-factor sign in: a wrong one-time code counts as a failed attempt; a locked account or a wrong password gets the usual sign in answer and leaves the code unused.
+* After a password reset, accounts with two-factor sign in continue at the sign in page.
+* With `DEVISE_DISABLED_SIGN_UP=true`, account changes and deletion use the same controller as with sign up enabled: users can delete their own account, and accounts with two-factor sign in confirm changes and deletion with a one-time code.
+* Two-factor e-mail links: enabling and disabling use separate links, disabling asks for a confirmation, and an enable link stops working once two-factor sign in is on.
+* The session cookie is HttpOnly, and form posts of the Rails pages verify the CSRF token.
+* Malformed sign in requests get 400; unreadable tokens get 401.
+
+## Features and enhancements
+
+* **chemicals:** SDS extraction runs as a background job, cached per sheet, and reads any supplier's sheet; copy phrases and properties to the clipboard ([#3625](https://github.com/ComPlat/chemotion_ELN/pull/3625))
+
+# [v4.0.2]
+> (2026-11-20)
+
+## Upgrade notes
+
+* Upgrades from v3.x no longer stop at `AddShortLabelToResearchPlans` when a stored user fails validation ([#3723](https://github.com/ComPlat/chemotion_ELN/pull/3723)).
+* `AddUniqueIndexToReactionsSamples` repairs reaction-sample links and makes a sample belong to at most one reaction: a sample shared by several reactions stays with the earliest, the others get a new split of it ([#3646](https://github.com/ComPlat/chemotion_ELN/pull/3646)).
+* The `install_ketcher2` admin task and `bin/chem-*.sh` scripts are removed ([#3707](https://github.com/ComPlat/chemotion_ELN/pull/3707)).
+
+## Fixes
+
+* Saving a reaction no longer takes over another reaction's link to the same sample ([#3646](https://github.com/ComPlat/chemotion_ELN/pull/3646)).
+* Triethylamine added to the solvent list ([#3710](https://github.com/ComPlat/chemotion_ELN/pull/3710)).
+* Splitting a device description copies its segment values ([#3644](https://github.com/ComPlat/chemotion_ELN/pull/3644)).
+* The data collector keeps going when one device fails, and logs why ([#3704](https://github.com/ComPlat/chemotion_ELN/pull/3704)).
+* A blank last line of a text template is kept on save ([#3546](https://github.com/ComPlat/chemotion_ELN/pull/3546)).
+* Multipart form parts in a legacy single-byte charset are converted to UTF-8.
+
+## Maintenance
+
+* Unused residue loading check removed ([#3671](https://github.com/ComPlat/chemotion_ELN/pull/3671)); CI lint on the latest Ruby 3.3 ([#3721](https://github.com/ComPlat/chemotion_ELN/pull/3721)).
+
+# [v4.0.1]
+> (2026-11-09)
+
+> Patch release of v4.0.0: fixes across reactions, search, analyses and attachments, plus removal of unused legacy device and ChemSpectra code.
+
+## Upgrade notes
+
+* Reaction variations saved with keys of materials the reaction no longer has can be repaired with `rake reactions:repair_variation_keys`. It is a dry run by default that reports the keys it would drop; pass `'[false]'` to write ([#3690](https://github.com/ComPlat/chemotion_ELN/pull/3690)).
+* The standalone `/chemspectra` and `/chemspectra-editor` pages and the API routes only they used are removed; ChemSpectra stays available from analyses ([#3663](https://github.com/ComPlat/chemotion_ELN/pull/3663)).
+* The Indigo service image is pinned to `epmlsop/indigo-service:1.46.0` (was `1.35.0-rc.2`) in `.service-dependencies`.
+
+## Fixes
+
+### Reactions
+
+* Reaction variations: keys are mapped exactly to the copied or saved materials, keys of removed materials are dropped, a stale key no longer breaks the Variations tab, and opening the tab no longer marks the reaction as changed ([#3690](https://github.com/ComPlat/chemotion_ELN/pull/3690), [#3670](https://github.com/ComPlat/chemotion_ELN/pull/3670)).
+* Copying a reaction copies its purification solvents instead of moving them from the original, and sequence-based macromolecule reactants become new splits of the same stock ([#3676](https://github.com/ComPlat/chemotion_ELN/pull/3676)).
+* Polymer surface chemistry: a newly added product resin gets its loading calculated from the mass difference ([#3649](https://github.com/ComPlat/chemotion_ELN/pull/3649)).
+* A missing or zero material coefficient defaults to 1, so equivalents and variation yields no longer show infinite values; stored zeros are corrected on the next save ([#3633](https://github.com/ComPlat/chemotion_ELN/pull/3633)).
+
+### Samples and molecules
+
+* Ketcher: the *Common Templates* picker is filled again, and Ketcher settings are saved to your profile again ([#3687](https://github.com/ComPlat/chemotion_ELN/pull/3687)).
+* NMR simulation returns its spectra to the simulation tab, and a simulation can be run again for a molecule whose earlier one was deleted ([#3668](https://github.com/ComPlat/chemotion_ELN/pull/3668)).
+* Chemicals: reading and saving inventory data follows the sample's permissions, and the Inventory tab reports a refused save instead of showing success ([#3661](https://github.com/ComPlat/chemotion_ELN/pull/3661)).
+* Non-ASCII characters in molfile labels (µ, °, α, é) survive reopening and saving a sample ([#3629](https://github.com/ComPlat/chemotion_ELN/pull/3629)).
+
+### Research plans and attachments
+
+* Copying a research plan works again for everyone allowed to copy it; attachments you cannot read, or whose file is missing, are left out with a warning, and the quota is checked before any file is written ([#3683](https://github.com/ComPlat/chemotion_ELN/pull/3683)).
+* Research plan copies take only the source plan's own attachments and are created in one step, and analyses are saved with the element they belong to ([#3656](https://github.com/ComPlat/chemotion_ELN/pull/3656)).
+* History: partial changes to extended metadata are shown and reverted correctly ([#3548](https://github.com/ComPlat/chemotion_ELN/pull/3548)).
+
+### Spectra and analyses
+
+* An analysis without a chosen preview image keeps showing its default preview and follows new uploads; a *Use default* link in the image dialog clears a chosen preview. Previews already chosen are kept ([#3703](https://github.com/ComPlat/chemotion_ELN/pull/3703)).
+* Analyses from upload: archives holding the same top-level folder are kept apart, every zip picked with the file browser is unpacked, and dropping a path no longer replaces siblings sharing its name prefix ([#3698](https://github.com/ComPlat/chemotion_ELN/pull/3698)).
+* ChemSpectra opens with a single spectrum selected when a dataset holds several; LC/MS and cyclic voltammetry datasets keep all files selected ([#3696](https://github.com/ComPlat/chemotion_ELN/pull/3696)).
+* Combining spectra checks access to each spectrum and to the receiving analysis, keeps the requested order, and the spectra editor reports a refused combine ([#3663](https://github.com/ComPlat/chemotion_ELN/pull/3663)).
+* Create Analyses from files or folders: re-zipped entries of a dropped archive keep their file names, so ChemSpectra can read them again ([#3652](https://github.com/ComPlat/chemotion_ELN/pull/3652)).
+
+### Search
+
+* Quick and advanced search return only elements of the searched collection: research plans linked to a wellplate, and samples reached through a matching macromolecule or cell line material. Valid macromolecule and cell line matches are no longer dropped ([#3701](https://github.com/ComPlat/chemotion_ELN/pull/3701)).
+* Advanced search for research plans works again, and linked samples, reactions and wellplates are listed only when they belong to the searched collection ([#3689](https://github.com/ComPlat/chemotion_ELN/pull/3689)).
+* Private Note search looks in your own notes ([#3688](https://github.com/ComPlat/chemotion_ELN/pull/3688)).
+* Search terms and condition values are bound as query parameters: a structure search with an apostrophe in the molfile header and advanced-search values containing `?` work again, and suggestions are limited to the current collection ([#3658](https://github.com/ComPlat/chemotion_ELN/pull/3658)).
+
+### Reports and export
+
+* XLSX and SDF exports fill the user labels and *updated at* columns again, and the export dialog offers the chemical volume next to the mass ([#3564](https://github.com/ComPlat/chemotion_ELN/pull/3564)).
+
+### Generic elements
+
+* LabIMotion 2.3.4 and chem-generic-ui 2.3.2: new elements, segments and datasets are built from the template's released version, uploads and docx exports are scoped to their element, and several layout fixes ([#3692](https://github.com/ComPlat/chemotion_ELN/pull/3692)).
+
+### Devices and measurements
+
+* Saving a measurement without description, unit or value returns validation errors instead of failing ([#3648](https://github.com/ComPlat/chemotion_ELN/pull/3648)).
+* Admin device editing: a failed update leaves the device's people and groups unchanged ([#3651](https://github.com/ComPlat/chemotion_ELN/pull/3651)).
+* Saving a device without name or abbreviation returns validation errors instead of failing ([#3634](https://github.com/ComPlat/chemotion_ELN/pull/3634)).
+
+### SciFinder-n
+
+* An unexpected answer from the CAS metadata endpoint disables SciFinder-n instead of stopping the ELN from starting ([#3674](https://github.com/ComPlat/chemotion_ELN/pull/3674)).
+* A failed token refresh is reported as no token, and the search answers with an error instead of being sent with a stale token ([#3650](https://github.com/ComPlat/chemotion_ELN/pull/3650)).
+
+## Maintenance
+
+* Legacy device and device-analysis code and API removed, and the global `SFTP_*` settings are no longer read (device data collection keeps each device's own SFTP settings); the *My Groups & Devices* list loads the user's devices in one query ([#3699](https://github.com/ComPlat/chemotion_ELN/pull/3699)).
+* Remote-display connection counters are kept in a cache store instead of per-device log files ([#3697](https://github.com/ComPlat/chemotion_ELN/pull/3697)).
+* Dependency bumps: nineteen JavaScript packages in one batch ([#3664](https://github.com/ComPlat/chemotion_ELN/pull/3664)), ip-address ([#3686](https://github.com/ComPlat/chemotion_ELN/pull/3686)), follow-redirects ([#3685](https://github.com/ComPlat/chemotion_ELN/pull/3685)).
+
 # [v4.0.0]
 > (2026-10-13)
 

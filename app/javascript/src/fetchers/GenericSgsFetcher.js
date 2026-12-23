@@ -1,6 +1,5 @@
 import ApiClient from 'src/api_clients/ChemotionApiClient';
 import GenericBaseFetcher from 'src/fetchers/GenericBaseFetcher';
-import { getFileName, downloadBlob } from 'src/utilities/FetcherHelper';
 
 export default class GenericSgsFetcher extends GenericBaseFetcher {
   static fetchRepo() {
@@ -20,10 +19,6 @@ export default class GenericSgsFetcher extends GenericBaseFetcher {
     return ApiClient.getJson(`/api/v1/segments/${path}`);
   }
 
-  static fetchRepoKlassList() {
-    return ApiClient.getJson('/api/v1/segments/fetch_repo_generic_template_list');
-  }
-
   static listSegmentKlass(params = {}) {
     const path = params.is_active === undefined
       ? 'list_segment_klass'
@@ -31,37 +26,12 @@ export default class GenericSgsFetcher extends GenericBaseFetcher {
     return ApiClient.getJson(`/api/v1/segments/${path}`);
   }
 
-  static syncTemplate(params) {
-    return ApiClient.postJson('/api/v1/segments/fetch_repo_generic_template', { body: params });
-  }
-
   static updateSegmentKlass(params) {
     return ApiClient.postJson('/api/v1/segments/update_segment_klass', { body: params });
-  }
-
-  static updateSegmentTemplate(params) {
-    return ApiClient.postJson('/api/v1/generic_elements/update_template', {
-      body: { ...params, klass: 'SegmentKlass' }
-    });
   }
 
   static uploadKlass(params) {
     return ApiClient.postJson('/api/v1/segments/upload_klass', { body: params });
   }
 
-  static downloadKlass(id) {
-    let fileName;
-    return ApiClient.getJson(`/api/v1/segments/download_klass?id=${id}`, {
-      handleResponseSuccess: (response) => {
-        if (response.ok) {
-          fileName = getFileName(response);
-          return response.blob();
-        }
-        throw Error(response.statusText);
-      }
-    })
-      .then((blob) => {
-        downloadBlob(fileName, blob);
-      });
-  }
 }

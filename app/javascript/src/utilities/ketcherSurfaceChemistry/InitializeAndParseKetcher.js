@@ -3,7 +3,7 @@
 /* eslint-disable no-restricted-syntax */
 import {
   fetchSurfaceChemistryImageData
-} from 'src/utilities/ketcherSurfaceChemistry/Ketcher2SurfaceChemistryUtils';
+} from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 import { KET_TAGS, ALIAS_PATTERNS } from 'src/utilities/ketcherSurfaceChemistry/constants';
 import {
   allTemplates,

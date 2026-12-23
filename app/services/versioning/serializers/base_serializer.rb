@@ -11,14 +11,14 @@ module Versioning
       # Part of the cache version: bump it whenever the way histories are computed changes, so entries built by
       # older code aren't served until each record happens to be touched again. It goes into the version, not the
       # key, so a bump replaces each record's entry in place instead of leaving the old generation behind.
-      CACHE_VERSION = 6
+      CACHE_VERSION = 8
 
       attr_accessor :record, :name
 
       def call
         Rails.cache.fetch("versions/#{record.cache_key}", version: "#{CACHE_VERSION}-#{record.cache_version}") do
           result = [] # result data
-          base = {} # track current version data
+          base = initial_state # track current version data
           return [] unless log_data
 
           # Group consecutive versions saved by the same request. Versions saved outside a request (background
@@ -109,6 +109,10 @@ module Versioning
       end
 
       private
+
+      def initial_state
+        {}
+      end
 
       def klass_name
         record.class.to_s

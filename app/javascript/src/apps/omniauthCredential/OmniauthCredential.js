@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { Card, Row, Col } from 'react-bootstrap';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 

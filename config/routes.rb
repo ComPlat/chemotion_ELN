@@ -5,16 +5,18 @@ Rails.application.routes.draw do
   post '/csp-violation-report', to: 'csp_reports#create'
 
   if ENV['DEVISE_DISABLED_SIGN_UP'].presence == 'true'
-    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions' }, skip: [:registrations]
+    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', passwords: 'users/passwords' }, skip: [:registrations]
     as :user do
       get 'sign_in' => 'devise/sessions#new'
       get 'users/sign_up' => 'devise/sessions#new', as: 'new_user_registration'
       get 'users/edit' => 'devise/registrations#edit', as: 'edit_user_registration'
       get 'users/confirmation/new' => 'devise/sessions#new', as: 'new_confirmation'
-      put 'users' => 'devise/registrations#update', :as => 'user_registration'
+      # account changes and deletion check the one-time code (Users::RegistrationsController)
+      put 'users' => 'users/registrations#update', :as => 'user_registration'
+      delete 'users' => 'users/registrations#destroy'
     end
   else
-    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions' }
+    devise_for :users, controllers: { registrations: 'users/registrations', omniauth_callbacks: 'users/omniauth', sessions: 'users/sessions', passwords: 'users/passwords' }
   end
 
   authenticated :user, ->(u) { u.type == 'Admin' } do
@@ -50,6 +52,7 @@ Rails.application.routes.draw do
   namespace :users do
     get  'two_factor_auth/request_enable'
     get  'two_factor_auth/request_disable'
+    post 'two_factor_auth/disable'
     post 'two_factor_auth/verify'
   end
 

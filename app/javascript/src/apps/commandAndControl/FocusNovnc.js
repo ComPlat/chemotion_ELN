@@ -60,7 +60,7 @@ const FocusNovnc = ({
       variant={(!isForcedScreenResizing || !connected) ? 'primary' : 'success'}
       disabled={!connected}
       onClick={handleForceScreenResizing}
-      title="Fit width screen"
+      title="Fit the display to the window"
     >
       <i className="fa fa-desktop" aria-hidden="true" />
       <i className="fa fa-arrows-alt ms-1" aria-hidden="true" />

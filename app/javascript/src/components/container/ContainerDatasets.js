@@ -6,7 +6,7 @@ import ContainerDatasetModal from 'src/components/container/ContainerDatasetModa
 import ContainerDatasetField from 'src/components/container/ContainerDatasetField';
 import Container from 'src/models/Container';
 import AttachmentDropzone from 'src/components/container/AttachmentDropzone';
-import { isPreviewableAttachment } from 'src/utilities/imageHelper';
+import { getContainerImageData } from 'src/utilities/imageHelper';
 
 export default class ContainerDatasets extends Component {
   constructor(props) {
@@ -86,48 +86,22 @@ export default class ContainerDatasets extends Component {
       }
     });
 
-    // Reassign preferred thumbnail if needed, then propagate once to parent
-    this.reassignPreferredThumbnailIfNeeded(container);
+    // Clear a stale preferred thumbnail, then propagate once to parent
+    this.clearStalePreferredThumbnail(container);
   };
 
-  reassignPreferredThumbnailIfNeeded = (analysisContainer) => {
-    // Get all saved, non-deleted attachment IDs the preview modal can show: the same rule as
-    // the carousel candidates in getContainerImageData, or the stored preference is ignored
-    const allAttachments = analysisContainer?.children?.flatMap(
-      (child) => (child.attachments || [])
-    ) || [];
-    const savedAttachments = allAttachments.filter(
-      (att) => !att.is_deleted && !att.is_new && isPreviewableAttachment(att)
-    );
-    const validAttachmentIds = savedAttachments
-      .map((att) => Number(att.id))
-      .filter((id) => !Number.isNaN(id) && id > 0);
-
+  clearStalePreferredThumbnail = (analysisContainer) => {
     const currentPreferred = analysisContainer?.extended_metadata?.preferred_thumbnail;
-    const preferredIsValid = currentPreferred
-      && validAttachmentIds.includes(Number(currentPreferred));
-
-    if (!preferredIsValid) {
-      // Need to reassign
-      // Auto-assign only a file with a thumbnail, so the header has an image to show. Without
-      // one (e.g. a PDF whose thumbnail wasn't generated), leave it unset: the header keeps its
-      // default attachment and the modal opens on the first candidate. A PDF chosen by hand
-      // still counts as valid above.
-      const thumbnailed = savedAttachments.find(
-        (att) => att.thumb && validAttachmentIds.includes(Number(att.id))
-      );
-      if (thumbnailed) {
-        analysisContainer.extended_metadata = {
-          ...analysisContainer.extended_metadata,
-          preferred_thumbnail: String(Number(thumbnailed.id)),
-        };
-      } else {
-        // Nothing with a thumbnail - clear preferred
-        analysisContainer.extended_metadata = {
-          ...analysisContainer.extended_metadata,
-          preferred_thumbnail: null,
-        };
-      }
+    // Only a preference that is set can go stale. An unset one stays unset, so the header
+    // keeps following the default (see getAttachmentFromContainer: latest updated file) and
+    // picks up new uploads, instead of pinning whichever file comes first.
+    // Stale = no longer among the carousel candidates (same rule the header reads with).
+    if (currentPreferred && getContainerImageData(analysisContainer).preferredId === null) {
+      // Clear it rather than pick a substitute: the header falls back to the default.
+      analysisContainer.extended_metadata = {
+        ...analysisContainer.extended_metadata,
+        preferred_thumbnail: null,
+      };
     }
     // Propagate final state to parent once
     this.props.onChange(analysisContainer);
@@ -144,8 +118,8 @@ export default class ContainerDatasets extends Component {
   }
 
   addButton() {
-    const { readOnly, disabled } = this.props;
-    if (!readOnly && !disabled) {
+    const { readOnly, disabled, canAdd } = this.props;
+    if (!readOnly && !disabled && canAdd) {
       return (
         <div className="d-flex justify-content-end mt-2 mb-0">
           <Button size="sm" variant="success" onClick={() => this.handleAdd()}>
@@ -240,6 +214,7 @@ export default class ContainerDatasets extends Component {
     const {
       disabled, readOnly, rootContainer, element
     } = this.props;
+    const { canAdd } = this.props;
     if (container.children.length > 0) {
       const kind = container.extended_metadata && container.extended_metadata.kind;
       return (
@@ -260,11 +235,13 @@ export default class ContainerDatasets extends Component {
                   />
                 </div>
               ))}
-              <div key="attachmentdropzone" className="list-group-item">
-                <AttachmentDropzone
-                  handleAddWithAttachments={(attachments) => this.handleAddWithAttachments(attachments)}
-                />
-              </div>
+              {canAdd && (
+                <div key="attachmentdropzone" className="list-group-item" >
+                  <AttachmentDropzone
+                    handleAddWithAttachments={(attachments) => this.handleAddWithAttachments(attachments)}
+                  />
+                </div>
+              )}
             </div>
             {this.addButton()}
           </div>
@@ -284,6 +261,7 @@ export default class ContainerDatasets extends Component {
                 (cont, shouldClose, variations) => this.updateContainerState(cont, shouldClose, variations)
               }
               isContainerNew={container?.is_new}
+              canAdd={canAdd}
             />
           )}
         </div>
@@ -294,11 +272,13 @@ export default class ContainerDatasets extends Component {
         <div className="border rounded p-2 mb-2">
           <p>There are currently no Datasets.</p>
           <div className="list-group">
-            <div key="attachmentdropzone" className="list-group-item">
-              <AttachmentDropzone
-                handleAddWithAttachments={(attachments) => this.handleAddWithAttachments(attachments)}
-              />
-            </div>
+            {canAdd && (
+              <div key="attachmentdropzone" className="list-group-item">
+                <AttachmentDropzone
+                  handleAddWithAttachments={(attachments) => this.handleAddWithAttachments(attachments)}
+                />
+              </div>
+            )}
           </div>
           {this.addButton()}
         </div>
@@ -314,10 +294,12 @@ ContainerDatasets.propTypes = {
   onChange: PropTypes.func.isRequired,
   readOnly: PropTypes.bool,
   disabled: PropTypes.bool,
+  canAdd: PropTypes.bool,
 };
 
 ContainerDatasets.defaultProps = {
   readOnly: false,
   disabled: false,
-  element: {}
+  element: {},
+  canAdd: true,
 };

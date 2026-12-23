@@ -6,6 +6,7 @@ import {
 import ModalImport from 'src/apps/mydb/collections/importSamples/ModalImport';
 import LiteratureModal from 'src/apps/mydb/collections/LiteratureModal';
 import ModalExportRadarCollection from 'src/apps/mydb/collections/ModalExportRadarCollection';
+import RenameCollectionModal from 'src/apps/mydb/collections/RenameCollectionModal';
 import { PermissionConst } from 'src/utilities/PermissionConst';
 import { collectionShow, elementShowOrNew } from 'src/utilities/routesUtils';
 import Aviator from 'aviator';
@@ -40,6 +41,7 @@ const CollectionSubtreeFunctions = ({
   const [showLiteratureModal, setShowLiteratureModal] = useState(false);
   const [isLiteratureModalMounted, setIsLiteratureModalMounted] = useState(false);
   const [showRadarModal, setShowRadarModal] = useState(false);
+  const [showRenameModal, setShowRenameModal] = useState(false);
 
   // The shared-with-me tree's owner rows are synthetic grouping nodes with id 0 and no
   // collection behind them (see CollectionSubtree.js's handleClick comment on the same
@@ -60,8 +62,9 @@ const CollectionSubtreeFunctions = ({
   // reparenting and deletion, but they are ordinary owned collections as far as sharing goes —
   // the API refuses only a pass_ownership offer on them (CollectionShareAPI#prevent_invalid_ownership_offer!).
   const canAddShare = hasPermission(PermissionConst.ManageShares);
-  // Editing a collection's own metadata and publishing it via RADAR act on the collection
-  // itself, not on its elements — no permission_level grants a sharee those, only ownership.
+  // Renaming, editing a collection's own metadata and publishing it via RADAR act on the
+  // collection itself, not on its elements — no permission_level grants a sharee those, only
+  // ownership. Locked (system) collections cannot be renamed (LockedCollectionGuard).
   const canManageCollection = !sharedWithMe && !collection.is_locked;
 
   const editMetadata = () => {
@@ -96,6 +99,11 @@ const CollectionSubtreeFunctions = ({
     if (onManageShares) onManageShares();
   };
 
+  const handleRename = (event) => {
+    event.stopPropagation();
+    setShowRenameModal(true);
+  };
+
   const handleEditMetadata = (event) => {
     event.stopPropagation();
     editMetadata();
@@ -109,6 +117,7 @@ const CollectionSubtreeFunctions = ({
   const hideImportModal = () => setShowImportModal(false);
   const hideLiteratureModal = () => setShowLiteratureModal(false);
   const hideRadarModal = () => setShowRadarModal(false);
+  const hideRenameModal = () => setShowRenameModal(false);
 
   const stopRowNavigation = (event) => {
     event.stopPropagation();
@@ -162,6 +171,10 @@ const CollectionSubtreeFunctions = ({
           {canManageCollection && (
             <>
               <Dropdown.Divider />
+              <Dropdown.Item onClick={handleRename}>
+                <i className="fa fa-pencil me-1" />
+                Rename collection
+              </Dropdown.Item>
               <Dropdown.Item onClick={handleEditMetadata}>
                 <i className="fa fa-file-text-o me-1" />
                 Edit collection metadata
@@ -199,6 +212,13 @@ const CollectionSubtreeFunctions = ({
           collectionId={collection.id}
           onHide={hideRadarModal}
           editAction={editMetadata}
+        />
+      )}
+
+      {showRenameModal && (
+        <RenameCollectionModal
+          collection={collection}
+          onHide={hideRenameModal}
         />
       )}
     </>

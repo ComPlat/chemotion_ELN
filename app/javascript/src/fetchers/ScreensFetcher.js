@@ -30,20 +30,22 @@ export default class ScreensFetcher {
       .then((json) => {
         const { id } = json.screen;
         return GenericElsFetcher.uploadGenericFiles(screen, id, 'Screen')
-          .then(() => this.screenElement(json, id));
+          .then(() => (GenericElsFetcher.hasSegmentFiles(screen)
+            ? this.fetchById(id)
+            : this.screenElement(json, id)));
       });
   }
 
   static update(screen) {
-    const tasks = [
-      AttachmentFetcher.uploadNewAttachmentsForContainer(screen.container),
-      GenericElsFetcher.uploadGenericFiles(screen, screen.id, 'Screen'),
-    ];
-
-    return Promise.all(tasks)
+    return AttachmentFetcher.uploadNewAttachmentsForContainer(screen.container)
       .then(() => AnnotationsFetcher.updateAnnotationsInContainer(screen))
       .then(() => ApiClient.putJson(`/api/v1/screens/${screen.id}`, { body: screen.serialize() }))
-      .then((json) => this.screenElement(json, screen.id));
+      .then((json) => (json?.screen
+        ? GenericElsFetcher.uploadGenericFiles(screen, screen.id, 'Screen')
+          .then(() => (GenericElsFetcher.hasSegmentFiles(screen)
+            ? this.fetchById(screen.id)
+            : this.screenElement(json, screen.id)))
+        : this.screenElement(json, screen.id)));
   }
 
   static addResearchPlan(screenId, collectionId) {

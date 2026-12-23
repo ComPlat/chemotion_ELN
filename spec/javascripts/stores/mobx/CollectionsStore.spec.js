@@ -4,6 +4,8 @@ import sinon from 'sinon';
 import { RootStore } from 'src/stores/mobx/RootStore';
 import { Collection } from 'src/stores/mobx/CollectionsStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
+import UIActions from 'src/stores/alt/actions/UIActions';
+import UIStore from 'src/stores/alt/stores/UIStore';
 import CollectionElementsFetcher from 'src/fetchers/CollectionElementsFetcher';
 import CollectionsFetcher from 'src/fetchers/CollectionsFetcher';
 import CollectionSharesFetcher from 'src/fetchers/CollectionSharesFetcher';
@@ -111,6 +113,84 @@ describe('CollectionsStore', () => {
 
       expect(result).toBe(false);
       expect(store.own_collections.map((c) => c.label)).toEqual(['Original']);
+    });
+  });
+
+  describe('.renameCollection', () => {
+    let updateStub;
+
+    beforeEach(() => {
+      updateStub = sinon.stub(CollectionsFetcher, 'updateCollection');
+      store.setOwnCollections([
+        { id: 1, label: 'Parent', ancestry: '/', is_locked: false },
+        { id: 2, label: 'Child', ancestry: '/1/', is_locked: false },
+      ]);
+      store.setOwnCollectionTree();
+    });
+
+    afterEach(() => {
+      updateStub.restore();
+      UIActions.selectCollectionWithoutUpdating(null);
+    });
+
+    it('sends only the trimmed label and relabels own_collections and the tree', async () => {
+      updateStub.resolves({ id: 2, label: 'Renamed', ancestry: '/1/', is_locked: false });
+
+      const result = await store.renameCollection(2, '  Renamed  ');
+
+      expect(result).toBeTruthy();
+      expect(updateStub.calledOnceWithExactly(2, { label: 'Renamed' })).toBe(true);
+      expect(store.find(2).label).toBe('Renamed');
+      expect(store.own_collection_tree.children[0].children[0].label).toBe('Renamed');
+    });
+
+    it('re-sorts unpositioned siblings in both trees, leaving positioned siblings first', async () => {
+      store.setOwnCollections([
+        { id: 3, label: 'Peer', ancestry: '/1/', is_locked: false },
+        { id: 4, label: 'Pinned', position: 1, ancestry: '/1/', is_locked: false },
+      ]);
+      store.setOwnCollectionTree();
+      updateStub.resolves({ id: 2, label: 'Zulu' });
+
+      await store.renameCollection(2, 'Zulu');
+
+      expect(store.find(1).children.map((c) => c.id)).toEqual([4, 3, 2]);
+      expect(store.own_collection_tree.children[0].children.map((c) => c.id)).toEqual([4, 3, 2]);
+    });
+
+    it('carries the expanded state over to the new label', async () => {
+      store.addToggledTreeItem(1, 'Parent');
+      updateStub.resolves({ id: 1, label: 'New Parent', ancestry: '/', is_locked: false });
+
+      await store.renameCollection(1, 'New Parent');
+
+      expect(store.toggled_tree_items.slice()).toEqual(['1-New Parent']);
+    });
+
+    it('updates the label of the current collection', async () => {
+      UIActions.selectCollectionWithoutUpdating({ id: 2, label: 'Child', is_locked: false });
+      updateStub.resolves({ id: 2, label: 'Renamed', ancestry: '/1/', is_locked: false });
+
+      await store.renameCollection(2, 'Renamed');
+
+      expect(UIStore.getState().currentCollection).toEqual({ id: 2, label: 'Renamed', is_locked: false });
+    });
+
+    it('does not send a request for a blank label', async () => {
+      const result = await store.renameCollection(2, '   ');
+
+      expect(result).toBe(null);
+      expect(updateStub.called).toBe(false);
+    });
+
+    it('leaves the label untouched and returns null when the request fails', async () => {
+      updateStub.rejects(new Error('network error'));
+
+      const result = await store.renameCollection(2, 'Renamed');
+
+      expect(result).toBe(null);
+      expect(store.find(2).label).toBe('Child');
+      expect(store.own_collection_tree.children[0].children[0].label).toBe('Child');
     });
   });
 

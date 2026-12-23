@@ -11,7 +11,7 @@ import propType from 'prop-types';
 import AdminFetcher from 'src/fetchers/AdminFetcher';
 import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import { selectUserOptionFormater } from 'src/utilities/selectHelper';
-import GenericAdminModal from 'src/apps/admin/generic/GenericAdminModal';
+import { DesignerRightsBtn } from 'chem-generic-ui';
 import AppModal from 'src/components/common/AppModal';
 
 function MessageAlert({ message, link = null, onHide }) {
@@ -73,6 +73,10 @@ const handleResetPassword = (id, random, handleShowAlert) => {
     });
 };
 
+// locked after failed sign in attempts (locked_at) or by an administrator (locked_by_admin,
+// whose lock stays also when locked_at is cleared)
+export const isLocked = (user) => Boolean(user.locked_by_admin) || (user.locked_at != null);
+
 const validateEmail = (mail) => (/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,63})+$/.test(mail));
 const editTooltip = <Tooltip id="inchi_tooltip">Edit user info</Tooltip>;
 const resetPasswordTooltip = <Tooltip id="assign_button">Reset password</Tooltip>;
@@ -114,6 +118,16 @@ const templateModeratorEnableTooltip = (
 const templateModeratorDisableTooltip = (
   <Tooltip id="assign_button">
     Disable Ketcher template editing for this user (currently enabled)
+  </Tooltip>
+);
+const affiliationModeratorEnableTooltip = (
+  <Tooltip id="affiliation_moderator_enable_tooltip">
+    Enable affiliation suggestion approval for this user (currently disabled)
+  </Tooltip>
+);
+const affiliationModeratorDisableTooltip = (
+  <Tooltip id="affiliation_moderator_disable_tooltip">
+    Disable affiliation suggestion approval for this user (currently enabled)
   </Tooltip>
 );
 const moleculeModeratorEnableTooltip = (
@@ -179,7 +193,6 @@ export default class UserManagement extends React.Component {
       showMsgModal: false,
       showNewUserModal: false,
       showEditUserModal: false,
-      showGenericAdminModal: false,
       showRestoreAccountModal: false,
       showError: false,
       showSuccess: false,
@@ -205,8 +218,7 @@ export default class UserManagement extends React.Component {
     this.handleRestoreAccountShow = this.handleRestoreAccountShow.bind(this);
     this.handleRestoreAccountClose = this.handleRestoreAccountClose.bind(this);
     this.handleRestoreAccount = this.handleRestoreAccount.bind(this);
-    this.handleGenericAdminModal = this.handleGenericAdminModal.bind(this);
-    this.handleGenericAdminModalCb = this.handleGenericAdminModalCb.bind(this);
+    this.handleDesignerRightsCb = this.handleDesignerRightsCb.bind(this);
     this.handleDismissAlert = this.handleDismissAlert.bind(this);
     this.handleShowAlert = this.handleShowAlert.bind(this);
     this.tableBodyRef = React.createRef();
@@ -299,20 +311,13 @@ export default class UserManagement extends React.Component {
     this.setState({ alertMessage: message, alertMessageLink: link });
   }
 
-  handleGenericAdminModalCb(user) {
+  handleDesignerRightsCb(id, rights) {
     const { users } = this.state;
-    const { id, error } = user;
-    if (error) {
-      this.setState({ alertMessage: error });
-    }
+    const updatedUser = { ...users.find((u) => u.id === id), generic_admin: rights };
     this.setState({
-      users: users.map((u) => (u.id === id ? user : u)),
-      user,
+      users: users.map((u) => (u.id === id ? updatedUser : u)),
+      user: updatedUser,
     });
-  }
-
-  handleGenericAdminModal(show, user = {}) {
-    this.setState({ showGenericAdminModal: show, user });
   }
 
   handleFetchUsers() {
@@ -324,9 +329,9 @@ export default class UserManagement extends React.Component {
       });
   }
 
-  handleEnableDisableAccount(id, lockedAt) {
-    const message = lockedAt !== null ? 'Account unlocked!' : 'Account locked! User can unlock it under condition'; //
-    this.updateUser({ id, enable: lockedAt !== null }, message);
+  handleEnableDisableAccount(id, locked) {
+    const message = locked ? 'Account unlocked!' : 'Account locked!';
+    this.updateUser({ id, enable: locked }, message);
   }
 
   async handleEnableDisable2FA(id, name, current2Fa) {
@@ -351,6 +356,11 @@ export default class UserManagement extends React.Component {
   handleTemplatesModerator(id, isTemplatesModerator) {
     const message = `Ketcher-template editing has been ${isTemplatesModerator === true ? 'en' : 'dis'}abled for user ${id}`;
     this.updateProfile({ userId: id, is_templates_moderator: !isTemplatesModerator }, message);
+  }
+
+  handleAffiliationModerator(id, isAffiliationModerator) {
+    const message = `Affiliation approval has been ${isAffiliationModerator === true ? 'dis' : 'en'}abled for user ${id}`;
+    this.updateProfile({ userId: id, affiliation_moderator: !isAffiliationModerator }, message);
   }
 
   handleMoleculesModerator(id, isMoleculesEditor) {
@@ -1254,20 +1264,6 @@ export default class UserManagement extends React.Component {
     );
   }
 
-  renderGenericAdminModal() {
-    const { user, showGenericAdminModal } = this.state;
-    if (showGenericAdminModal) {
-      return (
-        <GenericAdminModal
-          user={user}
-          fnShowModal={this.handleGenericAdminModal}
-          fnCb={this.handleGenericAdminModalCb}
-        />
-      );
-    }
-    return null;
-  }
-
   render() {
     const renderConfirmButton = (show, userId) => {
       if (show) {
@@ -1310,7 +1306,10 @@ export default class UserManagement extends React.Component {
       // skip if filter field is empty
       if (!filterCriteria[key]) return true;
       // special case for dropdowns
-      if (key === 'account_active' || key === 'locked_at' || key === 'type') {
+      if (key === 'locked_at') {
+        return filterCriteria[key] === (isLocked(user) ? 'true' : 'false');
+      }
+      if (key === 'account_active' || key === 'type') {
         return filterCriteria[key] === (user[key] ? 'true' : 'false') || filterCriteria[key] === user[key];
       }
       return String(user[key]).toLowerCase().includes(String(filterCriteria[key]).toLowerCase());
@@ -1429,14 +1428,14 @@ export default class UserManagement extends React.Component {
               <i className="fa fa-key" />
             </Button>
           </OverlayTrigger>
-          <OverlayTrigger placement="bottom" overlay={g.locked_at === null ? disableTooltip : enableTooltip}>
+          <OverlayTrigger placement="bottom" overlay={isLocked(g) ? enableTooltip : disableTooltip}>
             <Button
               size="sm"
-              variant={g.locked_at === null ? 'light' : 'warning'}
-              onClick={() => this.handleEnableDisableAccount(g.id, g.locked_at, false)}
+              variant={isLocked(g) ? 'warning' : 'light'}
+              onClick={() => this.handleEnableDisableAccount(g.id, isLocked(g))}
               className="me-1"
             >
-              <i className={g.locked_at === null ? 'fa fa-lock' : 'fa fa-unlock'} />
+              <i className={isLocked(g) ? 'fa fa-unlock' : 'fa fa-lock'} />
             </Button>
           </OverlayTrigger>
           <OverlayTrigger
@@ -1480,6 +1479,19 @@ export default class UserManagement extends React.Component {
           </OverlayTrigger>
           <OverlayTrigger
             placement="bottom"
+            overlay={(g.affiliation_moderator === null || g.affiliation_moderator === false) ? affiliationModeratorEnableTooltip : affiliationModeratorDisableTooltip}
+          >
+            <Button
+              size="sm"
+              variant={(g.affiliation_moderator === null || g.affiliation_moderator === false) ? 'light' : 'success'}
+              onClick={() => this.handleAffiliationModerator(g.id, g.affiliation_moderator)}
+              className="me-1"
+            >
+              <i className="fa fa-university" aria-hidden="true" />
+            </Button>
+          </OverlayTrigger>
+          <OverlayTrigger
+            placement="bottom"
             overlay={(g.molecule_editor == null || g.molecule_editor === false) ? moleculeModeratorEnableTooltip : moleculeModeratorDisableTooltip}
           >
             <Button
@@ -1501,19 +1513,9 @@ export default class UserManagement extends React.Component {
               <i className="fa fa-file-text" aria-hidden="true" />
             </Button>
           </OverlayTrigger>
-          <OverlayTrigger
-            placement="bottom"
-            overlay={<Tooltip id="generic_tooltip">Grant/Revoke Generic Designer</Tooltip>}
-          >
-            <Button
-              size="sm"
-              variant={(g.generic_admin?.elements || g.generic_admin?.segments || g.generic_admin?.datasets) ? 'success' : 'light'}
-              onClick={() => this.handleGenericAdminModal(true, g)}
-              className="me-1"
-            >
-              <i className="fa fa-empire" aria-hidden="true" />
-            </Button>
-          </OverlayTrigger>
+          <span className="me-1">
+            <DesignerRightsBtn user={g} fnCb={(rights) => this.handleDesignerRightsCb(g.id, rights)} />
+          </span>
           <OverlayTrigger
             placement="bottom"
             overlay={!g.account_active ? accountActiveTooltip : accountInActiveTooltip}
@@ -1595,7 +1597,6 @@ export default class UserManagement extends React.Component {
         {this.renderNewUserModal()}
         {this.renderEditUserModal()}
         {this.renderRestoreAccountModal()}
-        {this.renderGenericAdminModal()}
       </div>
     );
   }

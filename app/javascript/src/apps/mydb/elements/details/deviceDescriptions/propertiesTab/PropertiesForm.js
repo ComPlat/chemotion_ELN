@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import PropTypes from 'prop-types';
 import { Form, Row, Col, Accordion } from 'react-bootstrap';
 import {
   selectInput, multiSelectInput, textInput, multipleInputGroups,
@@ -10,8 +11,10 @@ import { deviceDescriptionSelectOptions } from '../SelectOptions';
 
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
+import SoftwareAndDataForm from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/SoftwareAndDataForm';
+import DeviceImageUpload from 'src/apps/mydb/elements/details/deviceDescriptions/propertiesTab/DeviceImageUpload';
 
-const PropertiesForm = () => {
+const PropertiesForm = ({ readonly = false }) => {
   const deviceDescriptionsStore = useContext(StoreContext).deviceDescriptions;
   let deviceDescription = deviceDescriptionsStore.device_description;
 
@@ -79,7 +82,7 @@ const PropertiesForm = () => {
     { key: 'vendor_device_id', label: 'No' },
     { key: 'short_label', label: 'Device SL' },
     { key: 'vendor_device_name', label: 'Name' },
-    { key: 'url', label: 'ELN Link' },
+    { key: 'url', label: 'Link' },
     { key: 'details', label: 'Details' },
     { key: 'version_doi', label: 'Identifier (DOI)' },
   ];
@@ -87,7 +90,7 @@ const PropertiesForm = () => {
   const componentFields = [
     { key: 'vendor_device_name', label: 'Component of - setup name' },
     { key: 'vendor_device_id', label: 'Setup ID' },
-    { key: 'url', label: 'ELN Link' },
+    { key: 'url', label: 'Link' },
     { key: 'version_doi', label: 'Setup Identifier (DOI)' },
     { key: 'version_doi_url', label: 'Setup Identifier (DOI) link' },
   ];
@@ -128,6 +131,7 @@ const PropertiesForm = () => {
           {textInput(deviceDescription, deviceDescriptionsStore, 'name', 'Name')}
         </Col>
       </Row>
+      <DeviceImageUpload deviceDescription={deviceDescription} store={deviceDescriptionsStore} readonly={readonly} />
       <Row className="mb-4">
         <Col>
           {
@@ -315,20 +319,14 @@ const PropertiesForm = () => {
       >
         <Accordion.Item eventKey="software_interfaces">
           <Accordion.Header>
-            Software and interfaces
+            Software and data
           </Accordion.Header>
           <Accordion.Body>
-            <Row className="mb-3">
-              <Col>
-                {textInput(deviceDescription, deviceDescriptionsStore, 'application_name', 'Application name')}
-              </Col>
-              <Col>
-                {textInput(deviceDescription, deviceDescriptionsStore, 'application_version', 'Version')}
-              </Col>
-              <Col>
-                {textInput(deviceDescription, deviceDescriptionsStore, 'vendor_url', 'Vendor URL')}
-              </Col>
-            </Row>
+            <SoftwareAndDataForm
+              deviceDescription={deviceDescription}
+              store={deviceDescriptionsStore}
+              readonly={readonly}
+            />
           </Accordion.Body>
         </Accordion.Item>
       </Accordion>
@@ -418,5 +416,9 @@ const PropertiesForm = () => {
     </Form>
   );
 }
+
+PropertiesForm.propTypes = {
+  readonly: PropTypes.bool,
+};
 
 export default observer(PropertiesForm);

@@ -23,13 +23,13 @@ jobs:
       PRONTO_PULL_REQUEST_ID: ${{ github.event.pull_request.number }}
     steps:
       - name: checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - run: |
           git fetch --no-tags --prune --unshallow origin +refs/heads/*:refs/remotes/origin/*
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.3.0'
+          ruby-version: '3.3'
 
       - name: install linting dependencies
         run: gem install rubocop pronto pronto-rubocop rubocop-rspec rubocop-rails rubocop-performance
@@ -80,11 +80,11 @@ jobs:
 
     steps:
       - name: checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Nodejs
         id: setup_node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version-file: .tool-versions
           cache: '' # disable default caching since yarn is missing there
@@ -93,7 +93,7 @@ jobs:
 
       - run: corepack enable
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           path: tmp/main
@@ -177,7 +177,7 @@ jobs:
 
       - name: coverage rspec unit
         if: github.event.pull_request && (github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) && (github.triggering_actor != 'dependabot[bot]')  # don't run on PRs from forks because of missing write permission: https://github.com/orgs/community/discussions/26829
-        uses: zgosalvez/github-actions-report-lcov@v4
+        uses: zgosalvez/github-actions-report-lcov@v7
         with:
           coverage-files: coverage/lcov/${{ github.event.repository.name }}.lcov
           minimum-coverage: 57

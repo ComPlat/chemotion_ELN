@@ -259,6 +259,38 @@ describe Chemotion::ProfileAPI do
     end
   end
 
+  describe 'PUT /api/v1/profiles with labimotion settings' do
+    let(:headers) { { 'CONTENT_TYPE' => 'application/json', 'ACCEPT' => 'application/json' } }
+
+    def put_labimotion(labimotion)
+      put '/api/v1/profiles', params: { data: { labimotion: labimotion } }.to_json, headers: headers
+    end
+
+    describe 'unrelated profile columns' do
+      it 'leaves display preferences and curation untouched on a data-only update' do
+        user.profile.update!(show_external_name: true, show_sample_name: true, curation: 1)
+
+        put_labimotion(ai_model: { provider: 'none' })
+
+        profile = user.profile.reload
+        expect(profile.show_external_name).to be true
+        expect(profile.show_sample_name).to be true
+        expect(profile.curation).to eq(1)
+      end
+
+      it 'still returns them in the response, since UserStore caches the whole payload' do
+        user.profile.update!(show_external_name: true, show_sample_name: true, curation: 1)
+
+        put_labimotion(ai_model: { provider: 'none' })
+
+        body = JSON.parse(response.body)
+        expect(body['show_external_name']).to be true
+        expect(body['show_sample_name']).to be true
+        expect(body['curation']).to eq(1)
+      end
+    end
+  end
+
   describe 'PUT /api/v1/profiles/editors/ketcher-options' do
     let(:folder_path) { 'ketcher-optns' }
     let(:complete_folder_path) { Rails.root.join('uploads', Rails.env, folder_path) }

@@ -62,8 +62,7 @@ module Usecases
       def notify_changed_sharees!(shared_with_ids_groups)
         notifier = CollectionShareNotifier.new(current_user)
         shared_with_ids_groups.each do |shared_with_ids|
-          notifier.notify!(shared_with_ids, "#{current_user.name} made changes to a collection shared with you.",
-                           silent: true)
+          notifier.notify_tree_changed!(shared_with_ids)
         end
       end
 

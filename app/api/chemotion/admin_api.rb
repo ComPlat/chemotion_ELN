@@ -168,37 +168,21 @@ module Chemotion
           optional :disableIds, type: Array, desc: 'disable term_ids'
         end
         post do
+          # Without terms the files would hold an empty tree, which the API would then
+          # serve instead of the default files.
+          unless OlsTerm.exists?(owl_name: params[:owl_name])
+            error!("No terms for #{params[:owl_name]}: import its OWL file first", 422)
+          end
+
           %i[enableIds disableIds].each do |cat|
             next if params[cat].blank?
 
             term_ids = params[cat].map { |t| t.split('|').first.strip }
-            ids = OlsTerm.where(term_id: term_ids).pluck(:id)
+            ids = OlsTerm.where(owl_name: params[:owl_name], term_id: term_ids).pluck(:id)
             OlsTerm.switch_by_ids(ids, cat == :enableIds)
           end
 
-          result_all = Entities::OlsTermEntity.represent(
-            OlsTerm.where(owl_name: params[:owl_name]).arrange_serializable(order: :label),
-            serializable: true,
-          )
-          OlsTerm.write_public_file(params[:owl_name], ols_terms: result_all)
-
-          # rewrite edited json file
-          result = Entities::OlsTermEntity.represent(
-            OlsTerm.where(owl_name: params[:owl_name], is_enabled: true).select(
-              <<~SQL.squish,
-                id, owl_name, term_id, label, synonym, synonyms, 'desc' as desc,
-                case when (ancestry is null) then null else
-                  (select array_to_string(array(
-                    select id from ols_terms sub join unnest(regexp_split_to_array(ols_terms.ancestry,'/')::int[])
-                    with ordinality t(id,ord) using(id) where is_enabled order by t.ord
-                  ),'/'))
-                end as ancestry
-              SQL
-            ).arrange_serializable(order: :label),
-            serializable: true,
-          ).unshift(**OlsTerm::NODE_RECENTLY_SELECTED)
-
-          OlsTerm.write_public_file("#{params[:owl_name]}.edited", ols_terms: result)
+          OlsTerms::PublicFiles.write(params[:owl_name])
           status 204
         end
       end
@@ -212,28 +196,14 @@ module Chemotion
           extname = File.extname(params[:file][:filename])
           if /\.(owl?|xml)/i.match?(extname)
             owl_name = File.basename(params[:file][:filename], '.*')
+            owl_name = 'bao' if %w[bao_complete bao_complete_merged].include?(owl_name)
             file_path = params[:file][:tempfile].path
-            OlsTerm.delete_owl_by_name(owl_name)
-            OlsTerm.import_and_create_ols_from_file_path(owl_name, file_path)
-            OlsTerm.disable_branch_by(Ols_name: owl_name, term_id: 'BFO:0000002')
-            # discrete settings
-            nmr_13c = OlsTerm.find_by(owl_name: 'chmo', term_id: 'CHMO:0000595')
-            nmr_13c&.update!(synonym: '13C NMR')
-
-            # write original owl
-            result = Entities::OlsTermEntity.represent(
-              OlsTerm.where(owl_name: owl_name).arrange_serializable(order: :label),
-              serializable: true,
-            )
-            OlsTerm.write_public_file(owl_name, ols_terms: result)
-
-            # write edited owl
-            result = Entities::OlsTermEntity.represent(
-              OlsTerm.where(owl_name: owl_name, is_enabled: true).arrange_serializable(order: :label),
-              serializable: true,
-            ).unshift(**OlsTerm::NODE_RECENTLY_SELECTED)
-
-            OlsTerm.write_public_file("#{owl_name}.edited", ols_terms: result)
+            begin
+              OlsTerm.import_owl(owl_name, file_path)
+            rescue OlsTerm::InvalidOwlError => e
+              error!(e.message, 422)
+            end
+            OlsTerms::PublicFiles.write(owl_name)
             status 204
           end
         end
@@ -278,7 +248,7 @@ module Chemotion
         namespace :queue_task do
           desc 'queue task'
           params do
-            requires :task, type: String, desc: 'Admin task name', values: %w[collection_restore install_ketcher2 rerender_reactions]
+            requires :task, type: String, desc: 'Admin task name', values: %w[collection_restore rerender_reactions]
           end
 
           get do

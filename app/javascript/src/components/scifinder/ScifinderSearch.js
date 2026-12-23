@@ -3,7 +3,7 @@
 import React from 'react';
 import { Button, OverlayTrigger, Popover } from 'react-bootstrap';
 import PropTypes from 'prop-types';
-import uuid from 'uuid';
+import * as uuid from 'uuid';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';

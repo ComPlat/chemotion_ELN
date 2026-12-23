@@ -67,13 +67,13 @@ $rm-columns: (
   "mass": map-get($rm-sizes, "numeral-with-units"),
   "molarity": map-get($rm-sizes, "numeral-with-units"),
   "loading": map-get($rm-sizes, "numeral-with-units"),
-  "coefficient": map-get($rm-sizes, "square"),
+  "coefficient": map-get($rm-sizes, "small-numeral"),
   "amount": calc(#{3 * map-get($rm-sizes, "numeral-with-units")} + #{gap(2)}),
   // volume, mass, molarity + gap
   "molar-mass": map-get($rm-sizes, "numeral-with-units"),
   "density": map-get($rm-sizes, "numeral"),
   "purity": map-get($rm-sizes, "numeral"),
-  "solvent-label": calc(#{map-get($rm-sizes, "square")} + #{gap(1)}),
+  "solvent-label": calc(#{map-get($rm-sizes, "small-numeral")} + #{gap(1)}),
   // coefficient + gap
   "concentration": map-get($rm-sizes, "large-numeral-with-units"),
   "solvent-volume": map-get($rm-sizes, "large-numeral-with-units"),
@@ -82,7 +82,7 @@ $rm-columns: (
   "dry-solvent": map-get($rm-sizes, "square"),
   "delete": map-get($rm-sizes, "square"),
   "gaseous-fields": calc(
-      #{3 * map-get($rm-sizes, "square")} +
+      #{2 * map-get($rm-sizes, "square")} + #{map-get($rm-sizes, "small-numeral")} +
         #{map-get($rm-sizes, "large-numeral-with-units")} +
         #{map-get($rm-sizes, "numeral")} + #{gap(4)}
     ), // ref, target, amount, coefficient, concentration, equivalence + gaps

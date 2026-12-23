@@ -16,6 +16,17 @@ RSpec.describe 'History revert round trips' do # rubocop:disable RSpec/DescribeC
     record.reload
   end
 
+  [nil, {}].each do |previous|
+    it "reverts environmental conditions back to the stored #{previous.inspect}" do
+      reaction = create(:reaction, environment: previous)
+      stored = reaction.reload.environment.deep_dup
+      round_trip(reaction, Versioning::Serializers::ReactionSerializer, Versioning::Reverters::ReactionReverter,
+                 'environment', environment: { 'temperature' => { 'value' => '22', 'unit' => '°C' } })
+
+      expect(reaction.environment).to eq stored
+    end
+  end
+
   it 'reverts a reaction material position to the stored value' do
     material = create(:reactions_sample, position: 2)
     round_trip(material, Versioning::Serializers::ReactionsSampleSerializer,
@@ -39,6 +50,17 @@ RSpec.describe 'History revert round trips' do # rubocop:disable RSpec/DescribeC
                'boiling_point', boiling_point: 3.0..4.0)
 
     expect(sample.boiling_point).to eq 1.0..2.0
+  end
+
+  # The real amount is the amount obtained of a product; nil is a product with no yield recorded yet.
+  [0.1, nil].each do |previous|
+    it "shows a sample real amount and reverts it to the stored #{previous.inspect}" do
+      sample = create(:sample, real_amount_value: previous, real_amount_unit: 'g')
+      round_trip(sample, Versioning::Serializers::SampleSerializer, Versioning::Reverters::SampleReverter,
+                 'real_amount_value', real_amount_value: 0.412)
+
+      expect([sample.real_amount_value, sample.real_amount_unit]).to eq [previous, 'g']
+    end
   end
 
   it 'reverts boiling and melting points back to not set' do

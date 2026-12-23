@@ -99,6 +99,7 @@ const MolViewerListModal = ({
               viewType={`file_${selected?.id}`}
               fnInit={() => LoadingActions.start()}
               fnCb={() => LoadingActions.stop()}
+              showExport
             />
           )}
         </Col>

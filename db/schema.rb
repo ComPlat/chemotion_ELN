@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2026_10_04_200000) do
+ActiveRecord::Schema.define(version: 2026_12_15_000000) do
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "hstore"
@@ -19,6 +19,24 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
   enable_extension "plpgsql"
   enable_extension "rdkit"
   enable_extension "uuid-ossp"
+
+  create_table "affiliation_suggestions", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.string "organization"
+    t.string "department"
+    t.string "group"
+    t.string "country"
+    t.integer "status", default: 0, null: false
+    t.integer "affiliation_id"
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.string "ror_id"
+    t.integer "target_user_affiliation_id"
+    t.date "from"
+    t.date "to"
+    t.index ["status"], name: "index_affiliation_suggestions_on_status"
+    t.index ["user_id"], name: "index_affiliation_suggestions_on_user_id"
+  end
 
   create_table "affiliations", id: :serial, force: :cascade do |t|
     t.string "company"
@@ -32,6 +50,21 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.date "to"
     t.string "domain"
     t.string "cat"
+    t.string "ror_id"
+  end
+
+  create_table "ai_generations", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.string "kind", null: false
+    t.string "status", default: "queued", null: false
+    t.string "label"
+    t.string "klass_uuid"
+    t.text "error"
+    t.datetime "finished_at"
+    t.datetime "acknowledged_at"
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["user_id", "acknowledged_at"], name: "index_ai_generations_on_user_id_and_acknowledged_at"
   end
 
   create_table "analyses_experiments", id: :serial, force: :cascade do |t|
@@ -440,9 +473,11 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.string "version"
     t.jsonb "super_class_of", default: {}, null: false
     t.jsonb "metadata", default: {}, null: false
-    t.index ["ols_term_id"], name: "dataset_klasses_on_ols_term_id_ukey", unique: true
+    t.jsonb "settings", default: {}, null: false
+    t.index ["ols_term_id"], name: "dataset_klasses_on_ols_term_id_ukey", unique: true, where: "(deleted_at IS NULL)"
     t.index ["super_class_of"], name: "index_dataset_klasses_on_super_class_of", using: :gin
     t.check_constraint "jsonb_typeof(metadata) = 'object'::text", name: "chk_dataset_klasses_metadata"
+    t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "chk_dataset_klasses_settings"
   end
 
   create_table "dataset_klasses_revisions", id: :serial, force: :cascade do |t|
@@ -574,6 +609,16 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.string "device_type_name"
     t.string "device_type_id"
     t.string "device_type_id_type"
+    t.jsonb "software", default: [], null: false
+    t.string "remote_service_access"
+    t.string "data_formats", default: [], null: false, array: true
+    t.string "data_storage_location"
+    t.datetime "data_storage_valid_from"
+    t.text "data_storage_comment"
+    t.string "instrument_web_page"
+    t.text "data_formats_other"
+    t.jsonb "data_storage_locations", default: [], null: false
+    t.string "device_image_identifier"
     t.index ["ancestry"], name: "index_device_descriptions_on_ancestry", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
     t.index ["device_id"], name: "index_device_descriptions_on_device_id"
   end
@@ -679,8 +724,8 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.boolean "is_generic", default: true, null: false
     t.integer "place", default: 100, null: false
     t.jsonb "properties_template"
-    t.integer "created_by"
-    t.datetime "created_at"
+    t.integer "created_by", null: false
+    t.datetime "created_at", null: false
     t.datetime "updated_at"
     t.datetime "deleted_at"
     t.string "uuid"
@@ -695,7 +740,9 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.jsonb "user_ids", default: {}
     t.string "version"
     t.jsonb "metadata", default: {}, null: false
+    t.jsonb "settings", default: {}, null: false
     t.check_constraint "jsonb_typeof(metadata) = 'object'::text", name: "chk_element_klasses_metadata"
+    t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "chk_element_klasses_settings"
   end
 
   create_table "element_klasses_revisions", id: :serial, force: :cascade do |t|
@@ -827,8 +874,47 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.datetime "updated_at"
     t.datetime "deleted_at"
     t.jsonb "log_data"
+    t.index ["element_id", "wellplate_id"], name: "index_elements_wellplates_on_element_and_wellplate_live", unique: true, where: "(deleted_at IS NULL)"
     t.index ["element_id"], name: "index_elements_wellplates_on_element_id"
     t.index ["wellplate_id"], name: "index_elements_wellplates_on_wellplate_id"
+  end
+
+  create_table "ext_app_outputs", force: :cascade do |t|
+    t.bigint "ext_app_request_id", null: false
+    t.jsonb "output_data", default: {}, null: false
+    t.jsonb "skipped", default: [], null: false
+    t.datetime "applied_at"
+    t.integer "applied_by"
+    t.datetime "deleted_at"
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["deleted_at"], name: "index_ext_app_outputs_on_deleted_at"
+    t.index ["ext_app_request_id"], name: "index_ext_app_outputs_on_ext_app_request_id"
+  end
+
+  create_table "ext_app_requests", force: :cascade do |t|
+    t.string "request_id", null: false
+    t.string "app", null: false
+    t.string "record_type", null: false
+    t.integer "record_id", null: false
+    t.string "access_token", null: false
+    t.integer "state", default: 0, null: false
+    t.datetime "expires_at", null: false
+    t.datetime "revoked_at"
+    t.datetime "first_accessed_at"
+    t.datetime "last_accessed_at"
+    t.integer "download_count", default: 0, null: false
+    t.jsonb "input_metadata", default: {}, null: false
+    t.string "resp_message"
+    t.integer "created_by", null: false
+    t.datetime "deleted_at"
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["access_token"], name: "index_ext_app_requests_on_access_token", unique: true
+    t.index ["app", "record_type", "record_id"], name: "index_ext_app_requests_on_app_and_record"
+    t.index ["created_by"], name: "index_ext_app_requests_on_created_by"
+    t.index ["deleted_at"], name: "index_ext_app_requests_on_deleted_at"
+    t.index ["request_id"], name: "index_ext_app_requests_on_request_id", unique: true
   end
 
   create_table "fingerprints", id: :serial, force: :cascade do |t|
@@ -870,6 +956,20 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.datetime "created_at", precision: 6, null: false
     t.datetime "updated_at", precision: 6, null: false
     t.index ["prefix"], name: "index_inventories_on_prefix", unique: true
+  end
+
+  create_table "klass_shares", force: :cascade do |t|
+    t.string "klass_type", null: false
+    t.integer "klass_id", null: false
+    t.integer "shared_with_id", null: false
+    t.integer "permission_level", null: false
+    t.integer "created_by", null: false
+    t.datetime "acked_at"
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["klass_type", "klass_id", "shared_with_id"], name: "index_klass_shares_on_klass_and_user", unique: true
+    t.index ["klass_type", "klass_id"], name: "index_klass_shares_one_owner_per_klass", unique: true, where: "(permission_level = 30)"
+    t.index ["shared_with_id"], name: "index_klass_shares_on_shared_with_id"
   end
 
   create_table "layer_tracks", force: :cascade do |t|
@@ -1198,6 +1298,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.float "ph_value"
     t.boolean "lock_reaction_volume", default: false, null: false
     t.string "concentration_mode", default: "solvents_only", null: false
+    t.jsonb "environment", default: {"temperature"=>{"value"=>"", "unit"=>"°C"}, "humidity"=>{"value"=>"", "unit"=>"%"}, "air_pressure"=>{"value"=>"", "unit"=>"mbar"}}
     t.index ["deleted_at"], name: "index_reactions_on_deleted_at"
     t.index ["rinchi_short_key"], name: "index_reactions_on_rinchi_short_key", order: :desc
     t.index ["rinchi_web_key"], name: "index_reactions_on_rinchi_web_key"
@@ -1243,6 +1344,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.float "weight_percentage"
     t.index ["reaction_id"], name: "index_reactions_samples_on_reaction_id"
     t.index ["sample_id", "type"], name: "index_reactions_samples_on_sample_id_type"
+    t.index ["sample_id"], name: "index_reactions_samples_on_live_sample_id", unique: true, where: "(deleted_at IS NULL)"
     t.index ["sample_id"], name: "index_reactions_samples_on_sample_id"
   end
 
@@ -1500,8 +1602,8 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.jsonb "properties_template"
     t.boolean "is_active", default: true, null: false
     t.integer "place", default: 100, null: false
-    t.integer "created_by"
-    t.datetime "created_at"
+    t.integer "created_by", null: false
+    t.datetime "created_at", null: false
     t.datetime "updated_at"
     t.datetime "deleted_at"
     t.string "uuid"
@@ -1516,7 +1618,9 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.jsonb "user_ids", default: {}
     t.string "version"
     t.jsonb "metadata", default: {}, null: false
+    t.jsonb "settings", default: {}, null: false
     t.check_constraint "jsonb_typeof(metadata) = 'object'::text", name: "chk_segment_klasses_metadata"
+    t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "chk_segment_klasses_settings"
   end
 
   create_table "segment_klasses_revisions", id: :serial, force: :cascade do |t|
@@ -1702,6 +1806,18 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.boolean "main"
   end
 
+  create_table "user_klass_settings", force: :cascade do |t|
+    t.string "klass", null: false
+    t.string "klass_identifier", null: false
+    t.string "klass_label"
+    t.jsonb "settings", default: {}, null: false
+    t.integer "created_by", null: false
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["created_by", "klass", "klass_identifier"], name: "index_user_klass_settings_on_user_and_klass", unique: true
+    t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "chk_user_klass_settings_settings"
+  end
+
   create_table "user_labels", id: :serial, force: :cascade do |t|
     t.integer "user_id"
     t.string "title", null: false
@@ -1712,6 +1828,16 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.datetime "created_at"
     t.datetime "updated_at"
     t.datetime "deleted_at"
+  end
+
+  create_table "user_settings", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.string "key", null: false
+    t.jsonb "settings", default: {}, null: false
+    t.datetime "created_at", precision: 6, null: false
+    t.datetime "updated_at", precision: 6, null: false
+    t.index ["user_id", "key"], name: "index_user_settings_on_user_and_key", unique: true
+    t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "chk_user_settings_settings"
   end
 
   create_table "users", id: :serial, force: :cascade do |t|
@@ -1755,6 +1881,10 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.integer "consumed_timestep"
     t.boolean "otp_required_for_login"
     t.string "otp_backup_codes", array: true
+    t.integer "login_token_version", default: 0, null: false
+    t.integer "api_token_version", default: 0, null: false
+    t.boolean "deactivated_by_lock", default: false, null: false
+    t.boolean "locked_by_admin", default: false, null: false
     t.index ["confirmation_token"], name: "index_users_on_confirmation_token", unique: true
     t.index ["deleted_at"], name: "index_users_on_deleted_at"
     t.index ["email"], name: "index_users_on_email", unique: true
@@ -1834,6 +1964,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.datetime "created_at"
     t.datetime "updated_at"
     t.datetime "deleted_at"
+    t.index ["name", "source", "source_id", "layer_id"], name: "index_vocabularies_on_field_live", unique: true, where: "(deleted_at IS NULL)"
   end
 
   create_table "wellplates", id: :serial, force: :cascade do |t|
@@ -1869,6 +2000,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
     t.index ["wellplate_id"], name: "index_wells_on_wellplate_id"
   end
 
+  add_foreign_key "affiliation_suggestions", "users"
   add_foreign_key "api_tokens", "users"
   add_foreign_key "chemicals", "sequence_based_macromolecule_samples"
   add_foreign_key "collection_shares", "collections"
@@ -1878,6 +2010,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
   add_foreign_key "collections_sequence_based_macromolecule_samples", "sequence_based_macromolecule_samples"
   add_foreign_key "dose_resp_outputs", "dose_resp_requests"
   add_foreign_key "components", "samples"
+  add_foreign_key "ext_app_outputs", "ext_app_requests"
   add_foreign_key "layer_tracks", "layers", column: "identifier", primary_key: "identifier"
   add_foreign_key "literals", "literatures"
   add_foreign_key "reactions_reactant_sbmm_samples", "reactions"
@@ -2055,7 +2188,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
       	    select coalesce(sum(2^mx.id),0) from (
       		    select distinct m1.* from matrices m1, users u1
       				left join users_groups ug1 on ug1.user_id = u1.id
-      		      where u.id = u1.id and ((m1.enabled = true) or ((u1.id = any(m1.include_ids)) or (u1.id = ug1.user_id and ug1.group_id = any(m1.include_ids))))
+      		      where u.id = u1.id and m1.deleted_at is null and ((m1.enabled = true) or ((u1.id = any(m1.include_ids)) or (u1.id = ug1.user_id and ug1.group_id = any(m1.include_ids))))
       	      except
       		    select distinct m2.* from matrices m2, users u2
       				left join users_groups ug2 on ug2.user_id = u2.id
@@ -2067,7 +2200,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
       		  	select coalesce(sum(2^mx.id),0) from (
       			   select distinct m1.* from matrices m1, users u1
       				 left join users_groups ug1 on ug1.user_id = u1.id
-      			     where u.id = u1.id and ((m1.enabled = true) or ((u1.id = any(m1.include_ids)) or (u1.id = ug1.user_id and ug1.group_id = any(m1.include_ids))))
+      			     where u.id = u1.id and m1.deleted_at is null and ((m1.enabled = true) or ((u1.id = any(m1.include_ids)) or (u1.id = ug1.user_id and ug1.group_id = any(m1.include_ids))))
       			   except
       			   select distinct m2.* from matrices m2, users u2
       				 left join users_groups ug2 on ug2.user_id = u2.id
@@ -2089,12 +2222,17 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
           PERFORM generate_users_matrix(null);
       	end if;
 
+      	if (TG_OP='DELETE') then
+          PERFORM generate_users_matrix(null);
+          return old;
+      	end if;
+
       	if (TG_OP='UPDATE') then
-      	  if new.enabled <> old.enabled or new.deleted_at <> new.deleted_at then
+      	  if new.enabled is distinct from old.enabled or new.deleted_at is distinct from old.deleted_at then
             PERFORM generate_users_matrix(null);
-      	  elsif new.include_ids <> old.include_ids then
+      	  elsif new.include_ids is distinct from old.include_ids then
             PERFORM generate_users_matrix(new.include_ids || old.include_ids);
-          elsif new.exclude_ids <> old.exclude_ids then
+          elsif new.exclude_ids is distinct from old.exclude_ids then
             PERFORM generate_users_matrix(new.exclude_ids || old.exclude_ids);
       	  end if;
       	end if;
@@ -2802,7 +2940,7 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
       CREATE TRIGGER lab_trg_layers_changes AFTER UPDATE ON public.layers FOR EACH ROW EXECUTE FUNCTION lab_record_layers_changes()
   SQL
   create_trigger :update_users_matrix_trg, sql_definition: <<-SQL
-      CREATE TRIGGER update_users_matrix_trg AFTER INSERT OR UPDATE ON public.matrices FOR EACH ROW EXECUTE FUNCTION update_users_matrix()
+      CREATE TRIGGER update_users_matrix_trg AFTER INSERT OR DELETE OR UPDATE ON public.matrices FOR EACH ROW EXECUTE FUNCTION update_users_matrix()
   SQL
   create_trigger :logidze_on_reactions, sql_definition: <<-SQL
       CREATE TRIGGER logidze_on_reactions BEFORE INSERT OR UPDATE ON public.reactions FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
@@ -2833,6 +2971,13 @@ ActiveRecord::Schema.define(version: 2026_10_04_200000) do
   SQL
   create_trigger :logidze_on_wells, sql_definition: <<-SQL
       CREATE TRIGGER logidze_on_wells BEFORE INSERT OR UPDATE ON public.wells FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
+  SQL
+
+  create_trigger :set_samples_mol_rdkit_trg, sql_definition: <<-SQL
+      CREATE TRIGGER set_samples_mol_rdkit_trg BEFORE INSERT OR UPDATE ON public.samples FOR EACH ROW EXECUTE FUNCTION set_samples_mol_rdkit()
+  SQL
+  create_trigger :logidze_on_elements_wellplates, sql_definition: <<-SQL
+      CREATE TRIGGER logidze_on_elements_wellplates BEFORE INSERT OR UPDATE ON public.elements_wellplates FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
   SQL
 
   create_view "literal_groups", sql_definition: <<-SQL

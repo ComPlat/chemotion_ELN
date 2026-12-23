@@ -110,6 +110,7 @@ const ElementDragHandle = ({ element, sourceType: sourceTypeProp }) => {
       case DragDropItemTypes.SAMPLE:
         return sampleTaskInboxVisible || [
           'device',
+          'prediction',
           'reaction',
           'research_plan',
           'sample',
@@ -134,6 +135,8 @@ const ElementDragHandle = ({ element, sourceType: sourceTypeProp }) => {
         return currentElementType === 'reaction' || dndEnabled;
       case DragDropItemTypes.DEVICE_DESCRIPTION:
         return currentElementType === 'device_description' || dndEnabled;
+      case DragDropItemTypes.CELL_LINE:
+        return dndEnabled;
       case DragDropItemTypes.SEQUENCE_BASED_MACROMOLECULE:
         return currentElementType === 'sequence_based_macromolecule_sample' || dndEnabled;
       case DragDropItemTypes.SEQUENCE_BASED_MACROMOLECULE_SAMPLE:

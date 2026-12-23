@@ -1,11 +1,10 @@
 import { isEmpty } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
 import Element from 'src/models/Element';
 import Container from 'src/models/Container';
 import Segment from 'src/models/Segment';
 import Wellplate from 'src/models/Wellplate';
 import Attachment from './Attachment';
-
-const uuidv4 = require('uuid/v4');
 
 const columns = [
   {

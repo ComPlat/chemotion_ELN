@@ -134,7 +134,7 @@ describe Chemotion::CollectionAPI do
         second_child = create(:collection, label: 'second child', position: 2, parent: parent_collection, user: user)
 
         creation = -> { post '/api/v1/collections', params: { parent_id: collection.id, label: 'new collection' } }
-        expect(creation).to change(Collection, :count).by(1)
+        expect { creation.call }.to change(Collection, :count).by(1)
 
         expect(parsed_json_response['collection']['position']).to eq 3
         expect(parsed_json_response['collection']['ancestry']).to eq "/#{parent_collection.id}/"
@@ -230,6 +230,26 @@ describe Chemotion::CollectionAPI do
   end
 
   describe 'PUT /api/v1/collections/:id' do
+    context 'when the owner updates a shared collection' do
+      let(:path) { "/api/v1/collections/#{collection_with_shares.id}" }
+
+      before { create(:channel, subject: Channel::SHARED_COLLECTION_WITH_ME, channel_type: 8) }
+
+      it 'silently notifies the recipient after a rename' do
+        notifications = Notification.where(user_id: other_user.id)
+        expect { put path, params: { label: 'New label' } }.to change(notifications, :count).by(1)
+
+        expect(response).to have_http_status(:ok)
+        expect(Message.last.content['silent']).to be(true)
+      end
+
+      it 'does not notify for a layout change that repeats the current label' do
+        params = { label: collection_with_shares.label, tabs_segment: { sample: { 'analyses' => 1 } } }
+        expect { put path, params: params }.not_to change(Message, :count)
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
     context 'when the collection is unlocked' do
       let(:own_collection) { create(:collection, user: user, label: 'Old label') }
 

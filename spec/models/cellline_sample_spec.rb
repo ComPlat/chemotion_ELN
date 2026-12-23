@@ -34,4 +34,25 @@ RSpec.describe CelllineSample do
       expect(sample.container).not_to be_nil
     end
   end
+
+  describe '#analyses' do
+    it 'returns the analysis containers of the root container' do
+      expect(sample.analyses).not_to be_empty
+      expect(sample.analyses.pluck(:container_type)).to all(eq('analysis'))
+    end
+
+    it 'returns an empty relation when no container is present' do
+      expect(described_class.new.analyses).to be_empty
+    end
+  end
+
+  describe '#material_name' do
+    it 'returns the shared cell line material name' do
+      expect(sample.material_name).to eq(sample.cellline_material.name)
+    end
+
+    it 'is distinct from the specific sample name' do
+      expect(sample.material_name).not_to eq(sample.name)
+    end
+  end
 end

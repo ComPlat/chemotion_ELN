@@ -137,8 +137,18 @@ describe.skip('CustomSizeModal', () => {
 });
 
 describe('CustomSizeModal (functional component)', () => {
+  let mounted = [];
+
+  // An open react-bootstrap Modal renders into document.body and keeps
+  // pulling focus back into itself (enforceFocus). Unmount every modal so
+  // later specs that rely on DOM focus start from a clean document.
+  afterEach(() => {
+    mounted.forEach((wrapper) => wrapper.unmount());
+    mounted = [];
+  });
+
   function mountModal(props) {
-    return mount(
+    const wrapper = mount(
       <CustomSizeModal
         show
         handleClose={emptyFunction}
@@ -146,6 +156,8 @@ describe('CustomSizeModal (functional component)', () => {
         {...props}
       />
     );
+    mounted.push(wrapper);
+    return wrapper;
   }
 
   function widthInput(wrapper) {

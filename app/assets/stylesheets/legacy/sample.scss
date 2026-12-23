@@ -27,7 +27,7 @@
 @supports (field-sizing: content) {
   .sample-description-auto {
     field-sizing: content;
-    min-height: 2lh;
+    min-height: 4lh;
     resize: none;
     overflow: hidden;
   }

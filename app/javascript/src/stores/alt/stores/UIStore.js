@@ -106,6 +106,7 @@ class UIStore {
       currentSearchByID: null,
       hasChemSpectra: false,
       hasNmriumWrapper: false,
+      hasMof: false,
       matrices: {},
       thirdPartyApps: [],
       version: {},
@@ -137,6 +138,7 @@ class UIStore {
       handleSetSearchById: UIActions.setSearchById,
       handleSelectCollectionWithoutUpdating:
         UIActions.selectCollectionWithoutUpdating,
+      handleUpdateCurrentCollectionLabel: UIActions.updateCurrentCollectionLabel,
       handleClearSearchSelection: UIActions.clearSearchSelection,
       handleClearSearchById: UIActions.clearSearchById,
       handleUncheckWholeSelection: UIActions.uncheckWholeSelection,
@@ -528,6 +530,14 @@ class UIStore {
 
   handleSelectCollectionWithoutUpdating(collection) {
     this.state.currentCollection = collection;
+  }
+
+  handleUpdateCurrentCollectionLabel({ id, label }) {
+    const { currentCollection } = this.state;
+    if (!currentCollection || currentCollection.id != id) return false;
+
+    this.state.currentCollection = { ...currentCollection, label };
+    return true;
   }
 
   handleClearSearchSelection() {

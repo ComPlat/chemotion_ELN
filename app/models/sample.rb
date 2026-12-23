@@ -82,10 +82,12 @@ class Sample < ApplicationRecord
 
   SAMPLE_TYPE_MIXTURE = 'Mixture'
   SAMPLE_TYPE_MICROMOLECULE = 'Micromolecule'
+  SAMPLE_TYPE_MOF = 'MOF'
 
   SAMPLE_TYPES = [
     SAMPLE_TYPE_MICROMOLECULE,
     SAMPLE_TYPE_MIXTURE,
+    SAMPLE_TYPE_MOF,
   ].freeze
 
   multisearchable against: %i[
@@ -141,11 +143,6 @@ class Sample < ApplicationRecord
     joins(:molecule_name)
       .where('molecule_names.name ILIKE ?', "%#{sanitize_sql_like(query)}%")
   }
-  scope :by_exact_name, lambda { |query|
-                          sanitized_query = "^([a-zA-Z0-9]+-)?#{sanitize_sql_like(query)}(-?[a-zA-Z])?$"
-                          where('lower(samples.name) ~* lower(?) or lower(samples.external_label) ~* lower(?)',
-                                sanitized_query, sanitized_query)
-                        }
   scope :by_short_label, ->(query) { where('short_label ILIKE ?', "%#{sanitize_sql_like(query)}%") }
   scope :by_external_label, ->(query) { where('external_label ILIKE ?', "%#{sanitize_sql_like(query)}%") }
   scope :by_molecule_sum_formular, lambda { |query|
@@ -230,6 +227,7 @@ class Sample < ApplicationRecord
   before_create :check_molecule_name
   before_create :set_boiling_melting_points
   after_create :create_root_container
+  after_save :remove_mixture_components_for_mof
   after_save :update_counter
   after_save :update_equivalent_for_reactions
   after_save :update_gas_material
@@ -286,6 +284,7 @@ class Sample < ApplicationRecord
 
   validates :purity,
             numericality: { greater_than_or_equal_to: 0.0, less_than_or_equal_to: 1.0, allow_nil: true }
+  validates :molecule, presence: true, if: -> { sample_type == SAMPLE_TYPE_MOF }
   validate :has_collections
 
   delegate :computed_props, to: :molecule, prefix: true
@@ -419,7 +418,7 @@ class Sample < ApplicationRecord
   # rubocop:disable Style/OptionalBooleanParameter
   def create_subsample user, collection_ids, copy_ea = false, type = nil, copy_components: true
     subsample = dup
-    subsample.xref['inventory_label'] = nil
+    subsample.xref = (xref || {}).merge('inventory_label' => nil)
     subsample.skip_inventory_label_update = true
     subsample.name = name if name.present?
     subsample.external_label = external_label if external_label.present?
@@ -605,7 +604,7 @@ class Sample < ApplicationRecord
 
   def preferred_label
     external_label.presence || molecule_name_hash[:label].presence ||
-      molecule.iupac_name
+      molecule&.iupac_name
   end
 
   def preferred_tag
@@ -714,6 +713,10 @@ class Sample < ApplicationRecord
   end
 
   private
+
+  def remove_mixture_components_for_mof
+    components.reload.destroy_all if sample_type == SAMPLE_TYPE_MOF
+  end
 
   def has_collections
     errors.add(:base, 'must have least one collection') if collections_samples.blank?

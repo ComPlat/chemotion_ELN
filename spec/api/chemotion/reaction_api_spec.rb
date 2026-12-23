@@ -867,9 +867,10 @@ describe Chemotion::ReactionAPI do
 
       it 'does not use an origin reaction the user cannot read' do
         unreadable = create(:reaction, name: 'unreadable', collections: [create(:collection, user: other_user)])
-        ReactionsProductSample.create!(reaction: unreadable, sample: sample1, position: 0)
+        unreadable_product = create(:sample, name: 'unreadable product', collections: unreadable.collections)
+        ReactionsProductSample.create!(reaction: unreadable, sample: unreadable_product, position: 0)
         params['origin'] = { 'id' => unreadable.id, 'short_label' => unreadable.short_label }
-        params['variations'].first['products'] = { sample1.id.to_s => variation_entry(2) }
+        params['variations'].first['products'] = { unreadable_product.id.to_s => variation_entry(2) }
 
         create_copy
 
@@ -877,10 +878,15 @@ describe Chemotion::ReactionAPI do
       end
 
       it 'leaves no reaction behind when a step of the create fails' do
+        invalid_sample = Sample.new
+        invalid_sample.errors.add(:base, 'Material could not be saved')
         allow_any_instance_of(Usecases::Reactions::UpdateMaterials).to receive(:execute!) # rubocop:disable RSpec/AnyInstance
-          .and_raise(ActiveRecord::RecordInvalid)
+          .and_raise(ActiveRecord::RecordInvalid.new(invalid_sample))
 
-        expect { create_copy }.to raise_error(ActiveRecord::RecordInvalid)
+        create_copy
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(parsed_json_response['error']).to eq('Material could not be saved')
         expect(Reaction.with_deleted.where(name: 'r003')).to be_empty
       end
     end
