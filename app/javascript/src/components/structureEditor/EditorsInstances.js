@@ -81,6 +81,7 @@ export async function getEditorById(editorId, configs = {}, availableEditors = n
       available = await getEditorPropertiesFromUI(editorAlias);
       configAlias = { editor: editorAlias };
     }
+    if (!available) throw new Error(`The ${editorAlias} editor is not installed`);
     loadEditor(editorAlias, available.extJs);
     const editorConfigs = {
       ...EditorAttrs[editorAlias],
@@ -142,6 +143,9 @@ export async function createEditors(_state = {}) {
 export const initEditor = async () => {
   const userProfile = UserStore.getState().profile;
   let eId = userProfile?.data?.default_structure_editor;
-  if (!eId || eId === 'ketcher2') eId = 'ketcher';
-  return getEditorById(eId);
+  if (!eId || eId === 'ketcher2') eId = DEFAULT_EDITOR_ID;
+  if (eId === DEFAULT_EDITOR_ID) return getEditorById(eId);
+
+  // The user's default may be enabled for them but not installed on this server.
+  return getEditorById(eId).catch(() => getEditorById(DEFAULT_EDITOR_ID));
 };

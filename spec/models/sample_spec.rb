@@ -678,6 +678,40 @@ RSpec.describe Sample do
       expect(sample.molfile).to eq(other_molfile)
     end
 
+    context 'when it cannot be drawn again (no Indigo, or a drawing the composer refuses)' do
+      before do
+        File.write(picture_file(sample.sample_svg_file), client_svg) # a picture from before this editor
+        allow(Molecule).to receive(:svg_reprocess).and_return(nil)
+      end
+
+      it 'stays on a split, as on the sample it was split from', :aggregate_failures do
+        user = create(:person)
+        split = sample.create_subsample(user, [create(:collection, user: user).id])
+        expect(split.reload.sample_svg_file).to eq(sample.sample_svg_file)
+        expect(Molecule).to have_received(:svg_reprocess).at_least(:once)
+      end
+
+      it 'stays when the client sends none for the same molfile' do
+        name = sample.sample_svg_file
+        sample.update!(sample_svg_file: nil)
+        expect(sample.reload.sample_svg_file).to eq(name)
+      end
+
+      it 'is not replaced by a picture that the client sent for the same molfile', :aggregate_failures do
+        name = sample.sample_svg_file
+        tmp = upload(client_svg)
+        sample.update!(sample_svg_file: tmp)
+        expect(sample.reload.sample_svg_file).to eq(name)
+        expect(picture_file(tmp)).not_to exist
+      end
+    end
+
+    it 'removes the temporary file of the client once the picture is drawn' do
+      tmp = upload(client_svg)
+      sample.update!(molfile: other_molfile, sample_svg_file: tmp)
+      expect(picture_file(tmp)).not_to exist
+    end
+
     it 'is drawn on the next save when there was none' do
       sample.update_columns(sample_svg_file: nil) # rubocop:disable Rails/SkipsModelValidations
       sample.reload.update!(name: 'renamed')

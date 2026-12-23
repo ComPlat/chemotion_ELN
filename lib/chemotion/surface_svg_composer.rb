@@ -8,7 +8,7 @@ module Chemotion
   # Inside the picture, 1 molfile unit is 40 px and y points down, as in the surface chemistry editor.
   class SurfaceSvgComposer
     # Change this when the same drawing should get a different picture.
-    VERSION = 1
+    VERSION = 2
     UNIT = 40.0
     PADDING = 10
     FONT_SIZE = 13
@@ -164,10 +164,13 @@ module Chemotion
 
     # --- Elements ---
 
+    # A picture is stretched to its box, as in Ketcher. Pictures that were cropped keep their proportions instead:
+    # shapes saved before keep their older, larger box, and the picture is centred in it.
     def image(shape)
       x, y, width, height = box(shape).map { |n| number(n) }
+      fit = Chemotion::SurfaceTemplates.keep_proportions?(shape.template_id) ? 'xMidYMid meet' : 'none'
       %(<image data-atom="#{shape.atom}" x="#{x}" y="#{y}" width="#{width}" height="#{height}" ) +
-        %(preserveAspectRatio="none" xlink:href="#{Chemotion::SurfaceTemplates.data_uri(shape.template_id)}"/>)
+        %(preserveAspectRatio="#{fit}" xlink:href="#{Chemotion::SurfaceTemplates.data_uri(shape.template_id)}"/>)
     end
 
     def locked_texts

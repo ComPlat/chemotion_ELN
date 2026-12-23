@@ -17,6 +17,12 @@ module Chemotion
       templates.dig(template_id, :size)
     end
 
+    # A template whose picture was cropped to its own proportions keeps them in any box; the others are stretched
+    # to their box, as Ketcher draws them (a surface, for example, is stretched on purpose).
+    def keep_proportions?(template_id)
+      templates.dig(template_id, :keep_proportions) == true
+    end
+
     # @return [String, nil] the picture of a template as a data URI
     def data_uri(template_id)
       path = picture_path(template_id)
@@ -39,7 +45,8 @@ module Chemotion
       @templates ||= JSON.parse(File.read(CATALOGUE)).flat_map do |category, tabs|
         tabs.flat_map { |tab| tab['subTabs'] }.flat_map { |group| group['shapes'] }.map do |shape|
           [shape['template_id'], { category: category, icon: shape['iconName'],
-                                   size: [shape['height'].to_f, shape['width'].to_f] }]
+                                   size: [shape['height'].to_f, shape['width'].to_f],
+                                   keep_proportions: shape['keepProportions'] == true }]
         end
       end.to_h
     end

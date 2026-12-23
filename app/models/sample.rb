@@ -530,13 +530,16 @@ class Sample < ApplicationRecord
   end
 
   def svg_text_path
-    text = name.presence || molecule_sum_formular.presence || molecule.iupac_name
+    text = name.presence || molecule_sum_formular.presence || molecule&.iupac_name
     "svg_text/#{text}"
   end
 
   def loading
     residues[0] && residues[0].custom_info['loading'].to_f
   end
+
+  STORED_SVG_NAME = /\A[0-9a-f]{128}\.svg\z/.freeze
+  CLIENT_TMP_SVG_NAME = /\ATMPFILE[0-9a-f]{64}\.svg\z/.freeze
 
   def attach_svg(svg = sample_svg_file)
     return if svg.blank?
@@ -846,8 +849,9 @@ class Sample < ApplicationRecord
   #
   # The picture of a drawing with shapes always comes from its molfile, not from the client. It
   # is checked when the structure or the picture changes, or when there is none. Saves that only
-  # touch other attributes (name, amount, location, ...) leave it alone. Without a reliable
-  # picture the sample has none, rather than a wrong one, and the next save tries again.
+  # touch other attributes (name, amount, location, ...) leave it alone. When it cannot be drawn
+  # (no Indigo, or a drawing the composer refuses), a stored picture of the same structure stays;
+  # a new structure has none rather than a wrong one, and the next save tries again.
   def regen_polymer_svg_if_stale
     return unless molecule_id_changed? || molfile_changed? || sample_svg_file.blank? ||
                   (sample_svg_file_changed? && shapes?)
@@ -855,7 +859,7 @@ class Sample < ApplicationRecord
 
     svg = Molecule.svg_reprocess(nil, molfile)
     if svg.blank?
-      self.sample_svg_file = nil if shapes?
+      keep_stored_svg if shapes?
       return
     end
 
@@ -864,7 +868,24 @@ class Sample < ApplicationRecord
     # using the TMPFILE prefix that attach_svg's temp-file branch recognises.
     tmp_name = "TMPFILE#{SecureRandom.hex(32)}.svg"
     File.write(full_svg_path(tmp_name), svg)
+    remove_client_tmp_svg
     attach_svg(tmp_name)
+  end
+
+  # A copy, split or import keeps the picture it came with, and a saved sample whose structure did
+  # not change keeps the one it had. A picture that the client sent is never kept.
+  def keep_stored_svg
+    remove_client_tmp_svg
+    name = File.basename((persisted? ? sample_svg_file_was : sample_svg_file).to_s)
+    keep = !(persisted? && molfile_changed?) && name.present? &&
+           STORED_SVG_NAME.match?(name) && File.file?(full_svg_path(name))
+    self.sample_svg_file = keep ? name : nil
+  end
+
+  # The dialog leaves the client's picture in a temporary file; it is not used once the picture is drawn here.
+  def remove_client_tmp_svg
+    name = File.basename(sample_svg_file.to_s)
+    FileUtils.rm_f(full_svg_path(name)) if CLIENT_TMP_SVG_NAME.match?(name)
   end
 
   def shapes?

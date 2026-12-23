@@ -80,6 +80,17 @@ RSpec.describe Chemotion::SurfaceSvgComposer do
       expect(doc.xpath('//image/@preserveAspectRatio').map(&:value).uniq).to eq(['none'])
     end
 
+    # Support Mono (31) was 2 x 2 before its picture was cropped to 0.78 x 2; such drawings keep their box.
+    it 'does not stretch the picture of a shape saved with the size it had before', :aggregate_failures do
+      stub_indigo('pure')
+      molfile = fixture('pure.mol').sub('0 1s 2s/1.50-3.00', '0/31/2.00-2.00 1s 2s/1.50-3.00')
+      doc = Nokogiri::XML(described_class.render(molfile)).remove_namespaces!
+      expect(attributes(image(doc, 0), 'width', 'height')).to eq([2 * unit, 2 * unit])
+      expect(image(doc, 0)['href']).to eq(Chemotion::SurfaceTemplates.data_uri(31))
+      expect(image(doc, 0)['preserveAspectRatio']).to eq('xMidYMid meet')
+      expect(image(doc, 2)['preserveAspectRatio']).to eq('none') # a surface is stretched on purpose
+    end
+
     it 'draws the shapes over the bonds, and the labels over the shapes' do
       order = compose('mixed').xpath('//g[@data-part]').pluck('data-part')
       expect(order).to eq(%w[structure shapes labels])

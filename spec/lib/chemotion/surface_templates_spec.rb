@@ -13,6 +13,14 @@ RSpec.describe Chemotion::SurfaceTemplates do
     end
   end
 
+  describe '.keep_proportions?' do
+    # The pictures of these templates were cropped to their own proportions; a surface is stretched on purpose.
+    it 'is true only for the templates whose pictures were cropped' do
+      expect(described_class.ids.select { |id| described_class.keep_proportions?(id) })
+        .to match_array([*10..22, *31..53])
+    end
+  end
+
   describe '.data_uri' do
     it 'returns the template picture as base64 SVG' do
       uri = described_class.data_uri(95)

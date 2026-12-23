@@ -53,6 +53,14 @@ RSpec.describe Chemotion::SurfaceDrawing do
       expect(result.shapes.map { |s| [s.atom, s.template_id] }).to eq([[0, 6], [1, 5], [2, 7]])
     end
 
+    it 'places a surface saved by Ketcher (Ns/size) on its atom in a mixed drawing', :aggregate_failures do
+      atoms = [[0, 0, 'R#'], [1, 0, 'C'], [2, 0, 'R#'], [3, 0, 'C'], [4, 0, 'C'], [5, 0, 'R#']]
+      bonds = [[1, 2, 1], [2, 3, 1], [3, 4, 1], [4, 5, 1], [5, 6, 1]]
+      result = drawing(atoms, bonds, data: polymers('2/95/1.00-1.00 5s/1.00-2.00'))
+      expect(shape_list(result)).to eq([[2, 95, 1.0, 1.0], [5, 96, 1.0, 2.0]])
+      expect(result.locked).to eq([0])
+    end
+
     it 'draws a placeholder without an entry as a bead when there are no real atoms' do
       result = drawing(pure_atoms, data: polymers('0/5/1-1 1/6/1-1'))
       expect(shape_list(result).last).to eq([2, 95, 1.0, 1.0])

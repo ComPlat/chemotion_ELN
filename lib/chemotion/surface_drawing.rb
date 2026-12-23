@@ -93,7 +93,11 @@ module Chemotion
       raise Error, 'unreadable PolymersList' unless name
 
       atom = name[/\A\d+/]&.to_i
-      return Entry.new(atom: atom, template_id: SURFACE, dimensions: parse_size(template)) if token.include?('s')
+      if token.include?('s')
+        # "5s/1.00-2.00" is how Ketcher saves a surface on atom 5, so it names its atom like the long form.
+        return Entry.new(atom: atom, template_id: SURFACE, dimensions: parse_size(template),
+                         full: name.match?(/\A\d+s\z/) && !template.nil?)
+      end
       return Entry.new(atom: atom, template_id: BEAD) unless template
 
       Entry.new(atom: atom, template_id: template.to_i, dimensions: parse_size(size), full: name.match?(/\A\d+\z/))

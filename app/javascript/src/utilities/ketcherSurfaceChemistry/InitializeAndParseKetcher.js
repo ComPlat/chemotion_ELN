@@ -2,7 +2,8 @@
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-restricted-syntax */
 import {
-  fetchSurfaceChemistryImageData
+  fetchSurfaceChemistryImageData,
+  templateKeepsProportions
 } from 'src/utilities/ketcherSurfaceChemistry/KetcherSurfaceChemistryUtils';
 import { KET_TAGS, ALIAS_PATTERNS } from 'src/utilities/ketcherSurfaceChemistry/constants';
 import {
@@ -418,6 +419,18 @@ const toIndexedPolymerTag = (polymerTag, ket) => {
   }).join(' ');
 };
 
+// Ketcher stretches a picture to its box. A shape saved before its picture was cropped keeps an older box with other
+// proportions, so for templates that keep their proportions the box is fitted to the picture inside the saved one
+// (sizes are saved rounded to two decimals, so a difference below 1 % is left alone). The next save stores it.
+const fitToTemplateProportions = ([defaultHeight, defaultWidth], [height, width]) => {
+  const pictureRatio = defaultWidth / defaultHeight;
+  if (!(pictureRatio > 0 && height > 0 && width > 0)) return [height, width];
+  if (Math.abs((width / height) / pictureRatio - 1) < 0.01) return [height, width];
+
+  const scale = Math.min(width / defaultWidth, height / defaultHeight);
+  return [Number((defaultHeight * scale).toFixed(2)), Number((defaultWidth * scale).toFixed(2))];
+};
+
 // Helper to create a bounding box for a template with atom location
 const templateWithBoundingBox = async (templateType, atomLocation, templateSize) => {
   let template = await fetchSurfaceChemistryImageData(templateType);
@@ -429,12 +442,15 @@ const templateWithBoundingBox = async (templateType, atomLocation, templateSize)
   }
   if (!template) return null;
   const defaultSize = [template.boundingBox.height, template.boundingBox.width];
-  const [height, width] = templateSize?.split('-') || defaultSize;
+  const savedSize = (templateSize?.split('-') || defaultSize).map(parseFloat);
+  const [height, width] = templateKeepsProportions(templateType)
+    ? fitToTemplateProportions(defaultSize.map(parseFloat), savedSize)
+    : savedSize;
   template.boundingBox.x = atomLocation[0];
   template.boundingBox.y = atomLocation[1];
   template.boundingBox.z = 0;
-  template.boundingBox.height = parseFloat(height);
-  template.boundingBox.width = parseFloat(width);
+  template.boundingBox.height = height;
+  template.boundingBox.width = width;
   return template;
 };
 
@@ -614,6 +630,7 @@ export {
   getTemplateType,
   parsePolymerEntryByAtomIndex,
   templateWithBoundingBox,
+  fitToTemplateProportions,
   fetchKetcherData,
   loadKetcherData,
   prepareKetcherData,

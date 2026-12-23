@@ -10,6 +10,7 @@ import {
   parsePolymerEntryByAtomIndex,
   prepareKetcherData,
   sanitizeRgLabelAtoms,
+  templateWithBoundingBox,
 } from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
 import * as KetcherEditor from 'src/components/structureEditor/KetcherEditor';
 import * as canvasOperations from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
@@ -544,5 +545,52 @@ describe('InitializeAndParseKetcher — prepareKetcherData with R-group numbers'
     const editor = { structureDef: {}, _structureDef: { editor: { indigo: { convert: async () => ({ struct }) } } } };
     await prepareKetcherData(editor, ['', '', '', 'M  END', POLYMERS_LINE, '2/2/1.00-2.00', '$$$$'].join('\n'));
     assert.deepStrictEqual(saved.mol0.atoms.slice(0, 2), [numberedR, { label: 'R#', location: [2, 0, 0] }]);
+  });
+});
+
+// Shapes saved before their pictures were cropped keep a box with other proportions than the picture; Ketcher would
+// stretch the picture into it.
+describe('InitializeAndParseKetcher — templateWithBoundingBox keeps the proportions of the picture', () => {
+  // Support Mono (31) is 0.78 x 2 in the catalogue; it was 2 x 2 before. A surface (96) is stretched on purpose.
+  const catalogue = { 31: [0.78, 2], 95: [1, 1], 96: [1, 2] };
+  const box = async (id, size) => {
+    const { boundingBox } = await templateWithBoundingBox(id, [5, 6, 0], size);
+    return [boundingBox.height, boundingBox.width];
+  };
+
+  beforeEach(() => {
+    sinon.stub(ShapeImages, 'fetchSurfaceChemistryImageData').callsFake(async (id) => {
+      const [height, width] = catalogue[id];
+      return { type: 'image', boundingBox: { height, width, x: 0, y: 0, z: 0 } };
+    });
+    sinon.stub(ShapeImages, 'templateKeepsProportions').callsFake((id) => Number(id) === 31);
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it('fits the picture into a box saved with the size it had before', async () => {
+    assert.deepStrictEqual(await box(31, '2.00-2.00'), [0.78, 2]);
+  });
+
+  it('fits it into a box that is narrower than the picture', async () => {
+    assert.deepStrictEqual(await box(31, '2.00-1.00'), [0.39, 1]);
+  });
+
+  it('keeps a box with the proportions of the picture, also when it was resized', async () => {
+    assert.deepStrictEqual(
+      [await box(31, '0.78-2.00'), await box(31, '1.56-4.00'), await box(95, '1.00-1.00')],
+      [[0.78, 2], [1.56, 4], [1, 1]],
+    );
+  });
+
+  it('keeps the saved box of a template whose picture is stretched, such as a surface', async () => {
+    assert.deepStrictEqual(await box(96, '1.00-4.00'), [1, 4]);
+  });
+
+  it('uses the catalogue size without a saved size, at the atom', async () => {
+    const template = await templateWithBoundingBox(31, [5, 6, 0]);
+    assert.deepStrictEqual(template.boundingBox, { height: 0.78, width: 2, x: 5, y: 6, z: 0 });
   });
 });

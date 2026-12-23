@@ -121,5 +121,15 @@ describe('AtomsAndMolManipulation — addingPolymersToKetcher', () => {
       assert.strictEqual(c_images.length, 2);
       assert.deepStrictEqual(placed().map((call) => call.split('@')[0]), ['95', '96']);
     });
+
+    // As on the server: atom indices are only used when every entry has one.
+    it('places every shape in order when short entries come with a surface entry ("0 1s 2s/size")', async () => {
+      molsSetter(['mol0']);
+      const data = { mol0: { atoms: [rGroupAtom([0, 0, 0]), rGroupAtom([2, 0, 0]), rGroupAtom([4, 0, 0])] } };
+      const { c_images } = await addingPolymersToKetcher('0 1s 2s/1.50-3.00', data);
+      assert.strictEqual(c_images.length, 3);
+      assert.deepStrictEqual(placed().map((call) => call.split(':')[0]), ['95@0', '96@2', '96@4']);
+      assert.strictEqual(placed()[2], '96@4:1.50-3.00');
+    });
   });
 });
