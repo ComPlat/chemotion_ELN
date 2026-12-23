@@ -25,9 +25,10 @@ module ReactionVariationMaterialKeys
 
     def of_sbmm_samples(keys)
       ids = keys.map { |key| key.delete_prefix(SBMM_KEY_PREFIX) }
-      SequenceBasedMacromoleculeSample.with_deleted.where(id: ids).where.not(sequence_based_macromolecule_id: nil)
-                                      .pluck(:id, :sequence_based_macromolecule_id)
-                                      .to_h { |id, sbmm_id| [ReactionVariationMaterialKeys.sbmm_key(id), [:sbmm, sbmm_id]] }
+      rows = SequenceBasedMacromoleculeSample.with_deleted.where(id: ids)
+                                             .where.not(sequence_based_macromolecule_id: nil)
+                                             .pluck(:id, :sequence_based_macromolecule_id)
+      rows.to_h { |id, macromolecule_id| [ReactionVariationMaterialKeys.sbmm_key(id), [:sbmm, macromolecule_id]] }
     end
   end
 end

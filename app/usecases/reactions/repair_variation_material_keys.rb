@@ -93,7 +93,8 @@ module Usecases
 
           chain << ancestor
           live_keys = ancestor.variation_material_keys
-          uncovered.subtract([live_keys, ancestor.removed_variation_material_keys(live_keys)].flat_map(&:values).flatten)
+          removed_keys = ancestor.removed_variation_material_keys(live_keys)
+          uncovered.subtract((live_keys.values + removed_keys.values).flatten)
           next_id = origin_id(ancestor)
         end
         chain

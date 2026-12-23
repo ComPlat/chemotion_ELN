@@ -41,12 +41,15 @@ module ReactionVariationMaterialKeys
 
     def origin_placements(group, keys, materials)
       keys.group_by { |key| identity(key) }.flat_map do |identity, rivals|
-        same_own = @own_keys[group].select { |own_key| identity && identity(own_key) == identity }
-        next rivals.map { |key| Placement.new(key, nil, :no_match) } if same_own.empty?
-
-        pairs = pairs_for(group, rivals, materials, same_own)
-        rivals.map { |key| Placement.new(key, pairs[key], pairs[key] ? nil : :ambiguous) }
+        same_own = own_keys_of(identity, group)
+        reason = same_own.empty? ? :no_match : :ambiguous
+        pairs = same_own.empty? ? {} : pairs_for(group, rivals, materials, same_own)
+        rivals.map { |key| Placement.new(key, pairs[key], (reason unless pairs.key?(key))) }
       end
+    end
+
+    def own_keys_of(identity, group)
+      identity ? @own_keys[group].select { |key| identity(key) == identity } : []
     end
 
     # @param rivals [Array<String>] stale keys of one identity

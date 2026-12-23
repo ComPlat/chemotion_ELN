@@ -38,12 +38,19 @@ module ReactionVariationMaterialKeys
       own, removed = links(group).partition { |link| @own_keys[group].include?(link.key) }
       return {} if removed.empty?
 
-      identities = Identities.load((own + removed).map(&:key)).reject { |_, identity| identity.first == :placeholder }
-      own_by_identity = own.group_by { |link| identities[link.key] }
-      removed.each_with_object({}) do |link, replaced|
-        candidates = identities.key?(link.key) ? own_by_identity.fetch(identities[link.key], []) : []
-        replaced[link.key] = candidates.first.key if candidates.one? && replaces?(candidates.first, link)
+      own_by_identity = by_identity(own)
+      by_identity(removed).each_with_object({}) do |(identity, links), replaced|
+        candidates = own_by_identity.fetch(identity, [])
+        next unless candidates.one?
+
+        links.each { |link| replaced[link.key] = candidates.first.key if replaces?(candidates.first, link) }
       end
+    end
+
+    # Links whose material has no structure or macromolecule are left out: nothing tells them apart.
+    def by_identity(links)
+      identities = Identities.load(links.map(&:key)).reject { |_, identity| identity.first == :placeholder }
+      links.select { |link| identities.key?(link.key) }.group_by { |link| identities[link.key] }
     end
 
     def replaces?(link, removed)
