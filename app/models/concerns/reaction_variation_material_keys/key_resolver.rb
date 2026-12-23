@@ -1,14 +1,17 @@
 # frozen_string_literal: true
 
 module ReactionVariationMaterialKeys
-  # Finds the own material a stale variations key of a reaction stands for (see
+  # Finds the own material each stale variations key of a reaction stands for (see
   # {ReactionVariationMaterialKeys#reconcile_variation_material_keys}).
   #
   # The origin reactions' materials and the identities (molecule, macromolecule) of their and the
   # reaction's materials are loaded once, when a key first needs them.
   class KeyResolver
+    # A key with the own key it stands for, or with the reason why none was found.
+    Placement = Struct.new(:key, :target, :reason)
+
     # @param key_map [Hash{String => Hash{String => String}}] group => client key => persisted key
-    # @param origins [Array<Reaction>] origin reactions, in order of preference
+    # @param origins [Array<Reaction>] origin reactions, nearest first
     # @param own_keys [Hash{String => Array<String>}] the reaction's variations keys, per group
     def initialize(key_map:, origins:, own_keys:)
       @key_map = key_map
@@ -16,71 +19,95 @@ module ReactionVariationMaterialKeys
       @own_keys = own_keys
     end
 
-    # Own keys the key may stand for, in order of preference: its +key_map+ translation, then per
-    # origin the own material at the position the key's material holds in that origin, when both are
-    # the same molecule or macromolecule.
+    # Resolves the stale keys of one variation's group: through +key_map+, then origin by origin, so a
+    # nearer origin's keys come before those of an older one. Several placements can have the same
+    # target; the first one counts.
     #
-    # @return [Array<String>]
-    def candidates(group, key)
-      [@key_map.dig(group, key), *position_maps.map { |map| map.dig(group, key) }].compact
-    end
+    # @param keys [Array<String>]
+    # @return [Array<Placement>] one per key, in order of preference
+    def placements(group, keys)
+      mapped, rest = keys.partition { |key| @own_keys[group].include?(@key_map.dig(group, key)) }
+      placed = mapped.map { |key| Placement.new(key, @key_map.dig(group, key)) }
+      return placed if rest.empty?
 
-    # The identity of an own key, or of a key of an origin's material. Keys of other materials have
-    # none, so they are never matched by identity.
-    #
-    # @return [Array(Symbol, Integer), nil] +[:molecule, id]+ or +[:sbmm, macromolecule id]+
-    def identity(key)
-      load
-      @identities[key]
+      origin_materials.each do |materials|
+        owned, rest = rest.partition { |key| (materials[:live][group] + materials[:removed][group]).include?(key) }
+        placed.concat(origin_placements(group, owned, materials))
+      end
+      placed + rest.map { |key| Placement.new(key, nil, :no_match) }
     end
 
     private
 
-    def position_maps
-      load
-      @position_maps
-    end
+    def origin_placements(group, keys, materials)
+      keys.group_by { |key| identity(key) }.flat_map do |identity, rivals|
+        same_own = @own_keys[group].select { |own_key| identity && identity(own_key) == identity }
+        next rivals.map { |key| Placement.new(key, nil, :no_match) } if same_own.empty?
 
-    def load
-      return if @identities
-
-      if @origins.empty?
-        @identities = {}
-        @position_maps = []
-        return
-      end
-
-      origin_keys = @origins.map(&:variation_material_keys)
-      @identities = identities((origin_keys.flat_map { |keys| keys.values.flatten } + @own_keys.values.flatten).uniq)
-      @position_maps = origin_keys.map do |keys|
-        MATERIAL_GROUPS.keys.index_with { |group| same_identity_pairs(keys[group], @own_keys[group]) }
+        pairs = pairs_for(group, rivals, materials, same_own)
+        rivals.map { |key| Placement.new(key, pairs[key], pairs[key] ? nil : :ambiguous) }
       end
     end
 
-    # Pairs by position; materials without a molecule or macromolecule are never paired, so values
-    # can't reach an unrelated material.
-    def same_identity_pairs(origin_keys, own_keys)
-      origin_keys.zip(own_keys).select do |origin_key, own_key|
-        own_key && @identities[origin_key] && @identities[origin_key] == @identities[own_key]
-      end.to_h
+    # @param rivals [Array<String>] stale keys of one identity
+    # @param same_own [Array<String>] the reaction's own keys of that identity
+    # @return [Hash{String => String}] origin key => own key
+    def pairs_for(group, rivals, materials, same_own)
+      return removed_pairs(rivals, same_own) if (rivals & materials[:removed][group]).any?
+
+      origin_keys = materials[:live][group]
+      return placeholder_pairs(origin_keys, @own_keys[group]) if placeholder?(rivals.first)
+
+      live_pairs(origin_keys, @own_keys[group], same_own)
     end
 
-    def identities(keys)
-      sbmm_keys, sample_keys = keys.partition { |key| key.start_with?(SBMM_KEY_PREFIX) }
-      sample_identities(sample_keys).merge(sbmm_identities(sbmm_keys))
+    # Pairs an origin's materials of one identity with the reaction's:
+    # - as many in both: in order, wherever they are in the group;
+    # - more in the reaction (materials were added): only up to the first position where the groups
+    #   differ, as the positions behind it may have shifted;
+    # - more in the origin: none, as any of them can be the one the reaction doesn't have.
+    def live_pairs(origin_keys, own_keys, same_own)
+      same_origin = origin_keys.select { |key| identity(key) == identity(same_own.first) }
+      return same_origin.zip(same_own).to_h if same_origin.size == same_own.size
+
+      same_origin.size < same_own.size ? aligned_pairs(origin_keys, own_keys) : {}
     end
 
-    def sample_identities(keys)
-      Sample.with_deleted.where(id: keys).where.not(molecule_id: nil).pluck(:id, :molecule_id)
-            .to_h { |sample_id, molecule_id| [sample_id.to_s, [:molecule, molecule_id]] }
+    def aligned_pairs(origin_keys, own_keys)
+      origin_keys.zip(own_keys).take_while { |origin_key, own_key| identity(origin_key) == identity(own_key) }.to_h
     end
 
-    def sbmm_identities(keys)
-      ids = keys.map { |key| key.delete_prefix(SBMM_KEY_PREFIX) }
-      rows = SequenceBasedMacromoleculeSample.with_deleted.where(id: ids)
-                                             .where.not(sequence_based_macromolecule_id: nil)
-                                             .pluck(:id, :sequence_based_macromolecule_id)
-      rows.to_h { |id, macromolecule_id| [ReactionVariationMaterialKeys.sbmm_key(id), [:sbmm, macromolecule_id]] }
+    # Materials without a structure are paired only by position in groups that are the same throughout.
+    def placeholder_pairs(origin_keys, own_keys)
+      pairs = aligned_pairs(origin_keys, own_keys)
+      pairs.size == origin_keys.size && pairs.size == own_keys.size ? pairs : {}
+    end
+
+    # The position of a material removed from an origin says nothing any more, so its key is placed only
+    # when neither the key nor the own material has a rival of the same identity.
+    def removed_pairs(rivals, same_own)
+      return {} if placeholder?(rivals.first) || rivals.size > 1 || same_own.size > 1
+
+      { rivals.first => same_own.first }
+    end
+
+    def placeholder?(key)
+      identity(key)&.first == :placeholder
+    end
+
+    def origin_materials
+      @origin_materials ||= @origins.map do |origin|
+        live = origin.variation_material_keys
+        { live: live, removed: origin.removed_variation_material_keys(live) }
+      end
+    end
+
+    # @return [Array(Symbol, Integer), nil] see {Identities.load}
+    def identity(key)
+      @identities ||= Identities.load(
+        [@own_keys, *origin_materials.flat_map(&:values)].flat_map { |keys| keys.values.flatten },
+      )
+      @identities[key]
     end
   end
 end

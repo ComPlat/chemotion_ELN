@@ -101,6 +101,41 @@ describe Usecases::Reactions::RepairVariationMaterialKeys do
       expect(logger).to have_received(:info).with(/Reaction #{reactions.last.id}: repaired .*#{expected_chain}\)/)
     end
 
+    it 'follows a long series of copies back to the root' do
+      reactions, samples = origin_chain(24)
+      store(reactions.last, keyed(samples.first))
+
+      described_class.new(apply: true, logger: logger).execute!
+
+      expect(reactions.last.reload[:variations]).to eq(stored_variations(keyed(samples.last)))
+    end
+
+    it 'remaps the keys of a deleted ancestor' do
+      reactions, samples = origin_chain(3)
+      store(reactions.last, keyed(samples.first))
+      reactions.first.destroy!
+
+      described_class.new(apply: true, logger: logger).execute!
+
+      expect(reactions.last.reload[:variations]).to eq(stored_variations(keyed(samples.last)))
+    end
+
+    it 'moves the entry of a material that was removed and added again, in the reaction and in its copies' do
+      reactions, samples = origin_chain(2)
+      removed = samples.first.first
+      removed.destroy!
+      added = ReactionsStartingMaterialSample.create!(reaction: reactions.first, position: 0,
+                                                      sample: create(:sample, molecule: molecule)).sample
+      reactions.each { |reaction| store(reaction, keyed([removed])) }
+
+      described_class.new(apply: true, logger: logger).execute!
+
+      expect(reactions.first.reload[:variations]).to eq(stored_variations(keyed([added])))
+      expect(reactions.last.reload[:variations]).to eq(stored_variations(keyed([samples.last.first])))
+      expect(logger).to have_received(:warn)
+        .with(/Reaction #{reactions.first.id}: startingMaterials key #{removed.id} \[replaced\].* #{added.id}\z/)
+    end
+
     it 'stops at the first ancestor owning every stale key' do
       reactions, samples = origin_chain(3)
       reactions.first.update_column(:origin, { 'id' => copy.id }) # rubocop:disable Rails/SkipsModelValidations

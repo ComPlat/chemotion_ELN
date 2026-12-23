@@ -10,8 +10,8 @@
 # keys are translated through its exact key map (a copy is sent keyed by the materials' preliminary ids),
 # keys of the source reaction (+origin+) are mapped by group position for copies, and what neither
 # resolves is dropped. {Usecases::Reactions::RepairVariationMaterialKeys} does the same for stored data,
-# following +origin+ back to the ancestor whose own materials the keys are. Keys whose position no
-# longer lines up fall back to the reaction's one free material of the same molecule.
+# following +origin+ back to the ancestor whose own materials the keys are. A key is only ever placed on
+# a material of the same molecule, and dropped when it is unclear which one.
 module ReactionVariationMaterialKeys
   extend ActiveSupport::Concern
 
@@ -51,6 +51,16 @@ module ReactionVariationMaterialKeys
     end
   end
 
+  # @return [Hash{String => Array<String>}] see {RemovedMaterials#keys}
+  def removed_variation_material_keys(own_keys = variation_material_keys)
+    RemovedMaterials.new(self, own_keys).keys
+  end
+
+  # @return [Hash{String => Hash{String => String}}] see {RemovedMaterials#replacements}
+  def replaced_variation_material_keys(own_keys = variation_material_keys)
+    RemovedMaterials.new(self, own_keys).replacements
+  end
+
   # Material keys of the variations that are not among the reaction's own materials.
   #
   # @param own_keys [Hash{String => Array<String>}] the reaction's {#variation_material_keys}, when known
@@ -65,16 +75,15 @@ module ReactionVariationMaterialKeys
 
   # Returns the variations with every material key pointing at one of the reaction's own materials.
   #
-  # Per group, the reaction's own keys are kept first. Every other key is then placed on a free own key
-  # (one no other key holds):
-  # 1. by position: its +key_map+ translation, or, per origin reaction in the given order, the own
-  #    material at the position the key's material holds in that origin, when both are the same molecule
-  #    (or the same macromolecule for SBMM samples);
-  # 2. by identity, for a key of an origin's material that position could not place (an earlier material
-  #    of the group was removed in a copy, so the positions shifted): the one free own material of its
-  #    molecule or macromolecule, provided no other unplaced key of the group has that identity.
-  # A key placed by neither is dropped: +:no_match+ when no free own material has its identity (the
-  # material was removed), +:ambiguous+ when several candidates or rival keys share it.
+  # Per group, the reaction's own keys are kept first. Every other key is then placed, if the own key it
+  # stands for has no entry yet:
+  # 1. through +key_map+;
+  # 2. through the nearest origin reaction whose material it is, in the same group: on the own material
+  #    of the same molecule (or macromolecule, for SBMM samples). See {KeyResolver} for how several
+  #    materials of one molecule are told apart.
+  # The rest is dropped: +:no_match+ when the reaction has no such material (it was removed),
+  # +:occupied+ when that material has an entry already, +:ambiguous+ when it is unclear which of
+  # several materials of the molecule the key stands for.
   #
   # @param key_map [Hash{String => Hash{String => String}}] group => client key => persisted key
   # @param origin_reactions [Array<Reaction, nil>] the reactions this one was copied from, already
@@ -109,41 +118,15 @@ module ReactionVariationMaterialKeys
     entries = entries.transform_keys(&:to_s)
     # Own keys first, so a mapped stale key can never push out the reaction's current entry.
     reconciled = entries.slice(*own_keys)
-    # Position before identity, so a positional match is never taken by an identity match.
-    unplaced = entries.except(*own_keys).reject do |key, entry|
-      mapped = resolver.candidates(group, key).find do |candidate|
-        own_keys.include?(candidate) && !reconciled.key?(candidate)
+    resolver.placements(group, entries.keys - own_keys).each do |placement|
+      entry = entries[placement.key]
+      if placement.target && !reconciled.key?(placement.target)
+        reconciled[placement.target] = entry
+      else
+        on_drop.call(group, placement.key, entry, placement.reason || :occupied)
       end
-      reconciled[mapped] = entry if mapped
-    end
-    place_by_identity(unplaced, own_keys, reconciled, resolver).each do |key, entry, reason|
-      on_drop.call(group, key, entry, reason)
     end
     reconciled
-  end
-
-  # Places unplaced keys on the one free own key of the same identity, when no rival unplaced key has it.
-  #
-  # @return [Array<Array(String, Hash, Symbol)>] the keys left over, with entry and drop reason
-  def place_by_identity(unplaced, own_keys, reconciled, resolver)
-    free = own_keys.reject { |key| reconciled.key?(key) }.group_by { |key| resolver.identity(key) }
-    rivals = unplaced.keys.group_by { |key| resolver.identity(key) }
-    unplaced.filter_map do |key, entry|
-      target, reason = identity_target(resolver.identity(key), free, rivals)
-      next [key, entry, reason] unless target
-
-      reconciled[target] = entry
-      nil
-    end
-  end
-
-  # @return [Array(String, nil)] +[own key]+, or +[nil, reason]+ when the key can't be placed
-  def identity_target(identity, free, rivals)
-    targets = identity ? free.fetch(identity, []) : []
-    return [nil, :no_match] if targets.empty?
-    return [nil, :ambiguous] unless targets.size == 1 && rivals[identity].size == 1
-
-    [targets.first]
   end
 
   def log_dropped_variation_key(group, key, entry, reason)
