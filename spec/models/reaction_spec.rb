@@ -394,4 +394,15 @@ RSpec.describe Reaction, type: :model do
     end
 
   end
+
+  describe '#scheme_materials_svg_paths' do
+    let(:sample) { create(:sample, name: 'No picture', molecule: create(:molecule, is_partial: true)) }
+    let(:reaction) { create(:reaction, starting_materials: [sample]) }
+
+    it 'names a sample that has no picture' do
+      allow_any_instance_of(Sample).to receive(:get_svg_path).and_return(nil) # rubocop:disable RSpec/AnyInstance
+      paths = reaction.send(:scheme_materials_svg_paths)
+      expect(paths[:starting_materials]).to eq([['svg_text/No picture']])
+    end
+  end
 end

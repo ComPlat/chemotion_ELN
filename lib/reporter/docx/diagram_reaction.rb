@@ -31,20 +31,19 @@ module Reporter
       def load_svg_paths
         paths = {}
         svg_text_path = Proc.new do |s|
-          text = (s[:name].presence || s[:sum_formula].presence || s[:molecule][:iupac_name]) || ''
+          text = (s[:name].presence || s[:sum_formula].presence || s[:molecule]&.dig(:iupac_name)) || ''
           "svg_text/#{text}"
         end
+        # A material without a picture is shown by its name, as in Reaction#scheme_material_svg_paths.
+        svg_path = proc { |m| (m[:get_svg_path] unless m[:show_label] == true) || svg_text_path.call(m) }
 
-        paths[:starting_materials] = obj.starting_materials.map { |m| m[:show_label] == true ? svg_text_path.call(m) : m[:get_svg_path] }.compact
-        paths[:reactants] = obj.reactants.map { |m| m[:show_label] == true ? svg_text_path.call(m) : m[:get_svg_path] }.compact
+        paths[:starting_materials] = obj.starting_materials.map(&svg_path)
+        paths[:reactants] = obj.reactants.map(&svg_path)
         paths[:reactants] += Array(obj.reactant_sbmm_samples).map do |sbmm|
           label = sbmm[:name].presence || sbmm[:short_label].presence || sbmm[:external_label].presence
           "svg_text/#{label}" if label.present?
         end.compact
-        paths[:products] = obj.products.map do |p|
-          svg = p[:show_label] == true ? svg_text_path.call(p) : p[:get_svg_path]
-          [svg, p[:equivalent]] if svg.present?
-        end.compact
+        paths[:products] = obj.products.map { |p| [svg_path.call(p), p[:equivalent]] }
         @materials_svg_paths = paths
       end
 

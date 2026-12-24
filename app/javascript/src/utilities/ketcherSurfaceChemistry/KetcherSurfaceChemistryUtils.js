@@ -46,6 +46,13 @@ const fetchSurfaceChemistryImageData = async (templateId) => {
   return null; // Return null if no matching template_id found
 };
 
+// Pictures that were cropped to their own proportions keep them in any box (see keepProportions in the catalogue).
+const templateKeepsProportions = (templateId) => (allTemplates || []).some(
+  (tab) => tab.subTabs.some((subTab) => subTab.shapes.some(
+    (shape) => shape.template_id === parseInt(templateId, 10) && shape.keepProportions === true
+  ))
+);
+
 // helper function to return a new template-image for imagesList with new location
 const prepareImageFromTemplateList = async (idx, location) => {
   const template = await fetchSurfaceChemistryImageData(idx);
@@ -248,6 +255,7 @@ export {
   resetOtherAliasCounters,
   isNewAtom,
   fetchSurfaceChemistryImageData,
+  templateKeepsProportions,
   placeImageOnAtoms,
   placeAtomOnImage,
   placeTextOnAtoms,

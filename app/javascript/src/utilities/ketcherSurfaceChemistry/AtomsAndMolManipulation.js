@@ -140,7 +140,9 @@ const addingPolymersToKetcher = async (railsPolymersList, data) => {
     // When format is atomIndex/templateId/size (e.g. "2/10/1.00-1.00 0/25/1.00-1.00 1/52/1.50-2.00"),
     // assign each entry to the correct atom by index so images and TextNode aliases stay in sync.
     const polymerByAtomIndex = {};
-    let useIndexedFormat = false;
+    // As on the server, atom indices are only used when every entry has one; a list that also has short
+    // entries ("0 1s 2s/1.50-3.00") is read in order, so that no shape is left out.
+    let useIndexedFormat = polymerList.length > 0;
     let hasCollision = false;
     for (let i = 0; i < polymerList.length; i++) {
       const parsed = parsePolymerEntryByAtomIndex(polymerList[i]);
@@ -149,7 +151,8 @@ const addingPolymersToKetcher = async (railsPolymersList, data) => {
           hasCollision = true;
         }
         polymerByAtomIndex[parsed.atomIndex] = { type: parsed.type, size: parsed.size };
-        useIndexedFormat = true;
+      } else {
+        useIndexedFormat = false;
       }
     }
 

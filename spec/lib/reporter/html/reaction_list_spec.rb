@@ -23,4 +23,10 @@ describe 'Reporter::Html::ReactionList instance' do
       expect(html_file).to include(reaction.rinchi_short_key)
     end
   end
+
+  it 'lists a product with shapes that has no picture' do
+    molfile = Rails.root.join('spec/fixtures/surface_chemistry/pure.mol').read
+    product1.update_columns(molfile: molfile, sample_svg_file: nil) # rubocop:disable Rails/SkipsModelValidations
+    expect(html_file).to include(product1.molecule.inchikey)
+  end
 end

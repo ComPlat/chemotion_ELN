@@ -514,25 +514,31 @@ class Sample < ApplicationRecord
 
     # Polymer samples must not fall back to the backbone molecule SVG (wrong structure).
     # SVG is generated on save via regen_polymer_svg_if_stale (before_save callback).
-    return if molecule&.is_partial && molfile.present?
+    return if (molecule&.is_partial && molfile.present?) || shapes?
 
     "/images/molecules/#{molecule.molecule_svg_file}" if molecule&.molecule_svg_file.present?
   end
 
   # return the full path of the svg file (molecule svg if no sample svg) if it or nil.
+  # Samples share the molecule svg, so for a drawing with shapes it could show another drawing.
   def current_svg_full_path
     file_path = full_svg_path
-    file_path&.file? ? file_path : molecule&.current_svg_full_path
+    return file_path if file_path&.file?
+
+    molecule&.current_svg_full_path unless shapes?
   end
 
   def svg_text_path
-    text = name.presence || molecule_sum_formular.presence || molecule.iupac_name
+    text = name.presence || molecule_sum_formular.presence || molecule&.iupac_name
     "svg_text/#{text}"
   end
 
   def loading
     residues[0] && residues[0].custom_info['loading'].to_f
   end
+
+  STORED_SVG_NAME = /\A[0-9a-f]{128}\.svg\z/.freeze
+  CLIENT_TMP_SVG_NAME = /\ATMPFILE[0-9a-f]{64}\.svg\z/.freeze
 
   def attach_svg(svg = sample_svg_file)
     return if svg.blank?
@@ -844,39 +850,66 @@ class Sample < ApplicationRecord
 
   # Called on the write path (before_save) — never on reads or read replicas.
   #
-  # Gated to skip polymer_svg_needs_regen?'s disk read on saves that couldn't plausibly
-  # have made the cached SVG stale: a real Ketcher edit always dirties molfile (Ketcher's
-  # own serializer stamps a live timestamp into the molfile header on every save), so this
-  # still fires on every genuine structure edit. What it no longer does is re-read an
-  # already-fine polymer sample's cached SVG from disk on saves that only touch unrelated
-  # attributes (name, amount, location, ...).
+  # The picture of a drawing with shapes always comes from its molfile, not from the client. It
+  # is checked when the structure or the picture changes, or when there is none. Saves that only
+  # touch other attributes (name, amount, location, ...) leave it alone. When it cannot be drawn
+  # (no Indigo, or a drawing the composer refuses), a stored picture of the same structure stays;
+  # a new structure has none rather than a wrong one, and the next save tries again.
   def regen_polymer_svg_if_stale
-    return unless molecule_id_changed? || molfile_changed? || sample_svg_file.blank?
+    return unless molecule_id_changed? || molfile_changed? || sample_svg_file.blank? ||
+                  (sample_svg_file_changed? && shapes?)
     return unless polymer_svg_needs_regen?
 
     svg = Molecule.svg_reprocess(nil, molfile)
-    return if svg.blank?
+    if svg.blank?
+      keep_stored_svg if shapes?
+      return
+    end
 
     # attach_svg interprets strings containing '/' as file paths (File.basename).
     # SVG XML content always contains '/' in tags, so pass via a named temp file
     # using the TMPFILE prefix that attach_svg's temp-file branch recognises.
     tmp_name = "TMPFILE#{SecureRandom.hex(32)}.svg"
     File.write(full_svg_path(tmp_name), svg)
+    remove_client_tmp_svg
     attach_svg(tmp_name)
   end
 
-  # Returns true when a polymer sample has no cached SVG or the cached SVG lacks
-  # injected polymer shapes (created before shape injection was implemented).
-  def polymer_svg_needs_regen?
-    return false unless molecule&.is_partial && molfile.present?
+  # A copy, split or import keeps the picture it came with, and a saved sample whose structure did
+  # not change keeps the one it had. A picture that the client sent is never kept.
+  def keep_stored_svg
+    remove_client_tmp_svg
+    name = File.basename((persisted? ? sample_svg_file_was : sample_svg_file).to_s)
+    keep = !(persisted? && molfile_changed?) && name.present? &&
+           STORED_SVG_NAME.match?(name) && File.file?(full_svg_path(name))
+    self.sample_svg_file = keep ? name : nil
+  end
 
-    # No SVG yet — must generate one.
+  # The dialog leaves the client's picture in a temporary file; it is not used once the picture is drawn here.
+  def remove_client_tmp_svg
+    name = File.basename(sample_svg_file.to_s)
+    FileUtils.rm_f(full_svg_path(name)) if CLIENT_TMP_SVG_NAME.match?(name)
+  end
+
+  def shapes?
+    Chemotion::MolfilePolymerSupport.has_polymer_content?(molfile)
+  end
+
+  # Returns true when the picture of a drawing with shapes was not drawn from its molfile, or when
+  # a partial molecule has no picture of its own or one without shapes.
+  def polymer_svg_needs_regen?
+    return false unless shapes? || (molecule&.is_partial && molfile.present?)
     return true if sample_svg_file.blank?
 
-    svg_path = full_svg_path(sample_svg_file)
-    return false unless svg_path && File.exist?(svg_path.to_s)
+    # The client sends this name, so only its last part is used.
+    svg_path = full_svg_path(File.basename(sample_svg_file))
+    return shapes? unless File.file?(svg_path)
 
-    File.read(svg_path.to_s).exclude?('<image')
+    outdated_svg?(File.read(svg_path))
+  end
+
+  def outdated_svg?(svg)
+    shapes? ? !Chemotion::SurfaceSvgComposer.current?(svg, molfile) : svg.exclude?('<image')
   end
 
   def update_gas_material

@@ -9,7 +9,8 @@ module Chemotion
     TEXT_NODE_CLOSE_TAG = '> </TextNode>'
     M_END_MARKER = 'M  END'
     # An SDF data block ends at the next data header ("> <Tag>"), at the record separator, or --
-    # for the malformed-but-real legacy layout described in .data_block_body -- at "M  END".
+    # for the malformed-but-real legacy layout described in .data_block_body -- at "M  END" or
+    # another property line.
     SDF_DATA_HEADER_PREFIX = '> <'
     SDF_RECORD_SEPARATOR = '$$$$'
 
@@ -117,8 +118,9 @@ module Chemotion
     def data_block_terminator?(line)
       line.start_with?(SDF_DATA_HEADER_PREFIX) ||
         line == SDF_RECORD_SEPARATOR ||
-        # Loose match, matching #keep_only_ctab: writers vary the inner spacing of "M  END".
-        line.match?(/\AM\s+END\z/i)
+        # Loose match, matching #keep_only_ctab: writers vary the inner spacing of "M  END". In the
+        # legacy layout, other property lines such as "M  CHG" can follow the block as well.
+        line.match?(/\AM\s+[A-Z]{3}\b/i)
     end
 
     # Appends the trailing newline Open Babel needs. Deliberately does NOT touch the front of the

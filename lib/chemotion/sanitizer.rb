@@ -72,7 +72,8 @@ module Chemotion
       ensure
         @current_node = nil
       end
-      @doc.to_xml
+      # Not indented: white space between the parts of a text would be drawn.
+      @doc.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::AS_XML)
     end
 
     private

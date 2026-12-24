@@ -114,6 +114,26 @@ RSpec.describe 'Export::ExportExcel' do
     end
   end
 
+  describe '#svg_path' do
+    let(:sample) { create(:sample, collections: [collection]) }
+    let(:molecule_picture) { Rails.public_path.join('images', 'molecules', "#{SecureRandom.hex(16)}.svg") }
+    let(:row) { { 's_id' => sample.id, 'image' => nil, 'm_image' => molecule_picture.basename.to_s } }
+
+    before { File.write(molecule_picture, '<svg xmlns="http://www.w3.org/2000/svg"/>') }
+
+    after { FileUtils.rm_f(molecule_picture) }
+
+    it 'is the picture of the molecule when the sample has none' do
+      expect(exporter.svg_path(row)).to eq(molecule_picture.to_s)
+    end
+
+    it 'is not the picture of the molecule for a drawing with shapes' do
+      molfile = Rails.root.join('spec/fixtures/surface_chemistry/pure.mol').read
+      sample.update_columns(molfile: molfile) # rubocop:disable Rails/SkipsModelValidations
+      expect(exporter.svg_path(row)).to be_nil
+    end
+  end
+
   # Guards used by the sheet generators to keep detail-level-restricted and top-secret shared
   # samples out of exports. exec_query type-casts, so is_shared/ts arrive as booleans and dl_s
   # as an integer; the predicates also accept the 'f'/'t' string forms defensively.
