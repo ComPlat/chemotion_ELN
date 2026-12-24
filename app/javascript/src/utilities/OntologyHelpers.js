@@ -8,6 +8,7 @@ const isRecentlySelected = (node) => node.title === '-- Recently selected --'
   || ['-- Recently selected --', 'recently selected'].includes(node.value);
 
 const treeValueIndexes = new WeakMap();
+const createTreeValueIndex = () => ({ all: new Map(), byOntology: new Map() });
 
 const indexTreeValue = (index, value) => {
   if (typeof value !== 'string') return;
@@ -18,14 +19,22 @@ const indexTreeValue = (index, value) => {
   if (!index.has(canonicalValue)) index.set(canonicalValue, value);
 };
 
-export const resolveOntologyTreeValue = (treeData, savedValue = '') => {
+const indexTreeNode = (index, node) => {
+  indexTreeValue(index.all, node.value);
+  if (node.owl_name) {
+    if (!index.byOntology.has(node.owl_name)) index.byOntology.set(node.owl_name, new Map());
+    indexTreeValue(index.byOntology.get(node.owl_name), node.value);
+  }
+};
+
+export const resolveOntologyTreeValue = (treeData, savedValue = '', ontology) => {
   if (!savedValue || !treeData?.length) return savedValue;
 
   let index = treeValueIndexes.get(treeData);
   if (!index) {
-    index = new Map();
+    index = createTreeValueIndex();
     const visit = (nodes) => nodes.forEach((node) => {
-      indexTreeValue(index, node.value);
+      indexTreeNode(index, node);
       if (node.children) visit(node.children);
     });
     visit(treeData);
@@ -33,26 +42,32 @@ export const resolveOntologyTreeValue = (treeData, savedValue = '') => {
     treeValueIndexes.set(treeData, index);
   }
 
-  return index.get(savedValue) ?? index.get(removeOntologyTreeId(savedValue)) ?? savedValue;
+  const canonicalValue = removeOntologyTreeId(savedValue);
+  const sourceIndex = index.byOntology.get(ontology);
+  return sourceIndex?.get(savedValue) ?? sourceIndex?.get(canonicalValue)
+    ?? index.all.get(savedValue) ?? index.all.get(canonicalValue) ?? savedValue;
 };
 
 // Imported ontologies can share external terms. TreeSelect requires unique values.
 const uniqueTreeValues = (nodes) => {
   const seen = new Set();
-  const index = new Map();
-  const visit = (tree, path) => tree.map((node, nodeIndex) => {
+  const index = createTreeValueIndex();
+  const visit = (tree, path, parentOntology) => tree.map((node, nodeIndex) => {
     const nodePath = `${path}/${nodeIndex}`;
+    const ontology = node.owl_name || parentOntology;
     const value = seen.has(node.value)
       ? `${removeOntologyTreeId(node.value)} $${uuidv5(nodePath, uuidv5.URL)}`
       : node.value;
     seen.add(value);
-    indexTreeValue(index, value);
-    return {
+    const treeNode = {
       ...node,
       value,
-      ...(node.key != null ? { key: value } : {}),
-      ...(node.children ? { children: visit(node.children, nodePath) } : {})
+      ...(ontology ? { owl_name: ontology } : {}),
+      ...(node.key != null ? { key: value } : {})
     };
+    indexTreeNode(index, treeNode);
+    if (node.children) treeNode.children = visit(node.children, nodePath, ontology);
+    return treeNode;
   });
   const treeData = visit(nodes, 'ontologies');
   treeValueIndexes.set(treeData, index);
@@ -60,8 +75,14 @@ const uniqueTreeValues = (nodes) => {
 };
 
 // Keep one history section when several ontologies share a selector.
-const buildCombinedTree = (...trees) => {
-  const nodes = trees.flatMap((tree) => tree || []);
+const buildCombinedTree = (chmos, bao) => {
+  const nodes = [chmos, bao].flatMap((tree, index) => {
+    const ontology = index === 0 ? 'chmo' : 'bao';
+    return (tree || []).map((node) => (isRecentlySelected(node) ? {
+      ...node,
+      children: (node.children || []).map((child) => ({ ...child, owl_name: ontology }))
+    } : { ...node, owl_name: ontology }));
+  });
   const recentNodes = nodes.filter(isRecentlySelected);
   const terms = nodes.filter((node) => !isRecentlySelected(node));
   if (recentNodes.length === 0) return uniqueTreeValues(terms);

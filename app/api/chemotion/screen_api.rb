@@ -135,8 +135,7 @@ module Chemotion
           old_wellplate_ids = screen.wellplates.pluck(:id)
 
           # save to profile
-          kinds = screen.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-          recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+          recent_analysis_ols_term_update(screen.container)
 
           params[:wellplate_ids].each do |id|
             ScreensWellplate.find_or_create_by(wellplate_id: id, screen_id: params[:id])
@@ -195,8 +194,7 @@ module Chemotion
         screen.save_segments(segments: params[:segments], current_user_id: current_user.id)
 
         # save to profile
-        kinds = screen.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-        recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+        recent_analysis_ols_term_update(screen.container)
 
         all_coll_owner_id = collection && user_ids.exclude?(collection.user_id) ? collection.user_id : current_user.id
         all_collection = Collection.get_all_collection_for_user(all_coll_owner_id)

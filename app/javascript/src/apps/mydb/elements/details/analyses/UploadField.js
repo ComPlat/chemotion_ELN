@@ -155,21 +155,21 @@ FileListDisplay.propTypes = {
 };
 
 const UploadButton = ({
-  files, handleClose, element, setElement, ontology = ''
+  files, handleClose, element, setElement, ontology = '', sourceOntology = ''
 }) => {
   const singleFileHandle = useCallback(async () => {
     const file = await new ZipFileContainer(files).getFile();
-    createAnalsesForSingelFiles(element, [file], file.name, ontology);
+    createAnalsesForSingelFiles(element, [file], file.name, ontology, sourceOntology);
     handleClose();
     setElement(element, () => {
     });
-  }, [files, element, ontology, handleClose, setElement]);
+  }, [files, element, ontology, sourceOntology, handleClose, setElement]);
 
   const multiFileHandle = useCallback(async () => {
     const pList = [];
     files.forEach((fileContainer) => {
       pList.push(fileContainer.getFile().then((file) => {
-        createAnalsesForSingelFiles(element, [file], file.name, ontology);
+        createAnalsesForSingelFiles(element, [file], file.name, ontology, sourceOntology);
         return true;
       }));
     });
@@ -177,12 +177,13 @@ const UploadButton = ({
     handleClose();
     setElement(element, () => {
     });
-  }, [files, element, ontology, handleClose, setElement]);
+  }, [files, element, ontology, sourceOntology, handleClose, setElement]);
 
   const multiFileOneAnaHandle = useCallback(async () => {
     const pList = [];
     const newContainer = addNewAnalyses(element);
     newContainer.extended_metadata.kind = ontology;
+    newContainer.extended_metadata.kind_ontology = sourceOntology;
     files.forEach((fileContainer) => {
       pList.push(fileContainer.getFile().then((file) => {
         const datasetContainer = createDataset();
@@ -197,7 +198,7 @@ const UploadButton = ({
     handleClose();
     setElement(element, () => {
     });
-  }, [files, element, ontology, handleClose, setElement]);
+  }, [files, element, ontology, sourceOntology, handleClose, setElement]);
 
   if (!files.length) {
     return null;
@@ -241,6 +242,7 @@ UploadButton.propTypes = {
   handleClose: PropTypes.func.isRequired,
   setElement: PropTypes.func.isRequired,
   ontology: PropTypes.string,
+  sourceOntology: PropTypes.string,
 };
 
 UploadButton.defaultProps = {
@@ -255,6 +257,7 @@ const UploadField = ({ disabled = false, element, setElement }) => {
 
   const [show, setShow] = useState(false);
   const [ontology, setOntology] = useState('');
+  const [sourceOntology, setSourceOntology] = useState('');
   const [isAdvanced, setIsAdvanced] = useState(false);
   const [showAdvancedHelp, setShowAdvancedHelp] = useState(false);
   const [listedFiles, setListedFiles] = useState([]);
@@ -282,7 +285,7 @@ const UploadField = ({ disabled = false, element, setElement }) => {
 
     if (items.length === 1) {
       if (items[0].isFile) {
-        createAnalsesForSingelFiles(element, [items[0].file], items[0].name, ontology);
+        createAnalsesForSingelFiles(element, [items[0].file], items[0].name, ontology, sourceOntology);
         handleClose();
         setElement(element, () => {
         });
@@ -296,7 +299,7 @@ const UploadField = ({ disabled = false, element, setElement }) => {
     }
 
     setListedFiles(items);
-  }, [element, ontology, handleClose, setElement]);
+  }, [element, ontology, sourceOntology, handleClose, setElement]);
 
   // Discarding configured analyses is not something to do behind the user's back, so a
   // non-empty list parks the new selection until they confirm.
@@ -317,10 +320,11 @@ const UploadField = ({ disabled = false, element, setElement }) => {
     setPendingSelection(null);
   }, [pendingSelection, applySelection]);
 
-  const handlesSetOntology = useCallback((ev) => {
+  const handlesSetOntology = useCallback((ev, selectorName, selectedOntology) => {
     let kind = (ev || '');
     kind = `${kind.split('|')[0].trim()} | ${(kind.split('|')[1] || '').trim()}`;
     setOntology(kind);
+    setSourceOntology(selectedOntology || '');
   }, []);
 
   const [, setConsumedPaths] = useState([]);
@@ -403,12 +407,14 @@ const UploadField = ({ disabled = false, element, setElement }) => {
             <OlsTreeSelect
               selectName="chmo"
               selectedValue={ontology}
+              selectedOntology={sourceOntology}
               onSelectChange={handlesSetOntology}
               selectedDisable={false}
             />
             <UploadButton
               files={listedFiles}
               ontology={ontology}
+              sourceOntology={sourceOntology}
               handleClose={handleClose}
               element={element}
               setElement={wrappedSetElement}

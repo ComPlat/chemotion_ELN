@@ -274,8 +274,7 @@ module Chemotion
             reaction.reload
             recent_ols_term_update('rxno', [params[:rxno]]) if params[:rxno].present?
             # save to profile
-            kinds = reaction.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-            recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+            recent_analysis_ols_term_update(reaction.container)
           end
 
           research_plans =
@@ -393,8 +392,7 @@ module Chemotion
         end
 
         # save to profile
-        kinds = reaction.container&.analyses&.pluck(Arel.sql("extended_metadata->'kind'"))
-        recent_ols_term_update('chmo', kinds) if kinds&.length&.positive?
+        recent_analysis_ols_term_update(reaction.container)
 
         present(
           reaction,

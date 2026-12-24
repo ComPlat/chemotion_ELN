@@ -43,7 +43,7 @@ describe('OlsComponent', () => {
 
     it('offers both ontologies in the analysis selector', () => {
       wrapper.setProps({ selectName: 'chmo' });
-      expect(wrapper.prop('treeData')).toEqual([chmo, bao]);
+      expect(wrapper.prop('treeData')).toEqual([{ ...chmo, owl_name: 'chmo' }, { ...bao, owl_name: 'bao' }]);
     });
 
     it('reuses tree data after unrelated store updates and selection changes', () => {
@@ -67,9 +67,9 @@ describe('OlsComponent', () => {
     it('updates an already mounted selector when BAO finishes loading', () => {
       wrapper.setProps({ selectName: 'chmo' });
       wrapper.instance().onUserStoreChange({ bao: [] });
-      expect(wrapper.prop('treeData')).toEqual([chmo]);
+      expect(wrapper.prop('treeData')).toEqual([{ ...chmo, owl_name: 'chmo' }]);
       wrapper.instance().onUserStoreChange({ bao: [bao] });
-      expect(wrapper.prop('treeData')).toEqual([chmo, bao]);
+      expect(wrapper.prop('treeData')).toEqual([{ ...chmo, owl_name: 'chmo' }, { ...bao, owl_name: 'bao' }]);
     });
 
     it('saves the canonical BAO value without its tree UUID', () => {
@@ -122,6 +122,52 @@ describe('OlsComponent', () => {
 
       expect(currentSelectedValue).toBe('');
       expect(wrapper.prop('value')).toBe('');
+    });
+
+    it('reports the actual source for an external identifier present in both trees', () => {
+      const shared = { title: 'carbohydrate', value: 'CHEBI:16646 | carbohydrate' };
+      const onSelectChange = sinon.spy();
+      wrapper.instance().onUserStoreChange({
+        chmos: [{ ...chmo, children: [shared] }],
+        bao: [{ ...bao, children: [{ ...shared }] }],
+      });
+      wrapper.setProps({ selectName: 'chmo', onSelectChange });
+      const nodes = wrapper.prop('treeData');
+
+      wrapper.prop('onChange')(nodes[1].children[0].value);
+      sinon.assert.calledWithExactly(onSelectChange, shared.value, 'chmo', 'bao');
+      wrapper.prop('onChange')(nodes[0].children[0].value);
+      sinon.assert.calledWithExactly(onSelectChange, shared.value, 'chmo', 'chmo');
+    });
+
+    it('reopens a shared external term on the saved source tree', () => {
+      const shared = { title: 'carbohydrate', value: 'CHEBI:16646 | carbohydrate' };
+      wrapper.instance().onUserStoreChange({ chmos: [shared], bao: [{ ...shared }] });
+      wrapper.setProps({ selectName: 'chmo', selectedValue: shared.value, selectedOntology: 'bao' });
+
+      expect(wrapper.prop('value')).toBe(wrapper.prop('treeData')[1].value);
+      wrapper.setProps({ selectedOntology: 'chmo' });
+      expect(wrapper.prop('value')).toBe(wrapper.prop('treeData')[0].value);
+    });
+
+    it('reports BAO provenance for an NCIT term and clears it when the selection is cleared', () => {
+      const term = { title: 'Quantitative Autoradiography', value: 'NCIT:C18639 | Quantitative Autoradiography' };
+      const onSelectChange = sinon.spy();
+      wrapper.instance().onUserStoreChange({ bao: [term] });
+      wrapper.setProps({ selectName: 'chmo', onSelectChange });
+
+      wrapper.prop('onChange')(term.value);
+      sinon.assert.calledWithExactly(onSelectChange, term.value, 'chmo', 'bao');
+      wrapper.prop('onChange')(undefined);
+      sinon.assert.calledWithExactly(onSelectChange, '', 'chmo', '');
+    });
+
+    it('retains the selector argument for reaction selectors', () => {
+      const onSelectChange = sinon.spy();
+      wrapper.setProps({ selectName: 'rxno', onSelectChange });
+      wrapper.prop('onChange')(rxno.value);
+
+      sinon.assert.calledOnceWithExactly(onSelectChange, rxno.value, 'rxno', 'rxno');
     });
   });
 
