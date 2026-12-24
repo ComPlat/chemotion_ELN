@@ -69,10 +69,16 @@ module Chemotion
 
       delete ':container_id' do
         error!('401 Unauthorized', 401) unless current_user && current_user.container
-          # NB: attachments are destroy through container (DJ in production)
-          # NB: attachments are not paranoidized so cannot be restored)
-        @container.self_and_descendants.each(&:destroy)
+
+        Container.transaction do
+          containers = @container.self_and_descendants.to_a
+          # Check every container deletion before deleting any stored files.
+          containers.each(&:destroy!)
+          Attachment.where(attachable_type: 'Container', attachable_id: containers.map(&:id)).find_each(&:destroy!)
+        end
         status 204
+      rescue ActiveRecord::RecordNotDestroyed
+        error!('Container or attachment could not be deleted', 422)
       end
 
       desc 'Update Container Content'
