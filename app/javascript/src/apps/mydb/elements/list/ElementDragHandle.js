@@ -118,6 +118,7 @@ const ElementDragHandle = ({ element, sourceType: sourceTypeProp }) => {
         ].includes(currentElementType) || dndEnabled;
       case DragDropItemTypes.MOLECULE:
         return sampleTaskInboxVisible || [
+          'prediction',
           'sample',
           'reaction'
         ].includes(currentElementType) || dndEnabled;

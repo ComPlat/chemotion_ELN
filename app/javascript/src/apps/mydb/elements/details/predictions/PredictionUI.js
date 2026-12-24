@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { OverlayTrigger, Popover } from 'react-bootstrap';
 import MlCollectionFetcher from 'src/fetchers/MlCollectionFetcher';
 import { rootStore } from 'src/stores/mobx/RootStore';
 
@@ -10,15 +11,28 @@ import { rootStore } from 'src/stores/mobx/RootStore';
  * the styling into legacy/prediction.scss.
  */
 
-export const PredictionHelp = ({ children }) => (
+export const PredictionHelp = ({ children, details }) => (
   <div className="prediction-help">
-    <i className="fa fa-info-circle" aria-hidden="true" />
     <span>{children}</span>
+    {details && (
+      <OverlayTrigger
+        placement="bottom"
+        trigger={['hover', 'focus']}
+        overlay={<Popover id="prediction-help-details"><Popover.Body>{details}</Popover.Body></Popover>}
+      >
+        <i className="fa fa-info-circle" role="button" tabIndex={0} aria-label="More help" />
+      </OverlayTrigger>
+    )}
   </div>
 );
 
 PredictionHelp.propTypes = {
   children: PropTypes.node.isRequired,
+  details: PropTypes.node,
+};
+
+PredictionHelp.defaultProps = {
+  details: null,
 };
 
 export const PredictionLoading = ({ label }) => (
@@ -63,6 +77,41 @@ export const ensureMlCollection = (collectionsStore) => MlCollectionFetcher.ensu
     rootStore.notificationsStore.add({ message: error.message, level: 'error' });
     throw error;
   });
+
+// Centres the canvas once its boxes are first measured (reactflow's own first fit runs before that)
+// and again whenever the canvas box gets a new size; hidden tabs (0x0) are skipped.
+export class CanvasFit {
+  constructor(getFlow, options) {
+    this.getFlow = getFlow;
+    this.options = options;
+    this.observer = null;
+    this.lastSize = '';
+    this.measured = false;
+  }
+
+  fit = () => requestAnimationFrame(() => this.getFlow()?.fitView(this.options));
+
+  boxRef = (element) => {
+    this.observer?.disconnect();
+    this.observer = null;
+    this.measured = false;
+    if (!element) return;
+    this.observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      const size = `${Math.round(width)}x${Math.round(height)}`;
+      if (!width || !height || size === this.lastSize) return;
+      this.lastSize = size;
+      this.fit();
+    });
+    this.observer.observe(element);
+  };
+
+  onNodesChange = (changes) => {
+    if (this.measured || !changes.some((change) => change.type === 'dimensions')) return;
+    this.measured = true;
+    this.fit();
+  };
+}
 
 // reactflow (v11) drops the measured size of every node whenever it receives a
 // new nodes array, and hides a node until it can measure it again. If that

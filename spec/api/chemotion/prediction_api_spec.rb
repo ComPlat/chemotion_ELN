@@ -51,6 +51,25 @@ describe Chemotion::PredictionAPI do
     end
   end
 
+  describe 'POST /api/v1/prediction/compound_infos' do
+    it 'returns the lookups keyed by SMILES' do
+      allow(Ai::CompoundInfo).to receive(:lookup_all).with(%w[CCO C]).and_return('CCO' => {}, 'C' => { cid: 1 })
+
+      post '/api/v1/prediction/compound_infos', params: { smiles: %w[CCO C] }
+
+      expect(response).to have_http_status(201)
+      expect(parsed_json_response).to eq('CCO' => {}, 'C' => { 'cid' => 1 })
+    end
+
+    it 'rejects a list longer than the limit' do
+      too_many = Array.new(Ai::CompoundInfo::MAX_BATCH + 1) { |index| "C#{index}" }
+
+      post '/api/v1/prediction/compound_infos', params: { smiles: too_many }
+
+      expect(response).to have_http_status(400)
+    end
+  end
+
   describe 'POST /api/v1/prediction/celery' do
     it 'rejects a task id that is not a plain identifier' do
       post '/api/v1/prediction/celery', params: { task_id: '../x' }

@@ -5,6 +5,7 @@ import alt from 'src/stores/alt/alt';
 import MoleculesFetcher from 'src/fetchers/MoleculesFetcher';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Sample from 'src/models/Sample';
+import { aviatorNavigation } from 'src/utilities/routesUtils';
 import { countReactions } from 'src/apps/mydb/elements/details/predictions/retroTree';
 
 // Prediction failures come back either as a rejected fetch or as { error }.
@@ -16,6 +17,13 @@ const failPrediction = (dispatch, error) => {
 const noReactionsFound = () => {
   rootStore.notificationsStore.add({
     message: 'No further expansion possible',
+    level: 'info'
+  });
+};
+
+const firstStepsOnly = () => {
+  rootStore.notificationsStore.add({
+    message: 'No complete route to buyable starting materials was found. Showing the best first steps.',
     level: 'info'
   });
 };
@@ -36,29 +44,31 @@ class RetroActions {
   // Show or hide everything below the node with this key.
   toggleFold = (key) => key;
 
-  handleDrop = (event) => (dispatch) => {
+  handleDrop = (event, settings) => (dispatch) => {
       SamplesFetcher.fetchById(event.sample_id)
-        .then((sample) => RetroFetcher.fetchprecursors({ smis: sample._molecule.cano_smiles })
+        .then((sample) => RetroFetcher.fetchprecursors({ smis: sample._molecule.cano_smiles, settings })
           .then((response) => {
             if (!response || response.error) {
               failPrediction(dispatch, response?.error);
               return;
             }
             if (countReactions(response) === 0) noReactionsFound();
+            if (response.first_steps_only) firstStepsOnly();
             dispatch({ type: 'GENERATE_TREE', payload: { tree: response, sample } });
           }))
         .catch((error) => failPrediction(dispatch, error));
     };
 
-  handleNodeExpand = (selectedNode) => (dispatch) => {
+  handleNodeExpand = (selectedNode, settings) => (dispatch) => {
       if (selectedNode.type === 'custom') {
-        RetroFetcher.fetchprecursors({ smis: selectedNode.data.smiles })
+        RetroFetcher.fetchprecursors({ smis: selectedNode.data.smiles, settings })
           .then((response) => {
             if (!response || response.error) {
               failPrediction(dispatch, response?.error);
               return;
             }
             if (countReactions(response) === 0) noReactionsFound();
+            if (response.first_steps_only) firstStepsOnly();
             dispatch({ type: 'EXPAND_NODE', payload: { tree: response, nodeKey: selectedNode.id } });
           })
           .catch((error) => failPrediction(dispatch, error));
@@ -100,6 +110,7 @@ class RetroActions {
                 level: 'success'
               });
               ElementActions.refreshElements('sample');
+              aviatorNavigation('sample', created.id, true, true);
             })
             .catch((error) => {
               console.error('Error saving sample', error);

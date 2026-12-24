@@ -170,14 +170,6 @@
   }
 
 
-  .tab-content-wrapper.active {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 100%;
-  }
-
 
   .dropzone {
     min-height: 50px;
@@ -217,12 +209,6 @@
 
   }
 
-
-  .react-flow__node.selected {
-    border: 2px solid blue !important;
-    background-color: lightblue !important;
-    transform: scale(1.1);
-  }
 
 
   // .dropzone {
@@ -267,15 +253,6 @@
   //   }
   // }
 
-
-  .react-flow__node-custom {
-    font-size: 10px;
-    width: 180px;
-    background: #f5f5f6;
-    color: #222;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-    border-radius: 2px;
-  }
 
   .react-flow__node-custom .react-flow__handle {
     top: 24px;
@@ -441,12 +418,38 @@
     border-bottom: 1px solid var(--bs-border-color, #dee2e6);
   }
 
-  // reactflow needs a definite height; use the viewport so the canvas grows
-  // in full-screen instead of staying pinned at 700px.
+  // the canvas takes whatever height is left in the panel, also in full-screen
+  > .detail-card__scroll-container > .card-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .card-body > .tab-content {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .tab-content > .tab-pane.active {
+    height: 100%;
+  }
+
+  .prediction-tab {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
   .prediction-flow {
     position: relative;
-    height: 65vh;
+    flex: 1;
     min-height: 25rem;
+  }
+
+  // ponytail: v11 MiniMap has no size prop; keep 4:3 so it scales, use width/height props after a v12+ upgrade
+  .react-flow__minimap svg {
+    width: 120px;
+    height: 90px;
   }
 
   .prediction-thumb {
@@ -506,8 +509,8 @@
   }
 
   .retro-node {
-    width: 200px;
-    padding: .5rem;
+    width: 170px;
+    padding: .25rem;
     text-align: center;
     background-color: var(--bs-body-bg, #fff);
     border: 1px solid var(--bs-border-color, #dee2e6);
@@ -518,8 +521,7 @@
     &--root { border: 2px solid var(--bs-primary, #0d6efd); }
 
     &--selected {
-      outline: 3px solid var(--bs-primary, #0d6efd);
-      outline-offset: 2px;
+      border-color: var(--bs-primary, #0d6efd);
     }
 
     &__label {
@@ -588,8 +590,7 @@
     }
 
     &--selected {
-      outline: 3px solid var(--bs-primary, #0d6efd);
-      outline-offset: 2px;
+      border-color: var(--bs-primary, #0d6efd);
     }
 
     // Small pill used in the legend.
@@ -636,18 +637,6 @@
       margin-bottom: .375rem;
       font-family: var(--bs-font-monospace, monospace);
       word-break: break-all;
-    }
-
-    &__sources {
-      width: 100%;
-
-      th,
-      td { padding: .125rem .75rem .125rem 0; }
-
-      th {
-        font-weight: 600;
-        color: var(--bs-secondary-color, #6c757d);
-      }
     }
 
     &__note { color: var(--bs-secondary-color, #6c757d); }
@@ -725,11 +714,4 @@
   }
 
   .retro-reaction--ready { border-color: var(--bs-primary, #0d6efd); }
-
-  // "Show more" placeholder below the drawn forward products.
-  .retro-node--more {
-    cursor: default;
-    border-style: dashed;
-    box-shadow: none;
-  }
 }
