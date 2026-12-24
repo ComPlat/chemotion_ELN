@@ -11,6 +11,28 @@ import { statusOptions, temperatureOptions, durationOptions } from 'src/componen
 import { selectOptions } from 'src/apps/mydb/elements/details/sequenceBasedMacromoleculeSamples/SelectOptions';
 import { deviceDescriptionSelectOptions } from 'src/apps/mydb/elements/details/deviceDescriptions/SelectOptions';
 
+// Not in SelectFieldData: the detail search keys its inputs by column and would mix it up with the sample name
+const moleculeNameField = {
+  value: { column: 'name', label: 'Molecule name', type: 'text', table: 'molecule_names' },
+  label: 'Molecule name',
+};
+
+// Fields compared as numbers with a unit; they use their own matchers and can not be matched with free text
+const specialMatcherFields = ['temperature', 'duration', 'sequence_length'];
+
+// Searches the value in all other fields of the dropdown at once (see ConditionsForAdvancedSearch)
+const searchAllField = (fieldOptions) => ({
+  value: {
+    column: 'search_all',
+    label: 'Search all',
+    type: 'text',
+    fields: fieldOptions
+      .map(({ value }) => value)
+      .filter(({ column }) => !specialMatcherFields.includes(column)),
+  },
+  label: 'Search all',
+});
+
 const AdvancedSearchRow = ({ idx }) => {
   const { searchStore, userStore } = useContext(StoreContext);
   const selection = searchStore.advancedSearchValues[idx];
@@ -24,9 +46,12 @@ const AdvancedSearchRow = ({ idx }) => {
     fieldOptions = SelectFieldData.fields[searchElement.table];
   }
 
-  fieldOptions = fieldOptions?.filter(f => f.value.advanced === true && f.value.advanced !== undefined);
+  fieldOptions = fieldOptions?.filter(f => {
+    return f.value.advanced === true && f.value.advanced !== undefined
+  });
+  if (searchElement.table === 'samples') { fieldOptions = [...fieldOptions, moleculeNameField]; }
+  const selectFieldOptions = fieldOptions?.length > 1 ? [searchAllField(fieldOptions), ...fieldOptions] : fieldOptions;
 
-  const specialMatcherFields = ['temperature', 'duration', 'sequence_length'];
   if (specialMatcherFields.includes(selection.field.column)) {
     mapperOptions = unitMapperFields;
   }
@@ -273,7 +298,7 @@ const AdvancedSearchRow = ({ idx }) => {
       </div>
       <div className="field-select">
         <Select
-          options={fieldOptions}
+          options={selectFieldOptions}
           isClearable={false}
           placeholder="Select search field"
           value={selectedFieldOption}
