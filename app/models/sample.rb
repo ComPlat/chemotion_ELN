@@ -4,50 +4,62 @@
 #
 # Table name: samples
 #
-#  id                  :integer          not null, primary key
-#  ancestry            :string           default("/"), not null
-#  boiling_point       :numrange
-#  created_by          :integer
-#  decoupled           :boolean          default(FALSE), not null
-#  deleted_at          :datetime
-#  density             :float            default(0.0)
-#  deprecated_solvent  :string           default("")
-#  description         :text             default("")
-#  dry_solvent         :boolean          default(FALSE)
-#  external_label      :string           default("")
-#  identifier          :string
-#  imported_readout    :string
-#  impurities          :string           default("")
-#  inventory_sample    :boolean          default(FALSE)
-#  is_top_secret       :boolean          default(FALSE)
-#  location            :string           default("")
-#  melting_point       :numrange
-#  metrics             :string           default("mmm")
-#  molarity_unit       :string           default("M")
-#  molarity_value      :float            default(0.0)
-#  molecular_mass      :float
-#  molfile             :binary
-#  molfile_version     :string(20)
-#  name                :string
-#  purity              :float            default(1.0)
-#  real_amount_unit    :string
-#  real_amount_value   :float
-#  sample_details      :jsonb
-#  sample_svg_file     :string
-#  sample_type         :string           default("Micromolecule")
-#  short_label         :string
-#  solvent             :jsonb
-#  stereo              :jsonb
-#  sum_formula         :string
-#  target_amount_unit  :string           default("g")
-#  target_amount_value :float            default(0.0)
-#  xref                :jsonb
-#  created_at          :datetime         not null
-#  updated_at          :datetime         not null
-#  fingerprint_id      :integer
-#  molecule_id         :integer
-#  molecule_name_id    :integer
-#  user_id             :integer
+#  id                                                                   :integer          not null, primary key
+#  ancestry                                                             :string           default("/"), not null
+#  boiling_point                                                        :numrange
+#  created_by                                                           :integer
+#  cspi(CSPI of the Hierarchical sample)                                :string
+#  decoupled                                                            :boolean          default(FALSE), not null
+#  deleted_at                                                           :datetime
+#  density                                                              :float            default(0.0)
+#  deprecated_solvent                                                   :string           default("")
+#  description                                                          :text             default("")
+#  diameter(diameter of the Hierarchical sample (numeric, in cm or mm)) :float
+#  dry_solvent                                                          :boolean          default(FALSE)
+#  external_label                                                       :string           default("")
+#  height(height of the Hierarchical sample (numeric, in cm or mm))     :float
+#  identifier                                                           :string
+#  imported_readout                                                     :string
+#  impurities                                                           :string           default("")
+#  inventory_sample                                                     :boolean          default(FALSE)
+#  is_top_secret                                                        :boolean          default(FALSE)
+#  layer_thickness(Layer thickness of the Hierarchical sample)          :string
+#  length(length of the Hierarchical sample (numeric, in cm or mm))     :float
+#  liquid_medium(Liquid medium of the Hierarchical sample)              :string
+#  location                                                             :string           default("")
+#  material(material of the Hierarchical sample)                        :string
+#  melting_point                                                        :numrange
+#  metrics                                                              :string           default("mmm")
+#  molarity_unit                                                        :string           default("M")
+#  molarity_value                                                       :float            default(0.0)
+#  molecular_mass                                                       :float
+#  molfile                                                              :binary
+#  molfile_version                                                      :string(20)
+#  name                                                                 :string
+#  purity                                                               :float            default(1.0)
+#  real_amount_unit                                                     :string
+#  real_amount_value                                                    :float
+#  sample_details                                                       :jsonb
+#  sample_svg_file                                                      :string
+#  sample_type                                                          :string           default("Micromolecule")
+#  shape(shape of the Hierarchical sample)                              :string
+#  short_label                                                          :string
+#  sieve_fraction(sieve fraction of the Hierarchical sample)            :string
+#  solvent                                                              :jsonb
+#  stabilizer(Stabilizer of the Hierarchical sample)                    :string
+#  stereo                                                               :jsonb
+#  storage_condition(storage condition of the Hierarchical sample)      :string
+#  sum_formula                                                          :string
+#  target_amount_unit                                                   :string           default("g")
+#  target_amount_value                                                  :float            default(0.0)
+#  width(width of the Hierarchical sample (numeric, in cm or mm))       :float
+#  xref                                                                 :jsonb
+#  created_at                                                           :datetime         not null
+#  updated_at                                                           :datetime         not null
+#  fingerprint_id                                                       :integer
+#  molecule_id                                                          :integer
+#  molecule_name_id                                                     :integer
+#  user_id                                                              :integer
 #
 # Indexes
 #
@@ -83,12 +95,31 @@ class Sample < ApplicationRecord
   SAMPLE_TYPE_MIXTURE = 'Mixture'
   SAMPLE_TYPE_MICROMOLECULE = 'Micromolecule'
   SAMPLE_TYPE_MOF = 'MOF'
+  SAMPLE_TYPE_HIERARCHICAL_MATERIAL = 'HierarchicalMaterial'
 
   SAMPLE_TYPES = [
     SAMPLE_TYPE_MICROMOLECULE,
     SAMPLE_TYPE_MIXTURE,
     SAMPLE_TYPE_MOF,
+    SAMPLE_TYPE_HIERARCHICAL_MATERIAL,
   ].freeze
+
+  # Hierarchical sample properties that live in dedicated columns.
+  # NOTE: `color`, `state` (`xref.physical_state`) and `particle_size` are stored in `xref`
+  # and read via the existing xref accessors.
+  HIERARCHICAL_PROPERTY_KEYS = %i[
+    height width length diameter storage_condition material
+    cspi shape sieve_fraction layer_thickness liquid_medium stabilizer
+  ].freeze
+
+  HIERARCHICAL_PROPERTY_KEYS.each do |key|
+    define_method(key) do
+      v = self[key]
+      return v unless v.nil?
+
+      (sample_details || {})[key.to_s] || (xref || {})[key.to_s]
+    end
+  end
 
   multisearchable against: %i[
     name short_label external_label molecule_sum_formular
@@ -224,6 +255,8 @@ class Sample < ApplicationRecord
   before_save :attach_svg, :init_elemental_compositions,
               :set_loading_from_ea
   before_save :auto_set_short_label
+  before_save :set_residue_polymer_type_for_hierarchical_material
+  before_save :drop_older_hierarchical_copies
   before_create :check_molecule_name
   before_create :set_boiling_melting_points
   after_create :create_root_container
@@ -287,7 +320,7 @@ class Sample < ApplicationRecord
   validates :molecule, presence: true, if: -> { sample_type == SAMPLE_TYPE_MOF }
   validate :has_collections
 
-  delegate :computed_props, to: :molecule, prefix: true
+  delegate :computed_props, to: :molecule, prefix: true, allow_nil: true
   delegate :inchikey, to: :molecule, prefix: true, allow_nil: true
 
   attr_writer :skip_reaction_svg_update
@@ -469,6 +502,18 @@ class Sample < ApplicationRecord
     reactions.first.try(:description)
   end
 
+  # A hierarchical material's residue is self-defined. Set it when the sample becomes one (on create
+  # or on a type switch) but not on later saves, so a type the user picks afterwards is kept.
+  def set_residue_polymer_type_for_hierarchical_material
+    return unless new_record? || will_save_change_to_sample_type?
+    return unless sample_type.to_s == SAMPLE_TYPE_HIERARCHICAL_MATERIAL
+    return unless residues.first
+
+    residues.first.custom_info ||= {}
+    residues.first.custom_info['polymer_type'] = 'self_defined'
+    residues.first.custom_info.delete('surface_type')
+  end
+
   def auto_set_molfile_to_molecules_molfile
     self.molfile = molfile.presence || molecule&.molfile
   end
@@ -531,7 +576,10 @@ class Sample < ApplicationRecord
   end
 
   def loading
-    residues[0] && residues[0].custom_info['loading'].to_f
+    return nil unless residues[0]
+
+    # Float like the other amount fields; nil (not 0.0) when no loading is set.
+    residues[0].custom_info['loading'].presence&.to_f
   end
 
   def attach_svg(svg = sample_svg_file)
@@ -714,6 +762,17 @@ class Sample < ApplicationRecord
 
   private
 
+  # The HIERARCHICAL_PROPERTY_KEYS readers fall back to older copies in sample_details/xref
+  # while a column is nil. Once a column is written, the column is the value, so the copies go;
+  # otherwise clearing a column would bring the old value back.
+  def drop_older_hierarchical_copies
+    written = HIERARCHICAL_PROPERTY_KEYS.map(&:to_s).select { |key| will_save_change_to_attribute?(key) }
+    return if written.empty?
+
+    self.sample_details = sample_details.except(*written) if sample_details.present?
+    self.xref = xref.except(*written) if xref.present?
+  end
+
   def remove_mixture_components_for_mof
     components.reload.destroy_all if sample_type == SAMPLE_TYPE_MOF
   end
@@ -751,9 +810,10 @@ class Sample < ApplicationRecord
     rel_reaction_id = reactions_samples.first&.reaction_id
     return unless rel_reaction_id
 
-    ReactionsSample.where(reaction_id: rel_reaction_id,
-                          type: %w[ReactionsProductSample ReactionsReactantSample
-                                   ReactionsStartingMaterialSample]).find_each(&:update_equivalent)
+    ReactionsSample.where(
+      reaction_id: rel_reaction_id,
+      type: %w[ReactionsProductSample ReactionsReactantSample ReactionsStartingMaterialSample],
+    ).find_each(&:update_equivalent)
   end
 
   def update_svg_for_reactions
@@ -799,6 +859,9 @@ class Sample < ApplicationRecord
   end
 
   def assign_molecule_name
+    # HM / decoupled / structure-less samples have no molecule to derive a name from.
+    return if molecule.nil?
+
     if molecule_name&.new_record? && molecule.persisted? && molecule_name.name.present?
       att = molecule_name.attributes.slice('user_id', 'description', 'name')
       att['molecule_id'] = molecule.id

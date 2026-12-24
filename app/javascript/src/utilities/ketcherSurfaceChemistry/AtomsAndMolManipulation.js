@@ -100,31 +100,19 @@ const associateTextNodeWithNewAlias = (atomLocation, newAlias, oldAlias) => {
     } catch (e) { /* Skip */ }
   }
 
-  // Fallback: find any unassociated text at a different position
+  // Fallback: a pasted label that belongs to no bead yet. A label already linked to another bead
+  // is never taken: re-keying it would move it off the bead it belongs to. When the copy carried
+  // no label (e.g. only the bead was copied), the pasted bead simply has none.
   const associatedKeys = new Set(Object.values(textNodeStruct));
-  for (let i = 0; i < textList.length; i++) {
-    const textNode = textList[i];
+  const strayLabel = textList.find((textNode) => {
     try {
-      const content = JSON.parse(textNode.data.content);
-      const textKey = content.blocks[0]?.key;
-      const textPos = textNode.data?.position;
-
-      if (isSamePosition(textPos, originalTextPosition)) continue;
-
-      // Generate unique key if already associated elsewhere
-      let finalKey = textKey;
-      if (associatedKeys.has(textKey)) {
-        finalKey = generateUniqueTextKey();
-        content.blocks[0].key = finalKey;
-        textNode.data.content = JSON.stringify(content);
-        textList[i] = textNode;
-      }
-
-      const updatedStruct = { ...textNodeStruct };
-      updatedStruct[newAlias] = finalKey;
-      textNodeStructSetter(updatedStruct);
-      return;
-    } catch (e) { /* Skip */ }
+      return !associatedKeys.has(JSON.parse(textNode.data.content).blocks[0]?.key);
+    } catch (e) {
+      return false;
+    }
+  });
+  if (strayLabel) {
+    textNodeStructSetter({ ...textNodeStruct, [newAlias]: JSON.parse(strayLabel.data.content).blocks[0].key });
   }
 };
 
@@ -154,12 +142,11 @@ const addingPolymersToKetcher = async (railsPolymersList, data) => {
     }
 
     if (useIndexedFormat && !hasCollision && Object.keys(polymerByAtomIndex).length > 0) {
-      // imageSeqCounter is the alias third-part index (0-based sequence of images collected).
-      // It must NOT be the KET atom index — placeImageOnAtoms uses it to index into imagesList.
-      let imageSeqCounter = 0;
-      // globalAtomIndex mirrors the save-side globalAtomOffset so polymerByAtomIndex
-      // (keyed by global index) resolves correctly across multiple molecules.
+      // PolymersList index (first segment) is the GLOBAL ATOM INDEX — the position of the atom
+      // across all mols flattened in mol order. This matches what templateAliasesPrepare stores.
+      // Example: mol0 has 6 C atoms + 1 R# at global index 6 → entry "6/95/1.00-1.00".
       let globalAtomIndex = 0;
+      let localImageIndex = 0;
       for (const molName of mols) {
         const molecule = data[molName];
         if (!molecule?.atoms) continue;
@@ -172,18 +159,24 @@ const addingPolymersToKetcher = async (railsPolymersList, data) => {
             || atom.label === 'R'
             || ALIAS_PATTERNS.threeParts.test(atom.alias)
           );
-          const entry = polymerByAtomIndex[globalAtomIndex + localIndex];
-          if (entry && aliasPass) {
-            const { type: templateType, size: templateSize } = { type: entry.type, size: entry.size };
-            data[molName].atoms[localIndex] = updateAtom(atom.location, templateType, imageSeqCounter);
-            const newTemplate = await templateWithBoundingBox(templateType, atom.location, templateSize);
-            if (newTemplate) collectedImages.push(newTemplate);
-            imageSeqCounter++;
+          if (aliasPass) {
+            const entry = polymerByAtomIndex[globalAtomIndex];
+            if (entry) {
+              const { type: templateType, size: templateSize } = { type: entry.type, size: entry.size };
+              data[molName].atoms[localIndex] = updateAtom(
+                atom.location,
+                templateType,
+                localImageIndex
+              );
+              const newTemplate = await templateWithBoundingBox(templateType, atom.location, templateSize);
+              if (newTemplate) collectedImages.push(newTemplate);
+              localImageIndex += 1;
+            }
           }
+          globalAtomIndex += 1;
         }
-        globalAtomIndex += molecule.atoms.length;
       }
-      imageUsedCounterSetter(imageSeqCounter > 0 ? imageSeqCounter - 1 : 0);
+      imageUsedCounterSetter(localImageIndex > 0 ? localImageIndex - 1 : 0);
     } else {
       // Legacy: assign in consumption order (no atom index in polymer entries)
       let visitedAtoms = 0;
@@ -558,6 +551,8 @@ const filterImagesByDifferences = async (aliasDifferences) => {
 
 export {
   updateAtom,
+  associateTextNodeWithNewAlias,
+  generateUniqueTextKey,
   addingPolymersToKetcher,
   removeMoleculeFromData,
   removeImagesFromData,

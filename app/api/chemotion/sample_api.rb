@@ -341,6 +341,21 @@ module Chemotion
         optional :sample_type, type: String, default: 'Micromolecule', values: Sample::SAMPLE_TYPES
         optional :sample_details, type: Hash, desc: 'extra params for mixtures, polymers, or MOF identifiers'
         optional :literatures, type: Hash
+
+        # Hierarchical sample params
+        # (color, state and particle_size are sent via xref)
+        optional :height, type: Float, desc: 'dimension of the Hierarchical sample HXWXL'
+        optional :width, type: Float, desc: 'dimension of the Hierarchical sample HXWXL'
+        optional :length, type: Float, desc: 'dimension of the Hierarchical sample HXWXL'
+        optional :diameter, type: Float, desc: 'diameter of the Hierarchical sample'
+        optional :storage_condition, type: String, desc: 'storage condition of the Hierarchical sample'
+        optional :material, type: String, desc: 'material of the Hierarchical sample'
+        optional :cspi, type: String, desc: 'Cell density (CPSI) of the Hierarchical sample'
+        optional :shape, type: String, desc: 'shape of the Hierarchical sample'
+        optional :sieve_fraction, type: String, desc: 'sieve fraction of the Hierarchical sample'
+        optional :layer_thickness, type: String, desc: 'layer thickness of the Hierarchical sample'
+        optional :liquid_medium, type: String, desc: 'liquid medium of the Hierarchical sample'
+        optional :stabilizer, type: String, desc: 'stabilizer of the Hierarchical sample'
       end
 
       route_param :id do
@@ -399,6 +414,31 @@ module Chemotion
           end
           # remove collection_id from sample attributes after updating inventory label
           attributes.delete(:collection_id)
+
+          # Hierarchical fields are saved to their DB columns and also kept in sample_details
+          has_sample_details = attributes.key?(:sample_details)
+          sample_details_param = attributes.delete(:sample_details) || {}
+
+          # Extract fields that have DB columns and save them directly
+          # (color, state and particle_size are stored in xref)
+          db_column_fields = %i[
+            height width length diameter storage_condition material
+            cspi shape sieve_fraction layer_thickness liquid_medium stabilizer
+          ]
+          db_column_fields.each do |field|
+            next unless sample_details_param.key?(field.to_s)
+
+            sd_value = sample_details_param.delete(field.to_s)
+            # Use sd_value only when the top-level field was absent from the request;
+            # a submitted blank value (user cleared the field) must clear the column.
+            next if attributes.key?(field)
+
+            attributes[field] = sd_value
+          end
+
+          # Only overwrite sample_details when the request included it;
+          # a partial PUT that omits sample_details must not wipe it.
+          attributes[:sample_details] = sample_details_param if has_sample_details
 
           @sample.update!(attributes)
           @sample.save_segments(segments: params[:segments], current_user_id: current_user.id)
@@ -519,7 +559,21 @@ module Chemotion
           molecular_mass: params[:molecular_mass],
           sum_formula: params[:sum_formula],
           sample_type: params[:sample_type],
-          sample_details: params[:sample_details],
+          sample_details: params[:sample_details] || {},
+          # Hierarchical properties live in their DB columns only
+          # (color, state and particle_size are stored in xref)
+          height: params[:height],
+          width: params[:width],
+          length: params[:length],
+          diameter: params[:diameter],
+          storage_condition: params[:storage_condition],
+          material: params[:material],
+          cspi: params[:cspi],
+          shape: params[:shape],
+          sieve_fraction: params[:sieve_fraction],
+          layer_thickness: params[:layer_thickness],
+          liquid_medium: params[:liquid_medium],
+          stabilizer: params[:stabilizer],
         }
 
         boiling_point_lowerbound = params['boiling_point_lowerbound'].presence || -Float::INFINITY
@@ -569,7 +623,8 @@ module Chemotion
 
         sample.validate!
         sample.container = update_datamodel(params[:container], element: sample, creating: true)
-        sample.update_inventory_label(params[:xref][:inventory_label], params[:collection_id])
+        # Also for a blank label: the collection's inventory then assigns the next one.
+        sample.update_inventory_label(params[:xref]&.[](:inventory_label), params[:collection_id])
         sample.save!
 
         create_literatures_and_literals(sample, literatures)

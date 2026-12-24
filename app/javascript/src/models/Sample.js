@@ -26,9 +26,11 @@ import { rootStore } from 'src/stores/mobx/RootStore';
 const SAMPLE_TYPE_MIXTURE = 'Mixture';
 const SAMPLE_TYPE_MICROMOLECULE = 'Micromolecule';
 const SAMPLE_TYPE_MOF = 'MOF';
+export const SAMPLE_TYPE_HIERARCHICAL_MATERIAL = 'HierarchicalMaterial';
 
 // Sample types that have no editable molecule structure (no molecule editor,
 // MW, CAS, or "structure required" validation). Add new structureless types here.
+// HierarchicalMaterial is not listed: it keeps a Ketcher structure (surface chemistry canvas).
 const STRUCTURELESS_SAMPLE_TYPES = [SAMPLE_TYPE_MIXTURE, SAMPLE_TYPE_MOF];
 
 const prepareRangeBound = (args = {}, field) => {
@@ -67,6 +69,14 @@ const parseHstoreNumber = (val) => {
   const num = parseFloat(val);
 
   return Number.isNaN(num) ? val : num;
+};
+
+// The size fields are typed as free text but stored as numbers: accept a decimal comma and a
+// trailing unit ("1,5", "5 mm"), and send '' (no value) for anything that is not a number.
+const sizeToNumber = (value) => {
+  if (typeof value === 'number') return value;
+  const parsed = parseFloat(String(value ?? '').trim().replace(',', '.'));
+  return Number.isNaN(parsed) ? '' : parsed;
 };
 
 export default class Sample extends Element {
@@ -161,7 +171,7 @@ export default class Sample extends Element {
         custom_info: {
           formula: 'CH',
           loading: null,
-          polymer_type: (this.decoupled ? 'self_defined' : 'polystyrene'),
+          polymer_type: ((this.decoupled || this.isHierarchicalMaterial()) ? 'self_defined' : 'polystyrene'),
           loading_type: 'external',
           external_loading: 0.0,
           reaction_product: (this.reaction_product ? true : null),
@@ -190,7 +200,7 @@ export default class Sample extends Element {
             custom_info: {
               formula: 'CH',
               loading: (residue.custom_info ? residue.custom_info.loading : null),
-              polymer_type: (this.decoupled ? 'self_defined' : 'polystyrene'),
+              polymer_type: ((this.decoupled || this.isHierarchicalMaterial()) ? 'self_defined' : 'polystyrene'),
               loading_type: 'external',
               external_loading: 0.0,
               reaction_product: (this.reaction_product ? true : null),
@@ -265,6 +275,11 @@ export default class Sample extends Element {
       components: [],
       ancestor_ids: [],
       literatures: {},
+      // color, state and particle_size are stored in xref
+      height: '',
+      width: '',
+      length: '',
+      storage_condition: '',
     });
 
     sample.short_label = Sample.buildNewShortLabel();
@@ -274,6 +289,8 @@ export default class Sample extends Element {
   getMoleculeId() {
     if (this.decoupled && this.molfile) {
       return `M${this.id}`;
+    } else if (!this.molecule) {
+      return null;
     } else if (this.stereo == null) {
       return `M${this.molecule.id}_any_any`;
     } else {
@@ -324,6 +341,18 @@ export default class Sample extends Element {
    */
   hasMoleculeStructure() {
     return Sample.typeHasMoleculeStructure(this.sample_type?.toString());
+  }
+
+  /**
+   * Determines whether the sample is of type "HierarchicalMaterial".
+   *
+   * Checks the `sample_type` property against the constant
+   * `SAMPLE_TYPE_HIERARCHICAL_MATERIAL`.
+   *
+   * @returns {boolean} True if the sample type matches "HierarchicalMaterial"; otherwise false.
+   */
+  isHierarchicalMaterial() {
+    return this.sample_type?.toString() === SAMPLE_TYPE_HIERARCHICAL_MATERIAL;
   }
 
   /**
@@ -549,6 +578,19 @@ export default class Sample extends Element {
       sample_type: this.sample_type,
       sample_details: this.sample_details,
       literatures: this.literatures,
+      // color, state and particle_size are sent with `xref`
+      height: sizeToNumber(this.height),
+      width: sizeToNumber(this.width),
+      length: sizeToNumber(this.length),
+      diameter: sizeToNumber(this.diameter),
+      storage_condition: this.storage_condition || '',
+      material: this.material || '',
+      cspi: this.cspi || '',
+      shape: this.shape || '',
+      sieve_fraction: this.sieve_fraction || '',
+      layer_thickness: this.layer_thickness || '',
+      liquid_medium: this.liquid_medium || '',
+      stabilizer: this.stabilizer || '',
     });
 
     return serialized;
@@ -1157,7 +1199,8 @@ export default class Sample extends Element {
   }
 
   setAmountAndNormalizeToGram(amount) {
-    this.amount_value = this.convertToGram(amount.value, amount.unit);
+    const converted = this.convertToGram(amount.value, amount.unit);
+    this.amount_value = converted;
     this.amount_unit = 'g';
   }
 
@@ -1279,7 +1322,8 @@ export default class Sample extends Element {
   }
 
   get amount_g() {
-    return this.convertToGram(this.amount_value, this.amount_unit);
+    const result = this.convertToGram(this.amount_value, this.amount_unit);
+    return result;
   }
 
   get amount_l() {
@@ -1288,6 +1332,12 @@ export default class Sample extends Element {
   }
 
   get amount_mol() {
+    if (this.isHierarchicalMaterial()) {
+      const loading = this.residues?.[0]?.custom_info?.loading;
+      if (loading) return (parseHstoreNumber(loading) * this.amount_g) / 1000.0;
+      return null;
+    }
+
     // For mixtures, always use calculateMixtureAmountMol() to respect reference_component_changed flag
     // This ensures that when reference component is switched, amount_mol updates correctly
     // even if amount_unit is 'mol'
@@ -1298,7 +1348,8 @@ export default class Sample extends Element {
     if (this.amount_unit === 'mol' && (this.isGas()
     || this.isFeedstock())) return this.amount_value;
 
-    return this.convertGramToUnit(this.amount_g, 'mol');
+    const result = this.convertGramToUnit(this.amount_g, 'mol');
+    return result;
   }
 
   calculateFeedstockOrGasMoles(purity, gasType, amountLiter = null) {
@@ -1407,8 +1458,19 @@ export default class Sample extends Element {
     const gasPhaseCondition = (this.isGas() || this.isFeedstock());
     const purity = this.purity || 1.0;
     const molecularWeight = this.molecule_molecular_weight;
-    if (this.contains_residues) {
-      const { loading } = this.residues[0].custom_info;
+    if (this.isHierarchicalMaterial()) {
+      const loading = this.residues?.[0]?.custom_info?.loading;
+      switch (unit) {
+        case 'g':
+          return amount_g;
+        case 'mol':
+          if (!loading) return null;
+          return (parseHstoreNumber(loading) * amount_g) / 1000.0;
+        default:
+          return amount_g;
+      }
+    } else if (this.contains_residues) {
+      const loading = this.residues[0]?.custom_info?.loading;
       switch (unit) {
         case 'g':
           return amount_g;
@@ -1456,17 +1518,21 @@ export default class Sample extends Element {
         }
         case 'mol': {
           if (this.gas_type && gasPhaseCondition) {
-            return this.calculateFeedstockOrGasMoles(purity, this.gas_type);
+            const result = this.calculateFeedstockOrGasMoles(purity, this.gas_type);
+            return result;
           }
 
           if (this.isMixture()) {
-            return this.calculateMixtureAmountMol();
+            const result = this.calculateMixtureAmountMol();
+            return result;
           }
 
           if (this.has_molarity) {
-            return this.amount_l * this.molarity_value;
+            const result = this.amount_l * this.molarity_value;
+            return result;
           }
-          return (amount_g * purity) / molecularWeight;
+          const result = (amount_g * purity) / molecularWeight;
+          return result;
         }
         default:
           return amount_g;
@@ -1475,7 +1541,21 @@ export default class Sample extends Element {
   }
 
   convertToGram(amount_value, amount_unit) {
-    if (this.contains_residues) {
+    if (this.isHierarchicalMaterial()) {
+      const loading = this.residues?.[0]?.custom_info?.loading;
+      switch (amount_unit) {
+        case 'g':
+          return amount_value;
+        case 'mg':
+          return amount_value / 1000.0;
+        case 'mol': {
+          if (!loading) return 0.0;
+          return (amount_value / parseHstoreNumber(loading)) * 1000.0;
+        }
+        default:
+          return amount_value;
+      }
+    } else if (this.contains_residues) {
       const amountValue = amount_value;
       switch (amount_unit) {
         case 'g':
@@ -1483,9 +1563,8 @@ export default class Sample extends Element {
         case 'mg':
           return amountValue / 1000.0;
         case 'mol': {
-          const { loading } = this.residues[0].custom_info;
+          const loading = this.residues[0]?.custom_info?.loading;
           if (!loading) return 0.0;
-
           return (amountValue / loading) * 1000.0;
         }
         default:
@@ -1762,7 +1841,7 @@ export default class Sample extends Element {
       return '';
     }
 
-    if (this.contains_residues) {
+    if (this.contains_residues && this.polymer_formula) {
       return this.molecule_formula + this.polymer_formula;
     }
 
@@ -1779,14 +1858,14 @@ export default class Sample extends Element {
   }
 
   get loading() {
-    if (this.contains_residues && this.residues?.[0]?.custom_info) {
+    if ((this.contains_residues || this.isHierarchicalMaterial()) && this.residues?.[0]?.custom_info) {
       return parseHstoreNumber(this.residues[0].custom_info.loading);
     }
     return false;
   }
 
   set loading(loading) {
-    if (this.contains_residues && this.residues?.[0]?.custom_info) {
+    if ((this.contains_residues || this.isHierarchicalMaterial()) && this.residues?.[0]?.custom_info) {
       this.residues[0].custom_info.loading = loading;
     }
   }
@@ -1818,7 +1897,8 @@ export default class Sample extends Element {
         && !this.error_loading && !this.error_polymer_type);
     }
     const isValidMixture = this.isMixture() && this.components?.length > 0;
-    return (this && ((this.molfile && !this.decoupled) || this.decoupled || isValidMixture)
+    const isValidHierarchical = this.isHierarchicalMaterial();
+    return (this && ((this.molfile && !this.decoupled) || this.decoupled || isValidMixture || isValidHierarchical)
       && !this.error_loading && !this.error_polymer_type);
   }
 
@@ -2189,8 +2269,18 @@ export default class Sample extends Element {
    * Updates the sample type.
    * @param {string} newSampleType - The new sample type
    */
+  // Becoming a hierarchical material makes the residue self-defined, as the server does on save,
+  // so the polymer section shows the right type straight away.
   updateSampleType(newSampleType) {
+    const becomesHierarchicalMaterial = newSampleType === SAMPLE_TYPE_HIERARCHICAL_MATERIAL
+      && this.sample_type !== SAMPLE_TYPE_HIERARCHICAL_MATERIAL;
     this.sample_type = newSampleType;
+
+    const residueInfo = this.residues?.[0]?.custom_info;
+    if (becomesHierarchicalMaterial && residueInfo) {
+      residueInfo.polymer_type = 'self_defined';
+      delete residueInfo.surface_type;
+    }
   }
 
   /**

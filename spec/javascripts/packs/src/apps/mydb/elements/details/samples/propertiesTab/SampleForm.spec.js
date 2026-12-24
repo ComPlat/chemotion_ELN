@@ -1299,3 +1299,241 @@ describe('SampleForm MOF analysis', () => {
     expect(sample.sample_details.mof.fragments[0].iupac).toEqual(undefined);
   });
 });
+
+describe('SampleForm hierarchical composition table', () => {
+  let sample;
+  let wrapper;
+  let changed;
+
+  // The table is handed to HierarchicalMaterialSection as an element prop.
+  const tableRows = () => wrapper.find('HierarchicalMaterialSection').prop('compositionTable').props.components;
+  const names = (rows) => rows.map((row) => row.name);
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.can_update = true;
+    sample.components = [
+      { name: 'Silica', source: 'label-1', molar_mass: 60 },
+      { name: 'Titania', source: 'label-2', molar_mass: 80 },
+    ];
+    changed = sinon.spy();
+    wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={changed}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+    />);
+  });
+
+  afterEach(() => wrapper.unmount());
+
+  // The structure-editor save assigns a new components array to the same sample object.
+  const relabelInKetcher = () => {
+    sample.components = [
+      { name: 'Alumina', source: 'label-1', molar_mass: 60 },
+      { name: 'Zirconia', source: 'label-2', molar_mass: 80 },
+    ];
+    wrapper.setProps({ sample });
+  };
+
+  it('shows the relabelled components after a Ketcher save with the same number of rows', () => {
+    expect(names(tableRows())).toEqual(['Silica', 'Titania']);
+
+    relabelInKetcher();
+
+    expect(names(tableRows())).toEqual(['Alumina', 'Zirconia']);
+  });
+
+  it('saves the relabelled components when a cell is edited afterwards', () => {
+    relabelInKetcher();
+
+    wrapper.instance().handleComponentFieldChanged(0, 'molar_mass', 102);
+
+    expect(names(sample.components)).toEqual(['Alumina', 'Zirconia']);
+    expect(sample.components[0].molar_mass).toBe(102);
+    sinon.assert.calledWith(changed, sample);
+  });
+
+  it('keeps the edited value when the form re-renders after a cell edit', () => {
+    wrapper.instance().handleComponentFieldChanged(1, 'molar_mass', 79.9);
+    wrapper.setProps({ sample });
+
+    expect(tableRows()[1].molar_mass).toBe(79.9);
+  });
+});
+
+describe('SampleForm switching to hierarchical material', () => {
+  const draft = (key, text) => JSON.stringify({ blocks: [{ key, text }], entityMap: {} });
+  const molfile = `\n  Ketcher\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n> <TextNode>\n0#k1#t_70_0#${draft('k1', 'SiO2')}\n> </TextNode>\n$$$$\n`;
+  let sample;
+  let changed;
+  let wrapper;
+  let releaseShapes;
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.can_update = true;
+    sample.molfile = molfile;
+    sample.components = [];
+    changed = sinon.spy();
+    // The rows' category needs the shapes file; hold that fetch until the test releases it.
+    sinon.stub(global, 'fetch').callsFake(() => new Promise((resolve) => {
+      releaseShapes = () => resolve({ ok: true, json: async () => ({}) });
+    }));
+    wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={changed}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+      setMoleculeLoading={() => {}}
+    />);
+    wrapper.instance().context = { notifications: { add: () => {} } };
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    wrapper.unmount();
+  });
+
+  it('reports the type change at once, before the rows are derived', () => {
+    wrapper.instance().applySampleTypeChange({ label: 'Hierarchical material', value: 'HierarchicalMaterial' });
+    expect(changed.called).toBe(true);
+    expect(sample.sample_type).toBe('HierarchicalMaterial');
+  });
+
+  it('adds the derived rows with their template once they are ready', async () => {
+    const switching = wrapper.instance().applySampleTypeChange({ value: 'HierarchicalMaterial' });
+    releaseShapes();
+    await switching;
+    expect(sample.components.map((c) => [c.source, c.template_id])).toEqual([['SiO2', 70]]);
+  });
+
+  it('drops the derived rows when the sample is no longer a hierarchical material by then', async () => {
+    const switching = wrapper.instance().applySampleTypeChange({ value: 'HierarchicalMaterial' });
+    await wrapper.instance().applySampleTypeChange({ value: 'Micromolecule' });
+    releaseShapes();
+    await switching;
+    expect(sample.components).toEqual([]);
+  });
+
+  it('drops the hierarchical rows when the sample becomes a mixture', async () => {
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.components = [{ name: 'HierarchicalMaterial', source: 'SiO2', molecule_id: null }];
+    await wrapper.instance().applySampleTypeChange({ value: 'Mixture' });
+    expect(sample.components.filter((c) => c.name === 'HierarchicalMaterial')).toEqual([]);
+  });
+
+  // Splitting a structure with beads into mixture molecules replaces its molfile, which loses the
+  // beads and their labels.
+  it('keeps the bead structure when the sample becomes a mixture', async () => {
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.molecule = { id: 1, is_partial: true };
+    const split = sinon.stub(sample, 'createComponentsFromCurrentSample').resolves(true);
+    await wrapper.instance().applySampleTypeChange({ value: 'Mixture' });
+    expect(split.called).toBe(false);
+    expect(sample.molfile).toBe(molfile);
+  });
+
+  it('still splits an ordinary structure into components when the sample becomes a mixture', async () => {
+    sample.molfile = '\n  RDKit\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n';
+    sample.molecule = { id: 1, is_partial: false };
+    const split = sinon.stub(sample, 'createComponentsFromCurrentSample').resolves(true);
+    await wrapper.instance().applySampleTypeChange({ value: 'Mixture' });
+    expect(split.called).toBe(true);
+  });
+
+  it('replaces the mixture components with derived rows when the sample becomes hierarchical', async () => {
+    sample.sample_type = 'Mixture';
+    sample.components = [{ name: 'Benzene', molecule_id: 1 }];
+    const switching = wrapper.instance().applySampleTypeChange({ value: 'HierarchicalMaterial' });
+    releaseShapes();
+    await switching;
+    expect(sample.components.map((c) => [c.source, c.template_id])).toEqual([['SiO2', 70]]);
+  });
+});
+
+describe('SampleForm component rows', () => {
+  let sample;
+  let wrapper;
+
+  beforeEach(async () => {
+    sample = await SampleFactory.build('empty');
+    sample.can_update = true;
+    sample.components = [{ name: 'Benzene', molecule_id: 1 }];
+    wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={() => {}}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+      setMoleculeLoading={() => {}}
+    />);
+  });
+
+  afterEach(() => {
+    sinon.restore();
+    wrapper.unmount();
+  });
+
+  // The mixture components view re-wraps the same components in a new array on every render;
+  // rebuilding the rows for that would re-render it, and so on without end.
+  it('does not rebuild the rows when only the array holding the same components is new', () => {
+    const setState = sinon.spy(wrapper.instance(), 'setState');
+    sample.components = [...sample.components];
+    wrapper.instance().componentDidUpdate(wrapper.instance().props);
+    expect(setState.getCalls().some((c) => 'components' in (c.args[0] || {}))).toBe(false);
+  });
+
+  it('rebuilds the rows when a component was added or replaced', () => {
+    const setState = sinon.spy(wrapper.instance(), 'setState');
+    sample.components = [...sample.components, { name: 'Toluene', molecule_id: 2 }];
+    wrapper.instance().componentDidUpdate(wrapper.instance().props);
+    expect(setState.getCalls().some((c) => 'components' in (c.args[0] || {}))).toBe(true);
+  });
+});
+
+describe('SampleForm hierarchical material property changes', () => {
+  it('applies a reported change to the sample and passes the sample on', async () => {
+    const sample = await SampleFactory.build('empty');
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.xref = { color: 'Blue' };
+    const changed = sinon.spy();
+    const wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={changed}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+    />);
+    wrapper.instance().handleHierarchicalPropertiesChanged({
+      height: 3, xref: { color: 'Blue', physical_state: 'solid' },
+    });
+    expect(sample.height).toEqual(3);
+    expect(sample.xref).toEqual({ color: 'Blue', physical_state: 'solid' });
+    expect(changed.calledOnceWith(sample)).toBe(true);
+    wrapper.unmount();
+  });
+
+  // The edit check ignores numbers and blanks, so clearing a number would not count as a change.
+  it('marks the sample for saving when a property is cleared', async () => {
+    const sample = await SampleFactory.build('empty');
+    sample.sample_type = 'HierarchicalMaterial';
+    sample.height = 3;
+    sample.isNew = false;
+    sample.updateChecksum();
+    expect(sample.isPendingToSave).toBe(false);
+    const wrapper = shallow(<SampleForm
+      sample={sample}
+      handleSampleChanged={() => {}}
+      showStructureEditor={() => {}}
+      customizableField={() => {}}
+      decoupleMolecule={() => {}}
+    />);
+    wrapper.instance().handleHierarchicalPropertiesChanged({ height: '' });
+    expect(sample.isPendingToSave).toBe(true);
+    wrapper.unmount();
+  });
+});

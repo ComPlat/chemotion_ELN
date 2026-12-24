@@ -698,6 +698,7 @@ export const SampleTypesOptions = [
   { label: 'Single molecule', value: 'Micromolecule' },
   { label: 'Mixture', value: 'Mixture' },
   { label: 'MOF (Metal-Organic Framework)', value: 'MOF' },
+  { label: 'Hierarchical material', value: 'HierarchicalMaterial' },
 ];
 
 export const BiosafetyLevelOptions = [

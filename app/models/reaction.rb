@@ -285,7 +285,12 @@ class Reaction < ApplicationRecord
   end
 
   def yield_amount(sample_id)
-    ReactionsProductSample.find_by(reaction_id: id, sample_id: sample_id).try(:equivalent)
+    rps = ReactionsProductSample.find_by(reaction_id: id, sample_id: sample_id)
+    return nil unless rps
+
+    return nil if hierarchical_material_without_loading?(rps.sample)
+
+    rps.equivalent
   end
 
   def solvents_in_svg
@@ -348,6 +353,16 @@ class Reaction < ApplicationRecord
   end
 
   private
+
+  # A hierarchical material's yield needs its own loading (mmol/g); without one the stored
+  # equivalent is meaningless, so no yield label is drawn. Polymer products are not affected:
+  # their yield comes from the starting material's loading.
+  def hierarchical_material_without_loading?(sample)
+    return false unless sample&.sample_type == Sample::SAMPLE_TYPE_HIERARCHICAL_MATERIAL
+
+    loading = sample.residues.first&.custom_info&.[]('loading')
+    loading.blank? || loading.to_f.zero?
+  end
 
   def normalize_environment_number(value)
     number = case value

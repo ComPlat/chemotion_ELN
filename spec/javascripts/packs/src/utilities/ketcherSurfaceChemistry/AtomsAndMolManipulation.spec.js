@@ -2,8 +2,10 @@
 import assert from 'assert';
 import { describe, it, beforeEach, afterEach } from 'mocha';
 import sinon from 'sinon';
-import { addingPolymersToKetcher } from 'src/utilities/ketcherSurfaceChemistry/AtomsAndMolManipulation';
-import { molsSetter } from 'src/utilities/ketcherSurfaceChemistry/stateManager';
+import { addingPolymersToKetcher, associateTextNodeWithNewAlias } from 'src/utilities/ketcherSurfaceChemistry/AtomsAndMolManipulation';
+import {
+  molsSetter, textList, textListSetter, textNodeStruct, textNodeStructSetter,
+} from 'src/utilities/ketcherSurfaceChemistry/stateManager';
 import * as InitAndParse from 'src/utilities/ketcherSurfaceChemistry/InitializeAndParseKetcher';
 import * as KetcherEditor from 'src/components/structureEditor/KetcherEditor';
 
@@ -80,5 +82,54 @@ describe('AtomsAndMolManipulation — addingPolymersToKetcher', () => {
     const polymersList = '0/52/1.00-1.00';
     const { c_images } = await addingPolymersToKetcher(polymersList, data);
     assert.strictEqual(c_images.length, 1);
+  });
+});
+
+describe('AtomsAndMolManipulation — associateTextNodeWithNewAlias', () => {
+  const label = (key, text, x) => ({
+    type: 'text',
+    data: { content: JSON.stringify({ blocks: [{ key, text }] }), position: { x, y: 0 } },
+  });
+  const keyOf = (node) => JSON.parse(node.data.content).blocks[0].key;
+
+  it('leaves the other labels alone when the copied bead had no label', () => {
+    textListSetter([label('k0', 'Rh', 0), label('k1', 'Pt', 5)]);
+    textNodeStructSetter({ t_2_0: 'k0', t_2_1: 'k1' });
+
+    associateTextNodeWithNewAlias({ x: 9, y: 0 }, 't_1_6', 't_1_3');
+
+    assert.deepStrictEqual(textList.map(keyOf), ['k0', 'k1']);
+    assert.deepStrictEqual({ ...textNodeStruct }, { t_2_0: 'k0', t_2_1: 'k1' });
+  });
+
+  it('keeps the original label when only the bead was copied', () => {
+    textListSetter([label('k0', 'Rh', 0), label('k1', 'Pt', 5)]);
+    textNodeStructSetter({ t_2_0: 'k0', t_2_1: 'k1' });
+
+    associateTextNodeWithNewAlias({ x: 9, y: 0 }, 't_2_6', 't_2_0');
+
+    assert.deepStrictEqual(textList.map(keyOf), ['k0', 'k1']);
+    assert.strictEqual(textNodeStruct.t_2_6, undefined);
+  });
+
+  it('gives the pasted copy of the label a new key and links it to the pasted bead', () => {
+    textListSetter([label('k0', 'Rh', 0), label('k0', 'Rh', 9)]);
+    textNodeStructSetter({ t_2_0: 'k0' });
+
+    associateTextNodeWithNewAlias({ x: 9, y: 0 }, 't_2_6', 't_2_0');
+
+    const [original, copy] = textList.map(keyOf);
+    assert.strictEqual(original, 'k0');
+    assert.notStrictEqual(copy, 'k0');
+    assert.deepStrictEqual({ ...textNodeStruct }, { t_2_0: 'k0', t_2_6: copy });
+  });
+
+  it('links a pasted label that belongs to no bead', () => {
+    textListSetter([label('k0', 'Rh', 0), label('k9', 'Ir', 9)]);
+    textNodeStructSetter({ t_2_0: 'k0' });
+
+    associateTextNodeWithNewAlias({ x: 9, y: 0 }, 't_2_6', 't_2_3');
+
+    assert.deepStrictEqual({ ...textNodeStruct }, { t_2_0: 'k0', t_2_6: 'k9' });
   });
 });

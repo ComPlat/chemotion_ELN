@@ -20,13 +20,13 @@ describe Export::ExportSdf do
     it 'keeps the full molfile when the PolymersList block has a payload' do
       molfile = "#{ctab}> <PolymersList>\n0/95/1.00-1.00\n$$$$\n"
 
-      expect(exporter.send(:validate_molfile, molfile)).to eq(molfile.rstrip)
+      expect(exporter.send(:validate_molfile, molfile)).to eq("#{ctab}> <PolymersList>\n0/95/1.00-1.00")
     end
 
     it 'keeps the full molfile when a TextNode block is present' do
       molfile = "#{ctab}> <TextNode>\n0#0ce7f3#t_95_0#label\n> </TextNode>\n$$$$\n"
 
-      expect(exporter.send(:validate_molfile, molfile)).to eq(molfile.rstrip)
+      expect(exporter.send(:validate_molfile, molfile)).to eq(molfile.delete_suffix("$$$$\n").rstrip)
     end
 
     # Ketcher emits an empty "> <PolymersList>" for ordinary structures. Preserving it here would
@@ -40,7 +40,15 @@ describe Export::ExportSdf do
     it 'still keeps the molfile when an empty PolymersList is followed by a TextNode block' do
       molfile = "#{ctab}> <PolymersList>\n> <TextNode>\n0#0ce7f3#t_95_0#label\n> </TextNode>\n$$$$\n"
 
-      expect(exporter.send(:validate_molfile, molfile)).to eq(molfile.rstrip)
+      expect(exporter.send(:validate_molfile, molfile)).to eq(molfile.delete_suffix("$$$$\n").rstrip)
+    end
+
+    # The editor ends its molfile with its own "$$$$". Kept, it would end the SDF record before the
+    # data fields, and an import would read those fields as a record of their own.
+    it 'drops the editor record separator so the data fields stay in the same record' do
+      molfile = "#{ctab}> <PolymersList>\n0/95/1.00-1.00\n$$$$\n"
+
+      expect(exporter.send(:validate_molfile, molfile)).not_to include('$$$$')
     end
 
     it 'trims a plain molfile to the CTAB' do

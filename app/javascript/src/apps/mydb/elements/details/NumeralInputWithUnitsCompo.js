@@ -83,7 +83,7 @@ export default class NumeralInputWithUnitsCompo extends Component {
     const matchMinus = newValue.match(/\d+(-+)\d*/);
     if (matchMinus && matchMinus[1]) newValue = newValue.replace(matchMinus[1], '');
 
-    if (md || mc) { valueString = newValue; }
+    if (md || mc || newValue === '') { valueString = newValue; }
 
     this.setState(
       {
@@ -107,7 +107,17 @@ export default class NumeralInputWithUnitsCompo extends Component {
 
   _handleInputValueBlur() {
     const { value } = this.props;
-    const { metricPrefix } = this.state;
+    const { metricPrefix, valueString } = this.state;
+    // Only fields that accept "no value" report a cleared input as null; the others keep a number.
+    if (this.props.allowEmpty && (valueString === '' || valueString === null)) {
+      this.setState({
+        value: null,
+        currentPrecision: this.props.precision,
+        showString: false,
+        valueString: 0,
+      }, () => this._onChangeCallback());
+      return;
+    }
     this.setState({
       value,
       currentPrecision: this.props.precision,
@@ -324,6 +334,7 @@ NumeralInputWithUnitsCompo.propTypes = {
   name: PropTypes.string,
   showInfoTooltipTotalVol: PropTypes.bool,
   showInfoTooltipRequiredVol: PropTypes.bool,
+  allowEmpty: PropTypes.bool,
   overlayMessage: PropTypes.string,
   active: PropTypes.bool,
   isError: PropTypes.bool,
@@ -340,6 +351,7 @@ NumeralInputWithUnitsCompo.defaultProps = {
   name: '',
   showInfoTooltipTotalVol: false,
   showInfoTooltipRequiredVol: false,
+  allowEmpty: false,
   overlayMessage: null,
   active: false,
   isError: false,

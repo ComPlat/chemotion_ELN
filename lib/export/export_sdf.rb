@@ -142,7 +142,11 @@ module Export
     # one for ordinary structures, and exporting it would carry the tag to the importing instance.
     def validate_molfile(molfile)
       s = molfile.to_s
-      return s.rstrip if Chemotion::MolfilePolymerSupport.has_polymer_or_textnode_blocks?(s)
+      # The editor ends these molfiles with its own "$$$$". Dropped, so the record goes on to the
+      # data fields; kept, an import would read those fields as a record of their own.
+      if Chemotion::MolfilePolymerSupport.has_polymer_or_textnode_blocks?(s)
+        return s.rstrip.sub(/(?:\n\$\$\$\$\s*)+\z/, '').rstrip
+      end
 
       idx = s.index(MOLFILE_END_TAG)
       return s unless idx

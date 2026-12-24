@@ -27,9 +27,28 @@ import MofDetails from 'src/components/mof/MofDetails';
 import {
   attachMofCif, detachMofCif, mofResultFromAnalysis, pendingMofCif, resolveFragments, savedMofCif
 } from 'src/components/mof/mofUtils';
-import Sample from 'src/models/Sample';
+import Sample, { SAMPLE_TYPE_HIERARCHICAL_MATERIAL } from 'src/models/Sample';
 import Utils from 'src/utilities/Functions';
 import { isValidMoleculeName } from 'src/utilities/MoleculeNameValidation';
+import Component from 'src/models/Component';
+import { HIERARCHICAL_PROPERTY_OPTIONS } from 'src/utilities/hierarchicalPropertyConfig';
+import HierarchicalMaterialSection from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalMaterialSection';
+import HierarchicalCompositionTable from 'src/apps/mydb/elements/details/samples/propertiesTab/HierarchicalCompositionTable';
+import { deriveComponentsFromMolfile } from 'src/utilities/sampleHierarchicalCompositions';
+
+/**
+ * Normalizes components that may be in API-format (with nested component_properties)
+ * to a flat format where source, molar_mass, weight_ratio_exp etc. are top-level fields.
+ * This handles the case where the backend returns components with nested component_properties
+ * before the async initialComponents() call has had a chance to flatten them.
+ */
+const flattenApiFormatComponents = (components) => (components || []).map((comp) => {
+  if (comp.component_properties && !comp.source) {
+    const { component_properties, ...rest } = comp;
+    return { ...rest, ...component_properties };
+  }
+  return comp;
+});
 
 export default class SampleForm extends React.Component {
   static contextType = StoreContext;
@@ -54,7 +73,10 @@ export default class SampleForm extends React.Component {
       enableComponentPurity: false,
       mofMoleculeError: null,
       moleculeNameInputValue: props.sample.molecule_name?.label || props.sample.molecule_name?.value || '',
+      components: flattenApiFormatComponents(props.sample.components),
     };
+    // The sample.components array the table rows were last built from (see componentDidUpdate).
+    this.syncedComponents = props.sample.components;
 
     this.handleFieldChanged = this.handleFieldChanged.bind(this);
     this.updateMolName = this.updateMolName.bind(this);
@@ -74,6 +96,7 @@ export default class SampleForm extends React.Component {
     this.handleMofResult = this.handleMofResult.bind(this);
     this.handleMofDetailsChanged = this.handleMofDetailsChanged.bind(this);
     this.handleSampleTypeChanged = this.handleSampleTypeChanged.bind(this);
+    this.handleComponentFieldChanged = this.handleComponentFieldChanged.bind(this);
   }
 
   componentDidUpdate(prevProps) {
@@ -88,6 +111,20 @@ export default class SampleForm extends React.Component {
     // Sync moleculeNameInputValue when molecule_name changes
     const currentMoleculeName = this.props.sample?.molecule_name;
     const prevMoleculeName = prevProps.sample?.molecule_name;
+
+    // Rebuild the table rows whenever sample.components is a different array from the one they
+    // were built from: a fresh Sample after save, or the structure editor assigning new components
+    // to the same sample object. prevProps.sample is that same mutated object, so comparing
+    // prevProps with this.props would miss the second case; the remembered array does not.
+    // Compared item by item: the mixture components view wraps the same components in a new
+    // array on every render, and rebuilding for that would re-render it without end.
+    const nextComponents = this.props.sample?.components;
+    const sameItems = (a, b) => a === b
+      || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => item === b[i]));
+    if (!sameItems(nextComponents, this.syncedComponents)) {
+      this.syncedComponents = nextComponents;
+      this.setState({ components: flattenApiFormatComponents(nextComponents || []) });
+    }
 
     if (currentMoleculeName !== prevMoleculeName) {
       // Use the label for display if available, otherwise fall back to value
@@ -133,10 +170,6 @@ export default class SampleForm extends React.Component {
 
   handleAmountChanged(amount) {
     const { sample, handleSampleChanged } = this.props;
-
-    // sample.initializeSampleDetails?.();
-    // sample.sample_details.reference_component_changed = false;
-
     sample.setAmount(amount);
     sample.changed = true;
     handleSampleChanged(sample);
@@ -168,21 +201,40 @@ export default class SampleForm extends React.Component {
     });
   };
 
+  // Applies a change reported by the hierarchical material section to the sample.
+  handleHierarchicalPropertiesChanged = (changes) => {
+    const { sample, handleSampleChanged } = this.props;
+    Object.assign(sample, changes);
+    // The edit check (Element#checksum) ignores numbers and blanks, so a cleared or changed
+    // dimension would not enable Save on its own.
+    sample.changed = true;
+    handleSampleChanged(sample);
+  };
+
   cancelSampleTypeChange = () => {
     this.setState({ pendingTypeChange: null });
   };
 
-  applySampleTypeChange(sampleType) {
+  async applySampleTypeChange(sampleType) {
     const { sample, handleSampleChanged } = this.props;
 
     const wasMof = sample.isMof();
     const changingMofType = wasMof !== (sampleType.value === 'MOF');
+    // Hierarchical rows (no molecule) and molecule components cannot be carried across
+    // that switch: drop them, so the new type's components are built below.
+    const changingHierarchicalType = sample.isHierarchicalMaterial()
+      !== (sampleType.value === SAMPLE_TYPE_HIERARCHICAL_MATERIAL);
     // Clear while still a MOF so its molecule ID, name, and SVG are reset too.
     if (changingMofType && wasMof) sample.clearMoleculeData();
 
     // selectedSampleType = {label: 'Single molecule', value: 'Micromolecule'}
     sample.updateSampleType(sampleType.value);
     this.setState({ selectedSampleType: sampleType, pendingTypeChange: null });
+
+    if (changingHierarchicalType) {
+      sample.components = [];
+      this.setState({ components: [] });
+    }
 
     if (changingMofType) {
       this.mofAnalysisRequest = {};
@@ -207,12 +259,29 @@ export default class SampleForm extends React.Component {
       detachMofCif(sample, true);
     }
 
-    // Convert ordinary molecule structures to components, never the combined MOF molecule.
-    if (!wasMof && sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
+    // Convert ordinary molecule structures to components, never the combined MOF molecule, and
+    // never a structure with beads: splitting replaces the molfile, which loses the beads and labels.
+    const hasBeads = sample.molecule?.is_partial
+      || /^> {1,2}<(PolymersList|TextNode)>/m.test(sample.molfile || '');
+    if (!wasMof && !hasBeads && sampleType.value === 'Mixture' && sample.molecule && sample.molfile) {
       this.createComponentsFromCurrentSample(sample);
     }
 
     handleSampleChanged(sample);
+
+    // When switching to HierarchicalMaterial and no components exist yet, generate them from the
+    // <TextNode> labels in the molfile so the composition table fills without reopening the editor.
+    // Deriving waits on the shapes file, so the rows are only added if this is still the same
+    // hierarchical material sample when they are ready.
+    if (sampleType.value === SAMPLE_TYPE_HIERARCHICAL_MATERIAL && !sample.components?.length) {
+      const parsed = await deriveComponentsFromMolfile(sample.molfile);
+      const stillHierarchical = this.props.sample === sample && sample.isHierarchicalMaterial();
+      if (parsed.length > 0 && stillHierarchical && !sample.components?.length) {
+        sample.components = parsed;
+        this.setState({ components: flattenApiFormatComponents(parsed) });
+        handleSampleChanged(sample);
+      }
+    }
   }
 
   /**
@@ -529,10 +598,23 @@ export default class SampleForm extends React.Component {
           <Col md={4}>
             {this.textInput(sample, 'location', 'Location')}
           </Col>
-          <Col md={4}>
-            {this.drySolventCheckbox(sample)}
-          </Col>
+          {sample.isHierarchicalMaterial() ? (
+            <Col md={4}>
+              {this.textInput(sample, 'xref_color', 'Color')}
+            </Col>
+          ) : (
+            <Col md={4}>
+              {this.drySolventCheckbox(sample)}
+            </Col>
+          )}
         </Row>
+        {sample.isHierarchicalMaterial() && (
+          <Row className="align-items-end mb-4">
+            <Col md={4}>
+              {this.drySolventCheckbox(sample)}
+            </Col>
+          </Row>
+        )}
       </>
     );
   }
@@ -704,6 +786,7 @@ export default class SampleForm extends React.Component {
   moleculeInput() {
     const { sample } = this.props;
     const { isMolNameLoading, moleculeNameInputValue } = this.state;
+    const isMoleculeNameDisabled = !sample.can_update || sample.isHierarchicalMaterial();
     const moleculeId = sample.molecule?.id;
     const mnos = moleculeId && moleculeId !== '_none_' ? sample.molecule_names : [];
     const mno = sample.molecule_name;
@@ -740,17 +823,18 @@ export default class SampleForm extends React.Component {
     const selectedMoleculeName = !staleMoleculeName && mno.label
       ? { value: mno.value, label: mno.label, type: mno.desc || mno.type || '' }
       : null;
+    const labelText = sample.isHierarchicalMaterial() ? 'Material' : 'Molecule name';
 
     return (
       <Form.Group>
-        <Form.Label>Molecule name</Form.Label>
+        <Form.Label>{labelText}</Form.Label>
         <InputGroup>
           <CreatableSelect
             name="moleculeName"
             isClearable
-            isInputEditable
-            inputValue={moleculeNameInputValue}
-            isDisabled={!sample.can_update}
+            isInputEditable={!isMoleculeNameDisabled}
+            inputValue={isMoleculeNameDisabled ? undefined : moleculeNameInputValue}
+            isDisabled={isMoleculeNameDisabled}
             options={formattedOptions}
             onMenuOpen={() => this.openMolName(sample)}
             onChange={(selectedOption) => {
@@ -779,7 +863,7 @@ export default class SampleForm extends React.Component {
             placeholder="Enter or select a molecule name"
             allowCreateWhileLoading
             formatCreateLabel={(inputValue) => `Create "${inputValue}"`}
-            className={`chemotion-select--molecule-name${molNameInvalid ? ' is-invalid' : ''}`}
+            className={`chemotion-select--molecule-name${molNameInvalid ? ' is-invalid' : ''}${isMoleculeNameDisabled ? ' molecule-name-select--disabled' : ''}`}
           />
           {this.structureEditorButton(!sample.can_update)}
           {molNameInvalid && (
@@ -887,6 +971,10 @@ export default class SampleForm extends React.Component {
     const {
       sample, handleSampleChanged, onDecoupleChanged, decoupleMolecule
     } = this.props;
+
+    // Check if field is a hierarchical property (should go to sample_details)
+    const isHierarchicalProperty = HIERARCHICAL_PROPERTY_OPTIONS.some((opt) => opt.value === field);
+
     if (field === 'purity' && (e.value < 0 || e.value > 1)) {
       e.value = 1;
       sample[field] = e.value;
@@ -910,6 +998,14 @@ export default class SampleForm extends React.Component {
       sample.xref ||= {};
       const key = field.split('xref_')[1];
       sample.xref[key] = e;
+    } else if (isHierarchicalProperty) {
+      // Hierarchical properties are stored as direct attributes (DB columns) and also in sample_details
+      const value = e && (e.value || e.value === 0) ? e.value : e;
+      sample[field] = value;
+      sample.sample_details = {
+        ...(sample.sample_details || {}),
+        [field]: value,
+      };
     } else if (e && (e.value || e.value === 0)) {
       // for numeric inputs (e.g. purity) — mark dirty since Element.checksum
       // strips numeric values and would not otherwise detect the edit.
@@ -1031,9 +1127,13 @@ export default class SampleForm extends React.Component {
     this.handleFieldChanged('molecular_mass', { value: null });
   }
 
-  textInput(sample, field, label, disabled = false, readOnly = false) {
+  textInput(sample, field, label, disabled = false, readOnly = false, placeholder = '') {
+    const isHierarchicalProperty = HIERARCHICAL_PROPERTY_OPTIONS.some((opt) => opt.value === field);
     const updateValue = (/^xref_/.test(field) && sample.xref
-      ? sample.xref[field.split('xref_')[1]] : sample[field]) || '';
+      ? sample.xref[field.split('xref_')[1]]
+      : isHierarchicalProperty
+        ? sample[field] || sample.sample_details?.[field]
+        : sample[field]) || '';
 
     return (
       <Form.Group className="w-100">
@@ -1042,6 +1142,7 @@ export default class SampleForm extends React.Component {
           id={`txinput_${field}`}
           type="text"
           value={updateValue}
+          placeholder={placeholder}
           onChange={(e) => {
             const newValue = e.target.value;
             this.setState({ sumFormula: newValue });
@@ -1118,7 +1219,7 @@ export default class SampleForm extends React.Component {
 
     return (
       <OverlayTrigger
-        trigger="hover"
+        trigger={['hover', 'focus']}
         placement="top"
         overlay={infoPopover}
         delay={{ show: 250, hide: 650 }}
@@ -1320,13 +1421,13 @@ export default class SampleForm extends React.Component {
     const weightPercentageSample = sample.weight_percentage > 0;
     const overlayMessage = weightPercentageSample
       ? 'Amount field is disabled for samples that belong to reactions with weight percentage. '
-        + 'To change the amount, please edit the material sample amount field using weight percentage field in the reaction scheme tab and save the reaction.'
+      + 'To change the amount, please edit the material sample amount field using weight percentage field in the reaction scheme tab and save the reaction.'
       : null;
     let metric;
     if (unit === 'l') {
-      metric = prefixes[1];
+      metric = prefixes[1] || prefixes[0];
     } else if (unit === 'mol') {
-      metric = prefixes[2];
+      metric = prefixes[1] || prefixes[0];
     } else {
       metric = prefixes[0];
     }
@@ -1350,12 +1451,14 @@ export default class SampleForm extends React.Component {
           metric = metricPrefixes.indexOf(prefixAmountL) > -1 ? prefixAmountL : 'm';
           break;
         }
-        case 'defined_part_amount': {
-          metric = 'm';
-          break;
-        }
         case 'molecular_mass': {
           metric = 'n';
+          break;
+        }
+        case 'defined_part_amount': {
+          const isDefinedPartValid = sample.metrics && sample.metrics.length > 2;
+          const prefixDefinedPart = isDefinedPartValid ? sample.metrics[0] : 'm';
+          metric = metricPrefixes.indexOf(prefixDefinedPart) > -1 ? prefixDefinedPart : 'm';
           break;
         }
         default:
@@ -1552,6 +1655,20 @@ export default class SampleForm extends React.Component {
     const isDisabled = !sample.can_update || belongsToWeightPercentageReaction;
     const volumeBlocked = !sample.has_density && !sample.has_molarity;
 
+    const mmolField = sample.isHierarchicalMaterial() ? (
+      <InputGroup size="sm" className="flex-grow-1">
+        <Form.Control
+          type="text"
+          disabled
+          value={sample.amount_mol != null ? (sample.amount_mol * 1000).toFixed(3) : '-'}
+          readOnly
+        />
+        <InputGroup.Text>mmol</InputGroup.Text>
+      </InputGroup>
+    ) : (
+      this.numInput(sample, 'amount_mol', 'mol', ['m', 'n'], 4, null, 'amountInput', isDisabled, '')
+    );
+
     return (
       <Form.Group className="flex-grow-1">
         <Form.Label>Amount</Form.Label>
@@ -1561,7 +1678,7 @@ export default class SampleForm extends React.Component {
           <div className="d-flex gap-2">
             {this.numInput(sample, 'amount_g', 'g', ['m', 'n', 'u'], 4, null, 'massMgInput', isDisabled, '')}
             {this.numInput(sample, 'amount_l', 'l', ['m', 'u', 'n'], 5, null, 'l', isDisabled, '', volumeBlocked)}
-            {this.numInput(sample, 'amount_mol', 'mol', ['m', 'n'], 4, null, 'amountInput', isDisabled, '')}
+            {mmolField}
           </div>
         )}
       </Form.Group>
@@ -1713,10 +1830,41 @@ export default class SampleForm extends React.Component {
     );
   }
 
+  handleComponentFieldChanged(index, field, value) {
+    const { sample, handleSampleChanged } = this.props;
+    let nextComponents;
+    this.setState(
+      (prevState) => {
+        nextComponents = [...prevState.components];
+        nextComponents[index] = { ...nextComponents[index], [field]: value };
+        return { components: nextComponents };
+      },
+      () => {
+        sample.components = nextComponents.map((comp) => new Component(comp));
+        // The rows already hold this edit; don't rebuild them from the array we just wrote.
+        this.syncedComponents = sample.components;
+        handleSampleChanged(sample);
+      }
+    );
+  }
+
+  hierarchicalMaterialTable() {
+    const { components } = this.state;
+    return (
+      <HierarchicalCompositionTable
+        components={components}
+        molfile={this.props.sample?.molfile}
+        onFieldChange={this.handleComponentFieldChanged}
+        isNew={!!this.props.sample?.isNew}
+      />
+    );
+  }
+
   render() {
     const { sample = {}, customizableField, handleSampleChanged } = this.props;
     const isPolymer = (sample.molfile || '').indexOf(' R# ') !== -1;
     const isDisabled = !sample.can_update;
+    const isHierarchicalMaterial = sample.isHierarchicalMaterial();
     const polyDisabled = isPolymer || isDisabled;
     const { selectedSampleType } = this.state;
     const isMixture = selectedSampleType?.value === 'Mixture';
@@ -1729,7 +1877,7 @@ export default class SampleForm extends React.Component {
           {this.sampleTypeInput()}
         </Row>
         {
-          isMicromolecule ? (
+          isMicromolecule && selectedSampleType?.value !== SAMPLE_TYPE_HIERARCHICAL_MATERIAL ? (
             <>
               <Row className="align-items-end mb-4">
                 <Col>{this.moleculeInput()}</Col>
@@ -1831,6 +1979,17 @@ export default class SampleForm extends React.Component {
           )
         }
 
+        {selectedSampleType?.value === SAMPLE_TYPE_HIERARCHICAL_MATERIAL && (
+          <HierarchicalMaterialSection
+            sample={sample}
+            onPropertiesChanged={this.handleHierarchicalPropertiesChanged}
+            moleculeInput={this.moleculeInput()}
+            infoButton={this.infoButton()}
+            sampleAmount={this.sampleAmount(sample)}
+            compositionTable={this.hierarchicalMaterialTable()}
+          />
+        )}
+
         {isMixture && (
           <>
             <br />
@@ -1898,7 +2057,7 @@ export default class SampleForm extends React.Component {
           </Row>
         )}
 
-        {!isMof && (
+        {!isMof && !isHierarchicalMaterial && (
           <Row>
             <SampleDetailsSolvents
               sample={sample}

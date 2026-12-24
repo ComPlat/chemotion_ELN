@@ -5,6 +5,7 @@ import 'src/stores/mobx/RootStore';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
 import UserActions from 'src/stores/alt/actions/UserActions';
 import Container from 'src/models/Container';
+import ComponentsFetcher from 'src/fetchers/ComponentsFetcher';
 
 describe('ElementStore ontology refreshes', () => {
   let fetchBao;
@@ -96,5 +97,83 @@ describe('ElementStore ontology refreshes', () => {
       sinon.assert.notCalled(fetchBao);
       sinon.assert.calledOnce(fetchChmo);
     });
+  });
+});
+
+describe('ElementStore handleFetchSampleById', () => {
+  const handler = ElementStore.StoreModel.prototype.handleFetchSampleById;
+  let context;
+  let resolveComponents;
+
+  const buildSample = (sampleType, id = 2) => ({
+    id,
+    _checksum: `checksum-${id}`,
+    isMixture: () => sampleType === 'Mixture',
+    isHierarchicalMaterial: () => sampleType === 'HierarchicalMaterial',
+    initialComponents: sinon.stub().resolves(),
+  });
+
+  // Lets the fetch promise chain (then → await initialComponents) settle.
+  const flushPromises = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+  beforeEach(() => {
+    sinon.stub(ComponentsFetcher, 'fetchComponentsBySampleId').callsFake(
+      () => new Promise((resolve) => { resolveComponents = resolve; })
+    );
+    context = {
+      state: { currentElement: { id: 1, _checksum: 'checksum-1', type: 'reaction' } },
+      changeCurrentElement: sinon.spy(function changeCurrentElement(element) {
+        this.state.currentElement = element;
+      }),
+    };
+  });
+
+  afterEach(() => sinon.restore());
+
+  ['Mixture', 'HierarchicalMaterial'].forEach((sampleType) => {
+    describe(`for a ${sampleType} sample`, () => {
+      it('opens it right away while another element is open', () => {
+        const sample = buildSample(sampleType);
+
+        handler.call(context, sample);
+
+        sinon.assert.calledOnceWithExactly(context.changeCurrentElement, sample);
+        expect(context.state.currentElement).toBe(sample);
+      });
+
+      it('re-renders it once its components have loaded', async () => {
+        const sample = buildSample(sampleType);
+
+        handler.call(context, sample);
+        resolveComponents([]);
+        await flushPromises();
+
+        sinon.assert.calledOnce(sample.initialComponents);
+        sinon.assert.calledTwice(context.changeCurrentElement);
+        expect(context.changeCurrentElement.secondCall.args[0]).toBe(sample);
+      });
+
+      it('does not take over when the user opened something else while components were loading', async () => {
+        const sample = buildSample(sampleType);
+        const openedMeanwhile = { id: sample.id, _checksum: 'other', type: 'reaction' };
+
+        handler.call(context, sample);
+        context.state.currentElement = openedMeanwhile;
+        resolveComponents([]);
+        await flushPromises();
+
+        sinon.assert.calledOnce(context.changeCurrentElement);
+        expect(context.state.currentElement).toBe(openedMeanwhile);
+      });
+    });
+  });
+
+  it('opens a single-molecule sample without fetching components', () => {
+    const sample = buildSample('Micromolecule');
+
+    handler.call(context, sample);
+
+    sinon.assert.notCalled(ComponentsFetcher.fetchComponentsBySampleId);
+    sinon.assert.calledOnceWithExactly(context.changeCurrentElement, sample);
   });
 });

@@ -7,7 +7,9 @@ import {
 import { latestData } from 'src/components/structureEditor/KetcherEditor';
 import {
   removeTextFromData,
+  generateUniqueTextKey,
 } from 'src/utilities/ketcherSurfaceChemistry/AtomsAndMolManipulation';
+import { parseTextNodeLine } from 'src/utilities/ketcherSurfaceChemistry/textNodeLine';
 
 // Calculate available space on left and right sides of an atom/image
 // Returns { left: number, right: number } representing distance to nearest obstacle
@@ -116,41 +118,102 @@ const forTextNodeHeader = (key, description) => {
   });
 };
 
-// generating images for ket2 format from molfile polymers list
-const addTextNodes = async (textNodes) => textNodes.map((item) => {
-  const parts = item.split(KET_TAGS.textIdentifier);
-  if (parts.length < 4) return null;
-  const [, key, alias, ...rest] = parts;
-  const description = rest.join(KET_TAGS.textIdentifier);
-  if (alias && key) {
-    textNodeStruct[alias] = key;
-    let content;
-    try {
-      const parsed = JSON.parse(description);
-      if (parsed?.blocks?.[0]) {
-        parsed.blocks[0].key = key;
-        content = JSON.stringify(parsed);
-      } else {
-        content = forTextNodeHeader(key, description);
+// Build ordered list of atom aliases (matches PolymersList index 0,1,2...)
+// ketData: optional structure to use when latestData is null (e.g. during initial load)
+const getAtomsWithAliasInOrder = (ketData) => {
+  const data = ketData || latestData;
+  if (!data) return [];
+  const molRefs = (data.root?.nodes || []).filter((n) => n?.$ref).map((n) => n.$ref);
+  const aliases = [];
+  for (const molKey of molRefs) {
+    const mol = data[molKey];
+    if (!mol?.atoms) continue;
+    for (const atom of mol.atoms) {
+      if (atom?.alias && ALIAS_PATTERNS.threeParts.test(atom.alias)) {
+        aliases.push(atom.alias);
       }
-    } catch {
-      content = forTextNodeHeader(key, description);
     }
-    return {
-      type: 'text',
-      data: {
-        content,
-        position: {
-          x: 10.325000000000001,
-          y: -11.325000000000001,
-          z: 0
-        },
-        pos: []
-      }
-    };
   }
-  return null;
-});
+  return aliases;
+};
+
+// Parse template id from alias (e.g. t_19_1 -> 19)
+const getTemplateIdFromAlias = (alias) => {
+  if (!alias || !ALIAS_PATTERNS.threeParts.test(alias)) return null;
+  const parts = alias.split('_');
+  const id = parseInt(parts[1], 10);
+  return Number.isNaN(id) ? null : id;
+};
+
+// Find alias in list that matches template id (e.g. template 19 -> t_19_2)
+// Only beads accepted by isFree, so two labels of one template never land on the same bead.
+const findAliasByTemplateId = (aliasesByIndex, templateId, isFree) => (
+  aliasesByIndex.find((a) => getTemplateIdFromAlias(a) === templateId && isFree(a)) || null
+);
+
+// generating images for ket2 format from molfile polymers list
+// Resolve the bead: the alias named in the line first (it is reliable in both the older format,
+// where the position was the global atom index, and the current one, where it is the bead index),
+// then the position, then the first bead of the same template. A bead is linked only once.
+// ketData: optional structure for alias resolution when latestData is null (initial load)
+const addTextNodes = async (textNodes, textNodeMeta, ketData) => {
+  const aliasesByIndex = getAtomsWithAliasInOrder(ketData);
+  const linkedAliases = new Set();
+  const isFree = (alias) => !!alias && aliasesByIndex.includes(alias) && !linkedAliases.has(alias);
+  return textNodes.map((item) => {
+    // Both line formats: pos#key#alias#{Draft.js} and KET 2.0 pos#alias#{"paragraphs":[...]}.
+    const line = parseTextNodeLine(item);
+    if (!line) return null;
+    const { position: polymerIndex, alias: fileAlias, format } = line;
+    // A KET 2.0 line has no key and no Draft.js content: give it a key and rebuild it from its text.
+    const key = format === 'ket2' ? generateUniqueTextKey() : line.key;
+    const description = format === 'ket2' ? line.text : line.content;
+    if (!key) return null;
+    const templateId = getTemplateIdFromAlias(fileAlias);
+    let alias = isFree(fileAlias) ? fileAlias : null;
+    if (!alias && isFree(aliasesByIndex[polymerIndex])) alias = aliasesByIndex[polymerIndex];
+    if (!alias && templateId != null) {
+      alias = findAliasByTemplateId(aliasesByIndex, templateId, isFree);
+    }
+    if (!alias && !linkedAliases.has(fileAlias)) alias = fileAlias;
+    if (alias) {
+      linkedAliases.add(alias);
+      textNodeStruct[alias] = key;
+      // Use the saved Draft.js content (which preserves inlineStyleRanges for SUBSCRIPT/SUPERSCRIPT etc.)
+      // when available; fall back to JSON.parse for molfiles saved before TextNodeMeta was introduced,
+      // then fall back to plain-text reconstruction.
+      let content;
+      if (textNodeMeta && textNodeMeta[key]) {
+        content = textNodeMeta[key];
+      } else {
+        try {
+          const parsed = JSON.parse(description);
+          if (parsed?.blocks?.[0]) {
+            parsed.blocks[0].key = key;
+            content = JSON.stringify(parsed);
+          } else {
+            content = forTextNodeHeader(key, description);
+          }
+        } catch (_e) {
+          content = forTextNodeHeader(key, description);
+        }
+      }
+      return {
+        type: 'text',
+        data: {
+          content,
+          position: {
+            x: 10.325000000000001,
+            y: -11.325000000000001,
+            z: 0
+          },
+          pos: []
+        }
+      };
+    }
+    return null;
+  });
+};
 
 // helper function to test alias list consistency 0,1,2,3,4...
 const isAliasConsistent = () => {
@@ -191,8 +254,8 @@ const findByKeyAndUpdateTextNodePosition = async (textNodeKey, atom) => {
     try { content = JSON.parse(text.data.content); } catch { continue; }
     if (content?.blocks?.[0]?.key === textNodeKey) {
       const split = atom.alias.split('_')[2];
-      if (!imagesList[split]?.boundingBox) return null;
-      const imageWidth = imagesList[split].boundingBox.width;
+      const img = imagesList?.[split];
+      const imageWidth = img?.boundingBox?.width ?? 1;
 
       // Estimate text width based on content length (rough approximation)
       const textContent = content.blocks[0].text || '';
@@ -279,9 +342,41 @@ const filterTextList = async (_aliasDifferences, data) => {
   return [...removeTextFromData(data), ...retainedTextNodes];
 };
 
+// Drops the labels whose bead was deleted: keys that were linked to a bead before the delete
+// and no longer are. Free-standing labels and labels of surviving beads are kept.
+const removeLabelsOfDeletedBeads = (labels, keysBefore, structAfter) => {
+  const keysAfter = new Set(Object.values(structAfter));
+  const removedKeys = new Set([...keysBefore].filter((key) => !keysAfter.has(key)));
+  if (!removedKeys.size) return labels;
+  return labels.filter((item) => {
+    try {
+      return !removedKeys.has(JSON.parse(item.data.content).blocks[0].key);
+    } catch {
+      return true;
+    }
+  });
+};
+
+// The label linked to a bead: { content: Draft content (JSON string), textKey }, or nulls.
+const findLabelForAlias = (alias, struct, labels) => {
+  const textKey = alias ? struct[alias] : null;
+  if (!textKey) return { content: null, textKey: null };
+  const node = (labels || []).find((item) => {
+    try {
+      return JSON.parse(item.data.content).blocks[0].key === textKey;
+    } catch {
+      return false;
+    }
+  });
+  return node ? { content: node.data.content, textKey } : { content: null, textKey: null };
+};
+
 export {
   forTextNodeHeader,
+  findLabelForAlias,
+  removeLabelsOfDeletedBeads,
   addTextNodes,
+  getAtomsWithAliasInOrder,
   isAliasConsistent,
   findByKeyAndUpdateTextNodePosition,
   deepCompare,

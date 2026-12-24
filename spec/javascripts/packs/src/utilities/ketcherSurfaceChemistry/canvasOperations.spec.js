@@ -3,7 +3,9 @@ import assert from 'assert';
 import {
   describe, it, beforeEach, afterEach
 } from 'mocha';
-import { arrangePolymers, onTemplateMove } from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
+import {
+  arrangePolymers, onTemplateMove, flushIntermediateCanvas,
+} from 'src/utilities/ketcherSurfaceChemistry/canvasOperations';
 import { resetStore, latestData } from 'src/components/structureEditor/KetcherEditor';
 import {
   imagesListSetter,
@@ -274,5 +276,20 @@ describe('canvasOperations — onTemplateMove with null latestData', () => {
     await onTemplateMove(editor, true, {});
 
     assert.strictEqual(calls.setMolecule, 0, 'setMolecule must not be called without canvas data');
+  });
+});
+
+describe('flushIntermediateCanvas', () => {
+  it('switches to the select tool before the synthetic click, so the click cannot draw a bond', () => {
+    const calls = [];
+    const ketcherEditor = { tool: (name) => calls.push(`tool:${name}`) };
+    const svg = { dispatchEvent: (event) => calls.push(`event:${event.type}`) };
+    const iframeRef = {
+      current: { contentWindow: { document: { querySelector: () => svg } } },
+    };
+
+    flushIntermediateCanvas(iframeRef, ketcherEditor);
+
+    assert.deepStrictEqual(calls, ['tool:select', 'event:mousedown', 'event:mouseup', 'event:click']);
   });
 });

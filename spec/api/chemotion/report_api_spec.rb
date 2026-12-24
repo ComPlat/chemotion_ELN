@@ -381,6 +381,18 @@ describe Chemotion::ReportAPI do
       end
     end
 
+    describe 'ReportHelpers#build_column_query' do
+      let(:helpers) { Class.new { |inst| inst.extend(ReportHelpers) } }
+
+      # The selected columns are the request's own array, which later also lists the columns of the
+      # components sheet.
+      it 'does not add the composition table fields to the selected columns' do
+        components = %w[composition_table]
+        helpers.build_column_query({ components: components })
+        expect(components).to eq %w[composition_table]
+      end
+    end
+
     describe 'ReportHelpers list filters' do
       let(:helpers) { Class.new { |inst| inst.extend(ReportHelpers) } }
 
@@ -596,6 +608,19 @@ describe Chemotion::ReportAPI do
           export({ reaction: select_all, productOnly: true })
 
           expect(sheet_names('reaction')).to eq ['here']
+        end
+
+        # The reaction sheet reads its samples through a union with sbmm samples, which has to
+        # carry the hierarchical material columns the sample column list can select.
+        it 'exports hierarchical material columns of the reaction samples' do
+          Sample.find_by(name: 'here').update!(height: 2.5, storage_condition: 'Glovebox')
+          export({ reaction: select_all }, columns: { sample: %w[name height storage_condition] })
+
+          expect(response).to have_http_status(:created)
+          rows = Roo::Spreadsheet.open(StringIO.new(response.body), extension: :xlsx).sheet('reaction').to_a
+          row = rows.drop(1).find { |r| r[rows.first.index('sample name')] == 'here' }
+          expect(row.values_at(rows.first.index('height'), rows.first.index('storage condition')))
+            .to eq [2.5, 'Glovebox']
         end
       end
 
