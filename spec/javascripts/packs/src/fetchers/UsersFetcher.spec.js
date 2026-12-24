@@ -55,3 +55,44 @@ describe('UsersFetcher.fetchNoVNCDevices', () => {
     expect(await UsersFetcher.fetchNoVNCDevices(3)).toEqual([]);
   });
 });
+
+describe('UsersFetcher AI settings requests', () => {
+  let fetchStub;
+  const htmlError = (status) => new Response('<html>Bad Gateway</html>', { status });
+
+  beforeEach(() => {
+    fetchStub = sinon.stub(global, 'fetch');
+    sinon.stub(console, 'error');
+  });
+  afterEach(() => { sinon.restore(); });
+
+  it('resolves the settings of a successful answer', async () => {
+    fetchStub.resolves(new Response(JSON.stringify({ providers: [] }), { status: 200 }));
+
+    expect(await UsersFetcher.fetchLlmSettings()).toEqual({ providers: [] });
+  });
+
+  it('rejects the settings load with the server reason', async () => {
+    fetchStub.resolves(new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }));
+
+    await expect(UsersFetcher.fetchLlmSettings()).rejects.toThrow('Forbidden');
+  });
+
+  it('rejects the settings load on an HTML error page', async () => {
+    fetchStub.resolves(htmlError(502));
+
+    await expect(UsersFetcher.fetchLlmSettings()).rejects.toThrow('HTTP 502');
+  });
+
+  it('reports the status, not a parse error, when saving hits an HTML error page', async () => {
+    fetchStub.resolves(htmlError(504));
+
+    await expect(UsersFetcher.updateLlmSettings({})).rejects.toThrow('HTTP 504');
+  });
+
+  it('reports the status, not a parse error, when a test hits an HTML error page', async () => {
+    fetchStub.resolves(htmlError(502));
+
+    await expect(UsersFetcher.verifyLlmApiKey({})).rejects.toThrow('Verification failed (HTTP 502)');
+  });
+});
