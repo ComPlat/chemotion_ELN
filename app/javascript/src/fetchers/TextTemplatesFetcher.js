@@ -50,4 +50,21 @@ export default class TextTemplatesFetcher {
   static deletePersonalTemplate(id) {
     return ApiClient.deleteRequest(`/api/v1/text_templates/personal/${id}`);
   }
+
+  static fetchGroupTemplates() {
+    return ApiClient.getJson('/api/v1/text_templates/group')
+      .then((json) => json?.text_templates);
+  }
+
+  static createGroupTemplate(template) {
+    return ApiClient.postJson('/api/v1/text_templates/group', { body: template });
+  }
+
+  static updateGroupTemplate(template) {
+    return ApiClient.putJson(`/api/v1/text_templates/group/${template.id}`, { body: template });
+  }
+
+  static deleteGroupTemplate(id) {
+    return ApiClient.deleteRequest(`/api/v1/text_templates/group/${id}`);
+  }
 }

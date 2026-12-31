@@ -84,6 +84,8 @@ export default class ToolbarDropdown extends React.Component {
           className={className}
           ref={this.pickerSpan}
           onClick={this.toggleExpand}
+          // keep the cursor in the editor, the template is inserted there
+          onMouseDown={(e) => e.preventDefault()}
         >
           <span
             className="ql-picker-label"

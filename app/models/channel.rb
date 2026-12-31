@@ -16,6 +16,13 @@
 # Publish-Subscription Model
 class Channel < ApplicationRecord
   has_many :subscriptions
+
+  # channel_type, as generate_notifications branches on it:
+  #   0 — no branch at all, so a channel of this type notifies nobody
+  #   5 — like 8, except message_api acknowledges these on fetch instead of leaving them unread
+  #   8 — to the given ids, each resolved through group_user_ids: a person to themselves, a group
+  #       to its members (not its admins)
+  #   9 — to every person; the given ids are ignored
   SYSTEM_UPGRADE = 'System Upgrade'
   SYSTEM_NOTIFICATION = 'System Notification'
   SYSTEM_MAINTENANCE = 'System Maintenance'
@@ -40,6 +47,7 @@ class Channel < ApplicationRecord
   COMMENT_ON_MY_COLLECTION = 'New comment on synchronized collection'
   COMMENT_RESOLVED = 'Comment resolved in synchronized collection'
   SEND_TPA_ATTACHMENT_NOTIFICATION = 'Send TPA attachment arrival notification'
+  GROUP_MESSAGE = 'Group Message'
 
   class << self
     def build_message(**args)

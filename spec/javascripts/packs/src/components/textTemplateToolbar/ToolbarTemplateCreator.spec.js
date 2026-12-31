@@ -22,6 +22,7 @@ describe('ToolbarTemplateCreator', () => {
     sinon.stub(TextTemplateStore, 'listen').returns(undefined);
     sinon.stub(TextTemplateStore, 'unlisten').returns(undefined);
     sinon.stub(TextTemplateActions, 'fetchPersonalTemplates').returns(undefined);
+    sinon.stub(TextTemplateActions, 'fetchGroupTemplates').returns(undefined);
   });
 
   afterEach(() => {
@@ -146,6 +147,7 @@ describe('ToolbarTemplateCreator', () => {
       sinon.stub(TextTemplateStore, 'listen').returns(undefined);
       sinon.stub(TextTemplateStore, 'unlisten').returns(undefined);
       sinon.stub(TextTemplateActions, 'fetchPersonalTemplates').returns(undefined);
+      sinon.stub(TextTemplateActions, 'fetchGroupTemplates').returns(undefined);
 
       const wrapper = shallow(
         React.createElement(ToolbarTemplateCreator, {
@@ -170,6 +172,7 @@ describe('ToolbarTemplateCreator', () => {
       sinon.stub(TextTemplateStore, 'listen').returns(undefined);
       sinon.stub(TextTemplateStore, 'unlisten').returns(undefined);
       sinon.stub(TextTemplateActions, 'fetchPersonalTemplates').returns(undefined);
+      sinon.stub(TextTemplateActions, 'fetchGroupTemplates').returns(undefined);
 
       const wrapper = shallow(
         React.createElement(ToolbarTemplateCreator, {
@@ -182,6 +185,29 @@ describe('ToolbarTemplateCreator', () => {
       const options = toolbarSelect.prop('options');
       const sharedOptions = options.filter(o => o.value === 'shared');
       expect(sharedOptions.length).toBe(1);
+    });
+
+    it('offers group templates by id with the group name as label', () => {
+      sinon.restore();
+      sinon.stub(TextTemplateStore, 'getState').returns({
+        personalTemplates: [],
+        groupTemplates: [{ id: 7, name: 'Workup', group_name: 'NMR Lab', data: {} }],
+      });
+      sinon.stub(TextTemplateStore, 'listen').returns(undefined);
+      sinon.stub(TextTemplateStore, 'unlisten').returns(undefined);
+      sinon.stub(TextTemplateActions, 'fetchPersonalTemplates').returns(undefined);
+      sinon.stub(TextTemplateActions, 'fetchGroupTemplates').returns(undefined);
+
+      const wrapper = shallow(
+        React.createElement(ToolbarTemplateCreator, {
+          ...defaultProps,
+          template: { _toolbar: ['group:7'] },
+        })
+      );
+
+      const toolbarSelect = wrapper.find('Select').first();
+      expect(toolbarSelect.prop('options')).toContainEqual({ label: 'Workup (NMR Lab)', value: 'group:7' });
+      expect(toolbarSelect.prop('defaultValue')).toEqual([{ label: 'Workup (NMR Lab)', value: 'group:7' }]);
     });
   });
 });

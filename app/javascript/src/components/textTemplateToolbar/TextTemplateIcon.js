@@ -21,11 +21,13 @@ const TextTemplateIcon = ({ template, iconClass }) => {
 
 TextTemplateIcon.propTypes = {
   // eslint-disable-next-line react/forbid-prop-types
-  template: PropTypes.object
+  template: PropTypes.object,
+  iconClass: PropTypes.string,
 };
 
 TextTemplateIcon.defaultProps = {
-  template: null
+  template: null,
+  iconClass: '',
 };
 
 export default TextTemplateIcon;
